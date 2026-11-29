@@ -11,7 +11,7 @@ const script = readFileSync(join(__dirname, '../assets/lp-search.js'), 'utf8');
 const i18nScript = readFileSync(join(__dirname, '../assets/i18n.js'), 'utf8');
 const months = [{ month: '2026-08', value: 95 }, { month: '2026-09', value: 60 }, { month: '2026-10', value: 80 }];
 
-function loadI18n() {
+function loadI18n(nodes = []) {
   const window = {};
   runInNewContext(i18nScript, {
     window,
@@ -21,7 +21,7 @@ function loadI18n() {
       head: { appendChild() {} },
       documentElement: {},
       createElement: () => ({ setAttribute() {}, addEventListener() {}, querySelectorAll: () => [] }),
-      createTreeWalker: () => ({ nextNode: () => null }),
+      createTreeWalker: () => { let i = 0; return { nextNode: () => nodes[i++] ?? null }; },
       querySelector: () => null,
       dispatchEvent() {},
     },
@@ -79,12 +79,16 @@ test('politicians tab and current services data-source FAQ have translations in 
     i18n.setLang(lang);
     assert.notEqual(i18n.t(politicians), politicians, lang);
     assert.notEqual(i18n.t(note), note, lang);
-    for (const label of ['Result', 'Next']) assert.notEqual(i18n.t(label), label, lang);
+    for (const label of ['Result', 'Next', 'Previous country', 'Next country']) assert.notEqual(i18n.t(label), label, lang);
     assert.notEqual(i18n.t(faq), faq, lang);
     assert.match(i18n.t(faq), /Google Trends/);
     assert.match(i18n.t(faq), /MusicBrainz/);
   }
   i18n.setLang('pt-PT');
+  assert.equal(i18n.t('United States'), 'Estados Unidos');
+  assert.equal(i18n.t('Previous country'), 'País anterior');
+  assert.match(politics, /<span>\$\{esc\(region\(cc\)\)\}<\/span>/);
+  assert.match(politics, /aria-label="Previous country".*aria-label="Next country"/);
   assert.equal(i18n.t('Philippines'), 'Filipinas');
   assert.equal(i18n.t('Open my report'), 'Abrir o meu relatório');
   assert.equal(i18n.t('Contact'), 'Contacto');
@@ -101,6 +105,26 @@ test('politicians tab and current services data-source FAQ have translations in 
     assert.equal(i18n.t(politicians), politicians);
     assert.equal(i18n.t(faq), faq);
   }
+});
+
+test('search UI localizes country subjects but not namesakes when switching languages', () => {
+  const makeText = (data, country = true) => ({
+    nodeType: 3, data,
+    parentElement: { closest: () => null, hasAttribute: (attr) => country && attr === 'data-i18n-country' },
+  });
+  const english = ['Is Canada searched more?', 'Where do people search for Canada?',
+    'The latest headlines that name Canada (Google News).', 'Is Jordan searched more?', 'Is Shakira searched more?'];
+  const nodes = english.map((text, i) => makeText(text, i < 3));
+  const { LP_I18N: i18n } = loadI18n(nodes);
+  i18n.setLang('pt-PT');
+  assert.deepEqual(nodes.map((n) => n.data), [
+    'Há mais pesquisas por Canadá?', 'Onde as pessoas pesquisam Canadá?',
+    'Os últimos títulos que referem Canadá (Google News).', 'Há mais pesquisas por Jordan?', 'Há mais pesquisas por Shakira?',
+  ]);
+  i18n.setLang('pt');
+  assert.equal(nodes[0].data, 'Há mais buscas por Canadá?');
+  i18n.setLang('en');
+  assert.deepEqual(nodes.map((n) => n.data), english);
 });
 
 test('search localizes chart dates and exposes only score and change labels for translation', async () => {
@@ -164,7 +188,11 @@ test('search localizes chart dates and exposes only score and change labels for 
 });
 
 test('country headings and match statuses can translate without changing provider data', async () => {
-  const country = { name: 'Norway', cat: 'country', description: 'country in Northern Europe' };
+  const country = {
+    name: 'Norway', cat: 'country', description: 'country in Northern Europe',
+    searches: { months }, world: [{ code: 'NO', name: 'Norway', value: 100 }, { code: 'SE', name: 'Sweden', value: 45 }],
+    headlines: [{ title: 'Norway news headline', link: 'https://example.test', source: 'Example' }],
+  };
   const club = {
     name: 'Benfica', cat: 'sport', key_stats: {
       kind: 'club', source: 'TheSportsDB', link: 'https://example.test',
@@ -199,7 +227,12 @@ test('country headings and match statuses can translate without changing provide
     await new Promise(setImmediate);
     return page.innerHTML;
   }
-  assert.match(await render(country), /<h1>Norway<\/h1><p data-no-i18n>country in Northern Europe<\/p>/);
+  const page = await render(country);
+  assert.match(page, /<h1>Norway<\/h1><p data-no-i18n>country in Northern Europe<\/p>/);
+  assert.match(page, /<h2 data-i18n-country>Is Norway searched more\?<\/h2>/);
+  assert.match(page, /<h2 data-i18n-country>Where do people search for Norway\?<\/h2>/);
+  assert.match(page, /<p class="lps-sub" data-i18n-country>The latest headlines that name Norway/);
+  assert.doesNotMatch(await render({ ...country, cat: 'brand' }), /data-i18n-country/);
   const matches = await render(club);
   assert.match(matches, /<b data-no-i18n>Benfica 2–1 Porto<\/b><span>Result<span data-no-i18n> · Portuguese Primeira Liga<\/span><\/span>/);
   assert.match(matches, /<b data-no-i18n>Benfica vs Porto<\/b><span>Next<span data-no-i18n> · Portuguese Primeira Liga<\/span><\/span>/);

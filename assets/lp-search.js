@@ -154,11 +154,11 @@
   });
   const langName = (l) => { try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(l); } catch { return l; } };
   const bars = (rows, label, value, suffix, flag) => `<ul class="lps-bars">${rows.map((r) => `<li>${flag ? `<img src="/assets/flags/${r.code.toLowerCase()}.svg" alt="" width="18" height="13" onerror="this.remove()">` : ''}<span${flag ? '' : ' data-no-i18n'}>${esc(label(r))}</span><i><b style="--w:${Math.max(3, value(r))}%"></b></i><em data-no-i18n>${value(r)}${suffix}</em></li>`).join('')}</ul>`;
-  function chart(months, name, extra = '') {
+  function chart(months, name, extra, countryAttr) {
     if (months.length < 3) return '';
     const max = Math.max(...months.map((m) => m.value)) || 1;
     const top = months.reduce((b, m) => (m.value > b.value ? m : b), months[0]);
-    return `<section class="lps-card lps-chart"><h2>Is ${esc(name)} searched more?</h2>
+    return `<section class="lps-card lps-chart"><h2${countryAttr}>Is ${esc(name)} searched more?</h2>
       <p class="lps-sub">Google searches worldwide, month by month. 100 = the busiest week. Most searched in <b>${chartDate(top.month, 'year')}</b>. Tap a month.</p>${extra}
       <div class="lps-cols" role="list">${months.map((m) => `<button type="button" role="listitem" class="${m === top ? 'top' : ''}" data-month="${esc(m.month)}" data-score="${esc(m.value)}" style="--h:${Math.max(2, Math.round((m.value / max) * 100))}%"><i></i><span class="lps-month-name">${chartDate(m.month, 'month')}</span><span class="lps-month-number" aria-hidden="true">${Number(m.month.slice(-2))}</span></button>`).join('')}</div>
       <p class="lps-tip" aria-live="polite">${chartTip(top.month, top.value)}</p></section>`;
@@ -204,14 +204,15 @@
   ].join('')}</div>`;
   function freeHtml(a, c) {
     const name = a.name;
+    const countryAttr = a.cat === 'country' ? ' data-i18n-country' : '';
     const img = a.country ? `<img class="lps-av flag" src="/assets/flags/${a.country.toLowerCase()}.svg" alt="" onerror="this.remove()">` : a.image ? `<img class="lps-av" src="${esc(a.image)}" alt="">` : `<span class="lps-av lps-mono" aria-hidden="true">${esc(name[0] || '?')}</span>`;
     const g = a.searches;
-    const where = a.world && a.world.length >= 2 ? `<section class="lps-card"><h2>Where do people search for ${esc(name)}?</h2><p class="lps-sub">Google searches by country, last 12 months. 100 = the country that searches it most for its size.</p>${bars(a.world, (r) => r.name, (r) => r.value, '', true)}</section>` : '';
-    const news = a.headlines && a.headlines.length ? `<section class="lps-card"><h2>What’s in the news?</h2><p class="lps-sub">The latest headlines that name ${esc(name)} (Google News).</p>
+    const where = a.world && a.world.length >= 2 ? `<section class="lps-card"><h2${countryAttr}>Where do people search for ${esc(name)}?</h2><p class="lps-sub">Google searches by country, last 12 months. 100 = the country that searches it most for its size.</p>${bars(a.world, (r) => r.name, (r) => r.value, '', true)}</section>` : '';
+    const news = a.headlines && a.headlines.length ? `<section class="lps-card"><h2>What’s in the news?</h2><p class="lps-sub"${countryAttr}>The latest headlines that name ${esc(name)} (Google News).</p>
       <ul class="lps-news" data-no-i18n>${a.headlines.map((h) => `<li><a href="${esc(h.link)}" target="_blank" rel="noopener"><b>${esc(h.title)}</b><span>${esc(h.source)}${h.day ? ` · ${dayLabel(h.day)}` : ''}</span></a></li>`).join('')}</ul></section>` : '';
     const headCard = `<section class="lps-card" style="--cat:${c.color}"><div class="lps-prof">${img}<div class="lps-who"><div class="lps-tags"><span class="lps-tag">${c.label}</span></div><h1${a.cat === 'country' ? '' : ' data-no-i18n'}>${esc(name)}</h1><p data-no-i18n>${esc(a.description)}</p>${a.website ? `<p class="lps-site"><a href="${esc(a.website)}" target="_blank" rel="noopener">Official website ↗</a></p>` : ''}</div></div></section>`;
     return `${headCard}
-      ${statsHtml(a.key_stats, c, name)}${g ? chart(g.months || [], name, searchStats(g, a.world)) : ''}${where}${news}`;
+      ${statsHtml(a.key_stats, c, name)}${g ? chart(g.months || [], name, searchStats(g, a.world), countryAttr) : ''}${where}${news}`;
   }
   // Numbers count up, bars grow, months answer a tap: small touches so the page feels alive (off with reduced motion).
   function liven() {
