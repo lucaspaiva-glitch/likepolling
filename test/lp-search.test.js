@@ -79,13 +79,14 @@ test('politicians tab and current services data-source FAQ have translations in 
     i18n.setLang(lang);
     assert.notEqual(i18n.t(politicians), politicians, lang);
     assert.notEqual(i18n.t(note), note, lang);
-    for (const label of ['Result', 'Next']) assert.notEqual(i18n.t(label), label, lang);
+    for (const label of ['Result', 'Next', 'Previous country', 'Next country']) assert.notEqual(i18n.t(label), label, lang);
     assert.notEqual(i18n.t(faq), faq, lang);
     assert.match(i18n.t(faq), /Google Trends/);
     assert.match(i18n.t(faq), /MusicBrainz/);
   }
   i18n.setLang('pt-PT');
   assert.equal(i18n.t('United States'), 'Estados Unidos');
+  assert.equal(i18n.t('Previous country'), 'País anterior');
   assert.match(politics, /<span>\$\{esc\(region\(cc\)\)\}<\/span>/);
   assert.match(politics, /aria-label="Previous country".*aria-label="Next country"/);
   assert.equal(i18n.t('Philippines'), 'Filipinas');
