@@ -700,6 +700,7 @@
     pt: { AX: 'das', CG: 'da', CY: 'do', DJ: 'do', LK: 'do' },
     'pt-PT': { AX: 'de', CG: 'do' },
   };
+  const countrySubject = (name, lang, el) => (el?.hasAttribute('data-i18n-country') ? country(name, lang) ?? name : name);
   const PATTERNS = [
     [/^As of (\d\d:\d\d) UTC$/, ["Às $1 UTC", "A las $1 UTC", "Stand $1 UTC", "На $1 UTC", "Станом на $1 UTC", "$1 UTC 기준", "$1 UTC時点", "À $1 UTC", "$1 UTC 时", "$1 UTC तक"]],
     [/^Updated (.+)$/, ["Atualizado: $1", "Actualizado: $1", "Aktualisiert: $1", "Обновлено: $1", "Оновлено: $1", "업데이트: $1", "更新：$1", "Mis à jour : $1", "更新于：$1", "अपडेट किया गया: $1"], localDate],
@@ -710,7 +711,7 @@
     [/^Metrics lookup failed: ([\s\S]*)$/, ["Falha na consulta de métricas: $1", "Falló la consulta de métricas: $1", "Abruf der Kennzahlen fehlgeschlagen: $1", "Ошибка получения метрик: $1", "Помилка отримання метрик: $1", "지표 조회 실패: $1", "指標の取得に失敗しました：$1", "La recherche de métriques a échoué : $1", "指标查询失败：$1", "मेट्रिक्स लुकअप विफल रहा: $1"]],
     [/^Bots are building (.+)’s page$/, ["Os bots estão montando a página de $1", "Los bots están armando la página de $1", "Bots bauen die Seite über $1", "Боты собирают страницу: $1", "Боти збирають сторінку: $1", "봇이 $1 페이지를 만드는 중", "ボットが$1のページを作成中", "Les bots construisent la page de $1", "机器人正在生成 $1 的页面", "बॉट $1 का पेज बना रहे हैं"]],
     [/^Finding (.+)$/, ["Procurando $1", "Buscando $1", "$1 wird gesucht", "Ищем: $1", "Шукаємо: $1", "$1 찾는 중", "$1を検索中", "Recherche de $1", "正在查找 $1", "$1 खोज रहे हैं"]],
-    [/^Is (.+) searched more\?$/, ["$1 está sendo mais buscado?", "¿Se busca más $1?", "Wird $1 mehr gesucht?", "$1 ищут чаще?", "$1 шукають частіше?", "$1 검색이 늘고 있나?", "$1の検索は増えている？", "$1 est-il plus recherché ?", "$1 的搜索量在增加吗？", "क्या $1 ज़्यादा खोजा जा रहा है?"]],
+    [/^Is (.+) searched more\?$/, ["Há mais buscas por $1?", "¿Se busca más $1?", "Wird $1 mehr gesucht?", "$1 ищут чаще?", "$1 шукають частіше?", "$1 검색이 늘고 있나?", "$1の検索は増えている？", "Le nombre de recherches pour $1 augmente-t-il ?", "$1 的搜索量在增加吗？", "क्या $1 ज़्यादा खोजा जा रहा है?"], countrySubject],
     [/^(.+)’s economy in numbers$/, ["A economia $1 em números", "La economía de $1 en cifras", "Die Wirtschaft von $1 in Zahlen", "$1: экономика в цифрах", "$1: економіка в цифрах", "숫자로 보는 $1 경제", "数字で見る$1の経済", "L'économie de $1 en chiffres", "数字看 $1 经济", "आँकड़ों में $1 की अर्थव्यवस्था"], (name, lang) => {
       const localized = country(name, lang) ?? name;
       if (lang !== 'pt' && lang !== 'pt-PT') return localized;
@@ -721,8 +722,8 @@
     [/^(.+) on the pitch$/, ["$1 em campo", "$1 en el campo", "$1 auf dem Platz", "$1 на поле", "$1 на полі", "경기장 위의 $1", "ピッチ上の$1", "$1 sur le terrain", "$1 场上表现", "मैदान पर $1"]],
     [/^(.+) in numbers$/, ["$1 em números", "$1 en cifras", "$1 in Zahlen", "$1 в цифрах", "$1 у цифрах", "숫자로 보는 $1", "数字で見る$1", "$1 en chiffres", "数字看 $1", "आँकड़ों में $1"]],
     [/^Numbers for (.+), the company that owns (.+)\. Source:$/, ["Números de $1, a empresa dona de $2. Fonte:", "Cifras de $1, la empresa propietaria de $2. Fuente:", "Zahlen für $1, das Unternehmen hinter $2. Quelle:", "Данные $1 — компании, которой принадлежит $2. Источник:", "Дані $1 — компанії, якій належить $2. Джерело:", "$2을(를) 소유한 회사 $1의 수치. 출처:", "$2を所有する企業、$1の数値。出典：", "Chiffres de $1, l'entreprise qui possède $2. Source :", "$2 的母公司 $1 的数据。来源：", "$2 की मालिक कंपनी $1 के आँकड़े। स्रोत:"]],
-    [/^Where do people search for (.+)\?$/, ["Onde as pessoas buscam $1?", "¿Dónde se busca $1?", "Wo wird nach $1 gesucht?", "Где ищут $1?", "Де шукають $1?", "$1을(를) 어디에서 검색할까?", "$1はどこで検索されている？", "Où recherche-t-on $1 ?", "哪里的人在搜索 $1？", "$1 को कहाँ खोजा जाता है?"]],
-    [/^The latest headlines that name (.+) \(Google News\)\.$/, ["As últimas manchetes que citam $1 (Google News).", "Los últimos titulares que mencionan $1 (Google News).", "Die neuesten Schlagzeilen, die $1 nennen (Google News).", "Последние заголовки, где упоминается $1 (Google News).", "Останні заголовки, де згадується $1 (Google News).", "$1을(를) 언급한 최신 헤드라인 (Google News).", "$1に触れた最新の見出し（Google News）。", "Les derniers titres qui citent $1 (Google News).", "提到 $1 的最新头条（Google 新闻）。", "$1 का नाम लेने वाली ताज़ा सुर्खियाँ (Google News)।"]],
+    [/^Where do people search for (.+)\?$/, ["Onde as pessoas buscam $1?", "¿Dónde se busca $1?", "Wo wird nach $1 gesucht?", "Где ищут $1?", "Де шукають $1?", "$1을(를) 어디에서 검색할까?", "$1はどこで検索されている？", "Où recherche-t-on $1 ?", "哪里的人在搜索 $1？", "$1 को कहाँ खोजा जाता है?"], countrySubject],
+    [/^The latest headlines that name (.+) \(Google News\)\.$/, ["As últimas manchetes que citam $1 (Google News).", "Los últimos titulares que mencionan $1 (Google News).", "Die neuesten Schlagzeilen, die $1 nennen (Google News).", "Последние заголовки, где упоминается $1 (Google News).", "Останні заголовки, де згадується $1 (Google News).", "$1을(를) 언급한 최신 헤드라인 (Google News).", "$1に触れた最新の見出し（Google News）。", "Les derniers titres qui citent $1 (Google News).", "提到 $1 的最新头条（Google 新闻）。", "$1 का नाम लेने वाली ताज़ा सुर्खियाँ (Google News)।"], countrySubject],
     [/^Graphs since 2017, saved snapshots, comparisons with similar names, a PDF presentation and an Excel file about (.+)\. No sign-up\.$/, ["Gráficos desde 2017, retratos salvos, comparações com nomes parecidos, uma apresentação em PDF e um arquivo Excel sobre $1. Sem cadastro.", "Gráficos desde 2017, instantáneas guardadas, comparaciones con nombres similares, una presentación en PDF y un archivo Excel sobre $1. Sin registro.", "Grafiken seit 2017, gespeicherte Momentaufnahmen, Vergleiche mit ähnlichen Namen, eine PDF-Präsentation und eine Excel-Datei über $1. Ohne Anmeldung.", "Графики с 2017 года, сохранённые срезы, сравнение с похожими именами, презентация в PDF и файл Excel про $1. Без регистрации.", "Графіки з 2017 року, збережені зрізи, порівняння зі схожими назвами, презентація в PDF і файл Excel про $1. Без реєстрації.", "2017년부터의 그래프, 저장된 스냅샷, 비슷한 이름과의 비교, $1에 관한 PDF 프레젠테이션과 Excel 파일. 가입 불필요.", "2017年以降のグラフ、保存されたスナップショット、似た名前との比較、$1に関するPDFプレゼン資料とExcelファイル。登録不要。", "Graphiques depuis 2017, instantanés enregistrés, comparaisons avec des noms proches, une présentation PDF et un fichier Excel sur $1. Sans inscription.", "2017 年以来的图表、已保存的快照、与相似名称的比较，以及关于 $1 的 PDF 演示文稿和 Excel 文件。无需注册。", "2017 से ग्राफ़, सहेजे गए स्नैपशॉट, मिलते-जुलते नामों से तुलना, $1 पर PDF प्रेज़ेंटेशन और Excel फ़ाइल। साइन-अप की ज़रूरत नहीं।"]],
     [/^Full history of (.+)$/, ["Histórico completo de $1", "Historial completo de $1", "Ganzer Verlauf von $1", "Вся история: $1", "Уся історія: $1", "$1 전체 기록", "$1の全履歴", "Historique complet de $1", "$1 的完整历史", "$1 का पूरा इतिहास"]],
     [/^its busiest week of the year: (.+)× a normal week$/, ["sua semana mais movimentada do ano: $1× uma semana normal", "su semana de más búsquedas del año: $1× una semana normal", "seine stärkste Woche des Jahres: $1× eine normale Woche", "самая активная неделя года: в $1 раза больше обычной", "найактивніший тиждень року: у $1 раза більше звичайного", "올해 가장 많이 검색된 주: 평소의 $1배", "今年最も検索された週：通常の$1倍", "sa semaine la plus active de l'année : $1× une semaine normale", "全年搜索最多的一周：平常的 $1 倍", "साल का सबसे व्यस्त हफ़्ता: आम हफ़्ते का $1 गुना"]],
@@ -854,7 +855,7 @@
     "Loading": "A carregar",
     "^Bots are building (.+)’s page$": "Os bots estão a construir a página de $1",
     "^Finding (.+)$": "A procurar $1",
-    "^Is (.+) searched more\\?$": "$1 está a ser mais pesquisado?",
+    "^Is (.+) searched more\\?$": "Há mais pesquisas por $1?",
     "^Numbers for (.+), the company that owns (.+)\\. Source:$": "Números de $1, a empresa que detém $2. Fonte:",
     "^Where do people search for (.+)\\?$": "Onde as pessoas pesquisam $1?",
     "^The latest headlines that name (.+) \\(Google News\\)\\.$": "Os últimos títulos que referem $1 (Google News).",
@@ -938,7 +939,7 @@
     let out = DICT[core] ? col(DICT[core], core, lang) : null;
     if (out == null) for (const [re, t, fn] of PATTERNS) {
       const m = core.match(re);
-      if (m) { out = col(t, re.source, lang).replace(/\$(\d)/g, (_, i) => (i === '1' && fn ? fn(m[1], lang) : m[i] ?? '')); break; }
+      if (m) { out = col(t, re.source, lang).replace(/\$(\d)/g, (_, i) => (i === '1' && fn ? fn(m[1], lang, el) : m[i] ?? '')); break; }
     }
     if (out == null) { const m = core.match(/^(.+?)(:?)$/); const c = m && country(m[1], lang); if (c) out = c + m[2]; }
     return out == null ? null : lead + out + trail;
