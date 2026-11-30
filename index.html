@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Like Polling | Human + AI analytics for what the world watches</title>
-  <meta name="description" content="Free, plain-language public data on 14 countries, saved every day: what people watch on YouTube, top news, Google searches, Wikipedia, Michelin-starred restaurants and new AI projects. Paid reports for brands and marketers.">
+  <meta name="description" content="Free, plain-language public data on 14 countries, saved every day: what people watch on YouTube, top news, Google searches, Wikipedia, trending food videos and new AI projects. Paid reports for brands and marketers.">
   <meta property="og:title" content="Like Polling · Human + AI analytics for what the world watches">
   <meta property="og:description" content="What 14 countries watch, search and read, in plain words and saved every day. Free data, paid reports.">
   <meta property="og:url" content="https://www.likepolling.com/">
@@ -752,10 +752,10 @@
       .wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-lead :is(.nw-read, .nw-rail) { display: none; }
       .wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-lead .nw-hl { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 20px; line-height: 1.25; letter-spacing: 0; }
       .wrap:has(> #yt-trending:not([hidden])) > #yt-music { grid-column: 1; grid-row: 3; }
-      .wrap:has(> #yt-trending:not([hidden])) > :is(#fashion, #ai-age, #restaurants, .nw-credits, #news-wire, #ai-builders, #edu) { grid-column: 1 / -1; margin: 0 0 36px; }
+      .wrap:has(> #yt-trending:not([hidden])) > :is(#fashion, #ai-age, #food, .nw-credits, #news-wire, #ai-builders, #edu) { grid-column: 1 / -1; margin: 0 0 36px; }
       .wrap:has(> #yt-trending:not([hidden])) > #fashion { grid-row: 4; }
       .wrap:has(> #yt-trending:not([hidden])) > #ai-age { grid-row: 7; }
-      .wrap:has(> #yt-trending:not([hidden])) > #restaurants { grid-row: 10; }
+      .wrap:has(> #yt-trending:not([hidden])) > #food { grid-row: 10; }
       .wrap:has(> #yt-trending:not([hidden])) > .nw-credits { grid-row: 5; }
       .wrap:has(> #yt-trending:not([hidden])) > #news-wire { grid-row: 6; }
       .wrap:has(> #yt-trending:not([hidden])) > #ai-builders { grid-row: 9; }
@@ -790,7 +790,7 @@
     <section class="ytt" id="yt-trending" aria-label="YouTube Trending: most popular videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
     <section class="ymu" id="yt-music" aria-label="YouTube Music: most popular music videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
     <section id="fashion" aria-label="Fashion: fashion videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
-    <section id="restaurants" aria-label="Restaurants: Michelin-starred restaurants in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
+    <section id="food" aria-label="Food: trending food videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
     <section id="news-wire" aria-label="Creator News: headlines about YouTube and creators" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
     <section id="edu" aria-label="Education: learning videos and subjects in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
     <section id="ai-builders" aria-label="AI Builders: new AI projects on GitHub, every week" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
@@ -1557,7 +1557,6 @@ ENERGY</div>
   <script src="/assets/chart-tabs.js" defer></script>
   <script src="/assets/education-widget.js" defer></script>
   <script src="/assets/fashion-widget.js" defer></script>
-  <script src="/assets/restaurants-widget.js" defer></script>
   <script src="/assets/ai-widget.js" defer></script>
   <script src="/assets/ai-builders-widget.js" defer></script>
   <script src="/assets/news-wire-widget.js" defer></script>

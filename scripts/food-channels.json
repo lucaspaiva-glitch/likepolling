@@ -1,0 +1,465 @@
+{
+ "US": [
+  {
+   "id": "UCMyOj6fhvKFMjxUCp3b_3gA",
+   "name": "Nick DiGiovanni",
+   "handle": "@NickDiGiovanni"
+  },
+  {
+   "id": "UChBEbMKI1eCcejTtmI32UEw",
+   "name": "Joshua Weissman",
+   "handle": "@JoshuaWeissman"
+  },
+  {
+   "id": "UCbpMy0Fg74eXXkvxJrtEn3w",
+   "name": "Bon Appétit",
+   "handle": "@bonappetit"
+  },
+  {
+   "id": "UCXGR70CkW_pXb8n52LzCCRw",
+   "name": "Mythical Kitchen",
+   "handle": "@mythicalkitchen"
+  },
+  {
+   "id": "UC4tAgeVdaNB5vD_mBoxg50w",
+   "name": "Allrecipes",
+   "handle": "@allrecipes"
+  },
+  {
+   "id": "UC8Y-jrV8oR3s2Ix4viDkZtA",
+   "name": "Food Network",
+   "handle": "@foodnetwork"
+  },
+  {
+   "id": "UC1rIOwTqDuWkFj87HZYRFOg",
+   "name": "NYT Cooking",
+   "handle": "@NYTCooking"
+  }
+ ],
+ "GB": [
+  {
+   "id": "UCIEv3lZ_tNXHzL3ox-_uUGQ",
+   "name": "Gordon Ramsay",
+   "handle": "@gordonramsay"
+  },
+  {
+   "id": "UCpSgg_ECBj25s9moCDfSTsA",
+   "name": "Jamie Oliver",
+   "handle": "@jamieoliver"
+  },
+  {
+   "id": "UCfyehHM_eo4g5JUyWmms2LA",
+   "name": "Sorted Food",
+   "handle": "@SortedFood"
+  },
+  {
+   "id": "UC1VkNUPA6ieOuwXmk4SSJZw",
+   "name": "Food with Chetna",
+   "handle": "@FoodwithChetna"
+  },
+  {
+   "id": "UCZh_x46-uGGM7PN4Nrq1-bQ",
+   "name": "Mob - The weekly cooking app",
+   "handle": "@mobkitchen"
+  },
+  {
+   "id": "UCm_k-dtiNNeGQq1NrJKdZGA",
+   "name": "Tasty UK",
+   "handle": "@Tasty_UK"
+  }
+ ],
+ "BR": [
+  {
+   "id": "UCF5WzS-iBJRfp_EcFI-GT1w",
+   "name": "Receitas de Pai",
+   "handle": "@ReceitasdePai"
+  },
+  {
+   "id": "UCRbXS1MKrZ55Vm5G9336BKw",
+   "name": "Receitas Da Cris",
+   "handle": "@receitasdacris"
+  },
+  {
+   "id": "UCh8qpZhEwzejZ55cajXimqQ",
+   "name": "Ana Maria Brogui",
+   "handle": "@anamariabrogui"
+  },
+  {
+   "id": "UCyWjZRvcqvzc8Fkd9czV9vQ",
+   "name": "Paola Carosella",
+   "handle": "@paolacarosella"
+  },
+  {
+   "id": "UCr-FSSGzeh9Q9iuQWDhW_gQ",
+   "name": "Receitas",
+   "handle": "@receitas"
+  },
+  {
+   "id": "UCfSPnAlDUTiIOAvNOI-a4yQ",
+   "name": "Panelinha",
+   "handle": "@panelinha"
+  },
+  {
+   "id": "UCBuP6FLScLbgTEUWP0wmI3A",
+   "name": "TudoGostoso",
+   "handle": "@tudogostoso"
+  }
+ ],
+ "PT": [
+  {
+   "id": "UCEbdOU_anhXzkUTcxAUkOQw",
+   "name": "Nelson Sousa",
+   "handle": "@NelsonSousaReceitas"
+  },
+  {
+   "id": "UCjRoh6TaGixDY7-5h0kGPDA",
+   "name": "Casa Portuguesa",
+   "handle": "@casaportuguesa"
+  },
+  {
+   "id": "UCMlPmrt1V19DKmlbRYbT7tg",
+   "name": "TeleCulinária",
+   "handle": "@TeleCulinária-g8t"
+  },
+  {
+   "id": "UCQsv1xHocEAPjVdOyhRiKXQ",
+   "name": "Receitas Vovó Zuzu",
+   "handle": "@receitasvovozuzu"
+  },
+  {
+   "id": "UCZ9agbZ3JB6rTOrmNNgPIjw",
+   "name": "As Receitas de Portugal",
+   "handle": "@AsReceitasdePortugal"
+  }
+ ],
+ "ES": [
+  {
+   "id": "UCucNB6GOncGkTMB55ZrjYvg",
+   "name": "Recetas de Esbieta",
+   "handle": "@Recetasdeesbieta"
+  },
+  {
+   "id": "UCqOaagJHEeWUppjrxypOZuA",
+   "name": "Gustillos Recetas",
+   "handle": "@GustillosRecetas"
+  },
+  {
+   "id": "UC2NH6WjEo09K7c7xoQA8tWw",
+   "name": "Las Recetas & Trucos de Anna",
+   "handle": "@lasrecetasytrucosdeanna"
+  },
+  {
+   "id": "UCaDu8-NeMEDCZQy5hIktUOg",
+   "name": "Recetas De Cocina y Màs Con María Oxoa",
+   "handle": "@recetasdecocinaymas"
+  },
+  {
+   "id": "UCP-BSEjlV-EQ9vl2DFLuHUg",
+   "name": "Kari Receta",
+   "handle": "@KariReceta"
+  },
+  {
+   "id": "UCuCUnsqKY2Fb7vrAgqzWObg",
+   "name": "Truco Recetas | Recetas fáciles",
+   "handle": "@trucorecetas"
+  },
+  {
+   "id": "UCU86bnOawv60AYZYauqFsdg",
+   "name": "Cooking Recipes | JRF Chef",
+   "handle": "@JRFChef"
+  }
+ ],
+ "MX": [
+  {
+   "id": "UCVZsY1CF9VwLTKgs9YLQkXw",
+   "name": "Jauja Cocina Mexicana",
+   "handle": "@JaujaCocinaMexicana"
+  },
+  {
+   "id": "UCJjyyWFwUIOfKhb35WgCqVg",
+   "name": "De mi Rancho a Tu Cocina",
+   "handle": "@DemiRanchoaTuCocina"
+  },
+  {
+   "id": "UC2_z4Qr89l510_kajfPE-iA",
+   "name": "kiwilimón",
+   "handle": "@kiwilimon"
+  },
+  {
+   "id": "UCAlzg-8Qcmmj4QYE_a2_Gag",
+   "name": "Riquísimo Cocina Mexicana",
+   "handle": "@RiquisimoCocinaMexicana"
+  },
+  {
+   "id": "UCbhkhvERpaXkp1ltYzrhS9A",
+   "name": "Mire y sus recetas Comida Mexicana",
+   "handle": "@mireysusrecetas"
+  }
+ ],
+ "FR": [
+  {
+   "id": "UCBbVof4rmlPeIGG-rd8xD7g",
+   "name": "One day One recipe",
+   "handle": "@UnjourUnerecettekatyseats"
+  },
+  {
+   "id": "UCgCEqjKOabA2_IvZ-agkQCQ",
+   "name": "Hervé Cuisine",
+   "handle": "@hervecuisine"
+  },
+  {
+   "id": "UCmKCpHH5ATFMURHTRC2jLyA",
+   "name": "Marmiton",
+   "handle": "@marmiton"
+  },
+  {
+   "id": "UC7gnE1bBnH7FCJE_MFgVrzg",
+   "name": "Ina Les Recettes Vintage",
+   "handle": "@InaLesRecettesVintage"
+  },
+  {
+   "id": "UC4Jb1G4MOrJR8SBqbewIreQ",
+   "name": "Easy Recipes",
+   "handle": "@MesRecettesRapides"
+  }
+ ],
+ "DE": [
+  {
+   "id": "UCPNqPbXJHMvrH3NwRKKR5IQ",
+   "name": "Sallys Welt",
+   "handle": "@SallysWelt"
+  },
+  {
+   "id": "UCGNuHc3p2V4OSr1VbvCCwvg",
+   "name": "Alle Rezepte",
+   "handle": "@allerezepte"
+  },
+  {
+   "id": "UCEqT0KhLPoPt6tn-0mRHHsw",
+   "name": "CALLEkocht - Grandma's Recipes",
+   "handle": "@CALLEkocht"
+  },
+  {
+   "id": "UCzo3zsiFpcxMrNaOOFgkFsw",
+   "name": "Einfache Rezepte von Elena",
+   "handle": "@EinfacheRezeptevonElena"
+  },
+  {
+   "id": "UC0OcMVmcGhW0pf5diXEgheA",
+   "name": "Chefkoch",
+   "handle": "@chefkoch"
+  },
+  {
+   "id": "UCpAoI5d5sBauYrcBlS1G7yg",
+   "name": "Marias Rezepte",
+   "handle": "@mariasrezepte"
+  }
+ ],
+ "JP": [
+  {
+   "id": "UCW01sMEVYQdhcvkrhbxdBpw",
+   "name": "料理研究家リュウジのバズレシピ",
+   "handle": "@ryuji825"
+  },
+  {
+   "id": "UC3p5OTQsMEnmZktWUkw_Y0A",
+   "name": "Koh Kentetsu Kitchen【料理研究家コウケンテツ公式チャンネル】",
+   "handle": "@kohkentetsukitchen"
+  },
+  {
+   "id": "UCE40kwov-UdhGikwAowjAAQ",
+   "name": "Kurashiru ",
+   "handle": "@kurashiru"
+  },
+  {
+   "id": "UC4YYMfsqUrejYXKnV--BydQ",
+   "name": "デリッシュキッチン",
+   "handle": "@delishkitchen_tv"
+  },
+  {
+   "id": "UCUUxKULnB5rfH-sRXH6I7QQ",
+   "name": "Tassin Shima",
+   "handle": "@タサン志麻"
+  },
+  {
+   "id": "UCVJbSiY1eJQrU48ifox2vbA",
+   "name": "野﨑洋光のおうち和食",
+   "handle": "@nozaki_hiromitsu"
+  },
+  {
+   "id": "UC0aYTKOmcdvER5gd5hxxIEg",
+   "name": "簡単レシピ🤍東京OLむむちゃん",
+   "handle": "@channel_mumumu"
+  }
+ ],
+ "KR": [
+  {
+   "id": "UCyn-K7rZLXjGl7VXGweIlcA",
+   "name": "백종원 PAIK JONG WON",
+   "handle": "@paik_jongwon"
+  },
+  {
+   "id": "UC4Icothd_W0M7jRzNyAszoA",
+   "name": "food radio",
+   "handle": "@food_radio"
+  },
+  {
+   "id": "UCKA_6r3CWC76x_EaFO6jsPA",
+   "name": "10000recipes",
+   "handle": "@만개의레시피"
+  },
+  {
+   "id": "UCjeFmKMYYd1L9Glf-itT-Fg",
+   "name": "일등감의 쉬운 레시피",
+   "handle": "@일등감의쉬운레시피"
+  },
+  {
+   "id": "UCf3956PKvZ5H0Ul6vABDo4A",
+   "name": "알토란 - 집밥 레시피",
+   "handle": "@Recipe_MBN"
+  },
+  {
+   "id": "UC7NxEL116K3KZjQYNr1eXHg",
+   "name": "YoriTV",
+   "handle": "@YoriTVc"
+  },
+  {
+   "id": "UCYQLDgb9v-3QUktWm8OgJ6Q",
+   "name": "요레시피",
+   "handle": "@요레시피"
+  }
+ ],
+ "RU": [
+  {
+   "id": "UCOJf39BZ-T8DVRqflg5enGw",
+   "name": "Коллекция Рецептов",
+   "handle": "@DinaRecipes"
+  },
+  {
+   "id": "UCpXsZ0ntv2szSaG3LzWI6OA",
+   "name": "Рецепты в гостях у Вани",
+   "handle": "@IvanKas"
+  },
+  {
+   "id": "UCHQ_lZkc7M8e7cdjmkATJXw",
+   "name": "Мамины рецепты",
+   "handle": "@Маминырецепты"
+  },
+  {
+   "id": "UCgD50RIzWGsJCq51-9jDl5g",
+   "name": "Vika-Simple Recipes",
+   "handle": "@vikarecept"
+  },
+  {
+   "id": "UCvTw41_Ry287se9Rircvydw",
+   "name": "Рецепты | Сабина Сарыева",
+   "handle": "@foodblog_sabina"
+  },
+  {
+   "id": "UCurLuJnkvZQqFvpBsZ3aOMw",
+   "name": "РЕЦЕПТЫ / ВИКТОРИЯ КУЗЬМИЧ",
+   "handle": "@viktoriyakuzmich"
+  }
+ ],
+ "UA": [
+  {
+   "id": "UCOwSGE6dKqhuxKN2j8OYDLg",
+   "name": "NATALIE'S RECIPES",
+   "handle": "@RECIPESNATALI"
+  },
+  {
+   "id": "UCh6Pbd8waSQ0TNO3xCLy8hg",
+   "name": "Yevhen Klopotenko",
+   "handle": "@klopotenko"
+  },
+  {
+   "id": "UCY_YJvRHfdSlJ9xlVBoONfA",
+   "name": "Culinary recipes from Nadia",
+   "handle": "@Nadia_recipes"
+  },
+  {
+   "id": "UCkHpurxhRTEWI6HzBlF5slQ",
+   "name": "Прості Рецепти з Юлією Шевчук",
+   "handle": "@prostirecepti"
+  },
+  {
+   "id": "UCpQ0Ehr9mqUWjPtiTtFsfoQ",
+   "name": "Рецепти Вікторії Козіної",
+   "handle": "@Рецепти-Козіної"
+  },
+  {
+   "id": "UCrAmUDbY5h-Squi3s6l5Brw",
+   "name": "Ukrainian recipes",
+   "handle": "@RetseptyUA"
+  }
+ ],
+ "IN": [
+  {
+   "id": "UCgoxyzvouZM-tCgsYzrYtyg",
+   "name": "NishaMadhulika",
+   "handle": "@nishamadhulika"
+  },
+  {
+   "id": "UCChqsCRFePrP2X897iQkyAA",
+   "name": "Kabita's Kitchen",
+   "handle": "@KabitasKitchen"
+  },
+  {
+   "id": "UCEHCDn_BBnk3uTK1M64ptyw",
+   "name": "Chef Ranveer Brar",
+   "handle": "@RanveerBrar"
+  },
+  {
+   "id": "UCe2JAC5FUfbxLCfAvBWmNJA",
+   "name": "Your Food Lab",
+   "handle": "@YourFoodLab"
+  },
+  {
+   "id": "UCBSwcEOp0PMwhvE6FVjgITw",
+   "name": "Vismai Food",
+   "handle": "@VismaiFood"
+  },
+  {
+   "id": "UCGcIY56ttR9rNmP-nXNf12A",
+   "name": "Hebbars Kitchen",
+   "handle": "@HebbarsKitchen"
+  }
+ ],
+ "CN": [
+  {
+   "id": "UCoC47do520os_4DBMEFGg4A",
+   "name": "李子柒 Liziqi",
+   "handle": "@cnliziqi"
+  },
+  {
+   "id": "UCr90FXGOO8nAE9B6FAUeTNA",
+   "name": "MASA's Cooking ABC",
+   "handle": "@masacooking"
+  },
+  {
+   "id": "UC9GWGixPba8RZCrz7YdTGWw",
+   "name": "Sister Ma's Food Diary",
+   "handle": "@majiemeishiji-b1d"
+  },
+  {
+   "id": "UCJFlFWwC4cn3SBsIV_cjuFA",
+   "name": "Xiaohua Delicious Food",
+   "handle": "@小畫美食"
+  },
+  {
+   "id": "UCcqUd7aLBVN4DX9lminW_ww",
+   "name": "Dianxi Xiaoge(滇西小哥)",
+   "handle": "@dianxi_xiaoge"
+  },
+  {
+   "id": "UC3psFXixOSzxSHQ2dvzZIuQ",
+   "name": "美食做法",
+   "handle": "@imeishi"
+  },
+  {
+   "id": "UCGhLTa2WPbfSyexW2NqZNNQ",
+   "name": "Gabaomom Cuisine",
+   "handle": "@gabaomomcuisine"
+  }
+ ]
+}

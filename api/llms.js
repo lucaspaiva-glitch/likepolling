@@ -53,7 +53,7 @@ const en = (r) => (r.title_tr && r.title_tr.en && r.title_tr.en !== r.title ? r.
 const md = (s) => String(s ?? '').replace(/\s+/g, ' ').replace(/([\[\]|*_`])/g, '\\$1').trim();
 
 const ABOUT = [
-  'Like Polling (likepolling.com) gathers public information about 14 countries and keeps a daily history: what people watch on YouTube (live viewer estimates, YouTube Trending videos, YouTube Music, education and fashion videos), the top news headlines, Google searches, most-read Wikipedia pages, Michelin-starred restaurants and new AI projects on GitHub.',
+  'Like Polling (likepolling.com) gathers public information about 14 countries and keeps a daily history: what people watch on YouTube (live viewer estimates, YouTube Trending videos, YouTube Music, education and fashion videos), the top news headlines, Google searches, most-read Wikipedia pages, trending food videos and new AI projects on GitHub.',
   'All data is free to read and cite. Please credit "Like Polling (likepolling.com)".',
 ];
 const SECTIONS = [
@@ -64,7 +64,7 @@ const SECTIONS = [
   ['Fashion Index', 'the fastest-growing recent VIDEOS from the fashion magazine, brand and fashion week channels Like Polling tracks in each country.'],
   ['Education topics', 'the subjects people are learning about on YouTube and reading about in the news in each country.'],
   ['Estimated people watching YouTube', 'a modelled estimate of how many people are watching YouTube right now in each country.'],
-  ['Restaurants', 'Michelin-starred restaurants in 7 countries, from Wikidata open data, refreshed weekly. Closed restaurants are left out. Not an official Michelin list.'],
+  ['Food Index', 'the fastest-growing recent VIDEOS from the cooking and recipe channels Like Polling tracks in each country.'],
   ['AI Builders', 'the 10 most-starred new AI projects on GitHub each week, and new GitHub accounts per country.'],
 ];
 const METHOD = [
@@ -72,7 +72,7 @@ const METHOD = [
   'Trending and Music: YouTube Data API "most popular" charts per country, refreshed hourly. Views are YouTube\'s public counts at fetch time.',
   'World News headlines: top stories from each country\'s Google News edition. Education topics: recent videos from education channels plus local news, grouped into subjects with Google Gemini (AI).',
   'Fashion Index: tracked fashion channels\' uploads from the last 30 days, ranked by views per hour; Portugal follows the Italian, Spanish, French and UK channels.',
-  'Restaurants: Wikidata restaurants holding a current Michelin star, refreshed weekly. One is left out when Wikidata records a closing date or its English Wikipedia page describes it in the past tense. Wikidata can lag behind the latest guide, and its US list is incomplete.',
+  'Food Index: tracked cooking and recipe channels\' uploads from the last 30 days, ranked by views per hour.',
   'AI Builders: GitHub search API, weekly. Top projects are new AI repositories ranked by stars; new developers per country count only accounts that name a country in their profile.',
 ];
 const LINKS = [

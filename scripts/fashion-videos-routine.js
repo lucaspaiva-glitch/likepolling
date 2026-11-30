@@ -33,7 +33,7 @@ function rankCountry(list, fresh) {
 }
 
 async function run(env = process.env, deps = {}) {
-  deps = { fetch: deps.fetch || fetch, sleep: deps.sleep || defaultSleep, log: deps.log || console.log, now: deps.now || Date.now, channels: deps.channels || CHANNELS };
+  deps = { fetch: deps.fetch || fetch, sleep: deps.sleep || defaultSleep, log: deps.log || console.log, now: deps.now || Date.now, channels: deps.channels || CHANNELS, follows: deps.follows || FOLLOWS, rpc: deps.rpc || 'replace_fashion_videos', label: deps.label || 'fashion' };
   const missing = ['YOUTUBE_API_KEY', 'SUPABASE_URL', 'SUPABASE_KEY'].filter((k) => !env[k]);
   if (missing.length) throw new Error(`Missing env vars: ${missing.join(', ')}`);
   const now = deps.now();
@@ -66,17 +66,17 @@ async function run(env = process.env, deps = {}) {
     }
   }
   for (const cc of broken) delete recent[cc];
-  for (const [cc, from] of Object.entries(FOLLOWS)) {
+  for (const [cc, from] of Object.entries(deps.follows)) {
     if (from.some((f) => broken.has(f))) continue;
     const list = from.flatMap((f) => recent[f] || []).map((v) => ({ ...v, country_code: cc }));
     if (list.length) recent[cc] = list;
   }
   const countries = Object.keys(recent);
-  if (!countries.length) throw new Error(`No fashion videos fetched (${failed.map((f) => `${f.channel}: ${f.error}`).join('; ') || 'no recent uploads'})`);
+  if (!countries.length) throw new Error(`No ${deps.label} videos fetched (${failed.map((f) => `${f.channel}: ${f.error}`).join('; ') || 'no recent uploads'})`);
   const videos = countries.flatMap((cc) => rankCountry(recent[cc], fresh));
 
   const written = await fetchJson(
-    `${env.SUPABASE_URL}/rest/v1/rpc/replace_fashion_videos`,
+    `${env.SUPABASE_URL}/rest/v1/rpc/${deps.rpc}`,
     { method: 'POST', headers: { apikey: env.SUPABASE_KEY, Authorization: `Bearer ${env.SUPABASE_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ videos }) },
     deps
   );

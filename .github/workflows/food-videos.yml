@@ -1,25 +1,28 @@
-name: Restaurants memory
+name: Food Videos
 
 on:
   schedule:
-    - cron: '23 6 * * 1' # weekly, Monday
+    - cron: '17 1,13 * * *' # twice a day (UTC), off the top of the hour
   workflow_dispatch:
 
 concurrency:
-  group: restaurants-memory
+  group: food-videos
   cancel-in-progress: false
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - name: Save Michelin-starred restaurants from Wikidata
+      - name: Install dependencies
+        run: npm ci --omit=dev
+      - name: Refresh food_videos
         env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
-        run: node scripts/restaurants-routine.js
+        run: node scripts/food-videos-routine.js
