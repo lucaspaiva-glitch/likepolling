@@ -1,7 +1,7 @@
 // World News Wire: Google News "Top stories" for each Trending Index country, in
 // Google News' own order and the country's language, with each article's own
 // preview image. Writes public.news_world through the service-role RPC
-// replace_news_world. Run hourly by .github/workflows/news-world.yml.
+// replace_news_world. Run every 6 hours by .github/workflows/news-world.yml.
 const { parseItems, fetchText, imageFor, descriptionFor } = require('./news-wire-routine');
 
 const TOP_N = 30;
