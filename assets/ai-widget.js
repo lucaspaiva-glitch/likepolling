@@ -1,5 +1,5 @@
 // "Who am I in the age of AI?": real headlines about people using AI for good (medicine, work,
-// creativity, everyday life) from each country, in the site language. Filled twice a day by
+// creativity, everyday life) from each country, in the site language. Filled once a day by
 // scripts/news-ai-routine.js (Google News + a Gemini check and translation).
 //   <section id="ai-age" data-supabase-url="…" data-supabase-key="sb_publishable_…"></section>
 // Reads public.news_ai with the publishable key. Hides itself if there is no data.

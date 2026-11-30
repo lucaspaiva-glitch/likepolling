@@ -3,7 +3,7 @@
 // Gemini translates each headline and sorts it (title_tr.ai) into how people use AI for good:
 // medicine, work, creativity, life, or "none" (not mainly about that: risks, scandals,
 // markets, product ads, politics). The site shows only the four kinds. Writes public.news_ai
-// through the service-role RPC replace_news_ai. Run twice a day by .github/workflows/news-ai.yml.
+// through the service-role RPC replace_news_ai. Run once a day by .github/workflows/news-ai.yml.
 const { run: runNews, EDITIONS, WORLD, PHOTO_TARGET } = require('./news-world-routine');
 
 // Google News search term for "artificial intelligence" in each edition's language.

@@ -2,7 +2,7 @@ name: Who am I in the age of AI?
 
 on:
   schedule:
-    - cron: '50 0,12 * * *' # twice a day, after Fashion News
+    - cron: '50 0 * * *' # once a day, after Fashion News
   workflow_dispatch:
 
 concurrency:
