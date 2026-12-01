@@ -1,7 +1,8 @@
 name: Who am I in the age of AI?
 
 on:
-  # Hourly Workflow Keeper dispatches once a day, after Fashion News.
+  schedule:
+    - cron: '50 0 * * *' # once a day, after Fashion News
   workflow_dispatch:
 
 concurrency:
