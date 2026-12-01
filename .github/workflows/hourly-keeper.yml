@@ -1,9 +1,7 @@
 name: Hourly Workflow Keeper
 
-# GitHub often drops scheduled runs of busy hourly crons (Trending, Music and
-# Creator News ran only 3-4 times a day). This job stays alive for ~5.5 hours,
-# dispatches any of those workflows whose last run is over 65 minutes old (so an on-time cron run is never doubled), and
-# then re-dispatches itself. The 4-hourly schedule restarts it if the chain breaks.
+# Keep refreshes moving when GitHub delays or drops a cron event. The four-hour
+# schedule restarts the dispatch loop if the self-dispatch chain breaks.
 
 on:
   schedule:
@@ -11,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/hourly-keeper.yml']
+    paths: ['.github/workflows/hourly-keeper.yml', 'scripts/hourly-keeper.sh']
 
 permissions:
   actions: write
@@ -23,32 +21,18 @@ concurrency:
 
 jobs:
   keep:
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 345
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Dispatch overdue hourly workflows
-        run: |
-          set -u
-          end=$(( $(date +%s) + 330 * 60 ))
-          while [ "$(date +%s)" -lt "$end" ]; do
-            for wf in trending.yml music-chart.yml news-wire.yml; do
-              last=$(gh run list -w "$wf" -L 1 --json createdAt,status -q '.[0] | "\(.createdAt) \(.status)"' || true)
-              created=${last%% *}
-              status=${last##* }
-              age=999999
-              if [ -n "$created" ] && [ "$created" != "null" ] && ts=$(date -d "$created" +%s 2>/dev/null); then
-                age=$(( $(date +%s) - ts ))
-              fi
-              if [ "$status" != "queued" ] && [ "$status" != "in_progress" ] && [ "$age" -gt 3900 ]; then
-                echo "$(date -u +%H:%M) $wf last run ${age}s ago; dispatching"
-                gh workflow run "$wf" || echo "dispatch of $wf failed"
-              fi
-            done
-            sleep 300
-          done
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Dispatch overdue workflows
+        run: bash scripts/hourly-keeper.sh
       - name: Restart the keeper
         if: always()
         run: gh workflow run hourly-keeper.yml

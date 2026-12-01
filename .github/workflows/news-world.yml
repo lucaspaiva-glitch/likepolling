@@ -1,9 +1,7 @@
 name: World News Wire
 
 on:
-  schedule:
-    # Every 6 hours (UTC). Off the hour because GitHub delays :00 schedules the most.
-    - cron: '17 */6 * * *'
+  # Hourly Workflow Keeper dispatches on the six-hour UTC cadence.
   workflow_dispatch:
 
 concurrency:

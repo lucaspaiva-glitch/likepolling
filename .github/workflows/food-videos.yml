@@ -1,8 +1,7 @@
 name: Food Videos
 
 on:
-  schedule:
-    - cron: '17 1,13 * * *' # twice a day (UTC), off the top of the hour
+  # Hourly Workflow Keeper dispatches twice a day (UTC).
   workflow_dispatch:
 
 concurrency:
