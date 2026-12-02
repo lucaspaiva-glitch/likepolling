@@ -2,23 +2,23 @@
 set -u
 
 dispatch_if_due() {
-  local wf=$1 now=$2 interval=$3 offset=${4:-} last created status ts slot min_age=$3
-  if ! last=$(gh run list -w "$wf" --branch "$GITHUB_REF_NAME" -L 1 --json createdAt,status \
-    -q '.[] | "\(.createdAt) \(.status)"'); then
+  local wf=$1 now=$2 interval=$3 offset=${4:-} last timestamp status ts slot time_field=createdAt
+  if [ -n "$offset" ]; then time_field=startedAt; fi
+  if ! last=$(gh run list -w "$wf" --branch "$GITHUB_REF_NAME" -L 1 --json "$time_field,status" \
+    -q ".[] | \"\(.$time_field) \(.status)\""); then
     echo "Could not check last run of $wf; not dispatching"
     return
   fi
   if [ -n "$last" ]; then
-    read -r created status <<< "$last"
+    read -r timestamp status <<< "$last"
     [ "$status" = completed ] || return 0
-    ts=$(date -d "$created" +%s) || return 0
+    ts=$(date -d "$timestamp" +%s) || return 0
     if [ -n "$offset" ]; then
       slot=$(( now - (now - offset) % interval ))
       (( ts < slot )) || return 0
-      # A five-minute poll can start either side of the previous poll's delay.
-      min_age=$(( interval - 300 ))
+    else
+      (( now - ts >= interval )) || return 0
     fi
-    (( now - ts >= min_age )) || return 0
   fi
 
   echo "$(date -u +%H:%M) $wf due; dispatching"

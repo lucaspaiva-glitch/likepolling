@@ -12,6 +12,10 @@ const tick = (now, world = '', ai = '', food = '') => execFileSync('bash', ['-c'
       'run list')
         [ "$5 $6" = '--branch main' ] || return 2
         case "$4" in
+          news-world.yml|news-ai.yml|food-videos.yml) [ "\${10}" = 'startedAt,status' ] || return 2 ;;
+          *) [ "\${10}" = 'createdAt,status' ] || return 2 ;;
+        esac
+        case "$4" in
           news-world.yml) [ "$world" != 'api-error' ] && printf '%s' "$world" ;;
           news-ai.yml) printf '%s' "$ai" ;;
           food-videos.yml) printf '%s' "$food" ;;
@@ -33,9 +37,14 @@ test('dispatches overdue World, AI, and Food refreshes on main', () => {
   ['news-world.yml', 'news-ai.yml', 'food-videos.yml']);
 });
 
-test('does not re-dispatch inside a UTC slot or while a late run is still recent', () => {
+test('dispatches at a new UTC slot even when the previous run was late', () => {
   assert.deepEqual(tick('2026-12-01T13:20:00Z', '2026-12-01T12:18:00Z completed',
-    '2026-12-01T00:47:00Z completed', '2026-12-01T12:55:00Z completed'), []);
+    '2026-12-01T00:47:00Z completed', '2026-12-01T12:55:00Z completed'), ['news-ai.yml', 'food-videos.yml']);
+  assert.deepEqual(tick('2026-12-02T06:17:00Z', '2026-12-02T02:23:52Z completed',
+    '2026-12-01T16:43:42Z completed', '2026-12-02T01:17:00Z completed'), ['news-world.yml', 'news-ai.yml']);
+});
+
+test('does not re-dispatch after a run at or after the most recent UTC slot', () => {
   assert.deepEqual(tick('2026-12-01T06:16:00Z', '2026-12-01T00:17:00Z completed',
     '2026-12-01T00:55:00Z completed', '2026-12-01T01:20:00Z completed'), []);
   assert.deepEqual(tick('2026-12-01T00:49:00Z', '2026-12-01T00:17:00Z completed',
