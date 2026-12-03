@@ -78,8 +78,12 @@
     }, 120);
   };
   const loaded = () => clearInterval(loadTimer);
+  const setTitle = (name, cat) => {
+    if (window.LP_I18N?.setSubjectTitle) window.LP_I18N.setSubjectTitle(name, cat === 'country');
+    else document.title = `${name} · Like Polling`;
+  };
   loading(sample ? sample.name : q, sample ? 20 : 5);
-  document.title = `${sample ? sample.name : q} · Like Polling`;
+  setTitle(sample ? sample.name : q, sample && sample.cat);
   const fail = (msg) => { loaded(); page.innerHTML = `<section class="lps-card"><p class="lps-err">${esc(msg)}</p><p class="lps-sub">Try one of the free samples above.</p></section>`; };
   const tags = (cat, free) => `<div class="lps-tags"><span class="lps-tag">${CATS[cat].label}</span>${free ? '<span class="lps-tag free">Free sample · full history unlocked</span>' : ''}</div>`;
   const stat = (big, label, extra = '', txt = false) => `<div class="lps-stat"><b class="${txt ? 'txt' : ''}" data-no-i18n>${big}</b><span>${label}</span>${extra}</div>`;
@@ -246,7 +250,7 @@
       loaded();
       const c = CATS[a.cat] || CATS.topic;
       const name = a.name;
-      document.title = `${name} · Like Polling`;
+      setTitle(name, a.cat);
       const buy = c.buy ? `<div class="lps-acts"><a href="${c.buy}" target="_blank" rel="noopener">Get the full history · €4</a></div>
         <form action="/report"><label class="lps-vh" for="lps-key">License key</label><input id="lps-key" placeholder="Paste your key" autocomplete="off" spellcheck="false" required><button type="submit">Open</button></form>`
         : '<p>Full history for this kind of search is coming soon. Meanwhile, try the free samples above.</p>';

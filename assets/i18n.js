@@ -987,10 +987,25 @@
   }
 
   const titleEn = document.title;
+  let subjectTitle = null;
+  function applyTitle() {
+    if (subjectTitle) {
+      const { name, isCountry } = subjectTitle;
+      const label = isCountry && lang !== 'en' && country(name, lang) || name;
+      document.title = `${label} · Like Polling`;
+    } else {
+      document.title = lang === 'en-GB' ? gb(titleEn) : (TITLES[titleEn] && lang !== 'en') ? col(TITLES[titleEn], titleEn, lang) : titleEn;
+    }
+  }
+  function setSubjectTitle(name, isCountry) {
+    subjectTitle = { name, isCountry };
+    applyTitle();
+  }
+
   function apply() {
     observer.disconnect();
     walk(document.body);
-    document.title = lang === 'en-GB' ? gb(titleEn) : (TITLES[titleEn] && lang !== 'en') ? col(TITLES[titleEn], titleEn, lang) : titleEn;
+    applyTitle();
     document.documentElement.lang = locale(lang);
     switcher.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
     observe();
@@ -1058,6 +1073,6 @@
     for (const l of navigator.languages || [navigator.language || '']) { const r = (l.split('-')[1] || '').toUpperCase(); if (codes.includes(r)) return r; }
     return codes.includes('US') ? 'US' : codes[0];
   };
-  window.LP_I18N = { get lang() { return lang; }, setLang, t, locale: () => locale(lang) };
+  window.LP_I18N = { get lang() { return lang; }, setLang, setSubjectTitle, t, locale: () => locale(lang) };
   apply();
 })();
