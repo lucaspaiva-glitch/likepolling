@@ -4,7 +4,10 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 
 const script = path.join(__dirname, '../scripts/hourly-keeper.sh');
-const tick = (now, world = '', ai = '', food = '') => execFileSync('bash', ['-c', `
+const epoch = (now) => String(Date.parse(now) / 1000);
+const tick = (now, world = '', ai = '', food = '') => ticks([[epoch(now), world, ai, food]]);
+const ticks = (polls) => dispatches(polls).map(([workflow]) => workflow);
+const dispatches = (polls) => execFileSync('bash', ['-c', `
   source "$1"
   GITHUB_REF_NAME=main
   gh() {
@@ -12,8 +15,8 @@ const tick = (now, world = '', ai = '', food = '') => execFileSync('bash', ['-c'
       'run list')
         [ "$5 $6" = '--branch main' ] || return 2
         case "$4" in
-          news-world.yml|news-ai.yml|food-videos.yml) [ "\${10}" = 'startedAt,status' ] || return 2 ;;
-          *) [ "\${10}" = 'createdAt,status' ] || return 2 ;;
+          news-world.yml|news-ai.yml|food-videos.yml) [ "$7 $8 \${10}" = '-L 10 startedAt,status,conclusion,databaseId' ] || return 2 ;;
+          *) [ "$7 $8 \${10}" = '-L 1 createdAt,status' ] || return 2 ;;
         esac
         case "$4" in
           news-world.yml) [ "$world" != 'api-error' ] && printf '%s' "$world" ;;
@@ -23,13 +26,17 @@ const tick = (now, world = '', ai = '', food = '') => execFileSync('bash', ['-c'
         esac ;;
       'workflow run')
         [ "$4 $5" = '--ref main' ] || return 2
-        printf 'called:%s\n' "$3" ;;
+        printf 'called:%s:%s\nhttps://github.com/owner/repo/actions/runs/%s\n' "$3" "$now" "$now" ;;
     esac
   }
-  world=$3 ai=$4 food=$5
-  check_workflows "$2"
-`, 'keeper-test', script, String(Date.parse(now) / 1000), world, ai, food], { encoding: 'utf8' })
-  .split('\n').filter((line) => line.startsWith('called:')).map((line) => line.slice(7));
+  shift
+  while (( $# )); do
+    now=$1 world=$2 ai=$3 food=$4
+    shift 4
+    check_workflows "$now"
+  done
+`, 'keeper-test', script, ...polls.flat()], { encoding: 'utf8' })
+  .split('\n').filter((line) => line.startsWith('called:')).map((line) => line.slice(7).split(':'));
 
 test('dispatches overdue World, AI, and Food refreshes on main', () => {
   assert.deepEqual(tick('2026-12-01T06:20:00Z', '2026-12-01T00:23:00Z completed',
@@ -59,4 +66,43 @@ test('waits for queued, running, or waiting attempts', () => {
 test('dispatches a workflow with no runs but fails closed on a lookup error', () => {
   assert.deepEqual(tick('2026-12-01T13:20:00Z', 'api-error',
     '2026-12-01T01:00:00Z completed'), ['food-videos.yml']);
+});
+
+const firstPoll = '2026-12-02T18:19:21Z';
+const retryPoll = '2026-12-02T18:24:34Z';
+const laterPoll = '2026-12-02T18:29:47Z';
+const staleWorld = '2026-12-02T14:03:46Z completed success 42';
+const failedWorld = `2026-12-02T18:19:23Z completed failure ${epoch(firstPoll)}`;
+const withOtherSlotsCovered = (at, world) =>
+  [epoch(at), world, '2026-12-02T14:03:49Z completed success 50', '2026-12-02T14:03:51Z completed success 51'];
+
+test('an accepted dispatch covers the slot across stale polls, but not the next slot', () => {
+  const nextSlot = '2026-12-03T00:21:00Z';
+  assert.deepEqual(dispatches([
+    withOtherSlotsCovered(firstPoll, staleWorld),
+    withOtherSlotsCovered(retryPoll, ''),
+    withOtherSlotsCovered(laterPoll, staleWorld),
+    withOtherSlotsCovered(nextSlot, staleWorld),
+  ]), [['news-world.yml', epoch(firstPoll)], ['news-world.yml', epoch(nextSlot)]]);
+});
+
+test('only the same run failing can trigger one retry even if its success is not listed yet', () => {
+  assert.deepEqual(dispatches([
+    withOtherSlotsCovered(firstPoll, staleWorld),
+    withOtherSlotsCovered('2026-12-02T18:22:00Z', '2026-12-02T18:20:00Z completed failure 777'),
+    withOtherSlotsCovered(retryPoll, failedWorld),
+    withOtherSlotsCovered(laterPoll, failedWorld),
+    withOtherSlotsCovered('2026-12-02T18:34:00Z', ''),
+  ]), [['news-world.yml', epoch(firstPoll)], ['news-world.yml', epoch(retryPoll)]]);
+});
+
+test('existing success, in-flight runs and exhausted retries all cover the slot', () => {
+  for (const later of [
+    '2026-12-02T18:24:36Z completed success 43',
+    '2026-12-02T18:24:36Z completed failure 43',
+    '2026-12-02T18:24:36Z in_progress - 43',
+    '2026-12-02T18:24:36Z queued - 43',
+  ]) {
+    assert.deepEqual(ticks([withOtherSlotsCovered(laterPoll, [staleWorld, failedWorld, later].join('\n'))]), []);
+  }
 });
