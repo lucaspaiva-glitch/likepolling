@@ -13,18 +13,19 @@ const months = [{ month: '2026-08', value: 95 }, { month: '2026-09', value: 60 }
 
 function loadI18n(nodes = []) {
   const window = {};
+  const document = {
+    title: 'Like Polling',
+    body: { nodeType: 1, closest: () => null, hasAttribute: () => false },
+    head: { appendChild() {} },
+    documentElement: {},
+    createElement: () => ({ setAttribute() {}, addEventListener() {}, querySelectorAll: () => [] }),
+    createTreeWalker: () => { let i = 0; return { nextNode: () => nodes[i++] ?? null }; },
+    querySelector: () => null,
+    dispatchEvent() {},
+  };
   runInNewContext(i18nScript, {
     window,
-    document: {
-      title: 'Like Polling',
-      body: { nodeType: 1, closest: () => null, hasAttribute: () => false },
-      head: { appendChild() {} },
-      documentElement: {},
-      createElement: () => ({ setAttribute() {}, addEventListener() {}, querySelectorAll: () => [] }),
-      createTreeWalker: () => { let i = 0; return { nextNode: () => nodes[i++] ?? null }; },
-      querySelector: () => null,
-      dispatchEvent() {},
-    },
+    document,
     location: { search: '' },
     navigator: { language: 'en' },
     NodeFilter: { SHOW_ELEMENT: 1, SHOW_TEXT: 4 },
@@ -32,8 +33,22 @@ function loadI18n(nodes = []) {
     CustomEvent: class {},
     URLSearchParams,
   });
-  return window;
+  return { ...window, document };
 }
+
+test('search titles translate country subjects and stay on the subject when the language changes', () => {
+  const { LP_I18N: i18n, document } = loadI18n();
+  i18n.setLang('pt-PT');
+  i18n.setSubjectTitle('Brazil', true);
+  assert.equal(document.title, 'Brasil · Like Polling');
+  i18n.setLang('de');
+  assert.equal(document.title, 'Brasilien · Like Polling');
+  i18n.setLang('en');
+  assert.equal(document.title, 'Brazil · Like Polling');
+  i18n.setSubjectTitle('Jordan', false);
+  i18n.setLang('de');
+  assert.equal(document.title, 'Jordan · Like Polling');
+});
 
 test('Brazil sample country labels use the Portuguese country name and grammar', () => {
   const window = loadI18n();
