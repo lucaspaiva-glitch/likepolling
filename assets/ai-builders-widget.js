@@ -86,7 +86,10 @@
       return;
     }
     const c = e.target.closest('.aib-card');
-    if (c) toggle(c);
+    if (c) return toggle(c);
+    // On desktop the preview covers its card, so clicking it pins it open like clicking the card.
+    const pop = e.target.closest('.aib-pop');
+    if (pop && !e.target.closest('a') && !pop.parentElement.classList.contains('open')) toggle(pop.parentElement.firstElementChild);
   });
   repos.addEventListener('mouseover', (e) => { const li = e.target.closest('li'); if (li && !li.contains(e.relatedTarget)) place(li); });
   repos.addEventListener('focusin', (e) => { const li = e.target.closest('li'); if (li) place(li); });
