@@ -76,7 +76,7 @@
     const li = card.closest('li'), open = !li.classList.contains('open');
     repos.querySelectorAll('li.open').forEach(close);
     li.classList.remove('shut');
-    if (open) { li.classList.add('open'); card.setAttribute('aria-expanded', 'true'); place(li); }
+    if (open) { li.classList.add('open'); card.setAttribute('aria-expanded', 'true'); place(li); } else shut(li);
   };
   repos.addEventListener('click', (e) => {
     const x = e.target.closest('.aib-x');
