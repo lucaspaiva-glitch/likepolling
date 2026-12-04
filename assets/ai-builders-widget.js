@@ -63,6 +63,14 @@
     li.classList.remove('open');
     li.firstElementChild.setAttribute('aria-expanded', 'false');
   };
+  // Hide an explanation that hover or focus would otherwise keep showing, until the pointer and focus leave it.
+  const shut = (li) => {
+    close(li);
+    li.classList.add('shut');
+    const reopen = () => { if (!li.matches(':hover, :focus-within')) li.classList.remove('shut'); };
+    li.addEventListener('mouseleave', reopen, { once: true });
+    li.addEventListener('focusout', () => setTimeout(reopen), { once: true });
+  };
   const toggle = (card) => {
     const li = card.closest('li'), open = !li.classList.contains('open');
     repos.querySelectorAll('li.open').forEach(close);
@@ -73,9 +81,7 @@
     const x = e.target.closest('.aib-x');
     if (x) {
       const li = x.closest('li');
-      close(li);
-      li.classList.add('shut');
-      li.addEventListener('mouseleave', () => li.classList.remove('shut'), { once: true });
+      shut(li);
       li.firstElementChild.focus({ preventScroll: true });
       return;
     }
@@ -85,7 +91,7 @@
   repos.addEventListener('mouseover', (e) => { const li = e.target.closest('li'); if (li && !li.contains(e.relatedTarget)) place(li); });
   repos.addEventListener('focusin', (e) => { const li = e.target.closest('li'); if (li) place(li); });
   repos.addEventListener('keydown', (e) => { const c = e.target.closest('.aib-card'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(c); } });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') repos.querySelectorAll('li.open').forEach(close); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') repos.querySelectorAll('li.open, li:hover, li:focus-within').forEach(shut); });
   document.addEventListener('click', (e) => { if (!repos.contains(e.target)) repos.querySelectorAll('li.open').forEach(close); });
   mount.querySelector('.aib-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b && D[b.dataset.tab]) { tab = b.dataset.tab; paint(); } });
   const cols = 'rank,full_name,description,stars,language,url,plain';
