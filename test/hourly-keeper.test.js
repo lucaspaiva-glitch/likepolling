@@ -106,3 +106,59 @@ test('existing success, in-flight runs and exhausted retries all cover the slot'
     assert.deepEqual(ticks([withOtherSlotsCovered(laterPoll, [staleWorld, failedWorld, later].join('\n'))]), []);
   }
 });
+
+function scheduledGuard(workflow, runs, current) {
+  return execFileSync('bash', ['-ec', `
+    source "$1"
+    GITHUB_REPOSITORY=owner/repo
+    GITHUB_REF_NAME=main
+    GITHUB_RUN_NUMBER=$4
+    workflow=$2
+    fixture=$3
+    gh() {
+      [[ $1 == api && $3 == GET && $4 == "repos/owner/repo/actions/workflows/$workflow/runs" && $6 == branch=main ]] || return 1
+      [[ $fixture != unavailable ]] || return 22
+      shift 9
+      jq -r "$1" <<< "$fixture"
+    }
+    schedule_slot_guard "$workflow"
+  `, 'scheduled-test', script, workflow, runs == null ? 'unavailable' : JSON.stringify({ workflow_runs: runs }), String(current)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+const scheduledRun = (number, at, status = 'completed', conclusion = 'success') => ({
+  run_number: number, run_started_at: at, status, conclusion,
+});
+
+test('a late cron skips an earlier successful refresh in the same slot for each workflow', () => {
+  for (const [workflow, earlier, late] of [
+    ['news-world.yml', '2026-12-03T12:17:27Z', '2026-12-03T15:03:51Z'],
+    ['news-ai.yml', '2026-12-04T00:53:44Z', '2026-12-04T01:32:16Z'],
+    ['food-videos.yml', '2026-12-04T01:19:01Z', '2026-12-04T02:02:38Z'],
+  ]) {
+    assert.equal(scheduledGuard(workflow, [
+      scheduledRun(13, late, 'in_progress', null),
+      scheduledRun(12, earlier),
+    ], 13), 'skip=true');
+  }
+});
+
+test('the scheduled guard also skips behind an earlier queued or in-progress run', () => {
+  const current = scheduledRun(13, '2026-12-03T15:03:51Z', 'in_progress', null);
+  for (const status of ['queued', 'in_progress']) {
+    assert.equal(scheduledGuard('news-world.yml', [
+      current, { ...scheduledRun(12, null, status, null), created_at: '2026-12-03T12:17:27Z' },
+    ], 13), 'skip=true');
+  }
+});
+
+test('the guard leaves the scheduled fallback enabled without an earlier healthy run in its slot', () => {
+  const current = scheduledRun(13, '2026-12-03T15:03:51Z', 'in_progress', null);
+  assert.equal(scheduledGuard('news-world.yml', [
+    scheduledRun(14, '2026-12-03T15:04:00Z', 'queued', null),
+    current,
+    scheduledRun(12, '2026-12-03T13:00:00Z', 'completed', 'failure'),
+    scheduledRun(11, '2026-12-03T12:30:00Z', 'completed', 'cancelled'),
+    scheduledRun(10, '2026-12-03T12:16:59Z'),
+  ], 13), '');
+  assert.equal(scheduledGuard('news-world.yml', null, 13), '');
+});
