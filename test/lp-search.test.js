@@ -166,7 +166,10 @@ test('search localizes chart dates and exposes only score and change labels for 
   const data = {
     name: 'IKEA', description: 'Furniture retail company', cat: 'brand',
     searches: { months, peak: { day: '2026-08-16' } },
-    world: [{ code: 'US', name: 'United States', value: 100 }, { code: 'PH', name: 'Philippines', value: 93 }],
+    world: [
+      { code: 'US', name: 'United States', value: 100 }, { code: 'PH', name: 'Philippines', value: 93 },
+      { code: 'DK', name: 'Denmark', value: 62 }, { code: 'GE', name: 'Georgia', value: 57 },
+    ],
     key_stats: { kind: 'country', source: 'World Bank', link: 'https://example.test', tiles: [
       { label: 'Economy size (GDP)', unit: 'usd', value: 200, year: 2025, note: 'Official data', change: 4.3 },
     ] },
@@ -194,6 +197,11 @@ test('search localizes chart dates and exposes only score and change labels for 
   assert.match(page.innerHTML, /<small><span data-no-i18n>2025 · Official data<\/span> <em class="up"><span data-no-i18n>▲ 4\.3%<\/span> vs year before<\/em>/);
   assert.match(page.innerHTML, /<b class="txt">United States<\/b><span>searches for it most, for its size<\/span>/);
   assert.match(page.innerHTML, /<span>Philippines<\/span><i>/);
+  for (const { code } of data.world) {
+    const path = `/assets/flags/${code.toLowerCase()}.svg`;
+    assert.ok(page.innerHTML.includes(`src="${path}"`));
+    assert.match(readFileSync(join(__dirname, '..', path), 'utf8'), /^<svg\b/);
+  }
   assert.match(page.innerHTML, /<h1 data-no-i18n>IKEA<\/h1><p data-no-i18n>Furniture retail company<\/p>/);
   clicks.click();
   assert.match(tip.innerHTML, /datetime="2026-09".*data-no-i18n>60<\/span> of 100/);
