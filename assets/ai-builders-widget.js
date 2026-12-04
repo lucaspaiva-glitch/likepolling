@@ -66,6 +66,7 @@
   // Hide an explanation that hover or focus would otherwise keep showing, until the pointer and focus leave it.
   const shut = (li) => {
     close(li);
+    if (!li.matches(':hover, :focus-within')) return;
     li.classList.add('shut');
     const reopen = () => { if (!li.matches(':hover, :focus-within')) li.classList.remove('shut'); };
     li.addEventListener('mouseleave', reopen, { once: true });
