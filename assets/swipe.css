@@ -63,7 +63,7 @@
 .aib-repos .aib-card b small { display: block; margin: 6px 0 0; font-size: 13px; color: rgba(255,255,255,.7); }
 .aib-repos .aib-card span { font-size: 15px; line-height: 1.5; color: rgba(255,255,255,.88); -webkit-line-clamp: 7; }
 .aib-repos .aib-card em { color: #ffd6da; font-size: 13px; }
-.aib-repos .aib-pop { position: absolute; inset: 0; z-index: 3; margin: 0; overflow-y: auto; border-radius: 12px; }
+.aib-repos .aib-pop { inset: 0; min-height: 0; z-index: 3; margin: 0; padding: 22px 20px; border-radius: 12px; box-shadow: none; }
 /* ‹ › arrows on computers (sized to their row by video-thumbs.js). */
 .lp-swn { position: relative; z-index: 4; height: 0; margin-inline: auto; }
 .lp-swn button { position: absolute; top: calc(var(--h, 240px) / 2 - 18px); display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid rgba(255,42,60,.55); border-radius: 50%; background: rgba(127,0,10,.92); color: #fff; cursor: pointer; box-shadow: 0 4px 14px -4px rgba(0,0,0,.45); transition: opacity .2s, background .15s; }
