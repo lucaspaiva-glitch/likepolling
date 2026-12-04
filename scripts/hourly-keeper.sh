@@ -3,6 +3,48 @@ set -u
 
 declare -A slot_runs=()
 
+workflow_slot() {
+  local interval offset
+  case "$1" in
+    news-world.yml) interval=21600 offset=1020 ;;  # 00:17 every 6 hours
+    news-ai.yml) interval=86400 offset=3000 ;;     # 00:50 daily
+    food-videos.yml) interval=43200 offset=4620 ;; # 01:17 every 12 hours
+    *) return 1 ;;
+  esac
+  echo "$(( $2 - ($2 - offset) % interval ))"
+}
+
+schedule_slot_guard() {
+  local wf=$1 runs number timestamp status conclusion ts now slot
+  if ! runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs" -f "branch=$GITHUB_REF_NAME" -F per_page=10 \
+    --jq '.workflow_runs[] | [.run_number, (.run_started_at // .created_at), .status, (.conclusion // "-")] | @tsv'); then
+    echo "Run history unavailable; allowing the scheduled fallback" >&2
+    return 0
+  fi
+
+  now=$(date +%s)
+  while IFS=$'\t' read -r number timestamp _ _; do
+    if [[ $number == "$GITHUB_RUN_NUMBER" ]]; then
+      now=$(date -d "$timestamp" +%s) || return 0
+      break
+    fi
+  done <<< "$runs"
+  slot=$(workflow_slot "$wf" "$now") || return 1
+
+  while IFS=$'\t' read -r number timestamp status conclusion; do
+    # Only an earlier run can cover this one; two runs must not defer to each other.
+    [[ $number =~ ^[0-9]+$ ]] && (( number < GITHUB_RUN_NUMBER )) || continue
+    ts=$(date -d "$timestamp" +%s) || continue
+    [[ $(workflow_slot "$wf" "$ts") == "$slot" ]] || continue
+    case "$status:$conclusion" in
+      queued:*|in_progress:*|completed:success)
+        echo "Run #$number already covers this UTC slot; skipping scheduled refresh" >&2
+        echo 'skip=true'
+        return 0 ;;
+    esac
+  done <<< "$runs"
+}
+
 dispatch_if_due() {
   local wf=$1 now=$2 interval=$3 last timestamp status ts
   if ! last=$(gh run list -w "$wf" --branch "$GITHUB_REF_NAME" -L 1 --json createdAt,status \
@@ -22,9 +64,9 @@ dispatch_if_due() {
 }
 
 dispatch_slot_if_due() {
-  local wf=$1 now=$2 interval=$3 offset=$4 slot key known runs timestamp status conclusion id ts result
+  local wf=$1 now=$2 slot key known runs timestamp status conclusion id ts result
   local count=0 active=0 run_id= failed_id=
-  slot=$(( now - (now - offset) % interval ))
+  slot=$(workflow_slot "$wf" "$now") || return 1
   key="$wf:$slot"
   known=${slot_runs[$key]:-}
   [ "$known" != closed ] || return 0
@@ -80,10 +122,9 @@ check_workflows() {
   for wf in trending.yml music-chart.yml news-wire.yml; do
     dispatch_if_due "$wf" "$now" 3901
   done
-  # Offsets from midnight UTC: 00:17 every 6h, 00:50 daily, 01:17 every 12h.
-  dispatch_slot_if_due news-world.yml "$now" 21600 1020
-  dispatch_slot_if_due news-ai.yml "$now" 86400 3000
-  dispatch_slot_if_due food-videos.yml "$now" 43200 4620
+  for wf in news-world.yml news-ai.yml food-videos.yml; do
+    dispatch_slot_if_due "$wf" "$now"
+  done
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
