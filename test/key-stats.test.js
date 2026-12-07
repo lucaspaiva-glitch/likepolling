@@ -63,9 +63,11 @@ test('worldbank routine saves each answering country and fails only when none an
     return url.includes('/country/PT/') ? json(null, false) : json([{}, [{ date: '2025', value: 1 }]]);
   };
   const env = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_KEY: 'k' };
-  const r = await run(env, { fetch, pause: async () => {}, log: () => {}, countries: ['BR', 'PT'] });
+  const now = () => Date.parse('2026-12-07T05:20:00Z');
+  const r = await run(env, { fetch, pause: async () => {}, log: () => {}, countries: ['BR', 'PT'], now });
   assert.deepEqual(r, { done: ['BR'], failed: ['PT'] });
   assert.equal(saves[0].length, k.WB.length);
-  assert.deepEqual(saves[0][0], { country_code: 'BR', indicator: 'NY.GDP.MKTP.CD', year: 2025, value: 1 });
+  assert.deepEqual(saves[0][0], { country_code: 'BR', indicator: 'NY.GDP.MKTP.CD', year: 2025, value: 1, saved_at: '2026-12-07T05:20:00.000Z' });
+  assert.ok(saves[0].every((row) => row.saved_at === '2026-12-07T05:20:00.000Z'));
   await assert.rejects(run(env, { fetch: async () => json(null, false), pause: async () => {}, log: () => {}, countries: ['PT'] }));
 });
