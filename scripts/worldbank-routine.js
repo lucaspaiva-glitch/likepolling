@@ -13,12 +13,13 @@ async function run(env = process.env, deps = {}) {
   const base = `${env.SUPABASE_URL.trim().replace(/\/$/, '')}/rest/v1`;
   const key = env.SUPABASE_KEY.trim();
   const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+  const savedAt = new Date((deps.now || Date.now)()).toISOString();
   const done = [];
   const failed = [];
   for (const cc of deps.countries || COUNTRIES) {
     const rows = [];
     for (const [id] of WB) {
-      rows.push(...(await wbRows(fetchImpl, cc, id)).map((r) => ({ country_code: cc, indicator: id, year: r.year, value: r.value })));
+      rows.push(...(await wbRows(fetchImpl, cc, id)).map((r) => ({ country_code: cc, indicator: id, year: r.year, value: r.value, saved_at: savedAt })));
       await pause(500);
     }
     if (!rows.length) { failed.push(cc); continue; }
