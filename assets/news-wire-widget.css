@@ -170,6 +170,8 @@
 .nw-story.nw-row:hover { transform: none; }
 .nw-photo-link { position: absolute; inset: 0; }
 .nw-story.nw-row .nw-hl { -webkit-line-clamp: 3; }
+.nw-story .nw-low { pointer-events: none; }
+.nw-story .nw-low :is(a, button) { pointer-events: auto; }
 .nw-story .nw-read { display: inline-block; box-sizing: border-box; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .nw-story .nw-shade { background: linear-gradient(to bottom, rgba(0,0,0,.42) 0%, transparent 24%), linear-gradient(to top, #080204 0%, rgba(8,2,4,.82) 24%, rgba(8,2,4,.4) 48%, transparent 78%); }
 @media (max-width: 760px) {

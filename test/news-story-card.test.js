@@ -27,6 +27,7 @@ test('lead and follow-up cards share the photo, caption, source and story contro
     assert.match(html, /class="nw-sr">Summary with &lt;tags&gt; &amp; quotes./);
     assert.match(html, /class="nw-src">News &amp; Co./);
     assert.match(html, /title="Original &quot;headline&quot;">A translated headline/);
+    assert.match(html, /class="nw-photo-link" href="https:\/\/publisher.example\/story\?a=1&amp;b=2"/);
     assert.match(html, /class="nw-read" href="https:\/\/publisher.example\/story\?a=1&amp;b=2"[^>]+>localized: Read story/);
     assert.match(html, /class="nw-act nw-pp" aria-pressed="false" aria-label="localized: Pause motion"/);
   }
@@ -43,7 +44,7 @@ test('a story without a summary or valid photo uses the headline and fallback ar
   assert.match(html, /class="nw-art"/);
   assert.match(html, /data-cap="A translated headline"/);
   assert.match(html, /class="nw-hl" href="#"/);
-  assert.doesNotMatch(html, /<img|class="nw-sr"/);
+  assert.doesNotMatch(html, /<img|class="nw-sr"|class="nw-photo-link"/);
 });
 
 test('pause and resume update the card and accessible control together', () => {
