@@ -58,11 +58,9 @@
 
     mount.classList.add('fsh');
     if (cfg.aria) mount.setAttribute('aria-label', cfg.aria);
-    const picker = '<select class="ytt-select fsh-select" aria-label="Country"></select>';
     mount.innerHTML = `
-      ${cfg.h ? `<div class="fsh-top"><div><h2 class="fsh-h">${cfg.h}</h2></div>${picker}</div>` : ''}
       <section class="ytt fsh-card fsh-vcard" hidden>
-        <div class="ytt-head">${cfg.h ? `<h3 class="ytt-title">${cfg.title}</h3>` : `<h2 id="${cfg.id}-title" class="ytt-title">${cfg.title}</h2>`}<span class="ytt-sym">${cfg.sym}</span><span class="ytt-spacer"></span><span class="ytt-asof fsh-vasof"></span>${cfg.h ? '' : picker}</div>
+        <div class="ytt-head"><h2${cfg.aria ? '' : ` id="${cfg.id}-title"`} class="ytt-title">${cfg.title}</h2><span class="ytt-sym">${cfg.sym}</span><span class="ytt-spacer"></span><select class="ytt-select fsh-select" aria-label="Country"></select><span class="ytt-asof fsh-vasof"></span></div>
         <div class="fsh-vbody"></div>
         ${cfg.follow ? `<p class="ytt-foot fsh-follow" hidden>${cfg.follow.text}</p>` : ''}
         <p class="ytt-foot">${cfg.foot}</p>

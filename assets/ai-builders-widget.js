@@ -18,8 +18,7 @@
   mount.hidden = true;
   mount.classList.add('aib');
   mount.innerHTML = `
-    <div class="fsh-top"><div><h2 class="fsh-h">AI Builders</h2><p class="fsh-p">New AI projects on GitHub, every week, explained in plain words.</p></div></div>
-      <section class="ytt"><div class="ytt-head"><h3 class="ytt-title">Top new AI projects</h3><span class="ytt-sym" data-no-i18n>GITHUB</span></div>
+      <section class="ytt"><div class="ytt-head"><h2 class="ytt-title">AI Builders</h2><span class="ytt-sym" data-no-i18n>GITHUB</span></div>
         <div class="aib-tabs" role="tablist">${TABS.map(([id, label]) => `<button type="button" class="aia-chip" role="tab" data-tab="${id}" aria-selected="${id === 'week'}" aria-pressed="${id === 'week'}" hidden>${label}</button>`).join('')}</div>
         <ol class="aib-repos" data-no-i18n></ol>
         <p class="ytt-foot" data-foot="week">Most-starred AI projects created on GitHub in the last 7 days. Plain-language titles are written by AI from each project's own description.</p>
