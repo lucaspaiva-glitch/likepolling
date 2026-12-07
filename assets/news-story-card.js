@@ -53,5 +53,13 @@
     button.innerHTML = paused ? play : pause;
   }
 
-  window.LP_NEWS_STORY = { render, toggleMotion };
+  function resetCaption(cap) {
+    if (cap.closest('.nw-card')?.classList.contains('nw-paused')) return;
+    cap.nwAt = -1;
+    cap.nwDone = false;
+    cap.firstElementChild.textContent = '';
+    cap.classList.remove('nw-cap-gap');
+  }
+
+  window.LP_NEWS_STORY = { render, toggleMotion, resetCaption };
 })();

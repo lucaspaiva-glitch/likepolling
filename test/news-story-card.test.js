@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const window = {};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/news-story-card.js'), 'utf8'), { window });
-const { render, toggleMotion } = window.LP_NEWS_STORY;
+const { render, toggleMotion, resetCaption } = window.LP_NEWS_STORY;
 const tr = (label) => `localized: ${label}`;
 const story = {
   title: 'A translated headline',
@@ -62,4 +62,23 @@ test('pause and resume update the card and accessible control together', () => {
   assert.equal(classes.has('nw-paused'), false);
   assert.equal(attrs.get('aria-pressed'), 'false');
   assert.equal(attrs.get('aria-label'), 'localized: Pause motion');
+});
+
+test('switching captions leaves the paused card on the visible line', () => {
+  const classes = new Set(['nw-paused']);
+  const card = { classList: { contains: (name) => classes.has(name) } };
+  const cap = {
+    nwAt: 1,
+    nwDone: false,
+    firstElementChild: { textContent: 'The visible caption line.' },
+    closest(selector) { assert.equal(selector, '.nw-card'); return card; },
+    classList: { remove: (name) => assert.equal(name, 'nw-cap-gap') },
+  };
+  resetCaption(cap);
+  assert.equal(cap.firstElementChild.textContent, 'The visible caption line.');
+  assert.equal(cap.nwAt, 1);
+  classes.delete('nw-paused');
+  resetCaption(cap);
+  assert.equal(cap.firstElementChild.textContent, '');
+  assert.equal(cap.nwAt, -1);
 });

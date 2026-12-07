@@ -32,7 +32,7 @@
   const headers = { apikey: key, Authorization: `Bearer ${key}` };
   const siteLang = () => (window.LP_I18N && window.LP_I18N.lang) || 'en';
   const tr = (s) => (window.LP_I18N ? window.LP_I18N.t(s) : s);
-  const { render: storyCard, toggleMotion } = window.LP_NEWS_STORY;
+  const { render: storyCard, toggleMotion, resetCaption } = window.LP_NEWS_STORY;
   const cache = {};
   const rankUrl = `${base}/rest/v1/youtube_trending?select=country_code,rank,channel_id,channel_title`;
   let ranking = null;
@@ -271,7 +271,6 @@
   };
   let capOn = null, capHover = null, capT = 0;
   const capLive = (cap) => { const c = cap.closest('.nw-card'); return !!c && c.classList.contains('nw-on') && !c.classList.contains('nw-paused'); };
-  const capReset = (cap) => { cap.nwAt = -1; cap.nwDone = false; cap.firstElementChild.textContent = ''; cap.classList.remove('nw-cap-gap'); };
   const capPick = (caps) => {
     const live = caps.filter(capLive);
     if (capHover && live.includes(capHover)) return capHover;
@@ -312,7 +311,7 @@
     const caps = [...document.querySelectorAll('.nw-cap')];
     if (calm.matches) { caps.forEach((cap) => { cap.firstElementChild.textContent = cap.dataset.cap; cap.classList.add('nw-cap-all'); }); return; }
     const next = capPick(caps);
-    if (next !== capOn || (capOn && capOn.nwDone)) { if (capOn) capReset(capOn); capOn = next; if (next) capReset(next); }
+    if (next !== capOn || (capOn && capOn.nwDone)) { if (capOn) resetCaption(capOn); capOn = next; if (next) resetCaption(next); }
     if (!capOn) return;
     if (capOn.nwAt < 0) capOn.nwChunks = capChunks(capOn.dataset.cap, capFit(capOn));
     const span = capOn.firstElementChild;
