@@ -1,4 +1,4 @@
-// Fashion, Surfing, Food and Marketing indexes rank recent uploads from tracked YouTube channels.
+// Fashion, Surf, Food and Marketing indexes rank recent uploads from tracked YouTube channels.
 // Each section reads its own Supabase table with the publishable key and hides itself if it has no data.
 (function () {
   'use strict';
@@ -10,8 +10,8 @@
       follow: { cc: 'PT', text: 'Portugal follows fashion from Italy, Spain, France and the UK, so these are the top videos from their channels.' }
     },
     {
-      id: 'surfing', table: 'surfing_videos', h: 'Surfing', title: 'Surfing Index', sym: 'SFX',
-      aria: 'Surfing: surfing videos by country',
+      id: 'surfing', table: 'surfing_videos', h: 'Surf', title: 'Surf Index', sym: 'SFX',
+      aria: 'Surf: surfing videos by country',
       foot: 'Fastest-growing uploads of the last 30 days from the surfing channels we track in this country, at most 2 per channel. Speed = views per hour since upload. Refreshed twice a day.'
     },
     {

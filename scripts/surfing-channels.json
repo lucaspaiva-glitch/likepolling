@@ -1,7 +1,8 @@
 {
   "BR": [
     { "id": "UCN9FHmKG68xOrY0-c79y9ZA", "handle": "@WSLBrasil" },
-    { "id": "UCHI6o4RosIufjAxK2BR1QcQ", "handle": "@SurfeTV" }
+    { "id": "UCHI6o4RosIufjAxK2BR1QcQ", "handle": "@SurfeTV" },
+    { "id": "UClUtsoeNbrUdE-k431aH98g", "handle": "@CanalWoohoo", "filter": "surf" }
   ],
   "ES": [
     { "id": "UCQ_y7FynMx86M6pWR2uLRqg", "handle": "@FederacionEspanoladeSurfing" }
@@ -24,6 +25,9 @@
     { "id": "UC4qa5EroJxnQM6Sng9WhgsQ", "handle": "@BenGravyy" },
     { "id": "UCNyxrRXa3PvyJYuFP51iU-Q", "handle": "@JJF" },
     { "id": "UC6uX6GF5q2JxLjMkyivM2Og", "handle": "@NathanFlorence" },
-    { "id": "UC4i3-yfVazfuqwoz71T79Sw", "handle": "@Surfline" }
+    { "id": "UC4i3-yfVazfuqwoz71T79Sw", "handle": "@Surfline" },
+    { "id": "UCo3jL24p7R40vAD0TvZtTTA", "handle": "@sickos", "filter": "surf" },
+    { "id": "UCqhnX4jA0A5paNd1v-zEysw", "handle": "@GoPro", "filter": "surf" },
+    { "id": "UCwU_XmppMy9R9k4YJET7R6w", "handle": "@BrettBarley", "filter": "surf" }
   ]
 }
