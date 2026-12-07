@@ -15,14 +15,14 @@ const dispatches = (polls) => execFileSync('bash', ['-c', `
       'run list')
         [ "$5 $6" = '--branch main' ] || return 2
         case "$4" in
-          news-world.yml|news-ai.yml|food-videos.yml|marketing-news.yml) [ "$7 $8 \${10}" = '-L 10 startedAt,status,conclusion,databaseId' ] || return 2 ;;
+          news-world.yml|news-ai.yml|food-videos.yml|marketing-videos.yml) [ "$7 $8 \${10}" = '-L 10 startedAt,status,conclusion,databaseId' ] || return 2 ;;
           *) [ "$7 $8 \${10}" = '-L 1 createdAt,status' ] || return 2 ;;
         esac
         case "$4" in
           news-world.yml) [ "$world" != 'api-error' ] && printf '%s' "$world" ;;
           news-ai.yml) printf '%s' "$ai" ;;
           food-videos.yml) printf '%s' "$food" ;;
-          marketing-news.yml) printf '%s' "$marketing" ;;
+          marketing-videos.yml) printf '%s' "$marketing" ;;
           *) printf '%s' "2026-12-01T00:00:00Z in_progress" ;;
         esac ;;
       'workflow run')
@@ -78,13 +78,13 @@ const failedWorld = `2026-12-02T18:19:23Z completed failure ${epoch(firstPoll)}`
 const withOtherSlotsCovered = (at, world) =>
   [epoch(at), world, '2026-12-02T14:03:49Z completed success 50', '2026-12-02T14:03:51Z completed success 51'];
 
-test('dispatches Marketing News at 14:37 UTC if the 02:37 UTC slot is already covered', () => {
+test('dispatches Marketing Videos at 14:37 UTC if the 02:37 UTC slot is already covered', () => {
   const prev = '2026-12-02T02:40:00Z completed success 52';
   const covered = '2026-12-02T14:04:00Z completed success 53';
   assert.deepEqual(dispatches([
     [...withOtherSlotsCovered('2026-12-02T14:36:59Z', covered), prev],
     [...withOtherSlotsCovered('2026-12-02T14:37:00Z', covered), prev],
-  ]), [['marketing-news.yml', epoch('2026-12-02T14:37:00Z')]]);
+  ]), [['marketing-videos.yml', epoch('2026-12-02T14:37:00Z')]]);
 });
 
 test('an accepted dispatch covers the slot across stale polls, but not the next slot', () => {
@@ -145,7 +145,7 @@ test('a late cron skips an earlier successful refresh in the same slot for each 
     ['news-world.yml', '2026-12-03T12:17:27Z', '2026-12-03T15:03:51Z'],
     ['news-ai.yml', '2026-12-04T00:53:44Z', '2026-12-04T01:32:16Z'],
     ['food-videos.yml', '2026-12-04T01:19:01Z', '2026-12-04T02:02:38Z'],
-    ['marketing-news.yml', '2026-12-04T02:39:01Z', '2026-12-04T03:02:38Z'],
+    ['marketing-videos.yml', '2026-12-04T02:39:01Z', '2026-12-04T03:02:38Z'],
   ]) {
     assert.equal(scheduledGuard(workflow, [
       scheduledRun(13, late, 'in_progress', null),

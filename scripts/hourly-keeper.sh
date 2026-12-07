@@ -9,7 +9,7 @@ workflow_slot() {
     news-world.yml) interval=21600 offset=1020 ;;  # 00:17 every 6 hours
     news-ai.yml) interval=86400 offset=3000 ;;     # 00:50 daily
     food-videos.yml) interval=43200 offset=4620 ;; # 01:17 every 12 hours
-    marketing-news.yml) interval=43200 offset=9420 ;; # 02:37 every 12 hours
+    marketing-videos.yml) interval=43200 offset=9420 ;; # 02:37 every 12 hours
     *) return 1 ;;
   esac
   echo "$(( $2 - ($2 - offset) % interval ))"
@@ -123,7 +123,7 @@ check_workflows() {
   for wf in trending.yml music-chart.yml news-wire.yml; do
     dispatch_if_due "$wf" "$now" 3901
   done
-  for wf in news-world.yml news-ai.yml food-videos.yml marketing-news.yml; do
+  for wf in news-world.yml news-ai.yml food-videos.yml marketing-videos.yml; do
     dispatch_slot_if_due "$wf" "$now"
   done
 }

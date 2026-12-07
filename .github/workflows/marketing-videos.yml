@@ -1,4 +1,4 @@
-name: Marketing News
+name: Marketing Videos
 
 on:
   schedule:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: marketing-news
+  group: marketing-videos
   cancel-in-progress: false
 
 jobs:
@@ -26,14 +26,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           source scripts/hourly-keeper.sh
-          schedule_slot_guard marketing-news.yml >> "$GITHUB_OUTPUT"
+          schedule_slot_guard marketing-videos.yml >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v5
         if: steps.slot.outputs.skip != 'true'
         with:
           node-version: '22'
-      - name: Refresh marketing_news
+      - name: Install dependencies
+        if: steps.slot.outputs.skip != 'true'
+        run: npm ci --omit=dev
+      - name: Refresh marketing_videos
         if: steps.slot.outputs.skip != 'true'
         env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
-        run: node scripts/marketing-news-routine.js
+        run: node scripts/marketing-videos-routine.js
