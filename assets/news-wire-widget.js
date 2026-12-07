@@ -1,5 +1,6 @@
 // Creator News Wire widget. Standalone: mount with
 //   <section id="news-wire" data-supabase-url="…" data-supabase-key="sb_publishable_…"></section>
+//   <script src="/assets/news-story-card.js" defer></script>
 //   <script src="/assets/news-wire-widget.js" defer></script>
 // Reads public.news_wire (filled hourly by scripts/news-wire-routine.js) with the
 // publishable key, in the site language from assets/i18n.js (English without it),
@@ -31,6 +32,7 @@
   const headers = { apikey: key, Authorization: `Bearer ${key}` };
   const siteLang = () => (window.LP_I18N && window.LP_I18N.lang) || 'en';
   const tr = (s) => (window.LP_I18N ? window.LP_I18N.t(s) : s);
+  const { render: storyCard, toggleMotion, resetCaption } = window.LP_NEWS_STORY;
   const cache = {};
   const rankUrl = `${base}/rest/v1/youtube_trending?select=country_code,rank,channel_id,channel_title`;
   let ranking = null;
@@ -110,8 +112,6 @@
   const channelIn = (title) => channels.reduce((best, c) => (c.name.length > (best ? best.length : 0) && c.re.test(title) ? c.name : best), null);
 
   const ICON = {
-    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>',
-    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l10.5-6.5z"/></svg>',
     search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
     up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -246,8 +246,7 @@
   const langName = (l, ui) => {
     try { return new Intl.DisplayNames([ui], { type: 'language' }).of(l === 'pt' ? 'pt-BR' : l); } catch { return l; }
   };
-  // World News summary: plays over the photo a few words at a time, like video subtitles.
-  const capHtml = (sum) => (sum ? `<p class="nw-cap" aria-hidden="true" data-cap="${esc(sum)}"><span></span></p>` : '');
+  // News summaries play over the photo a few words at a time, like video subtitles.
   const capChunks = (text, max) => {
     // Even chunk lengths, so the last one isn't a lone word.
     max = Math.ceil(text.length / Math.ceil(text.length / max)) + 4;
@@ -266,16 +265,12 @@
   // ranking (or follows the mouse); on touch screens it's the story nearest the middle of the screen.
   const CAP_STEP = 2200;
   const capTouch = matchMedia('(hover: none)').matches;
-  // Ranked photo cards: as many words as fill the bottom half of the photo, up to its middle.
   const capFit = (cap) => {
-    const fs = parseFloat(getComputedStyle(cap).fontSize) || 16, card = cap.parentElement;
-    const perLine = Math.max(12, Math.floor(cap.clientWidth / (fs * .56)));
-    const lines = Math.max(1, Math.floor((card.clientHeight * .5) / (fs * 1.45)));
-    return Math.max(34, Math.floor(perLine * lines * .9));
+    const fs = parseFloat(getComputedStyle(cap).fontSize) || 16;
+    return Math.max(24, Math.min(60, Math.floor(2 * cap.clientWidth / (fs * .56))));
   };
   let capOn = null, capHover = null, capT = 0;
   const capLive = (cap) => { const c = cap.closest('.nw-card'); return !!c && c.classList.contains('nw-on') && !c.classList.contains('nw-paused'); };
-  const capReset = (cap) => { cap.nwAt = -1; cap.nwDone = false; cap.firstElementChild.textContent = ''; cap.classList.remove('nw-cap-gap'); };
   const capPick = (caps) => {
     const live = caps.filter(capLive);
     if (capHover && live.includes(capHover)) return capHover;
@@ -316,9 +311,9 @@
     const caps = [...document.querySelectorAll('.nw-cap')];
     if (calm.matches) { caps.forEach((cap) => { cap.firstElementChild.textContent = cap.dataset.cap; cap.classList.add('nw-cap-all'); }); return; }
     const next = capPick(caps);
-    if (next !== capOn || (capOn && capOn.nwDone)) { if (capOn) capReset(capOn); capOn = next; if (next) capReset(next); }
+    if (next !== capOn || (capOn && capOn.nwDone)) { if (capOn) resetCaption(capOn); capOn = next; if (next) resetCaption(next); }
     if (!capOn) return;
-    if (!capOn.nwChunks) capOn.nwChunks = capChunks(capOn.dataset.cap, capOn.closest('.nw-lead') ? 44 : capOn.closest('.nw-ranked') ? capFit(capOn) : 34);
+    if (capOn.nwAt < 0) capOn.nwChunks = capChunks(capOn.dataset.cap, capFit(capOn));
     const span = capOn.firstElementChild;
     capOn.nwAt += 1;
     // A blank beat after the last chunk before the next summary starts.
@@ -339,69 +334,21 @@
     const cap = e.target.closest?.('.nw-card')?.querySelector('.nw-cap') || null;
     if (cap !== capHover) { capHover = cap; if (cap && cap !== capOn) capLoop(); }
   });
-  function cardHtml(r, lang, i, kind, note) {
+  function cardHtml(r, lang, index, note) {
     const foreign = r.lang && r.lang !== lang;
-    const link = /^https:\/\//.test(r.link) ? esc(r.link) : '#';
-    const img = /^https:\/\//.test(r.image_url || '') ? esc(r.image_url) : '';
-    const src = String(r.source || 'Google News').trim();
-    const initial = esc(([...src][0] || 'N').toUpperCase());
-    const ch = channelIn(r.title);
-    return `
-      <article class="nw-card nw-short nw-${kind} nw-in${img ? '' : ' nw-noimg'}"${foreign ? ` lang="${esc(r.lang)}"` : ''} style="animation-delay:${(i % FEED_PAGE) * 45}ms">
-        <div class="nw-media" aria-hidden="true">
-          ${img ? `<img class="nw-img nw-kb${i % 4}" src="${img}" alt="" loading="${kind === 'more' ? 'lazy' : 'eager'}" decoding="async" referrerpolicy="no-referrer">` : ''}
-          <div class="nw-art"><span>${initial}</span></div>
-        </div>
-        <div class="nw-shade" aria-hidden="true"></div>
-        <div class="nw-top">
-          <span class="nw-badge">${esc(tr(kind === 'hero' ? 'Top story' : 'Creator wire'))}</span>
-          ${note ? `<span class="nw-badge nw-badge-alt">${esc(note)}</span>` : ''}
-          <span class="nw-age">${esc(ago(r.published_at, lang))}</span>
-          ${foreign && FLAG[r.lang] ? `<img class="nw-flag" src="/assets/flags/${FLAG[r.lang]}.svg" alt="${esc(langName(r.lang, lang))}" title="${esc(langName(r.lang, lang))}" width="18" height="13">` : ''}
-        </div>
-        <div class="nw-low">
-          <div class="nw-bottom">
-            ${capHtml(r.summary || r.title)}
-            <div class="nw-pub"><span class="nw-mono" aria-hidden="true">${initial}</span><span class="nw-src">${esc(src)}</span></div>
-            <a class="nw-hl" href="${link}" target="_blank" rel="noopener"${r.title_orig ? ` title="${esc(r.title_orig)}"` : ''}>${esc(r.title)}</a>${r.summary ? `<span class="nw-sr">${esc(r.summary)}</span>` : ''}
-            <a class="nw-read" href="${link}" target="_blank" rel="noopener" tabindex="-1">${esc(tr('Read story'))} ↗</a>
-          </div>
-          <div class="nw-rail">
-            <button type="button" class="nw-act nw-pp" aria-pressed="false" aria-label="${esc(tr('Pause motion'))}" title="${esc(tr('Pause motion'))}">${ICON.pause}</button>
-            ${ch ? `<span class="nw-actw"><button type="button" class="nw-act nw-find" data-q="${esc(ch)}" aria-label="${esc(`${tr('Search channel')}: ${ch}`)}" title="${esc(`${tr('Search channel')}: ${ch}`)}">${ICON.search}</button><span class="nw-act-l">${esc(ch)}</span></span>` : ''}
-            <a class="nw-act" href="${link}" target="_blank" rel="noopener" aria-label="${esc(tr('Open source'))}" title="${esc(tr('Open source'))}">${ICON.open}</a>
-          </div>
-        </div>
-      </article>`;
+    const ch = !index && channelIn(r.title);
+    return storyCard({
+      title: r.title, original: r.title_orig, summary: r.summary,
+      link: r.link, image: r.image_url, source: String(r.source || 'Google News').trim(),
+      age: ago(r.published_at, lang),
+    }, tr, {
+      index, note, delay: (index % FEED_PAGE) * 45,
+      badge: index ? '' : tr('Top story'),
+      lang: foreign ? r.lang : '',
+      flag: foreign && FLAG[r.lang] ? `<img class="nw-flag" src="/assets/flags/${FLAG[r.lang]}.svg" alt="${esc(langName(r.lang, lang))}" title="${esc(langName(r.lang, lang))}" width="18" height="13">` : '',
+      action: ch ? `<span class="nw-actw"><button type="button" class="nw-act nw-find" data-q="${esc(ch)}" aria-label="${esc(`${tr('Search channel')}: ${ch}`)}" title="${esc(`${tr('Search channel')}: ${ch}`)}">${ICON.search}</button><span class="nw-act-l">${esc(ch)}</span></span>` : '',
+    });
   }
-
-  // Front-page headline row: the article's own photo, animated like a GIF, beside the headline.
-  function rowHtml(r, lang, i, note) {
-    const foreign = r.lang && r.lang !== lang;
-    const link = /^https:\/\//.test(r.link) ? esc(r.link) : '#';
-    const img = /^https:\/\//.test(r.image_url || '') ? esc(r.image_url) : '';
-    const src = String(r.source || 'Google News').trim();
-    const initial = esc(([...src][0] || 'N').toUpperCase());
-    return `
-      <article class="nw-card nw-row nw-in${img ? '' : ' nw-noimg'}"${foreign ? ` lang="${esc(r.lang)}"` : ''} style="animation-delay:${(i % FEED_PAGE) * 45}ms">
-        <a class="nw-row-media" href="${link}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">
-          ${img ? `<img class="nw-img nw-kb${i % 4}" src="${img}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}
-          <div class="nw-art"><span>${initial}</span></div>
-          ${capHtml(r.summary || r.title)}
-        </a>
-        <div class="nw-row-body">
-          <div class="nw-row-meta">
-            ${note ? `<span class="nw-row-note">${esc(note)}</span>` : ''}
-            <span class="nw-src">${esc(src)}</span>
-            <span class="nw-row-age">${esc(ago(r.published_at, lang))}</span>
-            ${foreign && FLAG[r.lang] ? `<img class="nw-flag" src="/assets/flags/${FLAG[r.lang]}.svg" alt="${esc(langName(r.lang, lang))}" title="${esc(langName(r.lang, lang))}" width="18" height="13">` : ''}
-          </div>
-          <a class="nw-hl" href="${link}" target="_blank" rel="noopener"${r.title_orig ? ` title="${esc(r.title_orig)}"` : ''}>${esc(r.title)}</a>${r.summary ? `<span class="nw-sr">${esc(r.summary)}</span>` : ''}
-        </div>
-      </article>`;
-  }
-
-  // A real YouTube Short: YouTube's own player, uncovered. It starts muted with
   // captions when the card fills the screen (thumbnail + play button until then, or
   // until tapped when the visitor prefers reduced motion); a tap turns the sound on
   // and hands the player its own controls. Leaving the card removes the player.
@@ -538,8 +485,9 @@
       sentinel.insertAdjacentHTML('beforebegin', st.items.slice(from, st.shown).map((r, i) => {
         const n = from + i;
         const note = n === st.others ? tr('From other languages') : '';
-        if (n) return rowHtml(r, st.lang, n, note);
-        lead.innerHTML = cardHtml(r, st.lang, 0, 'hero', note);
+        const html = cardHtml(r, st.lang, n, note);
+        if (n) return html;
+        lead.innerHTML = html;
         return '';
       }).join('') + (st.world && st.shown >= st.items.length ? nextHtml(wSel) : ''));
       watch(feed);
@@ -602,16 +550,6 @@
   feed.addEventListener('scroll', () => { if (nearEnd()) moreFeed(); }, { passive: true });
   const syncNav = () => {};
 
-  function setPaused(card, paused) {
-    card.classList.toggle('nw-paused', paused);
-    const b = card.querySelector('.nw-pp');
-    const label = tr(paused ? 'Play motion' : 'Pause motion');
-    b.setAttribute('aria-pressed', String(paused));
-    b.setAttribute('aria-label', label);
-    b.title = label;
-    b.innerHTML = paused ? ICON.play : ICON.pause;
-  }
-
   function searchChannel(name) {
     const input = document.getElementById('input-a');
     if (!input) return;
@@ -635,7 +573,7 @@
     if (find) { searchChannel(find.dataset.q); return; }
     // Only the pause button stops the motion: a stray tap while scrolling never freezes a card.
     if (!ev.target.closest('.nw-pp')) return;
-    setPaused(card, !card.classList.contains('nw-paused'));
+    toggleMotion(card, tr);
   };
   const onImgError = (ev) => {
     const img = ev.target;
@@ -646,7 +584,7 @@
       card.remove();
       const st = feedState;
       if (st && st.spare.length) {
-        (feed.querySelector('.nw-feed-end') || sentinel).insertAdjacentHTML('beforebegin', rowHtml(st.spare.shift(), st.lang, st.shown, ''));
+        (feed.querySelector('.nw-feed-end') || sentinel).insertAdjacentHTML('beforebegin', cardHtml(st.spare.shift(), st.lang, st.shown));
         watch(feed);
       }
       return;

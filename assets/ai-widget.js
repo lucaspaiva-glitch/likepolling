@@ -14,15 +14,11 @@
   const SHOWN = 10;
   const KINDS = { medicine: 'Medicine', work: 'Jobs', creativity: 'Creativity', life: 'Daily life' };
   const LANG_CC = { en: 'US', 'en-GB': 'GB', pt: 'BR', 'pt-PT': 'PT', es: 'ES', de: 'DE', ru: 'RU', uk: 'UA', ko: 'KR', ja: 'JP', fr: 'FR', zh: 'CN', hi: 'IN' };
-  const ICON = {
-    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>',
-    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l10.5-6.5z"/></svg>',
-    open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const headers = { apikey: key, Authorization: `Bearer ${key}` };
   const siteLang = () => (window.LP_I18N && window.LP_I18N.lang) || 'en';
   const tr = (s) => (window.LP_I18N ? window.LP_I18N.t(s) : s);
+  const { render: storyCard, toggleMotion } = window.LP_NEWS_STORY;
   const dataLang = (l) => (l === 'en-GB' ? 'en' : l);
   async function get(path) {
     const res = await fetch(`${base}/rest/v1/${path}`, { headers });
@@ -88,71 +84,18 @@
     return rtf.format(-Math.round(mins / 1440), 'day');
   }
 
-  function parts(r) {
+  function cardHtml(r, index) {
     const t = r.title_tr || {};
     const l = dataLang(siteLang());
     const title = t[l] || r.title;
-    const src = String(r.source || 'Google News').trim();
-    return {
-      title,
-      orig: title !== r.title ? ` title="${esc(r.title)}"` : '',
-      sum: (t.sum && t.sum[l]) || '',
-      kind: KINDS[t.ai] ? tr(KINDS[t.ai]) : '',
-      link: /^https:\/\//.test(r.link) ? esc(r.link) : '#',
-      img: /^https:\/\//.test(r.image_url || '') ? esc(r.image_url) : '',
-      src: esc(src),
-      initial: esc(([...src][0] || 'N').toUpperCase()),
-    };
-  }
-  const capHtml = (text) => `<p class="nw-cap" aria-hidden="true" data-cap="${esc(text)}"><span></span></p>`;
-
-  function leadHtml(r) {
-    const p = parts(r);
-    return `
-      <article class="nw-card nw-short nw-hero nw-in${p.img ? '' : ' nw-noimg'}">
-        <div class="nw-media" aria-hidden="true">
-          ${p.img ? `<img class="nw-img nw-kb0" src="${p.img}" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
-          <div class="nw-art"><span>${p.initial}</span></div>
-        </div>
-        <div class="nw-shade" aria-hidden="true"></div>
-        <div class="nw-top">
-          <span class="nw-badge">${esc(tr('Top story'))}</span>
-          ${p.kind ? `<span class="nw-badge nw-badge-alt">${esc(p.kind)}</span>` : ''}
-          <span class="nw-age">${esc(ago(r.published_at))}</span>
-        </div>
-        <div class="nw-low">
-          <div class="nw-bottom">
-            ${capHtml(p.sum || p.title)}
-            <div class="nw-pub"><span class="nw-mono" aria-hidden="true">${p.initial}</span><span class="nw-src">${p.src}</span></div>
-            <a class="nw-hl" href="${p.link}" target="_blank" rel="noopener"${p.orig}>${esc(p.title)}</a>${p.sum ? `<span class="nw-sr">${esc(p.sum)}</span>` : ''}
-            <a class="nw-read" href="${p.link}" target="_blank" rel="noopener" tabindex="-1">${esc(tr('Read story'))} ↗</a>
-          </div>
-          <div class="nw-rail">
-            <button type="button" class="nw-act nw-pp" aria-pressed="false" aria-label="${esc(tr('Pause motion'))}" title="${esc(tr('Pause motion'))}">${ICON.pause}</button>
-            <a class="nw-act" href="${p.link}" target="_blank" rel="noopener" aria-label="${esc(tr('Open source'))}" title="${esc(tr('Open source'))}">${ICON.open}</a>
-          </div>
-        </div>
-      </article>`;
-  }
-
-  function rowHtml(r, i) {
-    const p = parts(r);
-    return `
-      <article class="nw-card nw-row nw-in${p.img ? '' : ' nw-noimg'}" style="animation-delay:${i * 45}ms">
-        <a class="nw-row-media" href="${p.link}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">
-          ${p.img ? `<img class="nw-img nw-kb${i % 4}" src="${p.img}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}
-          <div class="nw-art"><span>${p.initial}</span></div>
-          ${capHtml(p.sum || p.title)}
-        </a>
-        <div class="nw-row-body">
-          <div class="nw-row-meta">
-            ${p.kind ? `<span class="nw-row-note">${esc(p.kind)}</span>` : ''}
-            <span class="nw-src">${p.src}</span>
-            <span class="nw-row-age">${esc(ago(r.published_at))}</span>
-          </div>
-          <a class="nw-hl" href="${p.link}" target="_blank" rel="noopener"${p.orig}>${esc(p.title)}</a>${p.sum ? `<span class="nw-sr">${esc(p.sum)}</span>` : ''}
-        </div>
-      </article>`;
+    return storyCard({
+      title, original: title !== r.title ? r.title : '', summary: (t.sum && t.sum[l]) || '',
+      link: r.link, image: r.image_url, source: String(r.source || 'Google News').trim(),
+      age: ago(r.published_at),
+    }, tr, {
+      index, delay: index * 45, badge: index ? '' : tr('Top story'),
+      note: KINDS[t.ai] ? tr(KINDS[t.ai]) : '',
+    });
   }
 
   const regionName = (c) => {
@@ -196,8 +139,8 @@
     }
     empty.hidden = true;
     wrap.hidden = false;
-    lead.innerHTML = leadHtml(top[0]);
-    feed.innerHTML = top.slice(1).map((r, i) => rowHtml(r, i + 1)).join('') + nextHtml(select);
+    lead.innerHTML = cardHtml(top[0], 0);
+    feed.innerHTML = top.slice(1).map((r, i) => cardHtml(r, i + 1)).join('') + nextHtml(select);
     watch();
   }
 
@@ -208,19 +151,10 @@
     if (cache[select.value]) draw(cache[select.value]);
   });
 
-  function setPaused(card, paused) {
-    card.classList.toggle('nw-paused', paused);
-    const b = card.querySelector('.nw-pp');
-    const label = tr(paused ? 'Play motion' : 'Pause motion');
-    b.setAttribute('aria-pressed', String(paused));
-    b.setAttribute('aria-label', label);
-    b.title = label;
-    b.innerHTML = paused ? ICON.play : ICON.pause;
-  }
   mount.addEventListener('click', (e) => {
     const card = e.target.closest('.nw-card');
-    if (!card || e.target.closest('a') || card.classList.contains('nw-row')) return;
-    setPaused(card, !card.classList.contains('nw-paused'));
+    if (!card || e.target.closest('a') || (card.classList.contains('nw-row') && !e.target.closest('.nw-pp'))) return;
+    toggleMotion(card, tr);
   });
   // Like World News, a story whose photo doesn't load is dropped and the next one moves up.
   mount.addEventListener('error', (e) => {
@@ -229,7 +163,7 @@
     const card = img.closest('.nw-card');
     if (card.classList.contains('nw-row')) {
       card.remove();
-      if (spare.length) { (feed.querySelector('.lp-next') || feed).insertAdjacentHTML(feed.querySelector('.lp-next') ? 'beforebegin' : 'beforeend', rowHtml(spare.shift(), feed.querySelectorAll('.nw-card').length + 1)); watch(); }
+      if (spare.length) { (feed.querySelector('.lp-next') || feed).insertAdjacentHTML(feed.querySelector('.lp-next') ? 'beforebegin' : 'beforeend', cardHtml(spare.shift(), feed.querySelectorAll('.nw-card').length + 1)); watch(); }
       return;
     }
     card.classList.add('nw-noimg');
