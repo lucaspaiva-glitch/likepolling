@@ -65,12 +65,10 @@ function tag(xml, name) {
   return m ? decode(m[1]) : '';
 }
 
-function parseItems(xml, { excludeCategory } = {}) {
+function parseItems(xml) {
   const items = [];
   for (const m of String(xml).matchAll(/<item>([\s\S]*?)<\/item>/g)) {
     const raw = m[1];
-    if (excludeCategory && [...raw.matchAll(/<category(?:\s[^>]*)?>([\s\S]*?)<\/category>/g)]
-      .some(([, category]) => excludeCategory(decode(category.trim())))) continue;
     const source = tag(raw, 'source');
     let title = tag(raw, 'title');
     if (source && title.endsWith(` - ${source}`)) title = title.slice(0, -(source.length + 3)).trim();

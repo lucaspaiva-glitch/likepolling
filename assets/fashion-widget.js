@@ -1,4 +1,4 @@
-// Fashion, Surfing and Food indexes rank recent uploads from tracked YouTube channels.
+// Fashion, Surfing, Food and Marketing indexes rank recent uploads from tracked YouTube channels.
 // Each section reads its own Supabase table with the publishable key and hides itself if it has no data.
 (function () {
   'use strict';
@@ -18,6 +18,10 @@
       id: 'food', table: 'food_videos', h: 'Food', title: 'Food Index', sym: 'FDX',
       aria: 'Food: trending food videos in each country',
       foot: 'Fastest-growing uploads of the last 30 days from the cooking and recipe channels we track in this country, at most 2 per channel. Speed = views per hour since upload. Refreshed twice a day.'
+    },
+    {
+      id: 'marketing', table: 'marketing_videos', title: 'Marketing Index', sym: 'MKX',
+      foot: 'Recent commercials from selected brands by market. Ranked by global views per hour since upload, not by local views. Looks back up to 60 days, with up to 2 videos per channel.'
     }
   ];
   for (const cfg of INDEXES) index(cfg);
@@ -53,16 +57,16 @@
     }
 
     mount.classList.add('fsh');
-    mount.setAttribute('aria-label', cfg.aria);
+    if (cfg.aria) mount.setAttribute('aria-label', cfg.aria);
+    const picker = '<select class="ytt-select fsh-select" aria-label="Country"></select>';
     mount.innerHTML = `
-      <div class="fsh-top"><div><h2 class="fsh-h">${cfg.h}</h2></div>
-        <select class="ytt-select fsh-select" aria-label="Country"></select></div>
+      ${cfg.h ? `<div class="fsh-top"><div><h2 class="fsh-h">${cfg.h}</h2></div>${picker}</div>` : ''}
       <section class="ytt fsh-card fsh-vcard" hidden>
-        <div class="ytt-head"><h3 class="ytt-title">${cfg.title}</h3><span class="ytt-sym">${cfg.sym}</span><span class="ytt-spacer"></span><span class="ytt-asof fsh-vasof"></span></div>
+        <div class="ytt-head">${cfg.h ? `<h3 class="ytt-title">${cfg.title}</h3>` : `<h2 id="${cfg.id}-title" class="ytt-title">${cfg.title}</h2>`}<span class="ytt-sym">${cfg.sym}</span><span class="ytt-spacer"></span><span class="ytt-asof fsh-vasof"></span>${cfg.h ? '' : picker}</div>
         <div class="fsh-vbody"></div>
         ${cfg.follow ? `<p class="ytt-foot fsh-follow" hidden>${cfg.follow.text}</p>` : ''}
         <p class="ytt-foot">${cfg.foot}</p>
-        <p class="ytt-foot">Countries with fewer than 5 videos look back 60 days, with up to 3 per channel.</p>
+        ${cfg.h ? '<p class="ytt-foot">Countries with fewer than 5 videos look back 60 days, with up to 3 per channel.</p>' : ''}
       </section>`;
     const select = mount.querySelector('.fsh-select');
     const vcard = mount.querySelector('.fsh-vcard');
@@ -111,18 +115,21 @@
       if (!videoCodes.includes(cc)) { vcard.hidden = true; return; }
       vcard.hidden = false;
       if (follow) follow.hidden = cc !== cfg.follow.cc;
-      if (!vcache[cc]) vbody.innerHTML = '';
+      if (!vcache[cc]) {
+        vbody.innerHTML = '';
+        if (!cfg.h) vasof.textContent = '';
+      }
       try {
         vcache[cc] = await videosFor(cc);
         if (mine !== token) return;
         const rows = vcache[cc];
-        if (!rows.length) { vcard.hidden = true; return; }
+        if (!rows.length) { vcard.hidden = Boolean(cfg.h); return; }
         vbody.innerHTML = videos(rows);
         vasof.textContent = `As of ${new Date(rows[0].fetched_at).toISOString().slice(11, 16)} UTC`;
       } catch (err) {
         if (mine !== token) return;
-        console.error(`${cfg.h} widget:`, err);
-        vcard.hidden = true;
+        console.error(`${cfg.title} widget:`, err);
+        vcard.hidden = Boolean(cfg.h);
       }
     }
 
@@ -161,7 +168,7 @@
         show(select.value);
         mount.hidden = false;
       } catch (err) {
-        if (err.message !== 'no data') console.error(`${cfg.h} widget:`, err);
+        if (err.message !== 'no data') console.error(`${cfg.title} widget:`, err);
         mount.hidden = true;
       }
     })();

@@ -80,15 +80,15 @@ async function pool(items, n, fn) {
 }
 
 // Uploads playlist of channel UCxxxx is UUxxxx (no channels.list call needed).
-async function recentUploads(channelId, env, deps, since) {
-  const body = await fetchJson(ytUrl('playlistItems', { part: 'contentDetails', playlistId: `UU${channelId.slice(2)}`, maxResults: String(UPLOADS_PER_CHANNEL) }, env.YOUTUBE_API_KEY), {}, deps);
+async function recentUploads(channelId, env, deps, since, maxResults = UPLOADS_PER_CHANNEL) {
+  const body = await fetchJson(ytUrl('playlistItems', { part: 'contentDetails', playlistId: `UU${channelId.slice(2)}`, maxResults: String(maxResults) }, env.YOUTUBE_API_KEY), {}, deps);
   return (body.items || []).filter((it) => Date.parse(it.contentDetails?.videoPublishedAt) >= since).map((it) => it.contentDetails.videoId);
 }
 
-async function videoDetails(ids, env, deps) {
+async function videoDetails(ids, env, deps, part = 'snippet,statistics') {
   const out = [];
   for (let i = 0; i < ids.length; i += 50) {
-    const body = await fetchJson(ytUrl('videos', { part: 'snippet,statistics', id: ids.slice(i, i + 50).join(',') }, env.YOUTUBE_API_KEY), {}, deps);
+    const body = await fetchJson(ytUrl('videos', { part, id: ids.slice(i, i + 50).join(',') }, env.YOUTUBE_API_KEY), {}, deps);
     out.push(...(body.items || []));
   }
   return out;
