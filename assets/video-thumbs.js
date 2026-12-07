@@ -10,6 +10,23 @@
     return views == null || !(h > 0) ? null : Math.max(0, Math.round(Number(views) / Math.max(h, 1)));
   };
 
+  // Card thumbnails: the browser picks a 640px or 1280px WebP for the card's size instead of always
+  // loading the 1280px JPEG (up to 400 KB each). Phones crop the wide picture into a tall 9:16
+  // frame, so they still get the 1280px one. Falls back to JPEG, then to the 480px picture.
+  const yt = (id, k, webp) => webp ? `https://i.ytimg.com/vi_webp/${id}/${k}.webp` : `https://i.ytimg.com/vi/${id}/${k}.jpg`;
+  const thumbSet = (id, webp) => `${yt(id, 'sddefault', webp)} 640w, ${yt(id, 'maxresdefault', webp)} 1280w`;
+  window.lpThumb = (videoId) => {
+    const id = encodeURIComponent(videoId);
+    return `src="${yt(id, 'hqdefault')}" srcset="${thumbSet(id, true)}" sizes="(max-width: 560px) 960px, 400px" data-v="${id}" onerror="lpThumbRetry(this)" onload="if(this.naturalWidth<=120)lpThumbRetry(this)"`;
+  };
+  window.lpThumbRetry = (img) => {
+    const n = Number(img.dataset.f || 0);
+    img.dataset.f = n + 1;
+    if (n === 0) img.srcset = thumbSet(img.dataset.v, false);
+    else if (n === 1) { img.removeAttribute('srcset'); img.src = yt(img.dataset.v, 'hqdefault'); }
+    else img.parentElement.classList.add('lp-nothumb');
+  };
+
   // Talks to a YouTube embed (enablejsapi=1): onInfo gets each state update.
   const ytSend = (f, func, args = []) =>
     f.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
