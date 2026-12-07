@@ -153,7 +153,7 @@
 
   mount.addEventListener('click', (e) => {
     const card = e.target.closest('.nw-card');
-    if (!card || e.target.closest('a') || (card.classList.contains('nw-row') && !e.target.closest('.nw-pp'))) return;
+    if (!card || !e.target.closest('.nw-pp')) return;
     toggleMotion(card, tr);
   });
   // Like World News, a story whose photo doesn't load is dropped and the next one moves up.

@@ -20,7 +20,7 @@
           <div class="nw-art"><span>${initial}</span></div>
         </div>
         <div class="nw-shade" aria-hidden="true"></div>
-        ${index ? `<a class="nw-photo-link" href="${link}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"></a>` : ''}
+        ${link !== '#' ? `<a class="nw-photo-link" href="${link}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"></a>` : ''}
         <div class="nw-top">
           ${badge ? `<span class="nw-badge">${esc(badge)}</span>` : ''}
           ${note ? `<span class="nw-badge nw-badge-alt">${esc(note)}</span>` : ''}
