@@ -55,10 +55,8 @@
     mount.classList.add('fsh');
     mount.setAttribute('aria-label', cfg.aria);
     mount.innerHTML = `
-      <div class="fsh-top"><div><h2 class="fsh-h">${cfg.h}</h2></div>
-        <select class="ytt-select fsh-select" aria-label="Country"></select></div>
       <section class="ytt fsh-card fsh-vcard" hidden>
-        <div class="ytt-head"><h3 class="ytt-title">${cfg.title}</h3><span class="ytt-sym">${cfg.sym}</span><span class="ytt-spacer"></span><span class="ytt-asof fsh-vasof"></span></div>
+        <div class="ytt-head"><h2 class="ytt-title">${cfg.title}</h2><span class="ytt-sym">${cfg.sym}</span><span class="ytt-spacer"></span><select class="ytt-select fsh-select" aria-label="Country"></select><span class="ytt-asof fsh-vasof"></span></div>
         <div class="fsh-vbody"></div>
         ${cfg.follow ? `<p class="ytt-foot fsh-follow" hidden>${cfg.follow.text}</p>` : ''}
         <p class="ytt-foot">${cfg.foot}</p>

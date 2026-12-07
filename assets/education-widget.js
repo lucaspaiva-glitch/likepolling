@@ -33,10 +33,9 @@
   mount.classList.add('edu');
   mount.setAttribute('aria-label', 'Education: learning videos in each country');
   mount.innerHTML = `
-    <div class="edu-top"><h2 class="edu-h">Education</h2><p class="edu-p">What the world is learning on YouTube.</p></div>
     <div class="edu-grid edu-one">
       <section class="ytt edu-idx">
-        <div class="ytt-head"><h3 class="ytt-title">Education Index</h3><span class="ytt-sym">EDU</span><span class="ytt-spacer"></span>
+        <div class="ytt-head"><h2 class="ytt-title">Education Index</h2><span class="ytt-sym">EDU</span><span class="ytt-spacer"></span>
           <select class="ytt-select edu-select" aria-label="Country"></select><span class="ytt-asof"></span></div>
         <div class="edu-ib"></div>
         <div class="ytt-foot">Fastest-growing uploads of the last 30 days from the education channels we track in this country, at most 2 per channel. Speed = views per hour since upload. Refreshed twice a day.</div>
