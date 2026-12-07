@@ -10,15 +10,17 @@ const FEEDS = [
 ];
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const PER_SOURCE = 2;
+const SPONSORED_CATEGORY = /^(sponsored(?: content)?|advertorial|paid post)$/i;
+const SPONSORED_PATH = /^\/(spons|sponsored|sponsored-content|advertorial)(\/|$)/i;
 
 function selectStories(xml, source, now) {
   const seen = new Set();
-  const rows = parseItems(xml).flatMap(({ title, link, published_at }) => {
+  const rows = parseItems(xml, { excludeCategory: (category) => SPONSORED_CATEGORY.test(category) }).flatMap(({ title, link, published_at }) => {
     const date = Date.parse(published_at);
     if (!title || !Number.isFinite(date) || date > now || now - date > MAX_AGE_MS) return [];
     let url;
     try { url = new URL(link); } catch { return []; }
-    if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 2000) return [];
+    if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 2000 || SPONSORED_PATH.test(url.pathname)) return [];
     url.hash = '';
     return [{ source, title, link: url.href, published_at }];
   });

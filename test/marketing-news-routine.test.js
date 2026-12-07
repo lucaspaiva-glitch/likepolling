@@ -25,6 +25,21 @@ test('picks the newest two unique, fresh HTTPS articles from a publisher', () =>
 
 const env = { SUPABASE_URL: 'https://db.example.test', SUPABASE_KEY: 'test-key' };
 
+test('sponsored categories and publisher URL paths do not take editorial slots', () => {
+  const older = 'Sun, 06 Dec 2026 12:00:00 GMT';
+  const xml = [
+    item('https://example.test/labeled').replace('</item>', '<category>Marketing</category><category><![CDATA[Sponsored]]></category></item>'),
+    item('https://digiday.com/sponsored/vendor-story/'),
+    item('https://www.socialmediatoday.com/spons/vendor-story/875951/'),
+    item('https://example.test/sponsored-content/vendor-story/'),
+    item('https://example.test/news/sponsorship-data/', older, 'How brands measure sponsorship ROI'),
+    item('https://example.test/news/platform-update/', older, 'Platform update'),
+  ].join('');
+  assert.deepEqual(selectStories(xml, 'Publisher', now).map(({ title }) => title), [
+    'How brands measure sponsorship ROI', 'Platform update',
+  ]);
+});
+
 test('refreshes healthy publishers in one write without replacing empty or failed publishers', async () => {
   let writes = 0;
   const summary = await run(env, async (url, options) => {
