@@ -68,17 +68,17 @@ test('database failure returns 502 without caching', async () => {
   assert.equal(res.headers['cache-control'], 'no-store');
 });
 
-test('Surfing Index is listed and exported after Fashion', async () => {
+test('Surf Index is listed and exported after Fashion', async () => {
   const summary = await run('summary');
-  assert.match(summary.body, /\*\*Fashion Index\*\*:[^\n]+\n- \*\*Surfing Index\*\*:/);
+  assert.match(summary.body, /\*\*Fashion Index\*\*:[^\n]+\n- \*\*Surf Index\*\*:/);
   const full = await run('full');
-  assert.match(full.body, /### Fashion Index \(fashion videos\)[\s\S]*### Surfing Index \(surfing videos\)\n\n1\. \[Big <waves>\]\(https:\/\/www\.youtube\.com\/watch\?v=sssssssssss\) – Surf channel – 4,321 views\/hour/);
+  assert.match(full.body, /### Fashion Index \(fashion videos\)[\s\S]*### Surf Index \(surfing videos\)\n\n1\. \[Big <waves>\]\(https:\/\/www\.youtube\.com\/watch\?v=sssssssssss\) – Surf channel – 4,321 views\/hour/);
   const page = await run('html');
-  assert.match(page.body, /<h3>Surfing Index \(surfing videos\)<\/h3>[^\n]*Big &lt;waves&gt;/);
+  assert.match(page.body, /<h3>Surf Index \(surfing videos\)<\/h3>[^\n]*Big &lt;waves&gt;/);
   const brief = mockRes();
   await createHandler({ env, fetch: mockFetch() })({ query: { format: 'brief', country: 'PT', topic: 'surfing' } }, brief);
   assert.equal(brief.code, 200);
-  assert.match(brief.body, /Surfing Index for Portugal[^\n]+\n1\. Big <waves> – Surf channel – 4,321 views\/hour/);
+  assert.match(brief.body, /Surf Index for Portugal[^\n]+\n1\. Big <waves> – Surf channel – 4,321 views\/hour/);
   assert.doesNotMatch(brief.body, /Zara/);
 });
 
@@ -87,7 +87,7 @@ test('missing Surfing table does not break existing exports', async () => {
   const res = await run('full', (url) => url.includes('/surfing_videos?') ? { ok: false, status: 404 } : baseFetch(url));
   assert.equal(res.code, 200);
   assert.match(res.body, /### Fashion Index \(fashion videos\)/);
-  assert.doesNotMatch(res.body, /### Surfing Index \(surfing videos\)/);
+  assert.doesNotMatch(res.body, /### Surf Index \(surfing videos\)/);
 });
 
 test('summary separates YouTube videos from news headlines', async () => {

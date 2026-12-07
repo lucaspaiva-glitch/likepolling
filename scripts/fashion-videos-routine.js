@@ -33,7 +33,7 @@ function rankCountry(list, fresh) {
 }
 
 async function run(env = process.env, deps = {}) {
-  deps = { fetch: deps.fetch || fetch, sleep: deps.sleep || defaultSleep, log: deps.log || console.log, now: deps.now || Date.now, channels: deps.channels || CHANNELS, follows: deps.follows || FOLLOWS, rpc: deps.rpc || 'replace_fashion_videos', label: deps.label || 'fashion' };
+  deps = { fetch: deps.fetch || fetch, sleep: deps.sleep || defaultSleep, log: deps.log || console.log, now: deps.now || Date.now, channels: deps.channels || CHANNELS, follows: deps.follows || FOLLOWS, rpc: deps.rpc || 'replace_fashion_videos', label: deps.label || 'fashion', includeVideo: deps.includeVideo };
   const missing = ['YOUTUBE_API_KEY', 'SUPABASE_URL', 'SUPABASE_KEY'].filter((k) => !env[k]);
   if (missing.length) throw new Error(`Missing env vars: ${missing.join(', ')}`);
   const now = deps.now();
@@ -49,7 +49,7 @@ async function run(env = process.env, deps = {}) {
   await pool(jobs, CONCURRENCY, async ({ cc, ch }) => {
     if (quotaHit) return;
     try {
-      for (const id of await recentUploads(ch.id, env, deps, since)) if (!owner.has(id)) { owner.set(id, cc); ids.push(id); }
+      for (const id of await recentUploads(ch.id, env, deps, since)) if (!owner.has(id)) { owner.set(id, { cc, ch }); ids.push(id); }
     } catch (err) {
       if (err instanceof QuotaError) quotaHit = true;
       if (!/\b404\b|notFound/i.test(err.message)) broken.add(cc);
@@ -61,7 +61,8 @@ async function run(env = process.env, deps = {}) {
   if (ids.length) {
     for (const it of await videoDetails(ids, env, deps)) {
       if (it.snippet?.liveBroadcastContent && it.snippet.liveBroadcastContent !== 'none') continue;
-      const cc = owner.get(it.id);
+      const { cc, ch } = owner.get(it.id);
+      if (deps.includeVideo && !deps.includeVideo(ch, it.snippet)) continue;
       (recent[cc] ||= []).push({ ...toVideo(cc, it, now), channel_country: cc });
     }
   }
