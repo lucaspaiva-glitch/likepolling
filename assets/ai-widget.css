@@ -11,9 +11,6 @@
 .aia-chip[aria-pressed="true"] { background: var(--red, #b0000e); border-color: var(--red, #b0000e); color: #fff; }
 .aia-chip:focus-visible { outline: 2px solid var(--red, #b0000e); outline-offset: 2px; }
 .aia .nw-empty[hidden], .aia .nw-feed-wrap[hidden] { display: none; }
-/* Lead card: the topic badge sits beside "Top story" without the ▲. */
-.aia-wire.nw-ranked .nw-lead .nw-badge-alt { color: #fff; }
-.aia-wire.nw-ranked .nw-lead .nw-badge-alt::before { content: none; }
 @media (max-width: 560px) { .aia-kinds { margin-left: 0; flex-basis: 100%; } }
 
 a.aia-info, .aia-info { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; font: inherit; font-size: 11px; font-weight: 600; color: var(--red, #b0000e); background: var(--red-soft, #fbf1f1); border: 0; border-radius: 999px; cursor: pointer; }
