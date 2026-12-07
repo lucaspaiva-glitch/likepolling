@@ -7,9 +7,10 @@ const { runInNewContext } = require('node:vm');
 
 const scripts = ['i18n.js', 'report-i18n.js', 'services.js']
   .map((file) => readFileSync(join(__dirname, '../assets', file), 'utf8'));
+const services = readFileSync(join(__dirname, '../services.html'), 'utf8');
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-function loadPreview(lang) {
+function loadPreview(lang, textNodes = []) {
   const listeners = {};
   const nodes = Object.fromEntries(['preview', 'pv-pdf', 'pv-tag', 'pv-title', 'pv-nl', 'pv-rank-l',
     'pv-take', 'pv-kpis', 'pv-chart', 'pv-rank'].map((id) => [id, {}]));
@@ -24,7 +25,7 @@ function loadPreview(lang) {
       head: { appendChild() {} },
       documentElement: {},
       createElement: () => ({ setAttribute() {}, addEventListener() {}, querySelectorAll: () => [] }),
-      createTreeWalker: () => ({ nextNode: () => null }),
+      createTreeWalker: () => { let i = 0; return { nextNode: () => textNodes[i++] ?? null }; },
       querySelector: () => null,
       getElementById: (id) => nodes[id],
       addEventListener: (type, listener) => { listeners[type] = listener; },
@@ -55,6 +56,25 @@ function sample(news) {
     shared: { articles_together: 3 },
   };
 }
+
+test('the paid country comparison report link sits next to the free PDF and is localized', () => {
+  const links = services.match(/<a class="btn" href="https:\/\/lucaspoll\.gumroad\.com\/l\/udjsyu">([^<]+)<\/a>\s*<a class="btn ghost" id="pv-pdf"/);
+  assert.ok(links, 'The paid country report should link to Gumroad next to the sample download');
+  const label = links[1];
+  assert.equal(label, 'Buy comparison report');
+  const text = { nodeType: 3, data: label, parentElement: { closest: () => null, hasAttribute: () => false } };
+  const { nodes, setLang } = loadPreview('en', [text]);
+  for (const lang of ['pt', 'pt-PT', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
+    setLang(lang);
+    assert.ok(text.data, lang);
+    assert.notEqual(text.data, label, lang);
+    assert.ok(nodes['pv-pdf'].href.endsWith(`/${lang}/country-report.pdf?download=like-polling-country-report.pdf`), lang);
+  }
+  for (const lang of ['en', 'en-GB']) {
+    setLang(lang);
+    assert.equal(text.data, label, lang);
+  }
+});
 
 test('sample preview localizes before the request completes and preserves the localized live report', async () => {
   const { nodes, respond, setLang } = loadPreview('pt-PT');
