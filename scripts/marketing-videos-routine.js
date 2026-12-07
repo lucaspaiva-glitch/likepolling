@@ -49,7 +49,7 @@ function rankMarket(country, items, now) {
 
 async function run(env = process.env, overrides = {}) {
   const deps = { fetch, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    log: console.log, now: Date.now, channels: CHANNELS, ...overrides };
+    log: console.log, now: Date.now, channels: CHANNELS, ...overrides, requireYouTubeItems: true };
   const { YOUTUBE_API_KEY, SUPABASE_URL, SUPABASE_KEY } = env;
   if (!YOUTUBE_API_KEY || !SUPABASE_URL || !SUPABASE_KEY) {
     throw new Error('YOUTUBE_API_KEY, SUPABASE_URL and SUPABASE_KEY are required');
@@ -73,11 +73,24 @@ async function run(env = process.env, overrides = {}) {
     }
   });
   if (quotaHit) throw new Error('YouTube quota exhausted; previous rows kept');
-  const markets = Object.keys(deps.channels).filter((cc) => checked.has(cc) && !broken.has(cc));
-  if (!markets.length) throw new Error('No Marketing Index markets could be refreshed');
-  const ids = [...owners.keys()].filter((id) => !broken.has(owners.get(id)));
-  const items = await videoDetails(ids, env, deps, 'snippet,statistics,contentDetails,liveStreamingDetails');
-  const byMarket = new Map(markets.map((cc) => [cc, []]));
+  const byMarket = new Map(Object.keys(deps.channels).filter((cc) => checked.has(cc) && !broken.has(cc)).map((cc) => [cc, []]));
+  const ids = [...owners.keys()].filter((id) => byMarket.has(owners.get(id)))
+    .sort((a, b) => owners.get(a).localeCompare(owners.get(b)));
+  const items = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const batch = ids.slice(i, i + 50);
+    try {
+      items.push(...await videoDetails(batch, env, deps, 'snippet,statistics,contentDetails,liveStreamingDetails'));
+    } catch (err) {
+      if (err instanceof QuotaError) throw new Error('YouTube quota exhausted; previous rows kept');
+      for (const country of new Set(batch.map((id) => owners.get(id)))) {
+        byMarket.delete(country);
+        failed.push({ country, error: err.message });
+      }
+    }
+  }
+  const markets = [...byMarket.keys()];
+  if (!markets.length) throw new Error(`No Marketing Index markets could be refreshed: ${failed.map(({ country, error }) => `${country}: ${error}`).join('; ')}`);
   for (const it of items) byMarket.get(owners.get(it.id))?.push(it);
   const videos = markets.flatMap((cc) => rankMarket(cc, byMarket.get(cc), now));
   const rows = await fetchJson(`${SUPABASE_URL}/rest/v1/rpc/replace_marketing_videos`, {

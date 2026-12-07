@@ -76,6 +76,39 @@ test('refreshes healthy markets, including empty ones, and keeps rows on upstrea
   assert.equal(summary.rows, 1);
 });
 
+test('preserves markets with malformed uploads or video details without blocking healthy markets', async () => {
+  const env = { YOUTUBE_API_KEY: 'test', SUPABASE_URL: 'https://db.example.test', SUPABASE_KEY: 'test' };
+  const uploads = (prefix, count) => Response.json({ items: Array.from({ length: count }, (_, i) =>
+    ({ contentDetails: { videoId: `${prefix}${i}`, videoPublishedAt: new Date(now).toISOString() } })) });
+  let written;
+  const summary = await run(env, {
+    channels: { DE: channels.DE.slice(0, 1), FR: channels.FR, PT: channels.PT.slice(0, 1), US: channels.US.slice(0, 1) },
+    now: () => now, log() {},
+    fetch: async (raw, options) => {
+      const url = new URL(raw);
+      if (url.pathname.endsWith('/playlistItems')) {
+        const id = url.searchParams.get('playlistId').slice(2);
+        if (id === channels.DE[0].id.slice(2)) return new Response('{');
+        if (id === channels.PT[0].id.slice(2)) return uploads('PT', 1);
+        const i = channels.FR.findIndex((ch) => id === ch.id.slice(2));
+        return i === -1 ? uploads('US', 0) : uploads(`FR${i}-`, 17);
+      }
+      if (url.pathname.endsWith('/videos')) {
+        const ids = url.searchParams.get('id').split(',');
+        if (ids.includes('PT0')) return new Response('{');
+        return Response.json({ items: [{ ...video('Secret Santa - 6s', 'PT7S'), id: ids[0] }] });
+      }
+      assert.equal(url.pathname, '/rest/v1/rpc/replace_marketing_videos');
+      written = JSON.parse(options.body);
+      return Response.json(0);
+    },
+  });
+  assert.deepEqual(written, { markets: ['US'], videos: [] });
+  assert.deepEqual(summary.kept_previous, ['DE', 'FR', 'PT']);
+  assert.match(summary.failed.find((f) => f.country === 'DE').error, /Invalid YouTube playlistItems response/);
+  assert.match(summary.failed.find((f) => f.country === 'FR').error, /Invalid YouTube videos response/);
+});
+
 const script = readFileSync(require.resolve('../assets/fashion-widget.js'), 'utf8');
 async function render(response) {
   const select = { options: [], addEventListener() {} };
