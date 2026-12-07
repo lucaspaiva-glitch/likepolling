@@ -9,6 +9,7 @@
     ['.nw-credits', '.nw-pick .nw-select'],
     ['#edu', '.edu-select'],
     ['#fashion', '.fsh-select'],
+    ['#surfing', '.fsh-select'],
     ['#food', '.fsh-select'],
     ['#ai-age', '.aia-select'],
   ];
@@ -52,8 +53,8 @@
     @media (max-width: 560px) {
       .lp-cs-arr { width: 32px; height: 28px; }
       .lp-note-row .lp-cs-foot { flex-basis: 100%; justify-content: center; margin: 0; padding: 0 12px 12px; }
-      #news-front .nw-head .nw-wpick, #yt-trending .lp-cs-nav, #yt-music .lp-cs-nav, #edu .lp-cs-nav, #fashion .fsh-top .lp-cs-nav, #food .fsh-top .lp-cs-nav { order: 2; flex-basis: 100%; }
-      #yt-trending .lp-cs-nav, #yt-music .lp-cs-nav, #edu .lp-cs-nav, #fashion .fsh-top .lp-cs-nav, #food .fsh-top .lp-cs-nav { flex: 0 0 auto; margin-right: 100%; }
+      #news-front .nw-head .nw-wpick, #yt-trending .lp-cs-nav, #yt-music .lp-cs-nav, #edu .lp-cs-nav, :is(#fashion, #surfing, #food) .fsh-top .lp-cs-nav { order: 2; flex-basis: 100%; }
+      #yt-trending .lp-cs-nav, #yt-music .lp-cs-nav, #edu .lp-cs-nav, :is(#fashion, #surfing, #food) .fsh-top .lp-cs-nav { flex: 0 0 auto; margin-right: 100%; }
       #news-front .nw-head .nw-spacer { display: none; }
     }
   `;

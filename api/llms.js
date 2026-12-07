@@ -17,13 +17,15 @@ function rest(env, fetchImpl) {
 
 async function load(get) {
   const chart = 'select=country_code,rank,video_id,title,channel_title,view_count,published_at,fetched_at';
-  const [users, trending, music, news, subjects, fashionVideos] = await Promise.all([
+  const recentVideos = (table) => get(`${table}?select=country_code,rank,video_id,title,channel_title,channel_country,view_count,views_per_hour&rank=lte.5&order=country_code,rank&limit=1000`).catch(() => []);
+  const [users, trending, music, news, subjects, fashionVideos, surfingVideos] = await Promise.all([
     get('youtube_active_users?select=country_code,country_name,online_users_estimate,updated_at&order=online_users_estimate.desc'),
     get(`youtube_trending?${chart}&rank=lte.${TOP}&order=country_code,rank&limit=1000`),
     get(`youtube_music_chart?${chart}&rank=lte.${TOP}&order=country_code,rank&limit=1000`),
     get('news_world?select=country_code,rank,title,source,link,published_at&rank=lte.5&order=country_code,rank&limit=1000'),
     get('education_subjects?select=country_code,rank,subject,video_count,news_count&rank=lte.5&order=country_code,rank&limit=1000'),
-    get('fashion_videos?select=country_code,rank,video_id,title,channel_title,channel_country,view_count,views_per_hour&rank=lte.5&order=country_code,rank&limit=1000').catch(() => []),
+    recentVideos('fashion_videos'),
+    recentVideos('surfing_videos'),
   ]);
   const by = (rows) => rows.reduce((m, r) => ((m[r.country_code] ||= []).push(r), m), {});
   const countries = users.map((u) => ({ code: u.country_code, name: u.country_name, live: Number(u.online_users_estimate) || 0 }))
@@ -42,6 +44,7 @@ async function load(get) {
     live: users.reduce((s, u) => s + (Number(u.online_users_estimate) || 0), 0),
     liveAt: stamp(users, 'updated_at'), trendingAt: stamp(trending, 'fetched_at'),
     trending: by(trending), music: by(music), news: by(news), subjects: by(subjects), fashionVideos: by(fashionVideos),
+    surfingVideos: by(surfingVideos),
   };
 }
 
@@ -62,6 +65,7 @@ const SECTIONS = [
   ['World News headlines', 'the top NEWS stories in each country, from its Google News edition. Use this for questions about news, top news or trending news.'],
   ['Creator News', 'news headlines about YouTube and the creator economy (shown on the website).'],
   ['Fashion Index', 'the fastest-growing recent VIDEOS from the fashion magazine, brand and fashion week channels Like Polling tracks in each country.'],
+  ['Surfing Index', 'the fastest-growing recent videos from the surfing channels Like Polling tracks by country.'],
   ['Education topics', 'the subjects people are learning about on YouTube and reading about in the news in each country.'],
   ['Estimated people watching YouTube', 'a modelled estimate of how many people are watching YouTube right now in each country.'],
   ['Food Index', 'the fastest-growing recent VIDEOS from the cooking and recipe channels Like Polling tracks in each country.'],
@@ -72,11 +76,12 @@ const METHOD = [
   'Trending and Music: YouTube Data API "most popular" charts per country, refreshed hourly. Views are YouTube\'s public counts at fetch time.',
   'World News headlines: top stories from each country\'s Google News edition. Education topics: recent videos from education channels plus local news, grouped into subjects with Google Gemini (AI).',
   'Fashion Index: tracked fashion channels\' uploads from the last 30 days, ranked by views per hour; Portugal follows the Italian, Spanish, French and UK channels.',
+  'Surfing Index: tracked surfing channels’ uploads from the last 30 days, ranked by views per hour.',
   'Food Index: tracked cooking and recipe channels\' uploads from the last 30 days, ranked by views per hour.',
   'AI Builders: GitHub search API, weekly. Top projects are new AI repositories ranked by stars; new developers per country count only accounts that name a country in their profile.',
 ];
 const LINKS = [
-  [`${SITE}/llms-full.txt`, 'every country: YouTube Trending videos, YouTube Music, World News headlines, Fashion, Education'],
+  [`${SITE}/llms-full.txt`, 'every country: YouTube Trending videos, YouTube Music, World News headlines, Fashion, Surfing, Education'],
   [`${SITE}/data`, 'the same numbers as HTML tables'],
   [`${SITE}/api/v1/worldwide`, 'JSON: videos trending in the most countries'],
   [`${SITE}/api/v1/news?country=US`, 'JSON: World News headlines for one country (news stories)'],
@@ -108,16 +113,17 @@ function markdown(d, full) {
       list('YouTube Music', d.music[c.code], (r) => `${r.rank}. [${md(r.title)}](${yt(r.video_id)}) – ${md(r.channel_title)} – ${fmt(r.view_count)} views`);
       list('World News headlines (news)', d.news[c.code], (r) => `${r.rank}. ${headline(r)}`);
       list('Fashion Index (fashion videos)', d.fashionVideos[c.code], (r) => `${r.rank}. [${md(r.title)}](${yt(r.video_id)}) – ${md(r.channel_title)}${r.channel_country && r.channel_country !== c.code ? ` (${r.channel_country})` : ''} – ${fmt(Math.round(r.views_per_hour))} views/hour`);
+      list('Surfing Index (surfing videos)', d.surfingVideos[c.code], (r) => `${r.rank}. [${md(r.title)}](${yt(r.video_id)}) – ${md(r.channel_title)} – ${fmt(Math.round(r.views_per_hour))} views/hour`);
       list('Education topics', d.subjects[c.code], (r) => `${r.rank}. ${md(r.subject)} (${r.video_count} videos, ${r.news_count} news stories)`);
     }
   }
   out.push('', '## Method', '', ...METHOD.map((m) => `- ${m}`), '', '## More data', '', ...LINKS.map(([u, t]) => `- [${u}](${u}): ${t}`));
-  if (!full) out.splice(out.indexOf('## Method'), 0, `Per-country YouTube Trending videos, YouTube Music, World News headlines, Fashion and Education: ${SITE}/llms-full.txt`, '');
+  if (!full) out.splice(out.indexOf('## Method'), 0, `Per-country YouTube Trending videos, YouTube Music, World News headlines, Fashion, Surfing and Education: ${SITE}/llms-full.txt`, '');
   return out.join('\n') + '\n';
 }
 
 // Plain-text data for one country and topic, pasted into AIs (Gemini) that can't open links themselves.
-const TOPICS = ['all', 'news', 'music', 'fashion', 'trending', 'world'];
+const TOPICS = ['all', 'news', 'music', 'fashion', 'surfing', 'trending', 'world'];
 function brief(d, cc, topic) {
   const c = d.countries.find((x) => x.code === cc);
   if (!c || !TOPICS.includes(topic)) return null;
@@ -130,6 +136,9 @@ function brief(d, cc, topic) {
   if (topic === 'all' || topic === 'music') list(`Top 10 songs on YouTube in ${c.name} (YouTube Music chart)`, d.music[cc], vid);
   if (topic === 'all' || topic === 'fashion') {
     list(`Fashion Index for ${c.name}: fastest-growing videos from fashion brand and magazine channels`, d.fashionVideos[cc], (r) => `${t(r.title)} – ${t(r.channel_title)} – ${fmt(Math.round(r.views_per_hour))} views/hour`);
+  }
+  if (topic === 'all' || topic === 'surfing') {
+    list(`Surfing Index for ${c.name}: fastest-growing videos from tracked surfing channels`, d.surfingVideos[cc], (r) => `${t(r.title)} – ${t(r.channel_title)} – ${fmt(Math.round(r.views_per_hour))} views/hour`);
   }
   if (topic === 'trending') list(`YouTube Trending videos in ${c.name}`, d.trending[cc], vid);
   if (topic === 'world') {
@@ -146,6 +155,7 @@ function brief(d, cc, topic) {
     ['YouTube Trending', names(d.trending[x.code], 3, song)],
     ['News', names(d.news[x.code], 2, (r) => t(en(r) || r.title))],
     ['Fashion Index', names(d.fashionVideos[x.code], 1, song)],
+    ['Surfing Index', names(d.surfingVideos[x.code], 1, song)],
   ].filter(([, v]) => v)]).filter(([, parts]) => parts.length);
   if (more.length) out.push('', topic === 'world' ? 'Each country (shorter lists):' : 'Other countries (shorter lists):', ...more.map(([n, parts]) => `- ${n}: ${parts.map(([k, v]) => `${k}: ${v}`).join(' | ')}`));
   return [`Like Polling live data for ${topic === 'world' ? 'the world' : c.name}, as of ${utc(new Date().toISOString())}. Use this data for your answers in this chat, including follow-up questions:`, ...out].join('\n') + '\n';
@@ -164,6 +174,7 @@ function html(d) {
 <h3>YouTube Music</h3>${table(['#', 'Video', 'Channel', 'Views'], (d.music[c.code] || []).map(vid))}
 <h3>World News headlines (news)</h3>${table(['#', 'Headline', 'Source'], (d.news[c.code] || []).map(news))}
 <h3>Fashion Index (fashion videos)</h3>${table(['#', 'Video', 'Channel', 'Views/hour'], (d.fashionVideos[c.code] || []).map((r) => [r.rank, `<a href="${yt(r.video_id)}">${esc(r.title)}</a>`, esc(r.channel_title), fmt(Math.round(r.views_per_hour))]))}
+<h3>Surfing Index (surfing videos)</h3>${table(['#', 'Video', 'Channel', 'Views/hour'], (d.surfingVideos[c.code] || []).map((r) => [r.rank, `<a href="${yt(r.video_id)}">${esc(r.title)}</a>`, esc(r.channel_title), fmt(Math.round(r.views_per_hour))]))}
 <h3>Education topics</h3>${table(['#', 'Subject', 'Videos', 'News'], (d.subjects[c.code] || []).map((r) => [r.rank, esc(r.subject), r.video_count, r.news_count]))}
 </section>`).join('\n');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
