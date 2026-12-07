@@ -16,6 +16,7 @@ const TABLES = {
   news_world: [{ country_code: 'PT', rank: 1, title: 'Notícia <b>', source: 'RTP', link: 'https://example.pt/a' }],
   news_fashion: [{ country_code: 'PT', rank: 4, title: 'Moda', title_tr: { en: 'Fashion', fashion: true }, source: 'Vogue', link: 'https://example.pt/m' }],
   fashion_videos: [{ country_code: 'PT', rank: 1, video_id: 'zzzzzzzzzzz', title: 'Zara AW26', channel_title: 'Zara', channel_country: 'ES', views_per_hour: 1234.4 }],
+  surfing_videos: [{ country_code: 'PT', rank: 1, video_id: 'sssssssssss', title: 'Big <waves>', channel_title: 'Surf channel', channel_country: 'PT', views_per_hour: 4321 }],
   education_subjects: [{ country_code: 'IE', rank: 1, subject: 'Biology', video_count: 3, news_count: 1 }],
 };
 
@@ -65,6 +66,28 @@ test('database failure returns 502 without caching', async () => {
   const res = await run('summary', async () => ({ ok: false, status: 500, json: async () => ({}) }));
   assert.equal(res.code, 502);
   assert.equal(res.headers['cache-control'], 'no-store');
+});
+
+test('Surfing Index is listed and exported after Fashion', async () => {
+  const summary = await run('summary');
+  assert.match(summary.body, /\*\*Fashion Index\*\*:[^\n]+\n- \*\*Surfing Index\*\*:/);
+  const full = await run('full');
+  assert.match(full.body, /### Fashion Index \(fashion videos\)[\s\S]*### Surfing Index \(surfing videos\)\n\n1\. \[Big <waves>\]\(https:\/\/www\.youtube\.com\/watch\?v=sssssssssss\) – Surf channel – 4,321 views\/hour/);
+  const page = await run('html');
+  assert.match(page.body, /<h3>Surfing Index \(surfing videos\)<\/h3>[^\n]*Big &lt;waves&gt;/);
+  const brief = mockRes();
+  await createHandler({ env, fetch: mockFetch() })({ query: { format: 'brief', country: 'PT', topic: 'surfing' } }, brief);
+  assert.equal(brief.code, 200);
+  assert.match(brief.body, /Surfing Index for Portugal[^\n]+\n1\. Big <waves> – Surf channel – 4,321 views\/hour/);
+  assert.doesNotMatch(brief.body, /Zara/);
+});
+
+test('missing Surfing table does not break existing exports', async () => {
+  const baseFetch = mockFetch();
+  const res = await run('full', (url) => url.includes('/surfing_videos?') ? { ok: false, status: 404 } : baseFetch(url));
+  assert.equal(res.code, 200);
+  assert.match(res.body, /### Fashion Index \(fashion videos\)/);
+  assert.doesNotMatch(res.body, /### Surfing Index \(surfing videos\)/);
 });
 
 test('summary separates YouTube videos from news headlines', async () => {

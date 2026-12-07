@@ -1,0 +1,29 @@
+{
+  "BR": [
+    { "id": "UCN9FHmKG68xOrY0-c79y9ZA", "handle": "@WSLBrasil" },
+    { "id": "UCHI6o4RosIufjAxK2BR1QcQ", "handle": "@SurfeTV" }
+  ],
+  "ES": [
+    { "id": "UCQ_y7FynMx86M6pWR2uLRqg", "handle": "@FederacionEspanoladeSurfing" }
+  ],
+  "GB": [
+    { "id": "UCpdsk3zcqqDnX0VnhgSEc_Q", "handle": "@WavelengthSurfMag" }
+  ],
+  "JP": [
+    { "id": "UCOtHosOqPe9d6vLy-8LfHzQ", "handle": "@NobodySurf" },
+    { "id": "UChOqe9cYiEBi0S5ejhLv1fw", "handle": "@surfing_kumebros" }
+  ],
+  "PT": [
+    { "id": "UCTTgU15QC2cG76Vw498mBTQ", "handle": "@bestproimages" },
+    { "id": "UCNSrVVgwaemW1SIr_KJBxNw", "handle": "@ericeirarawsurf" },
+    { "id": "UCnDcnuhRMNxsI14ZnwIh6fQ", "handle": "@nicvonrupp1671" },
+    { "id": "UCrL4HtiKWddH-9jkMXgudEA", "handle": "@surfertoday" }
+  ],
+  "US": [
+    { "id": "UChuLeaTGRcfzo0UjL-2qSbQ", "handle": "@wsl" },
+    { "id": "UC4qa5EroJxnQM6Sng9WhgsQ", "handle": "@BenGravyy" },
+    { "id": "UCNyxrRXa3PvyJYuFP51iU-Q", "handle": "@JJF" },
+    { "id": "UC6uX6GF5q2JxLjMkyivM2Og", "handle": "@NathanFlorence" },
+    { "id": "UC4i3-yfVazfuqwoz71T79Sw", "handle": "@Surfline" }
+  ]
+}

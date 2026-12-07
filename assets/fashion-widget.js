@@ -1,7 +1,5 @@
-// Fashion Index and Food Index (fastest recent uploads of the tracked fashion / food channels,
-// scripts/fashion-videos-routine.js and scripts/food-videos-routine.js).
-//   <section id="fashion|food" data-supabase-url="…" data-supabase-key="sb_publishable_…"></section>
-// Reads public.fashion_videos / public.food_videos with the publishable key. Each section hides itself if it has no data.
+// Fashion, Surfing and Food indexes rank recent uploads from tracked YouTube channels.
+// Each section reads its own Supabase table with the publishable key and hides itself if it has no data.
 (function () {
   'use strict';
   const INDEXES = [
@@ -10,6 +8,11 @@
       aria: 'Fashion: fashion videos in each country',
       foot: 'Fastest-growing uploads of the last 30 days from the fashion magazines, brands and fashion weeks we track in this country, at most 2 per channel. Speed = views per hour since upload. Refreshed twice a day.',
       follow: { cc: 'PT', text: 'Portugal follows fashion from Italy, Spain, France and the UK, so these are the top videos from their channels.' }
+    },
+    {
+      id: 'surfing', table: 'surfing_videos', h: 'Surfing', title: 'Surfing Index', sym: 'SFX',
+      aria: 'Surfing: surfing videos by country',
+      foot: 'Fastest-growing uploads of the last 30 days from the surfing channels we track in this country, at most 2 per channel. Speed = views per hour since upload. Refreshed twice a day.'
     },
     {
       id: 'food', table: 'food_videos', h: 'Food', title: 'Food Index', sym: 'FDX',
@@ -156,6 +159,7 @@
           if (vcache[select.value] && vcache[select.value].length) vbody.innerHTML = videos(vcache[select.value]);
         });
         show(select.value);
+        mount.hidden = false;
       } catch (err) {
         if (err.message !== 'no data') console.error(`${cfg.h} widget:`, err);
         mount.hidden = true;
