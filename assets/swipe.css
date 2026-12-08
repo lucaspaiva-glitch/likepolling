@@ -16,15 +16,13 @@
 .ytt-cards > .ytt-card[style] .ytt-ctt, .ymu-cards > .ymu-card[style] .ymu-ctt, .wrap .ysh-cards .ysh-ctt { font-size: 16px; line-height: 1.3; }
 /* The tall frame crops wide videos at the sides; the hover preview is widened the same way so it fills it. */
 .ytt-card[style] .ytt-cth img, .ymu-card[style] .ymu-cth img { aspect-ratio: 9 / 16; }
-.ytt-card[style] .lp-prev, .ymu-card[style] .lp-prev { left: -139.5%; width: 1517%; }
-.ytt-card[style] .lp-prev.cc, .ymu-card[style] .lp-prev.cc { left: -117.5%; width: 670%; }
+.ytt-card[style] .lp-prev:not(.cc), .ymu-card[style] .lp-prev:not(.cc) { left: -139.5%; width: 1517%; }
 /* Education: the whole wide picture sits in the frame over a blurred copy of itself. */
 .edu .ytt-card[style] .ytt-cth { background: #111; }
 .edu .ytt-card[style] .ytt-cth::before { content: ''; position: absolute; inset: -16px; background: var(--th) center / cover; filter: blur(14px) brightness(.75); }
 .edu .ytt-card[style] .lp-nothumb::before { display: none; }
 .edu .ytt-card[style] .ytt-cth img { position: relative; object-fit: contain; background: transparent; }
-.edu .ytt-card[style] .lp-prev { left: -10%; width: 480%; }
-.edu .ytt-card[style] .lp-prev.cc { left: 0; width: 200%; }
+.edu .ytt-card[style] .lp-prev:not(.cc) { left: -10%; width: 480%; }
 
 /* Popular Shorts: 01–10 in one row. */
 .nw-shorts .nw-feed.ysh { width: min(100%, var(--one)); height: auto; min-height: 0; padding: 4px 0 6px; }

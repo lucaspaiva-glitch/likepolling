@@ -66,8 +66,9 @@
 .lp-prev { position: absolute; left: -10%; top: -10%; z-index: 1; width: 480%; height: 480%; transform: scale(.25); transform-origin: 0 0; border: 0; background: #000; pointer-events: none; opacity: 0; transition: opacity .25s; }
 .lp-prev.on { opacity: 1; }
 .lp-hold { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; }
-/* Subtitles need a closer view (bigger text) and the bottom edge uncropped. */
-.lp-prev.cc { left: 0; top: -6%; width: 200%; height: 212%; transform: scale(.5); }
+/* Give YouTube the card's aspect ratio so its captions wrap within the visible player. */
+.lp-prev.cc { left: 0; top: 0; width: 200%; height: 200%; transform: scale(.5); }
+:has(> .lp-pvc .lp-cc[aria-pressed="true"]) > :is(.ytt-cvw, .ymu-cvw, .ysh-cvw) { top: 28px; bottom: auto; }
 /* Soft blur over the centre while YouTube's small start-up controls fade out. */
 .lp-veil { position: absolute; left: 32%; top: 28%; z-index: 1; width: 36%; height: 44%; border-radius: 50%; backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent); mask-image: radial-gradient(closest-side, #000 55%, transparent); pointer-events: none; opacity: 0; transition: opacity .4s; }
 .lp-veil.on { opacity: 1; }

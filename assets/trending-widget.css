@@ -141,6 +141,5 @@
 @media (max-width: 560px) { @container (max-width: 560px) {
   .ytt-cards > .ytt-card[style], .ymu-cards > .ymu-card[style] { width: calc(min(90%, (100svh - 200px) * 9 / 16) * (1 - var(--i, 0) * .012)); }
   .ytt-card[style] .ytt-cth img, .ymu-card[style] .ymu-cth img { aspect-ratio: 9 / 16; }
-  .ytt-card[style] .lp-prev, .ymu-card[style] .lp-prev { left: -139.5%; width: 1517%; }
-  .ytt-card[style] .lp-prev.cc, .ymu-card[style] .lp-prev.cc { left: -117.5%; width: 670%; }
+  .ytt-card[style] .lp-prev:not(.cc), .ymu-card[style] .lp-prev:not(.cc) { left: -139.5%; width: 1517%; }
 } }
