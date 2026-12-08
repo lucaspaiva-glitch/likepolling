@@ -227,7 +227,7 @@
     "Creator wire": ["Notícia de criadores", "Noticia de creadores", "Creator-News", "Новости авторов", "Новини авторів", "크리에이터 소식", "クリエイター速報", "Fil des créateurs", "创作者动态", "क्रिएटर वायर"],
     "How this works": ["Como funciona", "Cómo funciona", "So funktioniert es", "Как это работает", "Як це працює", "작동 방식", "仕組み", "Comment ça marche", "运作方式", "यह कैसे काम करता है"],
     "Read story": ["Ler matéria", "Leer noticia", "Artikel lesen", "Читать", "Читати", "기사 읽기", "記事を読む", "Lire l'article", "阅读文章", "स्टोरी पढ़ें"],
-    "Open source": ["Abrir fonte", "Abrir fuente", "Quelle öffnen", "Открыть источник", "Відкрити джерело", "출처 열기", "元記事を開く", "Source ouverte", "开源", "ओपन सोर्स"],
+    "Open original article": ["Abrir o artigo original", "Abrir el artículo original", "Originalartikel öffnen", "Открыть оригинал статьи", "Відкрити оригінал статті", "원문 기사 열기", "元記事を開く", "Ouvrir l’article original", "打开原文", "मूल लेख खोलें"],
     "Search channel": ["Buscar canal", "Buscar canal", "Kanal suchen", "Найти канал", "Знайти канал", "채널 검색", "チャンネルを検索", "Rechercher une chaîne", "搜索频道", "चैनल खोजें"],
     "Pause motion": ["Pausar animação", "Pausar animación", "Animation pausieren", "Остановить анимацию", "Зупинити анімацію", "애니메이션 일시정지", "アニメーションを一時停止", "Pause animation", "暂停动画", "एनिमेशन रोकें"],
     "Play motion": ["Retomar animação", "Reanudar animación", "Animation fortsetzen", "Возобновить анимацию", "Відновити анімацію", "애니메이션 재생", "アニメーションを再開", "Reprendre l'animation", "播放动画", "एनिमेशन चलाएं"],

@@ -12,7 +12,7 @@
     const img = https(story.image);
     const initial = esc(([...source][0] || 'N').toUpperCase());
     const caption = summary || title;
-    const pauseLabel = esc(tr('Pause motion')), openLabel = esc(tr('Open source'));
+    const pauseLabel = esc(tr('Pause motion')), openLabel = esc(tr('Open original article'));
     return `
       <article class="nw-card nw-story nw-in${index ? ' nw-row' : ' nw-short'}${img ? '' : ' nw-noimg'}"${lang ? ` lang="${esc(lang)}"` : ''} style="animation-delay:${delay}ms">
         <div class="nw-media" aria-hidden="true">
