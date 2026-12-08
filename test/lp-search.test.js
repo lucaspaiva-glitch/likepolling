@@ -83,6 +83,14 @@ test('Portuguese economy headings use the contraction for each report and World 
   }
 });
 
+test('the World News source link tells readers it opens the original article', () => {
+  const { LP_I18N: i18n } = loadI18n();
+  for (const [lang, label] of Object.entries({ fr: 'Ouvrir l’article original', zh: '打开原文', hi: 'मूल लेख खोलें' })) {
+    i18n.setLang(lang);
+    assert.equal(i18n.t('Open original article'), label);
+  }
+});
+
 test('politicians tab and current services data-source FAQ have translations in all locales', () => {
   const { LP_I18N: i18n } = loadI18n();
   const politicians = 'Trending politicians';

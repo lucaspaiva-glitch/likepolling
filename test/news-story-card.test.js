@@ -30,6 +30,7 @@ test('lead and follow-up cards share the photo, caption, source and story contro
     assert.match(html, /class="nw-photo-link" href="https:\/\/publisher.example\/story\?a=1&amp;b=2"/);
     assert.match(html, /class="nw-read" href="https:\/\/publisher.example\/story\?a=1&amp;b=2"[^>]+>localized: Read story/);
     assert.match(html, /class="nw-act nw-pp" aria-pressed="false" aria-label="localized: Pause motion"/);
+    assert.match(html, /class="nw-act" href="https:\/\/publisher.example\/story\?a=1&amp;b=2"[^>]+aria-label="localized: Open original article" title="localized: Open original article"/);
   }
   assert.match(lead, /nw-short/);
   assert.match(lead, /loading="eager"/);
