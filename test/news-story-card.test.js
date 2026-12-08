@@ -48,6 +48,20 @@ test('a story without a summary or valid photo uses the headline and fallback ar
   assert.doesNotMatch(html, /<img|class="nw-sr"|class="nw-photo-link"/);
 });
 
+test('story summaries are larger than headlines at every defined card size', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../assets/news-wire-widget.css'), 'utf8');
+  const home = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const headline = css.match(/\.nw-card\.nw-story \.nw-hl\s*\{[^}]*font-size:\s*var\(--nw-headline-size,\s*(\d+)px\)/);
+  const summary = css.match(/\.nw-cap\s*\{[^}]*font-size:\s*var\(--nw-summary-size,\s*(\d+)px\)/);
+  assert.ok(headline && summary, 'story styles should use the responsive sizes');
+  assert.ok(Number(summary[1]) > Number(headline[1]), 'the default summary should be larger');
+  for (const rule of (css + home).matchAll(/([^{}]+)\{([^{}]*--nw-headline-size:[^{}]+)\}/g)) {
+    const titleSize = rule[2].match(/--nw-headline-size:\s*(\d+)px/);
+    const summarySize = rule[2].match(/--nw-summary-size:\s*(\d+)px/);
+    assert.ok(titleSize && summarySize && Number(summarySize[1]) > Number(titleSize[1]), rule[1].trim());
+  }
+});
+
 test('pause and resume update the card and accessible control together', () => {
   const classes = new Set();
   const attrs = new Map();
