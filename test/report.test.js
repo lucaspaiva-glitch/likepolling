@@ -120,7 +120,14 @@ async function gpost(state, body, envOver = {}) {
 test('a paid report is saved as a dated snapshot, once per day', async () => {
   const saved = [];
   const route = groute({});
+  const history = Array.from({ length: 24 }, (_, i) => ({
+    day: new Date(Date.UTC(2024, 10 + i, 1)).toISOString().slice(0, 10),
+    articles: i + 12,
+  }));
   const handler = createHandler({ env: { ...env, ...genv }, now: () => NOW.getTime(), fetch: db({ route: async (url, init) => {
+    if (url.includes('gdelt_country_daily?select=day,articles&')) return json([...history, { day: '2026-10-30', articles: 7 }, { day: '2026-11-01', articles: 2 }]);
+    if (url.includes('trends_daily?') && !url.includes('day=gte.')) return json([{ day: '2026-10-31', query: 'Restricted query', traffic: 500 }]);
+    if (url.includes('news_archive?')) return json([{ country_code: 'BR', first_seen: '2026-10-31', last_seen: '2026-10-31', title_en: 'Restricted headline', link: 'https://example.test/story' }]);
     if (url.includes('report_snapshots')) { saved.push({ url, row: JSON.parse(init.body)[0], prefer: init.headers.Prefer }); return json(null, 201); }
     return route(url, init);
   } }) });
@@ -132,6 +139,13 @@ test('a paid report is saved as a dated snapshot, once per day', async () => {
   assert.match(saved[0].prefer, /ignore-duplicates/);
   assert.deepEqual([saved[0].row.day, saved[0].row.kind, saved[0].row.subjects], [NOW.toISOString().slice(0, 10), 'country', 'BR,PT']);
   assert.deepEqual(saved[0].row.body.countries.map((c) => c.country), ['BR', 'PT']);
+  const country = res.body.countries[0];
+  assert.deepEqual(country.through_time.at(-2), { month: '2026-10', news_articles: 42 });
+  assert.equal(saved[0].row.body.countries[0].through_time.at(-2).searches[0].query, 'Restricted query');
+  assert.equal(saved[0].row.body.countries[0].through_time.at(-2).top_story.title, 'Restricted headline');
+  assert.equal(country.coverage_projection.unit, 'articles');
+  assert.deepEqual(country.coverage_projection.history.at(-1), { date: '2026-10-01', value: 42 });
+  assert.deepEqual(country.coverage_projection.forecast[0], { date: '2026-11-01', value: 18, low: 12, high: 24 });
 });
 
 test('Gumroad key: first visit picks countries once, then a signed instance reopens them', async () => {
@@ -144,7 +158,7 @@ test('Gumroad key: first visit picks countries once, then a signed instance reop
   assert.equal(state.uses, 1);
   assert.match(res.body.instance_id, /^g-BR-PT-[0-9a-f]{32}$/);
   assert.deepEqual(res.body.countries.map((c) => c.country), ['BR', 'PT']);
-  assert.ok(res.body.countries.every((c) => Array.isArray(c.coverage_projection.forecast) && !('searches' in c) && !('through_time' in c)));
+  assert.ok(res.body.countries.every((c) => Array.isArray(c.coverage_projection.forecast) && !('searches' in c)));
   assert.ok(!JSON.stringify(res.body).includes('buyer@example.com'));
   const inst = res.body.instance_id;
   let calls;

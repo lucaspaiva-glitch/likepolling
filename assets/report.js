@@ -254,8 +254,8 @@
     ['Holidays coming up', 'National public holidays in the next months. Good dates to plan campaigns around.', (c) => (c.holidays && c.holidays.length
       ? `<ul class="hol">${c.holidays.slice(0, 4).map((h) => `<li><b>${dshort(h.day)}</b><span>${esc(h.local_name)}${h.name && h.name !== h.local_name ? ` <small>${esc(h.name)}</small>` : ''}</span></li>`).join('')}</ul>`
         + `<p class="take">${L('Next holiday in {c}: {h} on {d}.', { c: esc(name(c.country)), h: `<b>${esc(c.holidays[0].local_name)}</b>`, d: dshort(c.holidays[0].day) }).replace(/\.\.$/, '.')}</p>` : ''), 'holidays'],
-    ['Through time', 'From the Like Polling archive: the top search and news coverage in each month since we started.', (c) => (c.through_time && c.through_time.length
-      ? `${byMonthChart(c.news_by_month, L('News share per month, since 2017 (100 = busiest month)'))}${newsOneIn(c.news_by_month, esc(name(c.country))) ? `<p class="take">${newsOneIn(c.news_by_month, esc(name(c.country)))}</p>` : ''}<ul class="hol stack">${c.through_time.slice(-6).reverse().map((m) => `<li><b>${monthName(m.month)}</b><span>${[m.searches[0] && L('Top search: {x}', { x: esc(m.searches[0].query) }), m.news_articles && L('News articles: {n}', { n: num(m.news_articles) }), m.top_story && L('Top story: {x}', { x: `<a href="${esc(m.top_story.link)}" target="_blank" rel="noopener">${esc((m.top_story.title_tr && m.top_story.title_tr[LANG_ID() === 'en-GB' ? 'en' : LANG_ID()]) || m.top_story.title)}</a>` })].filter(Boolean).map((x) => `<small>${x}</small>`).join('')}</span></li>`).join('')}</ul>`
+    ['Through time', 'Monthly news coverage from the Like Polling archive.', (c) => (c.through_time && c.through_time.length
+      ? `${byMonthChart(c.news_by_month, L('News share per month, since 2017 (100 = busiest month)'))}${newsOneIn(c.news_by_month, esc(name(c.country))) ? `<p class="take">${newsOneIn(c.news_by_month, esc(name(c.country)))}</p>` : ''}<ul class="hol stack">${c.through_time.slice(-6).reverse().map((m) => `<li><b>${monthName(m.month)}</b><span>${[m.searches?.[0] && L('Top search: {x}', { x: esc(m.searches[0].query) }), m.news_articles && L('News articles: {n}', { n: num(m.news_articles) }), m.top_story && L('Top story: {x}', { x: `<a href="${esc(m.top_story.link)}" target="_blank" rel="noopener">${esc((m.top_story.title_tr && m.top_story.title_tr[LANG_ID() === 'en-GB' ? 'en' : LANG_ID()]) || m.top_story.title)}</a>` })].filter(Boolean).map((x) => `<small>${x}</small>`).join('')}</span></li>`).join('')}</ul>`
         + `<p class="take">${L('Like Polling has kept a daily record of {c} since {date}. Every new report adds to it.', { c: esc(name(c.country)), date: dlong(STARTED) })}</p>` : '')],
     ['AI builders', "The most-starred new AI project on GitHub each year from a builder in this country.", (c) => (c.ai_builders
       ? `<ul class="hol aip">${c.ai_builders.by_year.map((y) => { if (!y.top) return `<li class="none"><b>${y.year}</b><span>—</span></li>`; const r = y.top, p = r.plain && (r.plain[LANG_ID() === 'en-GB' ? 'en' : LANG_ID()] || r.plain.en); const d = String((p ? p.d : r.description) || '').replace(/:[a-z0-9_+-]+:/g, '').trim(); return `<li><b>${y.year}</b><span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(p ? p.t : r.full_name.split('/')[1])}</a> <em>★ ${short(r.stars)}</em>${d ? `<small>${esc(d)}</small>` : ''}</span></li>`; }).join('')}</ul>`
@@ -423,8 +423,9 @@
   function projections(series) {
     const title = L('12-month news coverage projections');
     const figures = series.map(([label, coverage]) => {
-      const chart = coverage && window.LP_COVERAGE_CHART?.(coverage, label + ' · ' + title, loc());
-      return chart ? '<figure class="svc-chart"><figcaption>' + esc(label) + '</figcaption><div class="svc-plot">' + chart + '</div></figure>' : '';
+      const caption = coverage?.unit === 'articles' ? label + ' · ' + L('News articles') : label;
+      const chart = coverage && window.LP_COVERAGE_CHART?.(coverage, caption + ' · ' + title, loc());
+      return chart ? '<figure class="svc-chart"><figcaption>' + esc(caption) + '</figcaption><div class="svc-plot">' + chart + '</div></figure>' : '';
     }).filter(Boolean);
     return figures.length ? '<section class="rsec"><h2>' + esc(title) + '</h2><p class="svc-legend"><span><i></i> ' + esc(L('Historical coverage')) + '</span><span><i></i> ' +
       esc(L('12-month projection band')) + '</span></p><div class="svc-grid svc-signals">' + figures.join('') + '</div><p class="svc-note">' +

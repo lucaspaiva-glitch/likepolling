@@ -204,13 +204,20 @@ async function unlockGumroad(env, fetchImpl, { key, instance, countries, choice 
   return { type, body, instance_id: entityToken(env, key, type, picked), expires_at: null };
 }
 
-function withProjections(body) {
+function withProjections(body, { paid = false } = {}) {
   const coverage = (rows) => {
     const history = historyOf(rows);
     return { history, forecast: projection(history) };
   };
   if (body.subject) return { ...body, coverage_projection: coverage(body.through_time) };
-  return { ...body, countries: body.countries.map((c) => ({ ...c, coverage_projection: coverage(c.news_by_month) })) };
+  return { ...body, countries: body.countries.map((c) => {
+    if (!paid) return { ...c, coverage_projection: coverage(c.news_by_month) };
+    const history = (c.through_time || []).filter((m) => m.month < body.generated_at.slice(0, 7))
+      .map(({ month, news_articles }) => ({ date: month + '-01', value: news_articles }));
+    const forecast = projection(history);
+    const coverage_projection = forecast.length ? { history, forecast, unit: 'articles' } : coverage(c.news_by_month);
+    return { ...c, coverage_projection };
+  }) };
 }
 
 function paidReport(body) {
@@ -222,8 +229,9 @@ function paidReport(body) {
     return { type, generated_at, period_days, from, to, subject: subject(body.subject), peers: peers.map(subject), peers_chosen, business,
       through_time, ...(news ? { mentions: { news } } : {}) };
   }
-  const countries = body.countries.map(({ country, gdp, news_by_month, news_daily, news_focus, news_partners }) =>
-    ({ country, gdp, news_by_month, news_daily, news_focus, news_partners, ideas: [] }));
+  const countries = body.countries.map(({ country, gdp, news_by_month, news_daily, news_focus, news_partners, through_time }) =>
+    ({ country, gdp, news_by_month, news_daily, news_focus, news_partners, ideas: [],
+      through_time: (through_time || []).filter((m) => m.news_articles > 0).map(({ month, news_articles }) => ({ month, news_articles })) }));
   return { generated_at, period_days, countries, ...(body.shared ? { shared: { articles_together: body.shared.articles_together } } : {}) };
 }
 
@@ -286,7 +294,7 @@ function createHandler(deps = {}) {
         if (access.body) await saveStates(env, fetchImpl, access.body);
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'no-store');
-        return res.status(200).json({ ...withProjections(paidReport(body)), sample: false, instance_id: access.instance_id, expires_at: access.expires_at });
+        return res.status(200).json({ ...withProjections(paidReport(body), { paid: true }), sample: false, instance_id: access.instance_id, expires_at: access.expires_at });
       }
       throw fail(405, 'Use GET or POST.');
     } catch (err) {
