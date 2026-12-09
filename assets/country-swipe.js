@@ -143,7 +143,6 @@
       b.type = 'button';
       b.className = 'lp-cs-arr';
       b.setAttribute('aria-label', label);
-      b.setAttribute('data-no-i18n', '');
       b.textContent = ch;
       b.addEventListener('click', () => step(dir));
       return b;
