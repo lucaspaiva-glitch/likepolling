@@ -201,7 +201,7 @@ async function unlockGumroad(env, fetchImpl, { key, instance, countries, choice 
   }
   const body = await build(type, picked);
   if (first) await gumroadVerify(env, fetchImpl, key, true, id);
-  return { type, body, instance_id: entityToken(env, key, type, picked), expires_at: null };
+  return { type, body, picked, instance_id: entityToken(env, key, type, picked), expires_at: null };
 }
 
 function withProjections(body, { paid = false } = {}) {
@@ -220,13 +220,13 @@ function withProjections(body, { paid = false } = {}) {
   }) };
 }
 
-function paidReport(body) {
+function paidReport(body, picked) {
   const { generated_at, period_days } = body;
   if (body.subject) {
-    const subject = ({ title, description }) => ({ title, description });
-    const { type, from, to, peers, peers_chosen, business, through_time } = body;
+    const { type, from, to, peers_chosen, business, through_time } = body;
     const news = body.mentions?.news;
-    return { type, generated_at, period_days, from, to, subject: subject(body.subject), peers: peers.map(subject), peers_chosen, business,
+    const peers = peers_chosen ? picked.peers.map((title) => ({ title })) : [];
+    return { type, generated_at, period_days, from, to, subject: { title: picked.subject }, peers, peers_chosen, business,
       through_time, ...(news ? { mentions: { news } } : {}) };
   }
   const countries = body.countries.map(({ country, gdp, news_by_month, news_daily, news_focus, news_partners, through_time }) =>
@@ -294,7 +294,7 @@ function createHandler(deps = {}) {
         if (access.body) await saveStates(env, fetchImpl, access.body);
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'no-store');
-        return res.status(200).json({ ...withProjections(paidReport(body), { paid: true }), sample: false, instance_id: access.instance_id, expires_at: access.expires_at });
+        return res.status(200).json({ ...withProjections(paidReport(body, access.picked), { paid: true }), sample: false, instance_id: access.instance_id, expires_at: access.expires_at });
       }
       throw fail(405, 'Use GET or POST.');
     } catch (err) {

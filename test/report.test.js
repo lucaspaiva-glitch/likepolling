@@ -244,11 +244,13 @@ test('Gumroad artist key: picks the artist once, then a signed instance reopens 
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.confirm.title, 'Anitta', 'a typed name is confirmed before the key is used');
   assert.equal(state.uses, undefined);
-  res = await call({ key: GKEY, choice: { subject: 'Anitta', peers: ['Ludmilla'], confirm: true } });
+  res = await call({ key: GKEY, choice: { subject: 'anitta', peers: ['ludmilla'], confirm: true } });
   assert.equal(res.statusCode, 200);
   assert.equal(state.uses, 1);
   assert.match(res.body.instance_id, /^g-a\.[A-Za-z0-9_-]+\.[0-9a-f]{32}$/);
   assert.equal(res.body.peers_chosen, true);
+  assert.deepEqual(res.body.subject, { title: 'anitta' });
+  assert.deepEqual(res.body.peers, [{ title: 'ludmilla' }]);
   assert.ok(!('searches' in res.body));
   assert.ok(!('youtube_yearly' in res.body));
   assert.ok(!('share_pct' in res.body.subject));
@@ -256,7 +258,7 @@ test('Gumroad artist key: picks the artist once, then a signed instance reopens 
   const inst = res.body.instance_id;
   res = await call({ key: GKEY, instance: inst, choice: { subject: 'Someone Else' } });
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.subject.title, 'Anitta');
+  assert.equal(res.body.subject.title, 'anitta');
   assert.equal(state.uses, 1);
   res = await call({ key: GKEY, instance: inst.replace(/.$/, (c) => (c === '0' ? '1' : '0')) });
   assert.equal(res.statusCode, 409);
