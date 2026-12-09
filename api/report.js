@@ -220,12 +220,12 @@ function withProjections(body, { paid = false } = {}) {
   }) };
 }
 
-function paidReport(body, picked) {
+function paidReport(body, picked, resolvedPeerNames) {
   const { generated_at, period_days } = body;
   if (body.subject) {
     const { type, from, to, peers_chosen, business, through_time } = body;
     const news = body.mentions?.news;
-    const peers = peers_chosen ? picked.peers.map((title) => ({ title })) : [];
+    const peers = resolvedPeerNames.map((title) => ({ title }));
     return { type, generated_at, period_days, from, to, subject: { title: picked.subject }, peers, peers_chosen, business,
       through_time, ...(news ? { mentions: { news } } : {}) };
   }
@@ -288,13 +288,15 @@ function createHandler(deps = {}) {
         const i = String(instance || '').trim();
         if (!/^[A-Za-z0-9-]{8,64}$/.test(k)) throw fail(400, 'Paste the license key from your receipt email.');
         const args = { key: k, instance: /^[A-Za-z0-9._-]{8,700}$/.test(i) ? i : '', countries, choice };
-        const build = (type, picked) => topicReport.buildTopicReport(get, type, picked, { fetchImpl, rest: get, now: new Date(now) });
+        const resolvedPeerNames = [];
+        const build = (type, picked) => topicReport.buildTopicReport(get, type, picked, { fetchImpl, rest: get, now: new Date(now),
+          onPeerResolved: (name) => resolvedPeerNames.push(name) });
         const access = await unlockGumroad(env, fetchImpl, args, build);
         const body = access.body || await report.buildReport(get, access.countries, new Date(now), { fetchImpl });
         if (access.body) await saveStates(env, fetchImpl, access.body);
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'no-store');
-        return res.status(200).json({ ...withProjections(paidReport(body, access.picked), { paid: true }), sample: false, instance_id: access.instance_id, expires_at: access.expires_at });
+        return res.status(200).json({ ...withProjections(paidReport(body, access.picked, resolvedPeerNames), { paid: true }), sample: false, instance_id: access.instance_id, expires_at: access.expires_at });
       }
       throw fail(405, 'Use GET or POST.');
     } catch (err) {
