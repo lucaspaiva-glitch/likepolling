@@ -22,15 +22,18 @@
   const css = document.createElement('style');
   css.textContent = `
     html, body { overscroll-behavior-x: none; }
+    .wrap > section, .wrap > [id] { scroll-margin-top: 46px; }
     .lp-cs-grp { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; height: 24px; box-sizing: border-box; border: 1px solid rgba(255,42,60,.55); border-radius: 5px; overflow: hidden; background: linear-gradient(180deg, #8c000c, #7f000a 55%, #6e0009); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 0 10px -5px rgba(255,42,60,.75); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
     .lp-cs-grp:hover { border-color: #ff2a3c; box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 12px -3px rgba(255,42,60,.85); }
     .lp-cs-grp:focus-within { outline: 2px solid rgba(255,42,60,.45); outline-offset: 2px; }
     .lp-cs-grp img { flex: none; width: 16px; height: 12px; margin: 0 0 0 8px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
     .lp-cs-name { min-width: 0; padding: 0 9px 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 10.5px/normal ${MONO}; letter-spacing: .08em; text-transform: uppercase; }
     .lp-cs-name:first-child { padding-left: 10px; }
-    .lp-cs-pos { flex: none; display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 8px; background: rgba(0,0,0,.24); font: 700 9.5px/1 ${MONO}; letter-spacing: .1em; color: #fff; font-variant-numeric: tabular-nums; }
+    .lp-cs-pos { flex: none; display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 6px 0 8px; background: rgba(0,0,0,.24); font: 700 9.5px/1 ${MONO}; letter-spacing: .1em; color: #fff; font-variant-numeric: tabular-nums; }
     .lp-cs-pos:empty { display: none; }
     .lp-cs-pos b { color: #ff8a94; font-weight: 700; }
+    .lp-cs-caret { flex: none; display: flex; align-items: center; height: 100%; padding: 0 7px 0 2px; background: rgba(0,0,0,.24); color: rgba(255,214,219,.9); font-size: 10px; line-height: 1; }
+    .lp-cs-pos:empty + .lp-cs-caret { background: transparent; padding-left: 0; }
     .lp-cs-grp select.lp-cs-sel { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; min-width: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; font-size: 16px; -webkit-appearance: none; appearance: none; }
     .lp-cs-grp select.lp-cs-sel option { color: #0d0d0d; background: #fff; }
     .lp-cs-nav { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; flex: 0 1 auto; }
@@ -52,7 +55,8 @@
     .lp-cs-next-c { flex: none; font: 700 16px/1 ${MONO}; margin-top: -2px; color: #fff3c8; text-shadow: 0 0 4px #ffd36b; }
     .lp-cs-arr:focus-visible { outline: 2px solid rgba(255,42,60,.6); outline-offset: 2px; }
     @media (max-width: 560px) {
-      .lp-cs-arr { width: 32px; height: 28px; }
+      .lp-cs-arr { width: 32px; height: 30px; }
+      .lp-cs-grp { height: 30px; }
       .lp-note-row .lp-cs-foot { flex-basis: 100%; justify-content: center; margin: 0; padding: 0 12px 12px; }
       #news-front .nw-head .nw-wpick, #yt-trending .lp-cs-nav, #yt-music .lp-cs-nav, #edu .lp-cs-nav, :is(#fashion, #surfing, #food) .lp-cs-nav { order: 2; flex-basis: 100%; }
       #yt-trending .lp-cs-nav, #yt-music .lp-cs-nav, #edu .lp-cs-nav, :is(#fashion, #surfing, #food) .lp-cs-nav { flex: 0 0 auto; margin-right: 100%; }
@@ -79,12 +83,14 @@
     };
     const name = mk('lp-cs-name');
     const pos = mk('lp-cs-pos');
+    const caret = mk('lp-cs-caret');
+    caret.textContent = '▾';
     const flag = sel.previousElementSibling && sel.previousElementSibling.matches('img') ? sel.previousElementSibling : sel;
     const grp = document.createElement('span');
     grp.className = 'lp-cs-grp';
     flag.before(grp);
     sel.classList.add('lp-cs-sel');
-    grp.append(...(flag === sel ? [] : [flag]), name, pos, sel);
+    grp.append(...(flag === sel ? [] : [flag]), name, pos, caret, sel);
     function refresh() {
       const list = [...sel.options].filter((o) => !o.disabled);
       const k = list.findIndex((o) => o.value === sel.value);
@@ -120,6 +126,19 @@
     for (let n = el; n && n !== panel; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
     return false;
   };
+  const topClearance = () => {
+    const ticker = document.querySelector('.yt-ticker');
+    const h = ticker && !ticker.hidden ? ticker.getBoundingClientRect().height : 0;
+    return h + 12;
+  };
+  const revealTop = (panel) => {
+    const clear = topClearance();
+    panel.style.scrollMarginTop = `${clear}px`;
+    if (panel.getBoundingClientRect().top < clear) {
+      panel.scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' });
+    }
+  };
+
   function swipe([root, selQ]) {
     const panel = document.querySelector(root);
     const sel = panel && panel.querySelector(selQ);
@@ -153,7 +172,7 @@
     panel.addEventListener('click', (e) => {
       if (!e.target.closest('.lp-next')) return;
       step(1);
-      if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' });
+      revealTop(panel);
     });
 
     let sx = 0, sy = 0, st = 0, on = false;
@@ -210,7 +229,7 @@
     bar.append(btn);
     btn.addEventListener('click', () => {
       step(1);
-      if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' });
+      revealTop(panel);
     });
     const sync = () => {
       const list = [...sel.options].filter((o) => !o.disabled);
