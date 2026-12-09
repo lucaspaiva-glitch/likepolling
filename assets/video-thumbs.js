@@ -111,6 +111,7 @@ a:hover > .lp-rth img { transform: scale(1.04); }
   // Remembered while the page is open, so the next preview starts the same way.
   const pref = { sound: false, cc: false };
   let box = null, timer = 0, warmed = false, unwatch = null, dog = 0, carried = null;
+  let captions = null;
   const ROWS = '.ytt-cards, .ymu-cards, .nw-shorts .nw-feed.ysh, .nw-front.nw-ranked .nw-feed-wrap';
   // Touch screens, sideways rows: the preview sits in a box on the row, laid over the card, so the
   // same player moves to the next card when swiped. Phones only allow sound in a player the visitor
@@ -139,6 +140,7 @@ a:hover > .lp-rth img { transform: scale(1.04); }
     clearTimeout(timer);
     clearInterval(dog);
     if (unwatch) { unwatch(); unwatch = null; }
+    if (captions) { captions.stop(); captions = null; }
     if (box) box.querySelectorAll('.lp-prev, .lp-veil, .lp-pvc').forEach((n) => n.remove());
     if (hold) { hold.remove(); hold = null; }
     box = null;
@@ -156,16 +158,50 @@ a:hover > .lp-rth img { transform: scale(1.04); }
     if (pref.sound) { ytSend(f, 'unMute'); ytSend(f, 'setVolume', [100]); } else ytSend(f, 'mute');
     paintSound(b, pref.sound);
   }
-  function applyCc(f, b) {
-    if (pref.cc) {
+  function previewCaptions(f, button) {
+    let enabled = false, portrait = false, retries = [], fontSize;
+    const stop = () => { retries.forEach(clearTimeout); retries = []; };
+    const size = (force) => {
+      if (!enabled) return;
+      const { width, height } = f.getBoundingClientRect();
+      if (!width || !height) return;
+      // YouTube bases caption size on the player width, with larger type for portrait video in a tall player.
+      const atDefault = Math.min(width, height * 16 / 9) / (height > width && portrait ? 30 : 40);
+      const target = Math.min(16, Math.max(14.5, 18 - width / 200));
+      const option = Math.max(-3.5, Math.min(8, (target / atDefault - 1) * 4));
+      if (force || option !== fontSize) ytSend(f, 'setOption', ['captions', 'fontSize', option]);
+      fontSize = option;
+    };
+    const refresh = () => {
+      stop();
+      if (!enabled) return;
       ytSend(f, 'loadModule', ['captions']);
-      ytSend(f, 'setOption', ['captions', 'track', { languageCode: (window.LP_I18N && LP_I18N.lang) || 'en' }]);
-      ytSend(f, 'setOption', ['captions', 'fontSize', 1]);
-    } else ytSend(f, 'unloadModule', ['captions']);
-    f.classList.toggle('cc', pref.cc);
-    if (hold?.contains(f)) fit(box, f);
-    b.setAttribute('aria-pressed', String(pref.cc));
-    b.title = b.ariaLabel = pref.cc ? 'Subtitles off' : 'Subtitles on';
+      size(true);
+      // The module and its track can arrive after playback starts. Let YouTube pick the
+      // available track (including auto-generated), then reapply the size as it loads.
+      retries = [250, 750, 1750, 3500].map((delay) => setTimeout(() => {
+        if (delay === 250) ytSend(f, 'loadModule', ['captions']);
+        size(true);
+      }, delay));
+    };
+    return {
+      stop, refresh, size,
+      update(info) {
+        const rect = info.videoContentRect;
+        if (!rect?.width || !rect.height) return;
+        const next = rect.height > rect.width;
+        if (next !== portrait) { portrait = next; size(); }
+      },
+      toggle(on) {
+        enabled = on;
+        f.classList.toggle('cc', on);
+        if (hold?.contains(f)) fit(box, f);
+        button.setAttribute('aria-pressed', String(on));
+        button.title = button.ariaLabel = on ? 'Subtitles off' : 'Subtitles on';
+        if (on) refresh();
+        else { stop(); ytSend(f, 'unloadModule', ['captions']); }
+      },
+    };
   }
   function start(el, wait = DELAY) {
     const id = idOf(el);
@@ -179,18 +215,19 @@ a:hover > .lp-rth img { transform: scale(1.04); }
       f.tabIndex = -1;
       f.setAttribute('aria-hidden', 'true');
       f.allow = 'autoplay; encrypted-media';
-      f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&controls=0&playsinline=1&loop=1&playlist=${id}&rel=0&iv_load_policy=3&disablekb=1&cc_load_policy=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+      f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&controls=0&playsinline=1&loop=1&playlist=${id}&rel=0&iv_load_policy=3&disablekb=1&cc_load_policy=${pref.cc ? 1 : 0}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
       const veil = document.createElement('span');
       veil.className = 'lp-veil';
       const ctl = document.createElement('span');
       ctl.className = 'lp-pvc';
       ctl.innerHTML = '<button type="button" class="lp-snd"></button><button type="button" class="lp-cc">CC</button>';
       const [snd, cc] = ctl.children;
+      const caption = captions = previewCaptions(f, cc);
       ctl.addEventListener('click', (e) => {
         e.preventDefault(); e.stopPropagation();
         const b = e.target.closest('button');
         if (b === snd) { pref.sound = snd.getAttribute('aria-pressed') !== 'true'; applySound(f, snd); }
-        if (b === cc) { pref.cc = !pref.cc; applyCc(f, cc); }
+        if (b === cc) { pref.cc = !pref.cc; caption.toggle(pref.cc); }
       });
       // With sound on, the preview stays hidden until the unmuted video is really playing. A browser
       // that refuses sound without a tap (phones, mostly) pauses the video instead: it then restarts
@@ -208,7 +245,8 @@ a:hover > .lp-rth img { transform: scale(1.04); }
         else if (kicks === 2) { ytSend(f, 'mute'); ytSend(f, 'playVideo'); paintSound(snd, false); }
         else if (box === el) stop();
       }, 1000);
-      unwatch = ytWatch(f, (info, done) => {
+      unwatch = ytWatch(f, (info) => {
+        caption.update(info);
         if (typeof info.duration === 'number' && info.duration > 0) dur = info.duration;
         // Desktop, sound on: when the video ends the next one in the section plays, in ranking order.
         if (mouse && !ended && box === el && pref.sound && muted === false && shown &&
@@ -223,15 +261,22 @@ a:hover > .lp-rth img { transform: scale(1.04); }
         if (info.playerState === 2 && f.dataset.pass) return ytSend(f, 'playVideo'); // a pause while the next video loads isn't a refusal of sound
         if (!tried && (ps === 1 || info.currentTime > 0)) {
           tried = Date.now();
-          applyCc(f, cc);
+          caption.toggle(pref.cc);
           if (pref.sound) applySound(f, snd); else { paintSound(snd, false); show(); }
         }
         if (tried && info.playerState === 2 && !blocked && box === el && np?.classList.contains('on')) return stop(); // refused sound while out of view
         if (tried && info.playerState === 2 && !blocked) { blocked = true; ytSend(f, 'mute'); ytSend(f, 'playVideo'); paintSound(snd, false); }
         if (tried && !shown && ps === 1 && (blocked || muted === false || Date.now() - tried > 900)) show();
-        if (info.playerState === 1 && shown && hold?.contains(f)) { f.classList.add('on'); if (f.dataset.pass && pref.sound && muted) applySound(f, snd); delete f.dataset.pass; }
+        if (info.playerState === 1 && shown && hold?.contains(f)) {
+          f.classList.add('on');
+          if (f.dataset.pass) {
+            if (pref.sound && muted) applySound(f, snd);
+            caption.refresh();
+            delete f.dataset.pass;
+          }
+        }
         if (info.playerState === 0 && hold?.contains(f)) { ytSend(f, 'seekTo', [0, true]); ytSend(f, 'playVideo'); }
-        if (shown && info.currentTime >= CONTROLS_GONE) { veil.classList.remove('on'); if (!mouse && !hold?.contains(f)) done(); }
+        if (shown && info.currentTime >= CONTROLS_GONE) veil.classList.remove('on');
       });
       const row = !mouse && el.closest(ROWS);
       if (row && getComputedStyle(row).overflowX === 'auto') {
@@ -254,8 +299,12 @@ a:hover > .lp-rth img { transform: scale(1.04); }
     const i = list.indexOf(el);
     return i >= 0 && list.length > 1 ? list[(i + 1) % list.length] : null;
   }
-  // Hands the sound to el; it counts as playing with sound until its own button shows it.
+  addEventListener('resize', () => {
+    if (hold && box) fit(box, hold.firstChild);
+    captions?.size();
+  }, { passive: true });
   let watch = () => {};
+  // Hands the sound to el; it counts as playing with sound until its own button shows it.
   function next(el) { stop(); carried = el; start(el, 0); watch(el); }
   if (mouse) {
     // With the sound on, the preview keeps playing after the mouse leaves it and while the page
