@@ -27,6 +27,7 @@
 
   const params = new URLSearchParams(location.search);
   const hash = new URLSearchParams(location.hash.slice(1));
+  let countryKey;
 
   function show(id) { ['access', 'loading', 'report'].forEach((s) => { $(s).hidden = s !== id; }); }
   function error(msg) { $('err').textContent = msg || ''; $('err').hidden = !msg; }
@@ -50,7 +51,11 @@
       if (!res.ok) {
         show('access');
         $('key').value = body.key || '';
-        if (data.need_countries) { $('pick').hidden = false; $('go').textContent = 'Open my report'; }
+        if (data.need_countries) {
+          countryKey = body.key;
+          $('pick').hidden = false;
+          $('go').textContent = 'Open my report';
+        }
         if (data.need_choice) {
           const kind = data.need_choice;
           $('pick-e').hidden = false;
@@ -591,12 +596,12 @@ function releasesSec(data, title) {
   $('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const key = $('key').value.trim();
-    const countries = $('pick').hidden ? '' : [$('p1').value, $('p2').value].filter(Boolean).join(',');
+    const countries = countryKey === key && !$('pick').hidden ? [$('p1').value, $('p2').value].filter(Boolean).join(',') : '';
     if (countries) localStorage.setItem('lp_report_countries', countries);
     const choice = $('pick-e').hidden ? undefined : { subject: $('e1').value.trim(), peers: ['e2', 'e3', 'e4'].map((id) => $(id).value.trim()).filter(Boolean) };
     if (choice && choice.subject && $('e1').dataset.picked === choice.subject) choice.confirm = true;
     if (choice && !choice.subject) { error($('pick-e').dataset.kind === 'company' ? 'Type the company for your report.' : 'Type the person for your report.'); return; }
-    open({ key, countries: countries || String(localStorage.getItem('lp_report_countries') || ''), choice });
+    open({ key, countries, choice });
   });
 
   // Embedded in a search page (/s/…): the page sends the data and asks for downloads; this reports its height.
@@ -614,6 +619,6 @@ function releasesSec(data, title) {
   }
   if (params.has('sample')) return openSample();
   const saved = hash.get('k') ? { key: hash.get('k'), instance: hash.get('i') || '' } : store.get('lp_report');
-  if (saved && saved.key) return open({ key: saved.key, instance: saved.instance || '', countries: String(localStorage.getItem('lp_report_countries') || '') });
+  if (saved && saved.key) return open({ key: saved.key, instance: saved.instance || '' });
   show('access');
 })();
