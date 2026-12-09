@@ -76,6 +76,20 @@ test('the paid country comparison report link sits next to the free PDF and is l
   }
 });
 
+test('live report prices are distinguished from proposed pack prices', () => {
+  const offers = services.match(/<section[^>]*id="reports"[^>]*>([\s\S]*?)<\/section>/)[1];
+  const copy = offers.match(/<p class="svc-note">([^<]+)<\/p>/g).map((p) => p.replace(/<[^>]+>/g, ''));
+  assert.deepEqual(copy, ['Launch prices', 'Proposed price. Checkout not yet available.']);
+  assert.match(services, /Proposed launch prices\. Pack checkout is not yet available\./);
+  const texts = copy.map((data) => ({ nodeType: 3, data, parentElement: { closest: () => null, hasAttribute: () => false } }));
+  const { setLang } = loadPreview('pt-PT', texts);
+  assert.deepEqual(texts.map((n) => n.data), ['Preços de lançamento', 'Preço proposto. Compra ainda indisponível.']);
+  for (const lang of ['pt', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
+    setLang(lang);
+    texts.forEach((n, i) => assert.notEqual(n.data, copy[i], lang));
+  }
+});
+
 test('the CSV badge and weekly ad cadence localize without changing the PDF badge', () => {
   const csv = services.match(/<span class="tag">([^<]+)<\/span><h2 id="datasets-title">/)[1];
   const cadence = services.match(/<h2 id="ad-title">[^<]+<\/h2><p><strong>€20<\/strong> \/ <span>([^<]+)<\/span>/)[1];
