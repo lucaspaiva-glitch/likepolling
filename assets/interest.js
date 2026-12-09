@@ -5,7 +5,9 @@
 // Rates: European Central Bank (frankfurter.dev); hryvnia from the National Bank of Ukraine. Euro languages see euros only.
 (function () {
   const PAGES = { '/': 'home', '/index': 'home', '/services': 'services', '/report': 'report', '/ad': 'ad' };
-  const PRODUCTS = { udjsyu: 'country', ijixxs: 'artist', linzh: 'company', laijtn: 'ad' };
+  const PRODUCTS = { udjsyu: 'country', ijixxs: 'artist', linzh: 'company', laijtn: 'ad',
+    'like-polling-report-pack': 'report-pack', 'like-polling-country-csv': 'country-csv',
+    'like-polling-brand-csv': 'brand-csv', 'like-polling-dataset-pack': 'dataset-pack' };
   const CURRENCY = { en: 'USD', 'en-GB': 'GBP', pt: 'BRL', uk: 'UAH', ko: 'KRW', ja: 'JPY', zh: 'CNY', hi: 'INR' };
   let me = false; // the owner's own devices, opted out once with ?me=1 (undo with ?me=0)
   try {
@@ -123,7 +125,7 @@
   document.addEventListener('click', (e) => {
     if (page === 'services' && e.target.closest?.('a[data-sample-download]')) send('download', 'services');
     const a = e.target.closest && e.target.closest('a[href*="gumroad.com/l/"]');
-    const id = a && (a.getAttribute('href').match(/gumroad\.com\/l\/([a-z0-9]+)/i) || [])[1];
+    const id = a && (a.getAttribute('href').match(/gumroad\.com\/l\/([a-z0-9-]+)/i) || [])[1];
     if (id && PRODUCTS[id]) {
       send('buy', PRODUCTS[id]);
       if (page === 'services') send('checkout', PRODUCTS[id]);

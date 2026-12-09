@@ -12,10 +12,10 @@ const BOT_UA = /headless|devin|bot\b|crawl|spider|slurp|playwright|puppeteer|sel
 
 const ITEMS = {
   visit: ['home', 'pulse', 'services', 'report', 'ad'],
-  buy: ['country', 'artist', 'company', 'ad'],
+  buy: ['country', 'artist', 'company', 'ad', 'report-pack', 'country-csv', 'brand-csv', 'dataset-pack'],
   preview: ['services'],
   download: ['services'],
-  checkout: ['country', 'artist', 'company', 'ad'],
+  checkout: ['country', 'artist', 'company', 'ad', 'report-pack', 'country-csv', 'brand-csv', 'dataset-pack'],
 };
 
 function parseBody(body) {

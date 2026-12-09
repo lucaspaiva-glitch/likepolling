@@ -28,6 +28,7 @@
   const params = new URLSearchParams(location.search);
   const hash = new URLSearchParams(location.hash.slice(1));
   let countryKey;
+  let packKey;
 
   function show(id) { ['access', 'loading', 'report'].forEach((s) => { $(s).hidden = s !== id; }); }
   function error(msg) { $('err').textContent = msg || ''; $('err').hidden = !msg; }
@@ -51,6 +52,18 @@
       if (!res.ok) {
         show('access');
         $('key').value = body.key || '';
+        if (Array.isArray(data.pack_slots)) {
+          resetReportPickers();
+          packKey = body.key;
+          $('pick-pack').hidden = false;
+          $('pack-slot').innerHTML = [1, 2, 3].map((slot) => {
+            const saved = data.pack_slots.find((r) => r.slot === slot);
+            return `<option value="${slot}"${saved ? ' data-saved="1"' : ''}>${slot}${saved ? ' · ' + esc(saved.label) : ''}</option>`;
+          }).join('');
+          $('pack-slot').value = String([1, 2, 3].find((id) => !data.pack_slots.some((r) => r.slot === id)) || 1);
+          $('pack-type').value = '';
+          $('pack-type').disabled = data.pack_slots.length === 3;
+        }
         if (data.need_countries) {
           countryKey = body.key;
           $('pick').hidden = false;
@@ -60,11 +73,11 @@
           const kind = data.need_choice;
           $('pick-e').hidden = false;
           $('pick-e').dataset.kind = kind;
-          $('pe-msg').textContent = kind === 'artist' ? 'Pick your report\'s person. This is set once per key.' : 'Pick your report\'s company. This is set once per key.';
+          $('pe-msg').textContent = body.slot ? L('Choose the subject for this slot. You cannot change it once saved.') : kind === 'artist' ? 'Pick your report\'s person. This is set once per key.' : 'Pick your report\'s company. This is set once per key.';
           $('pe-l').textContent = kind === 'artist' ? 'Person' : 'Company or brand';
           $('e1').placeholder = kind === 'artist' ? 'e.g. Anitta, John John Florence' : 'e.g. Nike';
           const pre = store.get(`lp_report_choice_${kind}`);
-          if (pre && pre.subject) {
+          if (pre && pre.subject && !body.slot) {
             if (!$('e1').value) $('e1').value = pre.subject;
             if (!body.choice) return open({ ...body, choice: { subject: String(pre.subject).slice(0, 120), peers: [] } });
           }
@@ -88,7 +101,7 @@
       }
       store.set('lp_report', { key: body.key, instance: data.instance_id });
       history.replaceState(null, '', `/report#k=${encodeURIComponent(body.key)}&i=${encodeURIComponent(data.instance_id)}`);
-      render(data);
+      render(data.pack ? { ...data, pack_url: `/report#k=${encodeURIComponent(body.key)}` } : data);
     } catch {
       show('access');
       error('Couldn\'t reach Like Polling. Check your connection and try again.');
@@ -466,7 +479,7 @@ function releasesSec(data, title) {
       <div class="ehead">${s.image ? `<img src="${esc(s.image)}" alt="">` : ''}<div><h1>${esc(vsTitle)}</h1><p class="muted" style="margin:4px 0 0">${esc(s.description)}</p></div></div>
       ${all.length > 1 && !(data.peers_chosen && data.peers.length === 1) ? `<p class="muted">${L(SIM, { n: all.length - 1 })}</p>` : ''}
       ${dates(data.from, data.to, data.generated_at)}
-      ${exportBar(data, `/services#${data.type}`)}</header>`;
+      ${exportBar(data, `/services#${data.type}`)}${packLink(data)}</header>`;
     const top = (data.world || [])[0];
     const nw = data.mentions && data.mentions.news;
     const months = (s.months || []).slice(-24);
@@ -574,7 +587,7 @@ function releasesSec(data, title) {
       <p class="muted">${L(cs.length > 1 ? 'What these countries read and talked about.' : 'What this country read and talked about.')}${data.expires_at ? ` ${L('Your access lasts until {date}.', { date: dlong(isoDay(data.expires_at)) })}` : ''}</p>
       ${allDays.length ? dates(allDays[0], allDays[allDays.length - 1], data.generated_at) : ''}
       ${since('Every number below comes from those records.')}
-      ${exportBar(data, '/services#country')}</header>`;
+      ${exportBar(data, '/services#country')}${packLink(data)}</header>`;
     const econ = econSec(cs);
     const body = SECTIONS.filter(([h]) => !(econ.html && h === 'In the news with')).map(([h, note, fn, t]) => [h, note, cs.map(fn), t]).filter(([, , out]) => out.some((x) => x && x !== empty()))
       .map(([h, note, out, t]) => `<section class="rsec${''}"><h2>${esc(L(h))}</h2><p class="note">${esc(L(note))}</p><div class="cols n${cs.length}">${cs.map((c, i) => `<div class="col">${cs.length > 1 ? `<h3>${esc(name(c.country))}</h3>` : ''}${out[i] || empty()}</div>`).join('')}</div>${t ? learn(t) : ''}</section>`)
@@ -593,16 +606,45 @@ function releasesSec(data, title) {
   }
 
   // ---- start ----
+  function packLink(data) {
+    return data.pack_url ? `<p><a href="${esc(data.pack_url)}" id="pack-back">${esc(L('Back to your report pack'))}</a></p>` : '';
+  }
+
+  function resetReportPickers() {
+    countryKey = undefined;
+    $('pick').hidden = $('pick-e').hidden = $('pe-ok').hidden = true;
+  }
+
   fillPickers();
+  $('report').addEventListener('click', (e) => {
+    const link = e.target.closest('#pack-back');
+    if (!link) return;
+    e.preventDefault();
+    history.replaceState(null, '', link.href);
+    open({ key: new URLSearchParams(link.hash.slice(1)).get('k') });
+  });
+  $('pack-slot').addEventListener('change', () => {
+    resetReportPickers();
+    $('pack-type').value = '';
+    $('pack-type').disabled = $('pack-slot').selectedOptions[0]?.dataset.saved === '1';
+  });
+  $('pack-type').addEventListener('change', resetReportPickers);
+  $('key').addEventListener('input', () => {
+    if ($('key').value.trim() === packKey) return;
+    if (!$('pick-pack').hidden) resetReportPickers();
+    packKey = undefined;
+    $('pick-pack').hidden = true;
+  });
   $('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const key = $('key').value.trim();
     const countries = countryKey === key && !$('pick').hidden ? [$('p1').value, $('p2').value].filter(Boolean).join(',') : '';
     if (countries) localStorage.setItem('lp_report_countries', countries);
-    const choice = $('pick-e').hidden ? undefined : { subject: $('e1').value.trim(), peers: ['e2', 'e3', 'e4'].map((id) => $(id).value.trim()).filter(Boolean) };
+    const choice = $('pick-e').hidden || (packKey && packKey !== key) ? undefined : { subject: $('e1').value.trim(), peers: ['e2', 'e3', 'e4'].map((id) => $(id).value.trim()).filter(Boolean) };
     if (choice && choice.subject && $('e1').dataset.picked === choice.subject) choice.confirm = true;
     if (choice && !choice.subject) { error($('pick-e').dataset.kind === 'company' ? 'Type the company for your report.' : 'Type the person for your report.'); return; }
-    open({ key, countries, choice });
+    const pack = packKey === key && !$('pick-pack').hidden ? { slot: $('pack-slot').value, report_type: $('pack-type').value } : {};
+    open({ key, countries, choice, ...pack });
   });
 
   // Embedded in a search page (/s/…): the page sends the data and asks for downloads; this reports its height.

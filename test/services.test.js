@@ -76,14 +76,16 @@ test('the paid country comparison report link sits next to the free PDF and is l
   }
 });
 
-test('live report prices are distinguished from proposed pack prices', () => {
+test('reports and CSV packs show launch prices and link to the four new checkouts', () => {
   const offers = services.match(/<section[^>]*id="reports"[^>]*>([\s\S]*?)<\/section>/)[1];
   const copy = offers.match(/<p class="svc-note">([^<]+)<\/p>/g).map((p) => p.replace(/<[^>]+>/g, ''));
-  assert.deepEqual(copy, ['Launch prices', 'Proposed price. Checkout not yet available.']);
-  assert.match(services, /Proposed launch prices\. Pack checkout is not yet available\./);
+  assert.deepEqual(copy, ['Launch prices']);
+  assert.match(services, /10-year CSV packs<\/h3>\s*<p class="svc-note">Launch prices<\/p>/);
+  const links = Array.from(services.matchAll(/https:\/\/lucaspoll\.gumroad\.com\/l\/like-polling-([\w-]+)\?wanted=true">([^<]+)<\/a>/g), ([, slug, label]) => [slug, label]);
+  assert.deepEqual(links, [['report-pack', 'Buy 3-report pack'], ['country-csv', 'Buy Country CSV'], ['brand-csv', 'Buy Brand CSV'], ['dataset-pack', 'Buy 2-dataset pack']]);
   const texts = copy.map((data) => ({ nodeType: 3, data, parentElement: { closest: () => null, hasAttribute: () => false } }));
   const { setLang } = loadPreview('pt-PT', texts);
-  assert.deepEqual(texts.map((n) => n.data), ['Preços de lançamento', 'Preço proposto. Compra ainda indisponível.']);
+  assert.deepEqual(texts.map((n) => n.data), ['Preços de lançamento']);
   for (const lang of ['pt', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
     setLang(lang);
     texts.forEach((n, i) => assert.notEqual(n.data, copy[i], lang));

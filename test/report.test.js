@@ -196,6 +196,50 @@ function trendsRoute(url) {
   return gtext({});
 }
 
+test('a report pack has three persistent slots, including across browsers and concurrent redemption', async () => {
+  const slots = [];
+  let refunded = false;
+  const fetch = db({ route: async (url, init) => {
+    if (url.startsWith('https://api.gumroad.com/')) {
+      const p = new URLSearchParams(init.body);
+      if (p.get('product_id') !== 'pack==' || p.get('license_key') !== GKEY) return json({ success: false }, 404);
+      assert.equal(p.get('increment_uses_count'), 'false');
+      return json({ success: true, purchase: { sale_id: 'sale-1', refunded } });
+    }
+    if (url.includes('/report_pack_slots')) {
+      if (init.method !== 'POST') return json(slots.slice());
+      const row = JSON.parse(init.body);
+      assert.match(row.license_digest, /^[a-f0-9]{64}$/);
+      assert.ok(!init.body.includes(GKEY));
+      assert.equal(init.headers.Prefer, 'resolution=ignore-duplicates,return=representation');
+      if (slots.some((saved) => saved.slot === row.slot)) return json([], 201);
+      slots.push(row);
+      return json([row], 201);
+    }
+    return trendsRoute(url);
+  } });
+  const post = async (body) => {
+    const handler = createHandler({ env: { ...env, ...genv, GUMROAD_REPORT_PACK_PRODUCT_ID: 'pack==' }, fetch, now: () => NOW.getTime() });
+    const res = mockRes();
+    await handler({ method: 'POST', body: { key: GKEY, ...body }, headers: { 'x-forwarded-for': `10.5.0.${++ipSeq}` } }, res);
+    return res;
+  };
+  assert.deepEqual((await post({})).body.pack_slots, []);
+  assert.equal((await post({ slot: 1, report_type: 'country' })).body.need_countries, true);
+  const race = await Promise.all(['BR', 'PT'].map((countries) => post({ slot: 1, report_type: 'country', countries })));
+  assert.deepEqual(race.map((r) => r.statusCode).sort(), [200, 409]);
+  assert.equal(race.find((r) => r.statusCode === 200).body.instance_id, 'p-1');
+  const saved = slots[0].selection[0];
+  assert.equal((await post({ instance: 'p-1', countries: 'US' })).body.countries[0].country, saved);
+  assert.equal((await post({ slot: 2, report_type: 'artist', choice: { subject: 'Anitta' } })).body.confirm.title, 'Anitta');
+  assert.equal((await post({ slot: 2, report_type: 'artist', choice: { subject: 'Anitta', confirm: true } })).body.subject.title, 'Anitta');
+  assert.equal((await post({ slot: 3, report_type: 'country', countries: 'US' })).body.instance_id, 'p-3');
+  assert.equal((await post({ slot: 4, report_type: 'country', countries: 'US' })).body.pack_slots.length, 3);
+  assert.equal((await post({ slot: 2, report_type: 'country', countries: 'PT' })).body.subject.title, 'Anitta');
+  refunded = true;
+  assert.equal((await post({ instance: 'p-1' })).statusCode, 403);
+});
+
 test('parseChoice keeps a subject and up to 3 different peers', () => {
   assert.deepEqual(entity.parseChoice({ subject: ' Nike,_Inc. ', peers: ['Adidas', 'Nike, Inc.', 'Puma', 'Asics', 'Fila'] }), { subject: 'Nike, Inc.', peers: ['Adidas', 'Puma', 'Asics'] });
   assert.equal(entity.parseChoice({ subject: '' }), null);
