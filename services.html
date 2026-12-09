@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Extended reports · Like Polling</title>
-  <meta name="description" content="Extended reports on countries, people and companies, based on Like Polling's analysis of its history data. From €4, no sign-up.">
+  <meta name="description" content="Explore 12-month news coverage projections, extended reports and a free open-data CSV sample. No sign-up.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2028%2028%22%3E%3Crect%20width%3D%2228%22%20height%3D%2228%22%20rx%3D%227%22%20fill%3D%22%23b0000e%22/%3E%3Cpolyline%20points%3D%225%2C21%208%2C19%2010.5%2C20.2%2013.5%2C16.5%2015.5%2C17.6%2018.5%2C12.5%2020.5%2C13.6%2023%2C6%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/commerce.css">
-  <link rel="stylesheet" href="/assets/offers.css">
+  <link rel="stylesheet" href="/assets/services.css">
 </head>
 <body>
   <main>
@@ -19,17 +19,76 @@
 
     <header class="svc-hero">
       <h1>Extended reports.</h1>
-      <p class="lead">Everything Like Polling has saved on one country, artist or company, with news history back to 2017.</p>
-      <p class="lead" style="margin-top:10px">Each report is a snapshot in time: a dated record of this moment, to compare with any later one.</p>
+      <p class="lead">News coverage since 2017, with the next 12 months in view.</p>
+      <div class="cta"><a class="btn" href="#reports">Explore reports</a><a class="btn ghost" href="#datasets">Explore CSV datasets</a></div>
     </header>
 
-    <div data-offers></div>
+    <section class="svc-section" id="projections" aria-labelledby="projections-title">
+      <span class="tag">Report preview</span>
+      <h2 id="projections-title">12-month news coverage projections</h2>
+      <p class="svc-legend"><span><i></i> Historical coverage</span><span><i></i> 12-month projection band</span></p>
+      <div class="svc-grid svc-preview-grid">
+        <figure class="svc-chart" data-coverage="Dior"><figcaption>Dior</figcaption><div class="svc-plot">Loading the sample…</div></figure>
+        <figure class="svc-chart" data-coverage="BR"><figcaption>Brazil</figcaption><div class="svc-plot">Loading the sample…</div></figure>
+        <figure class="svc-chart" data-coverage="PT"><figcaption>Portugal</figcaption><div class="svc-plot">Loading the sample…</div></figure>
+      </div>
+      <p class="svc-note">Historical coverage projection, not financial advice. <a href="https://www.gdeltproject.org/">The GDELT Project</a></p>
+    </section>
 
+    <section class="svc-section" id="reports" aria-labelledby="reports-title">
+      <h2 id="reports-title">Choose a report</h2>
+      <p class="svc-note">Proposed launch prices. Current checkout prices are unchanged.</p>
+      <div class="svc-grid">
+        <article class="svc-card" id="country">
+          <h3>Country or People report</h3>
+          <div class="svc-price"><strong>€7</strong> <del>€9</del></div>
+          <div class="svc-actions"><a class="btn" href="https://lucaspoll.gumroad.com/l/udjsyu?wanted=true">Buy country report</a><a class="btn ghost" id="artist" href="https://lucaspoll.gumroad.com/l/ijixxs?wanted=true">Buy people report</a></div>
+        </article>
+        <article class="svc-card" id="company">
+          <h3>Company report</h3>
+          <div class="svc-price"><strong>€9</strong> <del>€12</del></div>
+          <div class="svc-actions"><a class="btn" href="https://lucaspoll.gumroad.com/l/linzh?wanted=true">Buy company report</a></div>
+        </article>
+        <article class="svc-card">
+          <h3>3-report pack</h3>
+          <div class="svc-price"><strong>€19</strong> <del>€25</del></div>
+          <p class="svc-note">Checkout not yet available</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="svc-section" aria-labelledby="signals-title">
+      <h2 id="signals-title">More signals from open data</h2>
+      <div class="svc-grid svc-signals">
+        <figure class="svc-chart" id="svc-season"><figcaption>Dior · Seasonal news coverage</figcaption><div class="svc-plot">Loading the sample…</div><p class="svc-note">Average news share by calendar month · GDELT</p></figure>
+        <figure class="svc-chart" id="svc-macro"><figcaption>Brazil and Portugal · Real GDP growth</figcaption><div class="svc-plot">Loading the sample…</div><p class="svc-note"><a href="https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG">World Bank World Development Indicators</a> · CC BY 4.0</p></figure>
+      </div>
+    </section>
+
+    <section class="svc-section" id="datasets" aria-labelledby="datasets-title">
+      <div class="svc-sample">
+        <div><span class="tag">Free sample</span><h2 id="datasets-title">CSV datasets</h2>
+          <p>12 months of GDELT news coverage and the latest annual World Bank GDP growth figures. Sources are credited in every row.</p></div>
+        <div><a class="btn" data-sample-download href="/api/services-data?format=csv" download="like-polling-12-month-sample.csv">Download free 12-month CSV</a><p class="svc-note">No sign-up or email required.</p></div>
+      </div>
+      <h3>10-year CSV packs</h3>
+      <p class="svc-note">Proposed launch prices. Pack checkout is not yet available.</p>
+      <div class="svc-grid">
+        <article class="svc-card"><h3>Country CSV</h3><div class="svc-price"><strong>€15</strong> <del>€19</del></div></article>
+        <article class="svc-card"><h3>Brand CSV</h3><div class="svc-price"><strong>€22</strong> <del>€29</del></div></article>
+        <article class="svc-card"><h3>2-dataset pack</h3><div class="svc-price"><strong>€29</strong> <del>€39</del></div></article>
+      </div>
+    </section>
+
+    <section class="svc-section svc-ad" id="sponsor" aria-labelledby="ad-title">
+      <div><h2 id="ad-title">Ad spot</h2><p><strong>€20</strong> / <span>week</span></p></div>
+      <a class="btn ghost" href="https://lucaspoll.gumroad.com/l/laijtn">Book an ad spot</a>
+    </section>
 
     <section class="inside" id="inside">
       <div class="inside-text">
-        <span class="tag">Inside a country report</span>
-        <h2>Charts and plain words.</h2>
+        <span class="tag" data-no-i18n>Free sample</span>
+        <h2>Brazil vs Portugal PDF</h2>
         <ul class="feats">
           <li>Key numbers for each country, side by side</li>
           <li>A dated snapshot of this moment</li>
@@ -60,7 +119,7 @@
 
     <h2>Questions</h2>
     <div class="faq">
-      <details><summary>Where does the data come from?</summary><p>Open data only. Country reports: Like Polling's daily records of Google searches (Google Trends), worldwide news coverage (The GDELT Project) and World Bank figures, with ideas written by AI (Google Gemini). People and company reports: Google searches over 5 years compared with similar names, plus official numbers where they exist (SEC filings, share prices, Deezer, YouTube, MusicBrainz).</p><p>Every report also charts monthly news share since 2017 (The GDELT Project).</p></details>
+      <details><summary>Where does the data come from?</summary><p>The reports use GDELT news coverage, World Bank figures and SEC EDGAR filings where available. The CSV sample uses GDELT and World Bank data.</p></details>
       <details><summary>Does the report include YouTube or news headlines?</summary><p>No. YouTube rankings and news headlines belong to YouTube and the publishers, so they stay free on likepolling.com and are never sold. You pay for our work: collecting, organising and explaining open data.</p></details>
       <details><summary>What do you keep about me?</summary><p>Nothing. Our checkout partner handles the payment and your email. Like Polling has no accounts and stores no buyer data. <a href="/privacy">Privacy policy</a></p></details>
       <details><summary>Can I get a refund?</summary><p>Yes, within 14 days if the report isn't useful to you. <a href="/terms#refunds">Refund policy</a></p></details>
@@ -70,7 +129,8 @@
   </main>
   <script src="/assets/i18n.js"></script>
   <script src="/assets/report-i18n.js"></script>
-  <script src="/assets/offers.js" defer></script>
+  <script src="/assets/coverage-chart.js" defer></script>
+  <script src="/assets/services-phase1.js" defer></script>
   <script src="/assets/services.js" defer></script>
   <script defer src="/_vercel/insights/script.js"></script>
   <script src="/assets/interest.js" defer></script>

@@ -120,7 +120,14 @@ async function gpost(state, body, envOver = {}) {
 test('a paid report is saved as a dated snapshot, once per day', async () => {
   const saved = [];
   const route = groute({});
+  const history = Array.from({ length: 24 }, (_, i) => ({
+    day: new Date(Date.UTC(2024, 10 + i, 1)).toISOString().slice(0, 10),
+    articles: i + 12,
+  }));
   const handler = createHandler({ env: { ...env, ...genv }, now: () => NOW.getTime(), fetch: db({ route: async (url, init) => {
+    if (url.includes('gdelt_country_daily?select=day,articles&')) return json([...history, { day: '2026-10-30', articles: 7 }, { day: '2026-11-01', articles: 2 }]);
+    if (url.includes('trends_daily?') && !url.includes('day=gte.')) return json([{ day: '2026-10-31', query: 'Restricted query', traffic: 500 }]);
+    if (url.includes('news_archive?')) return json([{ country_code: 'BR', first_seen: '2026-10-31', last_seen: '2026-10-31', title_en: 'Restricted headline', link: 'https://example.test/story' }]);
     if (url.includes('report_snapshots')) { saved.push({ url, row: JSON.parse(init.body)[0], prefer: init.headers.Prefer }); return json(null, 201); }
     return route(url, init);
   } }) });
@@ -132,6 +139,13 @@ test('a paid report is saved as a dated snapshot, once per day', async () => {
   assert.match(saved[0].prefer, /ignore-duplicates/);
   assert.deepEqual([saved[0].row.day, saved[0].row.kind, saved[0].row.subjects], [NOW.toISOString().slice(0, 10), 'country', 'BR,PT']);
   assert.deepEqual(saved[0].row.body.countries.map((c) => c.country), ['BR', 'PT']);
+  const country = res.body.countries[0];
+  assert.deepEqual(country.through_time.at(-2), { month: '2026-10', news_articles: 42 });
+  assert.equal(saved[0].row.body.countries[0].through_time.at(-2).searches[0].query, 'Restricted query');
+  assert.equal(saved[0].row.body.countries[0].through_time.at(-2).top_story.title, 'Restricted headline');
+  assert.equal(country.coverage_projection.unit, 'articles');
+  assert.deepEqual(country.coverage_projection.history.at(-1), { date: '2026-10-01', value: 42 });
+  assert.deepEqual(country.coverage_projection.forecast[0], { date: '2026-11-01', value: 18, low: 12, high: 24 });
 });
 
 test('Gumroad key: first visit picks countries once, then a signed instance reopens them', async () => {
@@ -144,6 +158,7 @@ test('Gumroad key: first visit picks countries once, then a signed instance reop
   assert.equal(state.uses, 1);
   assert.match(res.body.instance_id, /^g-BR-PT-[0-9a-f]{32}$/);
   assert.deepEqual(res.body.countries.map((c) => c.country), ['BR', 'PT']);
+  assert.ok(res.body.countries.every((c) => Array.isArray(c.coverage_projection.forecast) && !('searches' in c)));
   assert.ok(!JSON.stringify(res.body).includes('buyer@example.com'));
   const inst = res.body.instance_id;
   let calls;
@@ -229,16 +244,22 @@ test('Gumroad artist key: picks the artist once, then a signed instance reopens 
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.confirm.title, 'Anitta', 'a typed name is confirmed before the key is used');
   assert.equal(state.uses, undefined);
-  res = await call({ key: GKEY, choice: { subject: 'Anitta', peers: ['Ludmilla'], confirm: true } });
+  res = await call({ key: GKEY, choice: { subject: 'anitta', peers: ['Nobody Here', 'ludmilla'], confirm: true } });
   assert.equal(res.statusCode, 200);
   assert.equal(state.uses, 1);
   assert.match(res.body.instance_id, /^g-a\.[A-Za-z0-9_-]+\.[0-9a-f]{32}$/);
   assert.equal(res.body.peers_chosen, true);
+  assert.deepEqual(res.body.subject, { title: 'anitta' });
+  assert.deepEqual(res.body.peers, [{ title: 'ludmilla' }]);
+  assert.ok(!('searches' in res.body));
+  assert.ok(!('youtube_yearly' in res.body));
+  assert.ok(!('share_pct' in res.body.subject));
   assert.ok(!JSON.stringify(res.body).includes('buyer@example.com'));
   const inst = res.body.instance_id;
   res = await call({ key: GKEY, instance: inst, choice: { subject: 'Someone Else' } });
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.subject.title, 'Anitta');
+  assert.equal(res.body.subject.title, 'anitta');
+  assert.deepEqual(res.body.peers, [{ title: 'ludmilla' }]);
   assert.equal(state.uses, 1);
   res = await call({ key: GKEY, instance: inst.replace(/.$/, (c) => (c === '0' ? '1' : '0')) });
   assert.equal(res.statusCode, 409);

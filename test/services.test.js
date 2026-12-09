@@ -76,6 +76,22 @@ test('the paid country comparison report link sits next to the free PDF and is l
   }
 });
 
+test('the CSV badge and weekly ad cadence localize without changing the PDF badge', () => {
+  const csv = services.match(/<span class="tag">([^<]+)<\/span><h2 id="datasets-title">/)[1];
+  const cadence = services.match(/<h2 id="ad-title">[^<]+<\/h2><p><strong>€20<\/strong> \/ <span>([^<]+)<\/span>/)[1];
+  const pdf = services.match(/<span class="tag" data-no-i18n>([^<]+)<\/span>\s*<h2>Brazil vs Portugal PDF/)[1];
+  const node = (data, skip = false) => ({ nodeType: 3, data, parentElement: { closest: () => skip, hasAttribute: () => false } });
+  const texts = [node(csv), node(cadence), node(pdf, true)];
+  const { setLang } = loadPreview('pt-PT', texts);
+  assert.deepEqual(texts.map((n) => n.data), ['Amostra grátis', 'semana', 'Free sample']);
+  for (const lang of ['pt', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
+    setLang(lang);
+    assert.notEqual(texts[0].data, csv, lang);
+    assert.notEqual(texts[1].data, cadence, lang);
+    assert.equal(texts[2].data, pdf, lang);
+  }
+});
+
 test('sample preview localizes before the request completes and preserves the localized live report', async () => {
   const { nodes, respond, setLang } = loadPreview('pt-PT');
   assert.equal(nodes['pv-rank-l'].textContent, 'Pesquisado no Google');

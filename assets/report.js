@@ -9,7 +9,7 @@
   const RDICT = window.LP_REPORT_DICT || {};
   const L = (en, v = {}) => {
     const l = LANG_ID();
-    const s = (l === 'pt-PT' && RDICT['pt-PT'] && RDICT['pt-PT'][en]) || (RDICT[l === 'pt-PT' ? 'pt' : l] || {})[en] || en;
+    const s = (l === 'pt-PT' && RDICT['pt-PT'] && RDICT['pt-PT'][en]) || (RDICT[l === 'pt-PT' ? 'pt' : l] || {})[en] || window.LP_I18N?.t(en) || en;
     return s.replace(/\{(\w+)\}/g, (_, k) => (v[k] == null ? '' : v[k]));
   };
   const dn = {};
@@ -27,6 +27,7 @@
 
   const params = new URLSearchParams(location.search);
   const hash = new URLSearchParams(location.hash.slice(1));
+  let countryKey;
 
   function show(id) { ['access', 'loading', 'report'].forEach((s) => { $(s).hidden = s !== id; }); }
   function error(msg) { $('err').textContent = msg || ''; $('err').hidden = !msg; }
@@ -50,7 +51,11 @@
       if (!res.ok) {
         show('access');
         $('key').value = body.key || '';
-        if (data.need_countries) { $('pick').hidden = false; $('go').textContent = 'Open my report'; }
+        if (data.need_countries) {
+          countryKey = body.key;
+          $('pick').hidden = false;
+          $('go').textContent = 'Open my report';
+        }
         if (data.need_choice) {
           const kind = data.need_choice;
           $('pick-e').hidden = false;
@@ -249,8 +254,8 @@
     ['Holidays coming up', 'National public holidays in the next months. Good dates to plan campaigns around.', (c) => (c.holidays && c.holidays.length
       ? `<ul class="hol">${c.holidays.slice(0, 4).map((h) => `<li><b>${dshort(h.day)}</b><span>${esc(h.local_name)}${h.name && h.name !== h.local_name ? ` <small>${esc(h.name)}</small>` : ''}</span></li>`).join('')}</ul>`
         + `<p class="take">${L('Next holiday in {c}: {h} on {d}.', { c: esc(name(c.country)), h: `<b>${esc(c.holidays[0].local_name)}</b>`, d: dshort(c.holidays[0].day) }).replace(/\.\.$/, '.')}</p>` : ''), 'holidays'],
-    ['Through time', 'From the Like Polling archive: the top search and news coverage in each month since we started.', (c) => (c.through_time && c.through_time.length
-      ? `${byMonthChart(c.news_by_month, L('News share per month, since 2017 (100 = busiest month)'))}${newsOneIn(c.news_by_month, esc(name(c.country))) ? `<p class="take">${newsOneIn(c.news_by_month, esc(name(c.country)))}</p>` : ''}<ul class="hol stack">${c.through_time.slice(-6).reverse().map((m) => `<li><b>${monthName(m.month)}</b><span>${[m.searches[0] && L('Top search: {x}', { x: esc(m.searches[0].query) }), m.news_articles && L('News articles: {n}', { n: num(m.news_articles) }), m.top_story && L('Top story: {x}', { x: `<a href="${esc(m.top_story.link)}" target="_blank" rel="noopener">${esc((m.top_story.title_tr && m.top_story.title_tr[LANG_ID() === 'en-GB' ? 'en' : LANG_ID()]) || m.top_story.title)}</a>` })].filter(Boolean).map((x) => `<small>${x}</small>`).join('')}</span></li>`).join('')}</ul>`
+    ['Through time', 'Monthly news coverage from the Like Polling archive.', (c) => (c.through_time && c.through_time.length
+      ? `${byMonthChart(c.news_by_month, L('News share per month, since 2017 (100 = busiest month)'))}${newsOneIn(c.news_by_month, esc(name(c.country))) ? `<p class="take">${newsOneIn(c.news_by_month, esc(name(c.country)))}</p>` : ''}<ul class="hol stack">${c.through_time.slice(-6).reverse().map((m) => `<li><b>${monthName(m.month)}</b><span>${[m.searches?.[0] && L('Top search: {x}', { x: esc(m.searches[0].query) }), m.news_articles && L('News articles: {n}', { n: num(m.news_articles) }), m.top_story && L('Top story: {x}', { x: `<a href="${esc(m.top_story.link)}" target="_blank" rel="noopener">${esc((m.top_story.title_tr && m.top_story.title_tr[LANG_ID() === 'en-GB' ? 'en' : LANG_ID()]) || m.top_story.title)}</a>` })].filter(Boolean).map((x) => `<small>${x}</small>`).join('')}</span></li>`).join('')}</ul>`
         + `<p class="take">${L('Like Polling has kept a daily record of {c} since {date}. Every new report adds to it.', { c: esc(name(c.country)), date: dlong(STARTED) })}</p>` : '')],
     ['AI builders', "The most-starred new AI project on GitHub each year from a builder in this country.", (c) => (c.ai_builders
       ? `<ul class="hol aip">${c.ai_builders.by_year.map((y) => { if (!y.top) return `<li class="none"><b>${y.year}</b><span>—</span></li>`; const r = y.top, p = r.plain && (r.plain[LANG_ID() === 'en-GB' ? 'en' : LANG_ID()] || r.plain.en); const d = String((p ? p.d : r.description) || '').replace(/:[a-z0-9_+-]+:/g, '').trim(); return `<li><b>${y.year}</b><span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(p ? p.t : r.full_name.split('/')[1])}</a> <em>★ ${short(r.stars)}</em>${d ? `<small>${esc(d)}</small>` : ''}</span></li>`; }).join('')}</ul>`
@@ -415,6 +420,17 @@
     const foot = `<div class="srcfoot">${gloss}<h3>${L(head)}</h3><p class="small">${text}</p></div>`;
     return i < 0 ? html + `<section class="rsec sources">${foot}</section>` : html.slice(0, i) + foot + html.slice(i);
   };
+  function projections(series) {
+    const title = L('12-month news coverage projections');
+    const figures = series.map(([label, coverage]) => {
+      const caption = coverage?.unit === 'articles' ? label + ' · ' + L('News articles') : label;
+      const chart = coverage && window.LP_COVERAGE_CHART?.(coverage, caption + ' · ' + title, loc());
+      return chart ? '<figure class="svc-chart"><figcaption>' + esc(caption) + '</figcaption><div class="svc-plot">' + chart + '</div></figure>' : '';
+    }).filter(Boolean);
+    return figures.length ? '<section class="rsec"><h2>' + esc(title) + '</h2><p class="svc-legend"><span><i></i> ' + esc(L('Historical coverage')) + '</span><span><i></i> ' +
+      esc(L('12-month projection band')) + '</span></p><div class="svc-grid svc-signals">' + figures.join('') + '</div><p class="svc-note">' +
+      esc(L('Historical coverage projection, not financial advice.')) + ' <a href="https://www.gdeltproject.org/">The GDELT Project</a></p></section>' : '';
+  }
 function productsSec(data, title) {
     const p = data.products;
     if (!p || !p.countries.length) return '';
@@ -471,7 +487,7 @@ function releasesSec(data, title) {
     const searchSec = lines.length ? `<section class="rsec"><h2>${L('Searched on Google')}</h2><p class="note">${L('Google searches worldwide, month by month for 5 years. 100 is the busiest week of any of them (Google Trends).')}</p>
       ${lines.length > 1 ? multiChart(lines) : lineChart(lines[0].points, L('Google searches'), monthShort)}
       ${s.yoy_pct != null ? `<p class="take">${L('Compared with the same weeks last year, searches for {s} changed {p}.', { s: `<b>${esc(s.title)}</b>`, p: sgnPct(s.yoy_pct) })}</p>` : ''}</section>` : '';
-    const growSec = all.length > 1 ? `<section class="rsec"><h2>${L('Growth and share of searches')}</h2><p class="note">${L('Google searches in the last 4 weeks, compared with the 4 weeks before and the same weeks last year, and each one\'s share among them.')}</p>
+    const growSec = all.length > 1 && data.searches ? `<section class="rsec"><h2>${L('Growth and share of searches')}</h2><p class="note">${L('Google searches in the last 4 weeks, compared with the 4 weeks before and the same weeks last year, and each one\'s share among them.')}</p>
       <div class="tight" style="overflow-x:auto"><table class="cmp"><thead><tr><th>${L('Name')}</th><th>${L('Searches now (0-100)')}</th><th>${L('vs 4 weeks before')}</th><th>${L('vs last year')}</th><th>${L('Share of searches')}</th></tr></thead>
       <tbody>${[...all].sort((a, b) => (b.now || 0) - (a.now || 0)).map((p) => `<tr><th>${p.me ? `<b>${esc(p.title)}</b>` : esc(p.title)}</th><td>${p.now ?? '—'}</td><td>${sgnPct(p.change_pct)}</td><td>${sgnPct(p.yoy_pct)}</td><td>${p.share_pct == null ? '—' : `${p.share_pct}%`}</td></tr>`).join('')}</tbody></table></div>
       ${s.share_pct != null ? `<p class="take">${L('{s} had {p}% of the Google searches among these {n}.', { s: `<b>${esc(s.title)}</b>`, p: s.share_pct, n: all.length })}</p>` : ''}</section>` : '';
@@ -513,9 +529,9 @@ function releasesSec(data, title) {
     const qual = quality(data);
     const qualSec = `<section class="rsec"><h2>${L('Sources and data quality')}</h2><p class="note">${L('Where each number comes from, and what kind of number it is. No number in this report was made by AI.')}</p>
       <div class="tight" style="overflow-x:auto"><table class="cmp"><thead><tr><th>${L('What')}</th><th>${L('Source')}</th><th>${L('Type')}</th><th>${L('Covers')}</th></tr></thead><tbody>${qual.map((r) => `<tr><th>${esc(r[0])}</th>${r.slice(1).map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
-    const srcText = [L('Google searches: Google Trends.'), data.peers_chosen ? L('Comparisons chosen by the buyer.') : data.peers.length ? L('Similar names: Deezer related artists or Yahoo Finance similar stocks.') : '',
+    const srcText = [data.searches ? L('Google searches: Google Trends.') : '', data.peers_chosen ? L('Comparisons chosen by the buyer.') : data.sample && data.peers.length ? L('Similar names: Deezer related artists or Yahoo Finance similar stocks.') : '',
       data.mentions ? L('News: The GDELT Project.') : '', b ? L('Sales and profit: US SEC (EDGAR).') : '', data.releases ? L('Releases: MusicBrainz (CC0).') : '', data.products ? L('Products: Open Food Facts (ODbL).') : '', yt.length ? 'YouTube Data API.' : ''].filter(Boolean).join(' ');
-    $('report').innerHTML = head + withSources(knowSec(know.slice(0, 3), kpis) + searchSec + growSec + spikeSec + worldSec + statesSec(data, s.title) + timeSec + bizSec + ytSec + productsSec(data, s.title) + releasesSec(data, s.title) + mentionsSec(data, s.title) + gtr + qualSec, 'Sources', esc(srcText));
+    $('report').innerHTML = head + projections([[s.title, data.coverage_projection]]) + withSources(knowSec(know.slice(0, 3), kpis) + searchSec + growSec + spikeSec + worldSec + statesSec(data, s.title) + timeSec + bizSec + ytSec + productsSec(data, s.title) + releasesSec(data, s.title) + mentionsSec(data, s.title) + gtr + qualSec, 'Sources', esc(srcText));
     plainWords();
     wire(data, ctx(data, { know: know.slice(0, 3), tag, title: s.title, subtitle: s.description, dates: dateList(data.from, data.to, data.generated_at), sources: srcText, quality: qual, bizNote, bizHeads, bizTake, bizUnit: unit }));
     show('report');
@@ -568,7 +584,7 @@ function releasesSec(data, title) {
 
     const know = knowCountry(cs);
     const glanceCols = `<div class="cols n${cs.length}">${cs.map((c) => `<div class="col">${cs.length > 1 ? `<h3>${esc(name(c.country))}</h3>` : ''}${glance(c)}</div>`).join('')}</div>`;
-    $('report').innerHTML = head + withSources(knowSec(know, glanceCols) + body.join(''), 'Sources and limits', srcText, glossary()) ;
+    $('report').innerHTML = head + projections(cs.map((c) => [name(c.country), c.coverage_projection])) + withSources(knowSec(know, glanceCols) + body.join(''), 'Sources and limits', srcText, glossary()) ;
     plainWords();
     wire(data, ctx(data, { know, tag, title, subtitle: L(cs.length > 1 ? 'What these countries read and talked about.' : 'What this country read and talked about.'),
       dates: allDays.length ? dateList(allDays[0], allDays[allDays.length - 1], data.generated_at) : [], sources: srcText, glossary: terms(), econTake: econ.take || '' }));
@@ -581,12 +597,12 @@ function releasesSec(data, title) {
   $('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const key = $('key').value.trim();
-    const countries = $('pick').hidden ? '' : [$('p1').value, $('p2').value].filter(Boolean).join(',');
+    const countries = countryKey === key && !$('pick').hidden ? [$('p1').value, $('p2').value].filter(Boolean).join(',') : '';
     if (countries) localStorage.setItem('lp_report_countries', countries);
     const choice = $('pick-e').hidden ? undefined : { subject: $('e1').value.trim(), peers: ['e2', 'e3', 'e4'].map((id) => $(id).value.trim()).filter(Boolean) };
     if (choice && choice.subject && $('e1').dataset.picked === choice.subject) choice.confirm = true;
     if (choice && !choice.subject) { error($('pick-e').dataset.kind === 'company' ? 'Type the company for your report.' : 'Type the person for your report.'); return; }
-    open({ key, countries: countries || String(localStorage.getItem('lp_report_countries') || ''), choice });
+    open({ key, countries, choice });
   });
 
   // Embedded in a search page (/s/…): the page sends the data and asks for downloads; this reports its height.
@@ -604,6 +620,6 @@ function releasesSec(data, title) {
   }
   if (params.has('sample')) return openSample();
   const saved = hash.get('k') ? { key: hash.get('k'), instance: hash.get('i') || '' } : store.get('lp_report');
-  if (saved && saved.key) return open({ key: saved.key, instance: saved.instance || '', countries: String(localStorage.getItem('lp_report_countries') || '') });
+  if (saved && saved.key) return open({ key: saved.key, instance: saved.instance || '' });
   show('access');
 })();

@@ -38,6 +38,17 @@ test('rejects unknown pages, products and non-POST without calling Supabase', as
   assert.equal(called, false);
 });
 
+test('records anonymous services funnel events separately from global buys', async () => {
+  const calls = [];
+  const handler = createHandler({ env, fetch: async (_, init) => { calls.push(JSON.parse(init.body)); return { ok: true }; } });
+  for (const [kind, item] of [['preview', 'services'], ['download', 'services'], ['checkout', 'company']]) {
+    const res = mockRes();
+    await handler(req({ kind, item }, { 'x-vercel-ip-country': 'PT' }), res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(calls.at(-1), { p_country: 'PT', p_kind: kind, p_item: item });
+  }
+});
+
 test('a failed save returns 502', async () => {
   const handler = createHandler({ env, fetch: async () => ({ ok: false, status: 500 }) });
   const res = mockRes();

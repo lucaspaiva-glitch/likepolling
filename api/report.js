@@ -16,6 +16,7 @@ const entity = require('../lib/entity-report');
 const free = require('../lib/free-page');
 const stats = require('../lib/key-stats');
 const topicReport = require('../lib/topic-report');
+const { historyOf, projection } = require('../lib/coverage-projection');
 
 const LIMIT_PER_MIN = 10;
 // Free search-page samples, one per category, full history unlocked.
@@ -200,7 +201,38 @@ async function unlockGumroad(env, fetchImpl, { key, instance, countries, choice 
   }
   const body = await build(type, picked);
   if (first) await gumroadVerify(env, fetchImpl, key, true, id);
-  return { type, body, instance_id: entityToken(env, key, type, picked), expires_at: null };
+  return { type, body, picked, instance_id: entityToken(env, key, type, picked), expires_at: null };
+}
+
+function withProjections(body, { paid = false } = {}) {
+  const coverage = (rows) => {
+    const history = historyOf(rows);
+    return { history, forecast: projection(history) };
+  };
+  if (body.subject) return { ...body, coverage_projection: coverage(body.through_time) };
+  return { ...body, countries: body.countries.map((c) => {
+    if (!paid) return { ...c, coverage_projection: coverage(c.news_by_month) };
+    const history = (c.through_time || []).filter((m) => m.month < body.generated_at.slice(0, 7))
+      .map(({ month, news_articles }) => ({ date: month + '-01', value: news_articles }));
+    const forecast = projection(history);
+    const coverage_projection = forecast.length ? { history, forecast, unit: 'articles' } : coverage(c.news_by_month);
+    return { ...c, coverage_projection };
+  }) };
+}
+
+function paidReport(body, picked, resolvedPeerNames) {
+  const { generated_at, period_days } = body;
+  if (body.subject) {
+    const { type, from, to, peers_chosen, business, through_time } = body;
+    const news = body.mentions?.news;
+    const peers = resolvedPeerNames.map((title) => ({ title }));
+    return { type, generated_at, period_days, from, to, subject: { title: picked.subject }, peers, peers_chosen, business,
+      through_time, ...(news ? { mentions: { news } } : {}) };
+  }
+  const countries = body.countries.map(({ country, gdp, news_by_month, news_daily, news_focus, news_partners, through_time }) =>
+    ({ country, gdp, news_by_month, news_daily, news_focus, news_partners, ideas: [],
+      through_time: (through_time || []).filter((m) => m.news_articles > 0).map(({ month, news_articles }) => ({ month, news_articles })) }));
+  return { generated_at, period_days, countries, ...(body.shared ? { shared: { articles_together: body.shared.articles_together } } : {}) };
 }
 
 // Returns { countries, instance_id, expires_at } for a valid key, activating it on the first visit.
@@ -230,14 +262,14 @@ function createHandler(deps = {}) {
         if (!page.country) await saveStates(env, fetchImpl, body);
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=21600, stale-while-revalidate=86400');
-        return res.status(200).json({ ...body, sample: true, page: req.query.page });
+        return res.status(200).json({ ...withProjections(body), sample: true, page: req.query.page });
       }
       if (req.method === 'GET' && entity.TYPES[req.query.type]) {
         const body = await topicReport.buildTopicReport(get, req.query.type, entity.SAMPLES[req.query.type], { fetchImpl, rest: get, now: new Date(now) });
         await saveStates(env, fetchImpl, body);
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=21600, stale-while-revalidate=86400');
-        return res.status(200).json({ ...body, sample: true });
+        return res.status(200).json({ ...withProjections(body), sample: true });
       }
       if (req.method === 'GET') {
         const list = report.parseCountries([req.query.country, req.query.compare].join(','));
@@ -245,7 +277,7 @@ function createHandler(deps = {}) {
         const body = await report.buildReport(get, list, new Date(now), { fetchImpl });
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=3600');
-        return res.status(200).json({ ...body, sample: true });
+        return res.status(200).json({ ...withProjections(body), sample: true });
       }
       if (req.method === 'POST') {
         if (!gumroadProducts(env).length) throw fail(503, 'Report sales open soon.');
@@ -256,13 +288,15 @@ function createHandler(deps = {}) {
         const i = String(instance || '').trim();
         if (!/^[A-Za-z0-9-]{8,64}$/.test(k)) throw fail(400, 'Paste the license key from your receipt email.');
         const args = { key: k, instance: /^[A-Za-z0-9._-]{8,700}$/.test(i) ? i : '', countries, choice };
-        const build = (type, picked) => topicReport.buildTopicReport(get, type, picked, { fetchImpl, rest: get, now: new Date(now) });
+        const resolvedPeerNames = [];
+        const build = (type, picked) => topicReport.buildTopicReport(get, type, picked, { fetchImpl, rest: get, now: new Date(now),
+          onPeerResolved: (name) => resolvedPeerNames.push(name) });
         const access = await unlockGumroad(env, fetchImpl, args, build);
         const body = access.body || await report.buildReport(get, access.countries, new Date(now), { fetchImpl });
         if (access.body) await saveStates(env, fetchImpl, access.body);
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'no-store');
-        return res.status(200).json({ ...body, sample: false, instance_id: access.instance_id, expires_at: access.expires_at });
+        return res.status(200).json({ ...withProjections(paidReport(body, access.picked, resolvedPeerNames), { paid: true }), sample: false, instance_id: access.instance_id, expires_at: access.expires_at });
       }
       throw fail(405, 'Use GET or POST.');
     } catch (err) {

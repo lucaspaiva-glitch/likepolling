@@ -104,8 +104,8 @@ test('politicians tab and current services data-source FAQ have translations in 
     assert.notEqual(i18n.t(note), note, lang);
     for (const label of ['Result', 'Next', 'Previous country', 'Next country']) assert.notEqual(i18n.t(label), label, lang);
     assert.notEqual(i18n.t(faq), faq, lang);
-    assert.match(i18n.t(faq), /Google Trends/);
-    assert.match(i18n.t(faq), /MusicBrainz/);
+    assert.match(i18n.t(faq), /GDELT/);
+    assert.match(i18n.t(faq), /SEC EDGAR/);
   }
   i18n.setLang('pt-PT');
   assert.equal(i18n.t('United States'), 'Estados Unidos');
@@ -120,7 +120,7 @@ test('politicians tab and current services data-source FAQ have translations in 
   assert.match(i18n.t(note), /^Mais mencionados nas manchetes/);
   assert.equal(i18n.t('Result'), 'Resultado');
   assert.equal(i18n.t('Norway'), 'Noruega');
-  assert.match(i18n.t(faq), /^Só dados abertos\..*registos diários/);
+  assert.match(i18n.t(faq), /cobertura noticiosa do GDELT.*O exemplo CSV/);
   assert.equal(i18n.t(''), '');
   assert.equal(i18n.t('Like Polling'), 'Like Polling');
   for (const lang of ['en', 'en-GB']) {

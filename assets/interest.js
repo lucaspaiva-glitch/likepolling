@@ -66,6 +66,24 @@
   if (page && !automated) {
     fetch('/api/visit', { method: 'POST', body: JSON.stringify({ kind: 'visit', item: page }), keepalive: true }).catch(() => {});
   }
+  if (page === 'services' && !automated) {
+    const chart = document.querySelector('#projections');
+    let viewed = false, observer;
+    const track = () => {
+      if (viewed) return;
+      viewed = true;
+      observer?.disconnect();
+      send('preview', 'services');
+    };
+    const ready = () => {
+      if (viewed || observer || !chart?.querySelector('.svc-forecast-band')) return;
+      if (!('IntersectionObserver' in window)) return track();
+      observer = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) track(); });
+      observer.observe(chart.querySelector('.svc-forecast-band').closest('.svc-plot'));
+    };
+    document.addEventListener('lp:coverage-ready', ready);
+    ready();
+  }
   // Reading time: seconds each news section fills at least half the screen (or half of itself)
   // while the tab is visible, sent once when the page is hidden or closed.
   const READ = { news: '#news-front', fashion: '#fashion', ai: '#ai-age' };
@@ -103,8 +121,12 @@
     addEventListener('pagehide', flush);
   }
   document.addEventListener('click', (e) => {
+    if (page === 'services' && e.target.closest?.('a[data-sample-download]')) send('download', 'services');
     const a = e.target.closest && e.target.closest('a[href*="gumroad.com/l/"]');
     const id = a && (a.getAttribute('href').match(/gumroad\.com\/l\/([a-z0-9]+)/i) || [])[1];
-    if (id && PRODUCTS[id]) send('buy', PRODUCTS[id]);
+    if (id && PRODUCTS[id]) {
+      send('buy', PRODUCTS[id]);
+      if (page === 'services') send('checkout', PRODUCTS[id]);
+    }
   }, true);
 })();
