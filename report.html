@@ -220,8 +220,15 @@
       <p class="muted">Paste the license key from your receipt email. No account needed: this browser remembers it.</p>
       <form id="form">
         <div><label for="key">License key</label><input id="key" autocomplete="off" spellcheck="false" placeholder="e.g. 38b1460a-5104-4067-a91d-77b872934d51" required></div>
+        <div id="pick-pack" hidden>
+          <p class="small">Choose a slot to open a saved report or pick a new one.</p>
+          <div class="row2">
+            <div><label for="pack-slot">Report slot</label><select id="pack-slot"></select></div>
+            <div><label for="pack-type">Report type (new slots only)</label><select id="pack-type"><option value="">Choose a type</option><option value="country">Country</option><option value="artist">Person</option><option value="company">Company</option></select></div>
+          </div>
+        </div>
         <div id="pick" hidden>
-          <p class="small" style="margin:0 0 8px">Pick your report's countries. This is set once per key.</p>
+          <p class="small" style="margin:0 0 8px">Choose the countries for this report. You cannot change them once saved.</p>
           <div class="row2">
             <div><label for="p1">Country</label><select id="p1"></select></div>
             <div><label for="p2">Compare with</label><select id="p2"></select></div>

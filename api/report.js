@@ -1,14 +1,12 @@
 // api/report.js: the Extended Country, People and Company reports (lib/report.js, lib/entity-report.js). No accounts and
 // no buyer data: Gumroad sells the report and emails a license key; this checks the key with Gumroad's License API on
-// each visit and never saves it, the email or anything else about the buyer.
+// each visit and never saves the raw key or buyer email.
 //   GET  /api/report?country=BR&compare=PT   the free sample (only Brazil vs Portugal)
 //   GET  /api/report?page=shakira             one of the free search-page samples (PAGES)
 //   GET  /api/report?about=Title              free basics for any search page (Google Trends + official sources)
 //   GET  /api/report?suggest=Text             Google's name suggestions for the search box
 //   POST /api/report {"key":"…","instance":"…","countries":"BR,PT"}
-// Env: GUMROAD_PRODUCT_ID / GUMROAD_ARTIST_PRODUCT_ID / GUMROAD_COMPANY_PRODUCT_ID + REPORT_TOKEN_SECRET. Gumroad keys
-// have no activations, so the first visit bumps the key's use count and the browser gets a signed "instance" that
-// carries the countries (g-BR-PT-<signature>); nothing is stored here either.
+// Single reports use signed instances. GUMROAD_REPORT_PACK_PRODUCT_ID uses three immutable slots per license digest.
 'use strict';
 const crypto = require('crypto');
 const report = require('../lib/report');
@@ -131,7 +129,7 @@ function readGumroadToken(env, key, token) {
 }
 
 // Gumroad products by report type. A key belongs to exactly one of them.
-const gumroadProducts = (env) => [['country', env.GUMROAD_PRODUCT_ID], ['artist', env.GUMROAD_ARTIST_PRODUCT_ID], ['company', env.GUMROAD_COMPANY_PRODUCT_ID]]
+const gumroadProducts = (env) => [['country', env.GUMROAD_PRODUCT_ID], ['artist', env.GUMROAD_ARTIST_PRODUCT_ID], ['company', env.GUMROAD_COMPANY_PRODUCT_ID], ['pack', env.GUMROAD_REPORT_PACK_PRODUCT_ID]]
   .map(([type, id]) => [type, String(id || '').trim()]).filter(([, id]) => id);
 
 async function gumroadVerify(env, fetchImpl, key, increment, productId) {
@@ -174,9 +172,54 @@ function readEntityToken(env, key, type, token) {
   try { return entity.parseChoice(JSON.parse(Buffer.from(m[2], 'base64url').toString())); } catch { return null; }
 }
 
-async function unlockGumroad(env, fetchImpl, { key, instance, countries, choice }, build) {
+async function confirmedChoice(fetchImpl, type, choice) {
+  const picked = entity.parseChoice(choice);
+  if (!picked) throw fail(409, `Pick the ${type} for your report.`, { need_choice: type });
+  if (!picked.confirm) {
+    const r = await topicReport.resolveTopic(fetchImpl, type, picked.subject);
+    if (!r.page) throw fail(404, `We couldn't find "${picked.subject}". Pick it from the suggestions.`, { need_choice: type, options: r.options });
+    throw fail(409, 'Is this the one? Your report is set once you confirm.', { need_choice: type, confirm: r.page, options: r.options });
+  }
+  return picked;
+}
+
+async function unlockPack(env, fetchImpl, sale, { instance, slot, report_type, countries, choice }, build) {
+  if (typeof sale !== 'string' || !sale) throw fail(502, 'Gumroad did not return a sale ID.');
+  const digest = crypto.createHmac('sha256', String(env.REPORT_TOKEN_SECRET).trim()).update('report-pack|' + sale).digest('hex');
+  const get = report.rest(env, fetchImpl);
+  const rows = () => get(`report_pack_slots?select=slot,report_type,selection&license_digest=eq.${digest}&order=slot.asc`);
+  const slots = await rows();
+  const number = Number(/^p-([1-3])$/.exec(instance)?.[1] || (/^[1-3]$/.test(String(slot)) ? slot : 0));
+  const menu = (list) => ({ pack_slots: list.map(({ slot, report_type, selection }) => ({ slot, report_type, label: selection.subject || selection.join(' / ') })) });
+  if (![1, 2, 3].includes(number)) throw fail(409, 'Choose a report slot.', menu(slots));
+  const saved = slots.find((r) => r.slot === number);
+  const type = saved?.report_type || report_type;
+  if (!['country', 'artist', 'company'].includes(type)) throw fail(409, 'Choose a report type for this slot.', menu(slots));
+  let selection = saved?.selection;
+  if (type === 'country') {
+    selection ||= report.parseCountries(countries);
+    if (!selection.length) throw fail(409, 'Pick the country (or two) for your report.', { need_countries: true });
+  } else {
+    selection ||= await confirmedChoice(fetchImpl, type, choice);
+  }
+  const body = await build(type, selection);
+  if (!saved) {
+    const rest = String(env.SUPABASE_URL).trim().replace(/\/$/, '') + '/rest/v1/report_pack_slots';
+    const secret = env.SUPABASE_KEY.trim();
+    const res = await fetchImpl(rest, { method: 'POST', signal: AbortSignal.timeout(10000),
+      headers: { apikey: secret, Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=representation' },
+      body: JSON.stringify({ license_digest: digest, slot: number, report_type: type, selection }) });
+    if (!res.ok) throw fail(502, 'Could not save this report slot. Try again.');
+    if (!(await res.json()).length) throw fail(409, 'This slot was just used. Open it from your report pack.', menu(await rows()));
+  }
+  return { type, body, ...(type === 'country' ? { countries: selection } : { picked: selection }), instance_id: `p-${number}`, expires_at: null, pack: true };
+}
+
+async function unlockGumroad(env, fetchImpl, args, build) {
+  const { key, instance, countries, choice } = args;
   if (!env.REPORT_TOKEN_SECRET || !gumroadProducts(env).length) throw fail(404, 'That key wasn\'t found. Copy it from your receipt email.');
   const { type, id, v } = await findGumroad(env, fetchImpl, key);
+  if (type === 'pack') return unlockPack(env, fetchImpl, v.purchase.sale_id, args, build);
   if (type === 'country') {
     let list = readGumroadToken(env, key, instance);
     if (!list) {
@@ -191,13 +234,7 @@ async function unlockGumroad(env, fetchImpl, { key, instance, countries, choice 
   const first = !picked;
   if (first) {
     if (v.uses > 0) throw fail(409, USED_ELSEWHERE);
-    picked = entity.parseChoice(choice);
-    if (!picked) throw fail(409, `Pick the ${type} for your report.`, { need_choice: type });
-    if (!picked.confirm) {
-      const r = await topicReport.resolveTopic(fetchImpl, type, picked.subject);
-      if (!r.page) throw fail(404, `We couldn't find "${picked.subject}". Pick it from the suggestions.`, { need_choice: type, options: r.options });
-      throw fail(409, 'Is this the one? Your report is set once per key.', { need_choice: type, confirm: r.page, options: r.options });
-    }
+    picked = await confirmedChoice(fetchImpl, type, choice);
   }
   const body = await build(type, picked);
   if (first) await gumroadVerify(env, fetchImpl, key, true, id);
@@ -283,20 +320,20 @@ function createHandler(deps = {}) {
         if (!gumroadProducts(env).length) throw fail(503, 'Report sales open soon.');
         const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
         if (!allowed(ip, now)) throw fail(429, 'Too many tries. Wait a minute and try again.');
-        const { key, instance, countries, choice } = await parseBody(req);
+        const { key, instance, countries, choice, slot, report_type } = await parseBody(req);
         const k = String(key || '').trim();
         const i = String(instance || '').trim();
         if (!/^[A-Za-z0-9-]{8,64}$/.test(k)) throw fail(400, 'Paste the license key from your receipt email.');
-        const args = { key: k, instance: /^[A-Za-z0-9._-]{8,700}$/.test(i) ? i : '', countries, choice };
+        const args = { key: k, instance: /^(?:p-[1-3]|[A-Za-z0-9._-]{8,700})$/.test(i) ? i : '', countries, choice, slot, report_type };
         const resolvedPeerNames = [];
-        const build = (type, picked) => topicReport.buildTopicReport(get, type, picked, { fetchImpl, rest: get, now: new Date(now),
+        const build = (type, picked) => type === 'country' ? report.buildReport(get, picked, new Date(now), { fetchImpl }) : topicReport.buildTopicReport(get, type, picked, { fetchImpl, rest: get, now: new Date(now),
           onPeerResolved: (name) => resolvedPeerNames.push(name) });
         const access = await unlockGumroad(env, fetchImpl, args, build);
         const body = access.body || await report.buildReport(get, access.countries, new Date(now), { fetchImpl });
-        if (access.body) await saveStates(env, fetchImpl, access.body);
+        if (access.picked) await saveStates(env, fetchImpl, body);
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'no-store');
-        return res.status(200).json({ ...withProjections(paidReport(body, access.picked, resolvedPeerNames), { paid: true }), sample: false, instance_id: access.instance_id, expires_at: access.expires_at });
+        return res.status(200).json({ ...withProjections(paidReport(body, access.picked, resolvedPeerNames), { paid: true }), sample: false, instance_id: access.instance_id, expires_at: access.expires_at, ...(access.pack ? { pack: true } : {}) });
       }
       throw fail(405, 'Use GET or POST.');
     } catch (err) {
