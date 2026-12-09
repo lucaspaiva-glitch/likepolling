@@ -55,11 +55,29 @@ test('story summaries are larger than headlines at every defined card size', () 
   const summary = css.match(/\.nw-cap\s*\{[^}]*font-size:\s*var\(--nw-summary-size,\s*(\d+)px\)/);
   assert.ok(headline && summary, 'story styles should use the responsive sizes');
   assert.ok(Number(summary[1]) > Number(headline[1]), 'the default summary should be larger');
+  assert.equal(Number(summary[1]), 18);
+  const sizes = [];
   for (const rule of (css + home).matchAll(/([^{}]+)\{([^{}]*--nw-headline-size:[^{}]+)\}/g)) {
     const titleSize = rule[2].match(/--nw-headline-size:\s*(\d+)px/);
     const summarySize = rule[2].match(/--nw-summary-size:\s*(\d+)px/);
     assert.ok(titleSize && summarySize && Number(summarySize[1]) > Number(titleSize[1]), rule[1].trim());
+    sizes.push([Number(titleSize[1]), Number(summarySize[1])]);
   }
+  assert.deepEqual(sizes, [[14, 16], [14, 16], [13, 15], [12, 14], [16, 19]]);
+});
+
+test('the shared summary loop gives short and long chunks time to read', () => {
+  const script = fs.readFileSync(path.join(__dirname, '../assets/news-wire-widget.js'), 'utf8');
+  const step = script.match(/const CAP_STEP = \d+;/)?.[0];
+  const loop = script.match(/const capLoop = [^\n]+/)?.[0];
+  assert.ok(step && loop);
+  const delays = [];
+  const capOn = { nwAt: -1, nwChunks: ['Short summary', 'A'.repeat(60)] };
+  vm.runInNewContext(`${step}\n${loop}\ncapLoop(); capLoop(); capLoop();`, {
+    capOn, capT: 0, capTick: () => { capOn.nwAt += 1; },
+    clearTimeout() {}, setTimeout: (_, delay) => delays.push(delay),
+  });
+  assert.deepEqual(delays, [3000, 4800, 3000]);
 });
 
 test('pause and resume update the card and accessible control together', () => {
