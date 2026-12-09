@@ -20,6 +20,8 @@
 
   // English UI string -> [pt, es, de, ru, uk, ko, ja, fr, zh, hi]
   const DICT = {
+    "Free sample": ["Amostra grátis", "Muestra gratis", "Kostenlose Probe", "Бесплатный образец", "Безкоштовний зразок", "무료 샘플", "無料サンプル", "Échantillon gratuit", "免费样本", "मुफ़्त नमूना"],
+    "week": ["semana", "semana", "Woche", "неделя", "тиждень", "주", "週", "semaine", "周", "सप्ताह"],
     "Explore reports": ["Ver relatórios", "Ver informes", "Berichte ansehen", "Посмотреть отчёты", "Переглянути звіти", "리포트 보기", "レポートを見る", "Voir les rapports", "浏览报告", "रिपोर्ट देखें"],
     "Explore CSV datasets": ["Ver conjuntos de dados CSV", "Ver conjuntos de datos CSV", "CSV-Datensätze ansehen", "Посмотреть наборы CSV", "Переглянути набори CSV", "CSV 데이터셋 보기", "CSV データセットを見る", "Voir les jeux de données CSV", "浏览 CSV 数据集", "CSV डेटासेट देखें"],
     "Report preview": ["Prévia do relatório", "Vista previa del informe", "Berichtsvorschau", "Предпросмотр отчёта", "Попередній перегляд звіту", "리포트 미리보기", "レポートのプレビュー", "Aperçu du rapport", "报告预览", "रिपोर्ट की झलक"],
