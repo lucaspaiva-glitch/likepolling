@@ -9,7 +9,7 @@
   const RDICT = window.LP_REPORT_DICT || {};
   const L = (en, v = {}) => {
     const l = LANG_ID();
-    const s = (l === 'pt-PT' && RDICT['pt-PT'] && RDICT['pt-PT'][en]) || (RDICT[l === 'pt-PT' ? 'pt' : l] || {})[en] || en;
+    const s = (l === 'pt-PT' && RDICT['pt-PT'] && RDICT['pt-PT'][en]) || (RDICT[l === 'pt-PT' ? 'pt' : l] || {})[en] || window.LP_I18N?.t(en) || en;
     return s.replace(/\{(\w+)\}/g, (_, k) => (v[k] == null ? '' : v[k]));
   };
   const dn = {};
@@ -415,6 +415,16 @@
     const foot = `<div class="srcfoot">${gloss}<h3>${L(head)}</h3><p class="small">${text}</p></div>`;
     return i < 0 ? html + `<section class="rsec sources">${foot}</section>` : html.slice(0, i) + foot + html.slice(i);
   };
+  function projections(series) {
+    const title = L('12-month news coverage projections');
+    const figures = series.map(([label, coverage]) => {
+      const chart = coverage && window.LP_COVERAGE_CHART?.(coverage, label + ' · ' + title, loc());
+      return chart ? '<figure class="svc-chart"><figcaption>' + esc(label) + '</figcaption><div class="svc-plot">' + chart + '</div></figure>' : '';
+    }).filter(Boolean);
+    return figures.length ? '<section class="rsec"><h2>' + esc(title) + '</h2><p class="svc-legend"><span><i></i> ' + esc(L('Historical coverage')) + '</span><span><i></i> ' +
+      esc(L('12-month projection band')) + '</span></p><div class="svc-grid svc-signals">' + figures.join('') + '</div><p class="svc-note">' +
+      esc(L('Historical coverage projection, not financial advice.')) + ' <a href="https://www.gdeltproject.org/">The GDELT Project</a></p></section>' : '';
+  }
 function productsSec(data, title) {
     const p = data.products;
     if (!p || !p.countries.length) return '';
@@ -471,7 +481,7 @@ function releasesSec(data, title) {
     const searchSec = lines.length ? `<section class="rsec"><h2>${L('Searched on Google')}</h2><p class="note">${L('Google searches worldwide, month by month for 5 years. 100 is the busiest week of any of them (Google Trends).')}</p>
       ${lines.length > 1 ? multiChart(lines) : lineChart(lines[0].points, L('Google searches'), monthShort)}
       ${s.yoy_pct != null ? `<p class="take">${L('Compared with the same weeks last year, searches for {s} changed {p}.', { s: `<b>${esc(s.title)}</b>`, p: sgnPct(s.yoy_pct) })}</p>` : ''}</section>` : '';
-    const growSec = all.length > 1 ? `<section class="rsec"><h2>${L('Growth and share of searches')}</h2><p class="note">${L('Google searches in the last 4 weeks, compared with the 4 weeks before and the same weeks last year, and each one\'s share among them.')}</p>
+    const growSec = all.length > 1 && data.searches ? `<section class="rsec"><h2>${L('Growth and share of searches')}</h2><p class="note">${L('Google searches in the last 4 weeks, compared with the 4 weeks before and the same weeks last year, and each one\'s share among them.')}</p>
       <div class="tight" style="overflow-x:auto"><table class="cmp"><thead><tr><th>${L('Name')}</th><th>${L('Searches now (0-100)')}</th><th>${L('vs 4 weeks before')}</th><th>${L('vs last year')}</th><th>${L('Share of searches')}</th></tr></thead>
       <tbody>${[...all].sort((a, b) => (b.now || 0) - (a.now || 0)).map((p) => `<tr><th>${p.me ? `<b>${esc(p.title)}</b>` : esc(p.title)}</th><td>${p.now ?? '—'}</td><td>${sgnPct(p.change_pct)}</td><td>${sgnPct(p.yoy_pct)}</td><td>${p.share_pct == null ? '—' : `${p.share_pct}%`}</td></tr>`).join('')}</tbody></table></div>
       ${s.share_pct != null ? `<p class="take">${L('{s} had {p}% of the Google searches among these {n}.', { s: `<b>${esc(s.title)}</b>`, p: s.share_pct, n: all.length })}</p>` : ''}</section>` : '';
@@ -513,9 +523,9 @@ function releasesSec(data, title) {
     const qual = quality(data);
     const qualSec = `<section class="rsec"><h2>${L('Sources and data quality')}</h2><p class="note">${L('Where each number comes from, and what kind of number it is. No number in this report was made by AI.')}</p>
       <div class="tight" style="overflow-x:auto"><table class="cmp"><thead><tr><th>${L('What')}</th><th>${L('Source')}</th><th>${L('Type')}</th><th>${L('Covers')}</th></tr></thead><tbody>${qual.map((r) => `<tr><th>${esc(r[0])}</th>${r.slice(1).map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
-    const srcText = [L('Google searches: Google Trends.'), data.peers_chosen ? L('Comparisons chosen by the buyer.') : data.peers.length ? L('Similar names: Deezer related artists or Yahoo Finance similar stocks.') : '',
+    const srcText = [data.searches ? L('Google searches: Google Trends.') : '', data.peers_chosen ? L('Comparisons chosen by the buyer.') : data.sample && data.peers.length ? L('Similar names: Deezer related artists or Yahoo Finance similar stocks.') : '',
       data.mentions ? L('News: The GDELT Project.') : '', b ? L('Sales and profit: US SEC (EDGAR).') : '', data.releases ? L('Releases: MusicBrainz (CC0).') : '', data.products ? L('Products: Open Food Facts (ODbL).') : '', yt.length ? 'YouTube Data API.' : ''].filter(Boolean).join(' ');
-    $('report').innerHTML = head + withSources(knowSec(know.slice(0, 3), kpis) + searchSec + growSec + spikeSec + worldSec + statesSec(data, s.title) + timeSec + bizSec + ytSec + productsSec(data, s.title) + releasesSec(data, s.title) + mentionsSec(data, s.title) + gtr + qualSec, 'Sources', esc(srcText));
+    $('report').innerHTML = head + projections([[s.title, data.coverage_projection]]) + withSources(knowSec(know.slice(0, 3), kpis) + searchSec + growSec + spikeSec + worldSec + statesSec(data, s.title) + timeSec + bizSec + ytSec + productsSec(data, s.title) + releasesSec(data, s.title) + mentionsSec(data, s.title) + gtr + qualSec, 'Sources', esc(srcText));
     plainWords();
     wire(data, ctx(data, { know: know.slice(0, 3), tag, title: s.title, subtitle: s.description, dates: dateList(data.from, data.to, data.generated_at), sources: srcText, quality: qual, bizNote, bizHeads, bizTake, bizUnit: unit }));
     show('report');
@@ -568,7 +578,7 @@ function releasesSec(data, title) {
 
     const know = knowCountry(cs);
     const glanceCols = `<div class="cols n${cs.length}">${cs.map((c) => `<div class="col">${cs.length > 1 ? `<h3>${esc(name(c.country))}</h3>` : ''}${glance(c)}</div>`).join('')}</div>`;
-    $('report').innerHTML = head + withSources(knowSec(know, glanceCols) + body.join(''), 'Sources and limits', srcText, glossary()) ;
+    $('report').innerHTML = head + projections(cs.map((c) => [name(c.country), c.coverage_projection])) + withSources(knowSec(know, glanceCols) + body.join(''), 'Sources and limits', srcText, glossary()) ;
     plainWords();
     wire(data, ctx(data, { know, tag, title, subtitle: L(cs.length > 1 ? 'What these countries read and talked about.' : 'What this country read and talked about.'),
       dates: allDays.length ? dateList(allDays[0], allDays[allDays.length - 1], data.generated_at) : [], sources: srcText, glossary: terms(), econTake: econ.take || '' }));

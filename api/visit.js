@@ -13,6 +13,9 @@ const BOT_UA = /headless|devin|bot\b|crawl|spider|slurp|playwright|puppeteer|sel
 const ITEMS = {
   visit: ['home', 'pulse', 'services', 'report', 'ad'],
   buy: ['country', 'artist', 'company', 'ad'],
+  preview: ['services'],
+  download: ['services'],
+  checkout: ['country', 'artist', 'company', 'ad'],
 };
 
 function parseBody(body) {
@@ -29,7 +32,7 @@ function createHandler(deps = {}) {
     const reads = kind === 'read' && seconds && typeof seconds === 'object'
       ? READ.filter((s) => Number.isInteger(seconds[s]) && seconds[s] > 0).map((s) => [s, Math.min(seconds[s], MAX_SECONDS)])
       : [];
-    if (kind === 'read' ? !reads.length : !ITEMS[kind] || !ITEMS[kind].includes(item)) return res.status(400).json({ error: 'Unknown kind or item.' });
+    if (kind === 'read' ? !reads.length : !Object.hasOwn(ITEMS, kind) || !ITEMS[kind].includes(item)) return res.status(400).json({ error: 'Unknown kind or item.' });
     if (!env.SUPABASE_URL || !env.SUPABASE_KEY) return res.status(500).json({ error: 'Server is missing env vars.' });
     const ip = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
     if (!allowed(`v|${ip}`)) return res.status(429).json({ error: 'Too many requests.' });

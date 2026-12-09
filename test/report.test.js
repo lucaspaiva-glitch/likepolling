@@ -144,6 +144,7 @@ test('Gumroad key: first visit picks countries once, then a signed instance reop
   assert.equal(state.uses, 1);
   assert.match(res.body.instance_id, /^g-BR-PT-[0-9a-f]{32}$/);
   assert.deepEqual(res.body.countries.map((c) => c.country), ['BR', 'PT']);
+  assert.ok(res.body.countries.every((c) => Array.isArray(c.coverage_projection.forecast) && !('searches' in c) && !('through_time' in c)));
   assert.ok(!JSON.stringify(res.body).includes('buyer@example.com'));
   const inst = res.body.instance_id;
   let calls;
@@ -234,6 +235,9 @@ test('Gumroad artist key: picks the artist once, then a signed instance reopens 
   assert.equal(state.uses, 1);
   assert.match(res.body.instance_id, /^g-a\.[A-Za-z0-9_-]+\.[0-9a-f]{32}$/);
   assert.equal(res.body.peers_chosen, true);
+  assert.ok(!('searches' in res.body));
+  assert.ok(!('youtube_yearly' in res.body));
+  assert.ok(!('share_pct' in res.body.subject));
   assert.ok(!JSON.stringify(res.body).includes('buyer@example.com'));
   const inst = res.body.instance_id;
   res = await call({ key: GKEY, instance: inst, choice: { subject: 'Someone Else' } });

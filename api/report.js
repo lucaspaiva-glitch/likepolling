@@ -16,6 +16,7 @@ const entity = require('../lib/entity-report');
 const free = require('../lib/free-page');
 const stats = require('../lib/key-stats');
 const topicReport = require('../lib/topic-report');
+const { historyOf, projection } = require('../lib/coverage-projection');
 
 const LIMIT_PER_MIN = 10;
 // Free search-page samples, one per category, full history unlocked.
@@ -203,6 +204,29 @@ async function unlockGumroad(env, fetchImpl, { key, instance, countries, choice 
   return { type, body, instance_id: entityToken(env, key, type, picked), expires_at: null };
 }
 
+function withProjections(body) {
+  const coverage = (rows) => {
+    const history = historyOf(rows);
+    return { history, forecast: projection(history) };
+  };
+  if (body.subject) return { ...body, coverage_projection: coverage(body.through_time) };
+  return { ...body, countries: body.countries.map((c) => ({ ...c, coverage_projection: coverage(c.news_by_month) })) };
+}
+
+function paidReport(body) {
+  const { generated_at, period_days } = body;
+  if (body.subject) {
+    const subject = ({ title, description }) => ({ title, description });
+    const { type, from, to, peers, peers_chosen, business, through_time } = body;
+    const news = body.mentions?.news;
+    return { type, generated_at, period_days, from, to, subject: subject(body.subject), peers: peers.map(subject), peers_chosen, business,
+      through_time, ...(news ? { mentions: { news } } : {}) };
+  }
+  const countries = body.countries.map(({ country, gdp, news_by_month, news_daily, news_focus, news_partners }) =>
+    ({ country, gdp, news_by_month, news_daily, news_focus, news_partners, ideas: [] }));
+  return { generated_at, period_days, countries, ...(body.shared ? { shared: { articles_together: body.shared.articles_together } } : {}) };
+}
+
 // Returns { countries, instance_id, expires_at } for a valid key, activating it on the first visit.
 function createHandler(deps = {}) {
   return async function handler(req, res) {
@@ -230,14 +254,14 @@ function createHandler(deps = {}) {
         if (!page.country) await saveStates(env, fetchImpl, body);
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=21600, stale-while-revalidate=86400');
-        return res.status(200).json({ ...body, sample: true, page: req.query.page });
+        return res.status(200).json({ ...withProjections(body), sample: true, page: req.query.page });
       }
       if (req.method === 'GET' && entity.TYPES[req.query.type]) {
         const body = await topicReport.buildTopicReport(get, req.query.type, entity.SAMPLES[req.query.type], { fetchImpl, rest: get, now: new Date(now) });
         await saveStates(env, fetchImpl, body);
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=21600, stale-while-revalidate=86400');
-        return res.status(200).json({ ...body, sample: true });
+        return res.status(200).json({ ...withProjections(body), sample: true });
       }
       if (req.method === 'GET') {
         const list = report.parseCountries([req.query.country, req.query.compare].join(','));
@@ -245,7 +269,7 @@ function createHandler(deps = {}) {
         const body = await report.buildReport(get, list, new Date(now), { fetchImpl });
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=3600');
-        return res.status(200).json({ ...body, sample: true });
+        return res.status(200).json({ ...withProjections(body), sample: true });
       }
       if (req.method === 'POST') {
         if (!gumroadProducts(env).length) throw fail(503, 'Report sales open soon.');
@@ -262,7 +286,7 @@ function createHandler(deps = {}) {
         if (access.body) await saveStates(env, fetchImpl, access.body);
         await saveSnapshot(env, fetchImpl, body);
         res.setHeader('Cache-Control', 'no-store');
-        return res.status(200).json({ ...body, sample: false, instance_id: access.instance_id, expires_at: access.expires_at });
+        return res.status(200).json({ ...withProjections(paidReport(body)), sample: false, instance_id: access.instance_id, expires_at: access.expires_at });
       }
       throw fail(405, 'Use GET or POST.');
     } catch (err) {

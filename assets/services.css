@@ -1,0 +1,39 @@
+.svc-hero { margin-bottom: 42px; }
+.svc-hero .cta { justify-content: center; margin: 20px 0 0; }
+.svc-section { margin-top: 42px; }
+.svc-section h2 { margin: 6px 0 8px; font-size: clamp(22px, 4vw, 30px); }
+.svc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.svc-signals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.svc-chart, .svc-card { margin: 0; min-width: 0; padding: 16px; border: 1px solid #e7e2e2; border-radius: 14px; background: white; }
+.svc-preview-grid .svc-chart { padding: 12px; }
+.svc-chart figcaption { font-weight: 700; }
+.svc-chart svg { display: block; width: 100%; margin-top: 6px; overflow: visible; }
+.svc-plot { color: #59545a; }
+.svc-plot text { font: 10px Inter, system-ui, sans-serif; fill: #59545a; }
+.svc-gridline { stroke: #e7e2e2; fill: none; }
+.svc-history-line, .svc-forecast-line, .svc-macro-BR, .svc-macro-PT { fill: none; stroke: #9b0010; stroke-width: 1.8; stroke-linejoin: round; }
+.svc-forecast-line { stroke-dasharray: 3 2; }
+.svc-forecast-area { fill: #fbf2f3; }
+.svc-forecast-band, .svc-season-bar { fill: #e7a5ae; }
+.svc-macro-PT { stroke: #206e73; stroke-dasharray: 5 2; }
+.svc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0; font-size: 13px; color: #59545a; }
+.svc-legend i { display: inline-block; width: 14px; height: 3px; margin: 0 4px 2px 0; vertical-align: middle; background: #9b0010; }
+.svc-legend span:nth-child(2) i { height: 8px; background: #e7a5ae; }
+.svc-legend span:nth-child(2) .svc-pt-key { height: 3px; background: #206e73; }
+.svc-note { font-size: 13px; color: #59545a; margin: 9px 0 0; }
+.svc-price { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 8px; }
+.svc-price strong { font-size: 27px; }
+.svc-price del { color: #59545a; }
+.svc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.svc-card { display: flex; flex-direction: column; }
+.svc-sample, .svc-ad { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 24px; }
+.svc-sample { border-radius: 16px; padding: 22px; background: #fbf2f3; margin-bottom: 21px; }
+.svc-sample p, .svc-ad p { margin: 4px 0 0; }
+.svc-sample > :first-child { flex: 1 1 400px; }
+.svc-ad { padding: 16px 0; border-block: 1px solid #e7e2e2; }
+@media (max-width: 680px) {
+  .svc-grid, .svc-signals { grid-template-columns: 1fr; }
+  .svc-hero { text-align: left; }
+  .svc-hero .cta { justify-content: flex-start; }
+  .svc-section { margin-top: 30px; }
+}
