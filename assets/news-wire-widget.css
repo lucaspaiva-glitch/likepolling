@@ -344,7 +344,7 @@ html.nw-lock { overflow: hidden; }
 .nw-front.nw-ranked .nw-row:nth-child(n+9) { --i: 8; }
 /* Story summaries: a few words at a time over the photo, like video subtitles. */
 .nw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.nw-cap { min-height: 1.4em; margin: 0 0 10px; font-size: var(--nw-summary-size, 20px); line-height: 1.4; overflow-wrap: anywhere; pointer-events: none; }
+.nw-cap { min-height: 1.4em; margin: 0 0 10px; font-size: var(--nw-summary-size, 18px); line-height: 1.4; overflow-wrap: anywhere; pointer-events: none; }
 .nw-cap span { display: inline; padding: 2px 7px; border-left: 3px solid var(--red, #b0000e); border-radius: 3px; background: rgba(8,0,1,.78); color: #fff; font-weight: 600; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: opacity .25s; }
 .nw-cap span:empty, .nw-cap-gap span { opacity: 0; }
 .nw-cap-all { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
@@ -368,7 +368,7 @@ html.nw-lock { overflow: hidden; }
   .nw-front:not(.nw-ranked) .nw-feed { height: auto; aspect-ratio: 9 / 16; box-sizing: border-box; }
   .nw-story.nw-row { aspect-ratio: 9 / 16; }
   .nw-story .nw-img { height: 80%; bottom: auto; -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent); animation-name: nw-kbs; }
-  .nw-story { --nw-headline-size: 14px; --nw-summary-size: 19px; }
+  .nw-story { --nw-headline-size: 14px; --nw-summary-size: 16px; }
 }
 @keyframes nw-kbs { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.06) translate(-2%, 1%); } }
 /* Phones: Popular Shorts one at a time; swipe left or right for the next (01–10). */

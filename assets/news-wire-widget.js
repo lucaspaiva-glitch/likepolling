@@ -263,7 +263,7 @@
   };
   // Only one summary plays at a time, so the panel stays calm: on a computer it goes down the
   // ranking (or follows the mouse); on touch screens it's the story nearest the middle of the screen.
-  const CAP_STEP = 2200;
+  const CAP_STEP = 3000;
   const capTouch = matchMedia('(hover: none)').matches;
   const capFit = (cap) => {
     const fs = parseFloat(getComputedStyle(cap).fontSize) || 16;
@@ -324,7 +324,7 @@
     span.classList.add('nw-cap-in');
   };
   // Longer chunks stay up longer, so they can still be read.
-  const capLoop = () => { clearTimeout(capT); capTick(); const t = capOn && capOn.nwChunks && capOn.nwChunks[capOn.nwAt]; capT = setTimeout(capLoop, Math.max(CAP_STEP, (t ? t.length : 0) * 60)); };
+  const capLoop = () => { clearTimeout(capT); capTick(); const t = capOn && capOn.nwChunks && capOn.nwChunks[capOn.nwAt]; capT = setTimeout(capLoop, Math.max(CAP_STEP, (t ? t.length : 0) * 80)); };
   let capScroll = 0;
   document.addEventListener('scroll', () => {
     clearTimeout(capScroll);
