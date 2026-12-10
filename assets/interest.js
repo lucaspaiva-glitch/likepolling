@@ -88,7 +88,7 @@
   }
   // Reading time: seconds each news section fills at least half the screen (or half of itself)
   // while the tab is visible, sent once when the page is hidden or closed.
-  const READ = { news: '#news-front', fashion: '#fashion', ai: '#ai-age' };
+  const READ = { news: '#news-front', fashion: '#fashion' };
   const seen = {}, since = {}, secs = {};
   const tick = (k, now) => { if (since[k] != null) { secs[k] = (secs[k] || 0) + (now - since[k]); since[k] = now; } };
   const flush = () => {

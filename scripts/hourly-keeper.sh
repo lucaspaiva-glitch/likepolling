@@ -6,8 +6,12 @@ declare -A slot_runs=()
 workflow_slot() {
   local interval offset
   case "$1" in
-    news-world.yml) interval=21600 offset=1020 ;;  # 00:17 every 6 hours
-    news-ai.yml) interval=86400 offset=3000 ;;     # 00:50 daily
+    news-world.yml) # 07:17, 12:17 and 20:17 UTC (morning, noon, night)
+      local day=$(( $2 - $2 % 86400 )) s
+      for s in 73020 44220 26220; do
+        if (( $2 >= day + s )); then echo "$(( day + s ))"; return; fi
+      done
+      echo "$(( day - 86400 + 73020 ))"; return ;;
     food-videos.yml) interval=43200 offset=4620 ;; # 01:17 every 12 hours
     marketing-videos.yml) interval=43200 offset=9420 ;; # 02:37 every 12 hours
     *) return 1 ;;
@@ -123,7 +127,7 @@ check_workflows() {
   for wf in trending.yml music-chart.yml news-wire.yml; do
     dispatch_if_due "$wf" "$now" 3901
   done
-  for wf in news-world.yml news-ai.yml food-videos.yml marketing-videos.yml; do
+  for wf in news-world.yml food-videos.yml marketing-videos.yml; do
     dispatch_slot_if_due "$wf" "$now"
   done
 }

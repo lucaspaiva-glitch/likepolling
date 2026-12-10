@@ -12,7 +12,6 @@
     ['#surfing', '.fsh-select'],
     ['#food', '.fsh-select'],
     ['#marketing', '.fsh-select'],
-    ['#ai-age', '.aia-select'],
   ];
   // Creator News lists languages (pt = Brazil, pt-PT = Portugal), not country codes.
   const LANG_CC = { en: 'US', 'en-GB': 'GB', pt: 'BR', 'pt-PT': 'PT', es: 'MX', de: 'DE', ru: 'RU', uk: 'UA', ko: 'KR', ja: 'JP', fr: 'FR', zh: 'TW', hi: 'IN' };
