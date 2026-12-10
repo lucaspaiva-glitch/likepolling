@@ -48,7 +48,7 @@
       const typed = input.value.trim();
       if (typed.length < 2) { items = []; return close(); }
       const n = ++seq;
-      timer = setTimeout(async () => { const found = await find(typed, type()); if (n === seq) { items = found; render(typed); } }, 250);
+      timer = setTimeout(async () => { const found = await find(typed, type()); if (n === seq && document.activeElement === input) { items = found; render(typed); } }, 250);
     });
     input.addEventListener('keydown', (e) => {
       if (box.hidden) return;
