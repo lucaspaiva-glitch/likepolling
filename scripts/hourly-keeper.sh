@@ -6,12 +6,12 @@ declare -A slot_runs=()
 workflow_slot() {
   local interval offset
   case "$1" in
-    news-world.yml) # 07:17, 12:17 and 20:17 UTC (morning, noon, night)
+    news-world.yml) # 23:17, 07:17, 13:17 UTC: morning in Asia, Europe, the Americas
       local day=$(( $2 - $2 % 86400 )) s
-      for s in 73020 44220 26220; do
+      for s in 83820 47820 26220; do
         if (( $2 >= day + s )); then echo "$(( day + s ))"; return; fi
       done
-      echo "$(( day - 86400 + 73020 ))"; return ;;
+      echo "$(( day - 86400 + 83820 ))"; return ;;
     food-videos.yml) interval=43200 offset=4620 ;; # 01:17 every 12 hours
     marketing-videos.yml) interval=43200 offset=9420 ;; # 02:37 every 12 hours
     *) return 1 ;;

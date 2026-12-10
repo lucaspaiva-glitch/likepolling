@@ -46,7 +46,7 @@ test('dispatches overdue World and Food refreshes on main', () => {
 });
 
 test('dispatches at a new UTC slot even when the previous run was late', () => {
-  assert.deepEqual(tick('2026-12-01T13:20:00Z', '2026-12-01T12:18:00Z completed',
+  assert.deepEqual(tick('2026-12-01T13:20:00Z', '2026-12-01T13:18:00Z completed',
     '2026-12-01T00:47:00Z completed', '2026-12-01T12:55:00Z completed'), ['food-videos.yml']);
   assert.deepEqual(tick('2026-12-02T07:17:00Z', '2026-12-02T02:23:52Z completed',
     '2026-12-01T16:43:42Z completed', '2026-12-02T01:17:00Z completed'), ['news-world.yml']);
@@ -141,7 +141,7 @@ const scheduledRun = (number, at, status = 'completed', conclusion = 'success') 
 
 test('a late cron skips an earlier successful refresh in the same slot for each workflow', () => {
   for (const [workflow, earlier, late] of [
-    ['news-world.yml', '2026-12-03T12:17:27Z', '2026-12-03T15:03:51Z'],
+    ['news-world.yml', '2026-12-03T13:17:27Z', '2026-12-03T15:03:51Z'],
     ['food-videos.yml', '2026-12-04T01:19:01Z', '2026-12-04T02:02:38Z'],
     ['marketing-videos.yml', '2026-12-04T02:39:01Z', '2026-12-04T03:02:38Z'],
   ]) {
@@ -156,7 +156,7 @@ test('the scheduled guard also skips behind an earlier queued or in-progress run
   const current = scheduledRun(13, '2026-12-03T15:03:51Z', 'in_progress', null);
   for (const status of ['queued', 'in_progress']) {
     assert.equal(scheduledGuard('news-world.yml', [
-      current, { ...scheduledRun(12, null, status, null), created_at: '2026-12-03T12:17:27Z' },
+      current, { ...scheduledRun(12, null, status, null), created_at: '2026-12-03T13:17:27Z' },
     ], 13), 'skip=true');
   }
 });
@@ -166,9 +166,9 @@ test('the guard leaves the scheduled fallback enabled without an earlier healthy
   assert.equal(scheduledGuard('news-world.yml', [
     scheduledRun(14, '2026-12-03T15:04:00Z', 'queued', null),
     current,
-    scheduledRun(12, '2026-12-03T13:00:00Z', 'completed', 'failure'),
-    scheduledRun(11, '2026-12-03T12:30:00Z', 'completed', 'cancelled'),
-    scheduledRun(10, '2026-12-03T12:16:59Z'),
+    scheduledRun(12, '2026-12-03T14:00:00Z', 'completed', 'failure'),
+    scheduledRun(11, '2026-12-03T13:30:00Z', 'completed', 'cancelled'),
+    scheduledRun(10, '2026-12-03T13:16:59Z'),
   ], 13), '');
   assert.equal(scheduledGuard('news-world.yml', null, 13), '');
 });

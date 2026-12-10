@@ -2,8 +2,8 @@ name: World News Wire
 
 on:
   schedule:
-    # Morning, noon and night (UTC). Off the hour because GitHub delays :00 schedules the most.
-    - cron: '17 7,12,20 * * *'
+    # Morning in Asia (23:17 UTC), Europe (07:17) and the Americas (13:17). Off the hour because GitHub delays :00 schedules the most.
+    - cron: '17 7,13,23 * * *'
   workflow_dispatch:
 
 concurrency:
