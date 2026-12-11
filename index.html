@@ -44,20 +44,25 @@
     button, input { font: inherit; }
 
 
-    .share-bars { background: #fff; border-bottom: 1px solid #b0000e; color: #7f000a; padding: 14px max(30px, calc((100% - 1000px) / 2)); }
-    .share-bars-country { margin: 0 0 8px; font-size: 12px; font-weight: 700; }
-    .share-bars-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; }
-    .share-bars-grid h2 { margin: 0; font-size: 16px; line-height: 1.25; }
-    .share-bars-grid p { margin: 3px 0 0; font-size: 12px; line-height: 1.4; }
-    .share-bars-track { display: flex; height: 9px; margin-top: 7px; border: 1px solid #b0000e; border-radius: 5px; overflow: hidden; }
+    .share-bars { background: #fff; border-bottom: 1px solid #b0000e; color: #7f000a; padding: 8px max(30px, calc((100% - 1120px) / 2)); }
+    .share-bars-country { margin: 0 0 4px; font-size: 12px; font-weight: 700; }
+    .share-bars-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 22px; }
+    .share-bars-grid h2 { margin: 0; font-size: 15px; line-height: 1.2; }
+    .share-bars-grid p { margin: 1px 0 0; font-size: 12px; line-height: 1.3; }
+    .share-bars-grid a { color: inherit; text-decoration: underline; }
+    .share-bars-results { position: relative; }
+    .share-bars-track { display: flex; height: 8px; margin-top: 4px; border: 1px solid #b0000e; border-radius: 5px; overflow: hidden; }
     .share-bars-segment, .share-bars-swatch { background: color-mix(in srgb, #b0000e var(--ink), #fff); }
-    .share-bars-segment { min-width: 0; box-shadow: inset -1px 0 #fff; }
+    .share-bars-segment { min-width: 0; box-shadow: inset -1px 0 #fff; cursor: pointer; }
     .share-bars-segment:last-child { box-shadow: none; }
-    .share-bars-legend { display: flex; flex-wrap: wrap; gap: 3px 12px; padding: 0; margin: 6px 0 0; list-style: none; font-size: 12px; line-height: 1.4; }
-    .share-bars-legend li { display: flex; align-items: baseline; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+    .share-bars-legend { display: flex; flex-wrap: wrap; gap: 2px 9px; padding: 0; margin: 4px 0 0; list-style: none; font-size: 12px; line-height: 1.3; }
+    .share-bars-legend li { min-width: 0; }
+    .share-bars-entry { display: flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; line-height: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+    .share-bars-entry:is(:hover, :focus-visible) b { text-decoration: underline; }
+    .share-bars-detail { position: absolute; z-index: 1; top: calc(100% + 3px); left: 0; max-width: 100%; padding: 3px 7px; border-radius: 4px; background: #7f000a; color: #fff; pointer-events: none; }
     .share-bars-swatch { display: inline-block; flex: none; width: 8px; height: 8px; border: 1px solid #b0000e; border-radius: 2px; }
     .share-bars-legend b { flex: none; font-variant-numeric: tabular-nums; }
-    @media (max-width: 560px) { .share-bars-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 700px) { .share-bars-grid { grid-template-columns: minmax(0, 1fr); } }
 
     .lp-rep .lp-free { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; color: #6b6b6b; }
     .lp-row { display: contents; }
@@ -751,18 +756,24 @@
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Dataset", "name": "Like Polling: what the world watches on YouTube", "description": "Estimated live YouTube viewers, YouTube Trending videos and YouTube Music top 10s, top news headlines (World News, Fashion News), and education and fashion videos for 14 countries, refreshed hourly. Live viewer figures are modelled estimates.", "url": "https://www.likepolling.com/data", "isAccessibleForFree": true, "creator": {"@type": "Organization", "name": "Like Polling", "url": "https://www.likepolling.com/"}, "keywords": ["YouTube", "trending", "music", "news", "education", "countries", "creators"], "distribution": [{"@type": "DataDownload", "encodingFormat": "text/markdown", "contentUrl": "https://www.likepolling.com/llms-full.txt"}, {"@type": "DataDownload", "encodingFormat": "text/html", "contentUrl": "https://www.likepolling.com/data"}, {"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": "https://www.likepolling.com/api/v1/worldwide"}]}</script>
 </head>
 <body>
-  <div class="share-bars" id="share-bars" aria-label="YouTube chart shares" data-no-i18n>
+  <div class="share-bars" id="share-bars" aria-label="Share bars" data-no-i18n>
     <p class="share-bars-country" aria-live="polite"></p>
     <div class="share-bars-grid">
       <section aria-labelledby="music-share-title">
         <h2 id="music-share-title">Music share by genre</h2>
-        <p>According to YouTube's music chart</p>
+        <p><span id="music-share-source">According to YouTube's music chart</span><span id="music-share-size"></span></p>
         <div class="share-bars-results" id="music-share-result" aria-live="polite"></div>
       </section>
       <section aria-labelledby="video-share-title">
         <h2 id="video-share-title">Video share by category</h2>
-        <p>According to YouTube's trending chart</p>
+        <p><span id="video-share-source">According to YouTube's trending chart</span><span id="video-share-size"></span></p>
         <div class="share-bars-results" id="video-share-result" aria-live="polite"></div>
+      </section>
+      <section aria-labelledby="ad-share-title">
+        <h2 id="ad-share-title">U.S. Advertising Spend by Industry</h2>
+        <p><a id="ad-share-source" href="https://www.irs.gov/pub/irs-soi/23co51ccr.xlsx">IRS SOI Table 5.1</a><span id="ad-share-year"></span></p>
+        <div class="share-bars-results" id="ad-share-result" aria-live="polite"></div>
+        <p id="ad-share-scope">Estimated corporate advertising deductions</p>
       </section>
     </div>
   </div>
@@ -1431,7 +1442,7 @@ ENERGY</div>
       $('search-close').addEventListener('click', () => setOpen(false));
       scrim.addEventListener('click', () => setOpen(false));
       document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || !ytNote.hidden) return;
+        if (e.key !== 'Escape') return;
         if (!adPop.hidden) { setAd(false); adTab.focus({ preventScroll: true }); }
         else if (!sPop.hidden) { setSearch(false); tab.focus({ preventScroll: true }); }
         else if (!cpPop.hidden) { setCp(false); cpTab.focus({ preventScroll: true }); }

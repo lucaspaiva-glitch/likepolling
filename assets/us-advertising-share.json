@@ -1,0 +1,12 @@
+{
+  "taxYear": 2023,
+  "source": "https://www.irs.gov/pub/irs-soi/23co51ccr.xlsx",
+  "totalThousandsUsd": 487235131,
+  "sectors": [
+    { "label": "Manufacturing", "count": 113685853 },
+    { "label": "Retail Trade", "count": 86681882 },
+    { "label": "Information", "count": 66380616 },
+    { "label": "Wholesale Trade", "count": 53555299 },
+    { "label": "Finance & Insurance", "count": 38069675 }
+  ]
+}
