@@ -8,6 +8,7 @@ import LikePollingCard from "@/components/LikePollingCard";
 import PlaidConnect from "@/components/PlaidConnect";
 import PortfolioChart from "@/components/PortfolioChart";
 import TransactionsTable from "@/components/TransactionsTable";
+import VaultNav from "@/components/VaultNav";
 import { getDashboardData } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export default async function Page() {
         </div>
         <PlaidConnect />
       </header>
+      <VaultNav current="/" />
 
       {!data.configured && (
         <div className="rounded border border-amber-300 bg-amber-500/10 px-3 py-2 text-xs text-amber-700">
