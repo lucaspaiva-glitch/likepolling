@@ -20,7 +20,6 @@
 
   // English UI string -> [pt, es, de, ru, uk, ko, ja, fr, zh, hi]
   const DICT = {
-    "Manufacturing (compact)": ["Indústria fabril", "Manufactura", "Fertigung", "Производство", "Виробництво", "제조업", "製造業", "Fabrication", "制造业", "विनिर्माण"],
     "Video": ["Vídeo", "Vídeo", "Video", "Видео", "Відео", "영상", "動画", "Vidéo", "视频", "वीडियो"],
     "YouTube Music": ["Música YouTube", "Música de YouTube", "YouTube-Musik", "Музыка YouTube", "Музика YouTube", "YouTube 음악", "YouTube 音楽", "Musique YouTube", "YouTube 音乐", "YouTube संगीत"],
     "YouTube Videos": ["Vídeos YouTube", "Videos de YouTube", "YouTube-Videos", "Видео YouTube", "Відео YouTube", "YouTube 동영상", "YouTube 動画", "Vidéos YouTube", "YouTube 视频", "YouTube वीडियो"],

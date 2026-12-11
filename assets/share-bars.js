@@ -10,6 +10,19 @@
   const tr = (text, ...args) => (window.LP_I18N?.t(text) || text).replace(/\$(\d)/g, (_, n) => args[n - 1]);
   const chartDetail = { music: '$1 of $2 songs', video: '$1 of $2 videos' };
   const panels = ['music', 'video', 'ad'].map((kind) => document.getElementById(`${kind}-share-panel`));
+  const motion = document.getElementById('share-bars-motion');
+  let paused = false;
+  function updateMotion() {
+    const label = tr(paused ? 'Play motion' : 'Pause motion');
+    motion.textContent = paused ? '▶' : 'Ⅱ';
+    motion.setAttribute('aria-label', label);
+    motion.title = label;
+  }
+  motion.addEventListener('click', () => {
+    paused = !paused;
+    root.toggleAttribute('data-paused', paused);
+    updateMotion();
+  });
   const strings = new Map(['music-share-title', 'music-share-source', 'video-share-title', 'video-share-source',
     'ad-share-title', 'ad-share-source', 'ad-share-scope', 'music-share-tag', 'video-share-tag', 'ad-share-tag'].map((id) => {
     const el = document.getElementById(id);
@@ -55,34 +68,22 @@
     const track = element('div', 'share-bars-track');
     track.setAttribute('aria-hidden', 'true');
     const prefix = output.id.replace(/-result$/, '');
-    const preview = document.getElementById(`${prefix}-preview`);
+    const panel = document.getElementById(`${prefix}-panel`);
     const top = document.getElementById(`${prefix}-top`);
-    preview.replaceChildren();
+    const hover = document.getElementById(`${prefix}-hover`);
+    hover.hidden = true;
     top.replaceChildren();
     output.replaceChildren(track);
     if (!shares.length) {
-      top.textContent = '—';
-      output.append(element('p', '', tr(note || 'No YouTube chart data for this country')));
+      const message = tr(note || 'No YouTube chart data for this country');
+      top.textContent = message;
+      output.append(element('p', '', message));
       return;
     }
     const total = shares.reduce((sum, row) => sum + row.count, 0);
     const format = new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1 });
     const legend = element('ul', 'share-bars-legend');
-    const leaders = shares.filter(({ label }) => label !== 'Unknown' && label !== 'Other')
-      .sort((a, b) => b.count - a.count).slice(0, 2);
-    if (!leaders.length) top.textContent = '—';
-    leaders.forEach(({ label, count }, i) => {
-      const percentage = format.format(count / total);
-      const value = element('span', i ? 'share-bars-runner-up' : '');
-      if (i) value.append(' · ');
-      const name = tr(label);
-      const compactKey = 'Manufacturing (compact)';
-      const compact = label === 'Manufacturing' ? tr(compactKey) : compactKey;
-      value.append(element('span', compact === compactKey ? '' : 'share-bars-full-label', name));
-      if (compact !== compactKey) value.append(element('span', 'share-bars-compact-label', compact));
-      value.append(' ', element('b', '', percentage));
-      top.append(value);
-    });
+    const ticks = [];
     shares.forEach(({ label, count }, index) => {
       const ink = `${index === 0 ? 100 : 75 - ((index - 1) % 5) * 13}%`;
       const segment = element('span', 'share-bars-segment');
@@ -90,10 +91,6 @@
       segment.style.flex = `${count} 1 0px`;
       const percentage = format.format(count / total);
       const translated = tr(label);
-      const miniSegment = element('span', 'share-bars-segment');
-      miniSegment.style.setProperty('--ink', ink);
-      miniSegment.style.flex = segment.style.flex;
-      preview.append(miniSegment);
       track.append(segment);
       const item = element('li');
       const button = element('button', 'share-bars-entry');
@@ -102,7 +99,8 @@
       swatch.style.setProperty('--ink', ink);
       swatch.setAttribute('aria-hidden', 'true');
       button.append(swatch, element('span', '', translated), element('b', '', percentage));
-      const detail = element('span', 'share-bars-detail', detailFor(count, total));
+      const amount = detailFor(count, total);
+      const detail = element('span', 'share-bars-detail', amount);
       detail.id = `${output.id}-detail-${index}`;
       detail.hidden = true;
       button.setAttribute('aria-describedby', detail.id);
@@ -112,6 +110,24 @@
         contains: (target) => button.contains(target) || segment.contains(target),
         hide: () => { detail.hidden = true; },
       };
+      ticks.push({ label, count, make: () => {
+        const tick = element('span', 'share-bars-tick');
+        tick.append(element('span', '', translated), ' ', element('b', '', percentage));
+        tick.addEventListener('pointerenter', (event) => {
+          if (event.pointerType !== 'mouse' || panel.open) return;
+          const source = document.getElementById(`${prefix}-source`).textContent;
+          hover.textContent = `${translated}: ${amount} · ${source}${prefix === 'ad-share' ? adYear.textContent : ''}`;
+          hover.hidden = false;
+        });
+        tick.addEventListener('pointerleave', () => { hover.hidden = true; });
+        tick.addEventListener('click', (event) => {
+          event.preventDefault();
+          hover.hidden = true;
+          panel.open = true;
+          toggle();
+        });
+        return tick;
+      } });
       const toggle = () => {
         const open = selected !== entry;
         dismiss();
@@ -137,6 +153,21 @@
       legend.append(item);
     });
     output.append(legend);
+    const bucket = (label) => label === 'Unknown' || label === 'Other';
+    ticks.sort((a, b) => Number(bucket(a.label)) - Number(bucket(b.label)) || b.count - a.count);
+    if (bucket(ticks[0].label)) {
+      top.textContent = '—';
+      return;
+    }
+    const run = element('span', 'share-bars-run');
+    run.style.setProperty('--duration', `${Math.max(24, ticks.length * 3)}s`);
+    for (let i = 0; i < 2; i++) {
+      const copy = element('span', 'share-bars-copy');
+      if (i) copy.setAttribute('aria-hidden', 'true');
+      copy.append(...ticks.map(({ make }) => make()));
+      run.append(copy);
+    }
+    top.append(run);
   }
 
   function showCharts(charts, note) {
@@ -173,6 +204,7 @@
     current = controller;
     const country = window.LP_I18N?.country || 'US';
     for (const [el, en] of strings) el.textContent = tr(en);
+    updateMotion();
     const names = new Intl.DisplayNames([locale()], { type: 'region' });
     root.querySelector('.share-bars-country').textContent = names.of(country);
     showAds();

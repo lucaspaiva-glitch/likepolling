@@ -173,11 +173,26 @@ test('renders percentages and reveals count or spending details on tap and hover
   const get = await renderBars(charts, json(advertising), {
     t: (key) => key === '$1 of $2 songs' ? '$1 de $2 músicas' : key,
   });
-  const headline = (kind) => get(`${kind}-share-top`).children.map((el) => el.children.map((part) => part.textContent));
-  assert.deepEqual(headline('music'), [['Hip-Hop', '70%']]);
-  assert.deepEqual(headline('video'), [['Music', '60%'], ['Gaming', '40%']]);
-  assert.equal(get('music-share-preview').children.length, 2);
-  assert.deepEqual(headline('ad'), [['Manufacturing', '23.3%'], ['Retail Trade', '17.8%']]);
+  const copies = (kind) => get(`${kind}-share-top`).children[0].children;
+  const headline = (copy) => copy.children.map((el) => el.children.map((part) => part.textContent));
+  assert.deepEqual(headline(copies('music')[0]), [['Hip-Hop', '70%'], ['Unknown', '30%']]);
+  assert.deepEqual(headline(copies('music')[1]), headline(copies('music')[0]));
+  assert.deepEqual(headline(copies('video')[0]), [['Music', '60%'], ['Gaming', '40%']]);
+  const adTicks = headline(copies('ad')[0]);
+  assert.deepEqual(adTicks.slice(0, 2), [['Manufacturing', '23.3%'], ['Retail Trade', '17.8%']]);
+  assert.deepEqual(adTicks.at(-1), ['Other', '26.4%']);
+  const lead = copies('music')[0].children[0];
+  lead.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }));
+  assert.equal(get('music-share-hover').hidden, false);
+  assert.match(get('music-share-hover').textContent, /Hip-Hop: 35 de 50 músicas/);
+  lead.dispatchEvent(new Event('pointerleave'));
+  assert.equal(get('music-share-hover').hidden, true);
+  lead.dispatchEvent(new Event('click'));
+  assert.equal(get('music-share-panel').open, true);
+  const [, musicLegend] = get('music-share-result').children;
+  const [, leadDetail] = musicLegend.children[1].children;
+  assert.equal(leadDetail.hidden, false);
+  lead.dispatchEvent(new Event('click'));
   for (const [kind, share, value] of [
     ['music', '30%', '15 de 50 músicas'], ['video', '40%', '20 of 50 videos'], ['ad', '23.3%', '$113.69B'],
   ]) {
@@ -202,17 +217,17 @@ test('keeps US advertising independent of empty or unavailable country charts', 
   assert.equal(empty('music-share-result').children[1].textContent, 'No YouTube chart data for this country');
   assert.equal(empty('video-share-result').children[1].textContent, 'No YouTube chart data for this country');
   assert.equal(empty('ad-share-result').children[1].children.length, 6);
-  assert.equal(empty('music-share-top').textContent, '—');
-  assert.equal(empty('music-share-preview').children.length, 0);
+  assert.equal(empty('music-share-top').textContent, 'No YouTube chart data for this country');
+  assert.equal(empty('music-share-top').children.length, 0);
   const error = await renderBars(json({}, 502), json({}, 404));
   assert.equal(error('music-share-result').children[1].textContent, 'YouTube chart data is unavailable right now');
   assert.equal(error('ad-share-result').children[1].textContent, 'No reported US spending data');
-  assert.equal(error('ad-share-top').textContent, '—');
+  assert.equal(error('ad-share-top').textContent, 'No reported US spending data');
 });
 
 test('keeps an all-Unknown chart inspectable without a headline percentage', async () => {
   const get = await renderBars(json({ music: [{ label: 'Unknown', count: 3 }], video: [] }), json(advertising));
   assert.equal(get('music-share-top').textContent, '—');
-  assert.equal(get('music-share-preview').children.length, 1);
+  assert.equal(get('music-share-result').children[0].children.length, 1);
   assert.equal(get('music-share-result').children[1].children[0].children[0].children[2].textContent, '100%');
 });
