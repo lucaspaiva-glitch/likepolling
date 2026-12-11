@@ -144,7 +144,7 @@ async function renderBars(charts, ads, i18n = {}) {
     children = [];
     style = { setProperty() {} };
     setAttribute() {}
-    append(...children) { this.children.push(...children); }
+    append(...children) { this.children.push(...children.filter((child) => typeof child !== 'string')); }
     replaceChildren(...children) { this.children = children; }
     contains(node) { return node === this || this.children.some((child) => child.contains(node)); }
   }
@@ -173,9 +173,11 @@ test('renders percentages and reveals count or spending details on tap and hover
   const get = await renderBars(charts, json(advertising), {
     t: (key) => key === '$1 of $2 songs' ? '$1 de $2 músicas' : key,
   });
-  assert.deepEqual(get('music-share-top').children.map((el) => el.textContent), ['70%', '30%']);
+  const headline = (kind) => get(`${kind}-share-top`).children.map((el) => el.children.map((part) => part.textContent));
+  assert.deepEqual(headline('music'), [['Hip-Hop', '70%']]);
+  assert.deepEqual(headline('video'), [['Music', '60%'], ['Gaming', '40%']]);
   assert.equal(get('music-share-preview').children.length, 2);
-  assert.equal(get('ad-share-top').children[0].textContent, '26.4%');
+  assert.deepEqual(headline('ad'), [['Manufacturing', '23.3%'], ['Retail Trade', '17.8%']]);
   for (const [kind, share, value] of [
     ['music', '30%', '15 de 50 músicas'], ['video', '40%', '20 of 50 videos'], ['ad', '23.3%', '$113.69B'],
   ]) {
@@ -206,4 +208,11 @@ test('keeps US advertising independent of empty or unavailable country charts', 
   assert.equal(error('music-share-result').children[1].textContent, 'YouTube chart data is unavailable right now');
   assert.equal(error('ad-share-result').children[1].textContent, 'No reported US spending data');
   assert.equal(error('ad-share-top').textContent, '—');
+});
+
+test('keeps an all-Unknown chart inspectable without a headline percentage', async () => {
+  const get = await renderBars(json({ music: [{ label: 'Unknown', count: 3 }], video: [] }), json(advertising));
+  assert.equal(get('music-share-top').textContent, '—');
+  assert.equal(get('music-share-preview').children.length, 1);
+  assert.equal(get('music-share-result').children[1].children[0].children[0].children[2].textContent, '100%');
 });

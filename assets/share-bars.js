@@ -68,11 +68,19 @@
     const total = shares.reduce((sum, row) => sum + row.count, 0);
     const format = new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1 });
     const legend = element('ul', 'share-bars-legend');
-    const leaders = [...shares].sort((a, b) => b.count - a.count).slice(0, 2);
+    const leaders = shares.filter(({ label }) => label !== 'Unknown' && label !== 'Other')
+      .sort((a, b) => b.count - a.count).slice(0, 2);
+    if (!leaders.length) top.textContent = '—';
     leaders.forEach(({ label, count }, i) => {
       const percentage = format.format(count / total);
-      const value = element('span', i ? 'share-bars-runner-up' : '', percentage);
-      value.title = `${tr(label)}: ${percentage}`;
+      const value = element('span', i ? 'share-bars-runner-up' : '');
+      if (i) value.append(' · ');
+      const name = tr(label);
+      const compactKey = 'Manufacturing (compact)';
+      const compact = label === 'Manufacturing' ? tr(compactKey) : compactKey;
+      value.append(element('span', compact === compactKey ? '' : 'share-bars-full-label', name));
+      if (compact !== compactKey) value.append(element('span', 'share-bars-compact-label', compact));
+      value.append(' ', element('b', '', percentage));
       top.append(value);
     });
     shares.forEach(({ label, count }, index) => {
