@@ -173,8 +173,8 @@ function countryParam(req) {
 
 async function chartRoute(table, req, get) {
   const country = countryParam(req);
-  const rows = (await get(`${table}?select=${CHART_COLS}&country_code=eq.${country}&order=rank.asc&limit=100`)).map(chartRow);
-  const fetched = (await get(`${table}?select=fetched_at&country_code=eq.${country}&order=fetched_at.desc&limit=1`))[0]?.fetched_at || null;
+  const rows = (await get(`${table}?select=${CHART_COLS}&country_code=eq.${country}&rank=lte.10&order=rank.asc&limit=100`)).map(chartRow);
+  const fetched = (await get(`${table}?select=fetched_at&country_code=eq.${country}&rank=lte.10&order=fetched_at.desc&limit=1`))[0]?.fetched_at || null;
   const key = table === 'youtube_music_chart' ? 'views_per_day' : 'views_per_hour';
   const fastest = rows.reduce((best, r) => (r[key] != null && (!best || r[key] > best[key]) ? r : best), null);
   return {
@@ -185,7 +185,7 @@ async function chartRoute(table, req, get) {
 }
 
 async function worldwideRoute(get) {
-  const rows = await readAll(get, `youtube_trending?select=country_code,${CHART_COLS}&order=country_code.asc,rank.asc`);
+  const rows = await readAll(get, `youtube_trending?select=country_code,${CHART_COLS}&rank=lte.10&order=country_code.asc,rank.asc`);
   const byVideo = new Map();
   let updated = null;
   for (const r of rows) {

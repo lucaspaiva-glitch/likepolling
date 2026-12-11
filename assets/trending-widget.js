@@ -60,7 +60,7 @@
   async function show(code) {
     const mine = ++token;
     try {
-      const rows = await get(`youtube_trending?select=rank,video_id,title,channel_title,thumbnail_url,view_count,like_count,published_at,fetched_at&country_code=eq.${encodeURIComponent(code)}&order=rank`);
+      const rows = await get(`youtube_trending?select=rank,video_id,title,channel_title,thumbnail_url,view_count,like_count,published_at,fetched_at&country_code=eq.${encodeURIComponent(code)}&rank=lte.10&order=rank`);
       if (mine !== token) return;
       if (!rows.length) {
         body.innerHTML = '<div class="ytt-empty">No trending data for this country yet.</div>';

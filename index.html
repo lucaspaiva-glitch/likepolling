@@ -44,20 +44,105 @@
     button, input { font: inherit; }
 
 
-    /* Active-users ticker */
-    .yt-ticker { position: sticky; top: 0; z-index: 50; display: flex; align-items: stretch; height: 34px; background: var(--red-dark); color: #fff; font-size: 12px; overflow: hidden; }
-    .yt-ticker[hidden] { display: none; }
-    .yt-ticker-label { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px; background: rgba(0,0,0,.22); font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; cursor: help; }
-    .yt-ticker-label .pulse { width: 6px; height: 6px; border-radius: 50%; background: #fff; animation: yt-pulse 2s ease-out infinite; }
-    button.yt-ticker-label { border: 0; color: inherit; font-family: inherit; cursor: pointer; }
-    button.yt-ticker-label:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
-    .yt-info { display: inline-grid; place-items: center; width: 13px; height: 13px; border: 1px solid rgba(255,255,255,.6); border-radius: 50%; font: italic 700 9px/1 Georgia, serif; letter-spacing: 0; text-transform: none; opacity: .85; }
-    .yt-note { position: fixed; top: var(--note-y, 42px); left: var(--note-x, 12px); z-index: 62; width: min(380px, calc(100vw - 24px)); font-size: 13.5px; line-height: 1.55; }
-    .yt-note[hidden] { display: none; }
-    .yt-note { width: min(280px, calc(100vw - 24px)); }
-    .yt-note-card { padding: 12px 14px; border-radius: 12px; background: #fff; color: #1d1d1f; border: 1px solid #ececec; box-shadow: 0 12px 28px -12px rgba(0,0,0,.3); font: 400 13.5px/1.45 Inter, system-ui, sans-serif; }
-    .yt-note-card b { display: block; margin-bottom: 4px; font-weight: 700; color: #b0000e; }
-    .yt-note-card p { margin: 0; }
+    .share-bars {
+      --share-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+      --share-frame: #efd0d5;
+      --share-inset: max(30px, calc((100% - 1210px) / 2));
+      background:
+        linear-gradient(#ff2a3c0b 1px, transparent 1px) 0 0/20px 20px,
+        linear-gradient(90deg, #ff2a3c0b 1px, transparent 1px) 0 0/20px 20px,
+        linear-gradient(180deg, #fff, #fff5f6);
+      border-top: 1px solid var(--share-frame);
+      border-bottom: 1px solid #db8f9a;
+      border-radius: 16px;
+      box-shadow: inset 0 -5px 12px -10px #ff2a3c80;
+      color: #26171e;
+      position: relative;
+      padding: 2px var(--share-inset);
+    }
+    .share-bars-country {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    }
+    .share-bars-motion {
+      position: absolute; inset: 0 2px 0 auto; margin: auto 0; width: 24px; height: 26px; padding: 0;
+      border: 1px solid var(--share-frame); border-radius: 12px; background: #fff; color: #7f000a; cursor: pointer;
+    }
+    .share-bars-grid { display: grid; gap: 2px; }
+    .share-bars-grid details { min-width: 0; }
+    .share-bars-grid summary {
+      position: relative;
+      display: grid; grid-template-columns: minmax(100px, 15%) minmax(0, 1fr); align-items: center;
+      gap: 6px; min-height: 28px; padding: 0 8px;
+      border-radius: 999px; box-shadow: inset 0 0 0 1px var(--share-frame);
+      list-style: none; cursor: pointer;
+    }
+    .share-bars-grid summary::-webkit-details-marker { display: none; }
+    .share-bars-grid summary:focus-visible { outline: 1px solid #b0000e; outline-offset: -2px; }
+    .share-bars-grid summary:hover, .share-bars-grid details[open] > summary { background: #ff2a3c12; }
+    .share-bars-tag { color: #7f000a; font-size: 12px; font-weight: 700; line-height: 1.1; }
+    .share-bars-window { position: relative; min-width: 0; overflow: hidden; container-type: inline-size; }
+    .share-bars-top { font-size: 12px; line-height: 1.1; display: block; overflow-wrap: anywhere; }
+    .share-bars-top b { color: #7f000a; font: 700 12px/1.15 var(--share-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .share-bars-run { display: flex; width: max-content; animation: share-bars-scroll var(--duration) linear infinite; }
+    .share-bars-copy { display: flex; align-items: center; min-width: 100cqw; justify-content: space-between; white-space: nowrap; }
+    .share-bars-tick { padding-inline-end: 13px; }
+    .share-bars-tick::after { content: '•'; color: #bd6570; padding-inline-start: 13px; }
+    .share-bars-tick:hover { text-decoration: underline; }
+    .share-bars-window:has(.share-bars-run) { align-self: stretch; padding-top: 2px; }
+    .share-bars-work { display: none; }
+    .share-bars-window:has(.share-bars-run) .share-bars-work {
+      display: block; position: absolute; inset: auto 0 0; height: 10px;
+      background: linear-gradient(90deg, transparent, #ff2a3c55, transparent) center bottom 1px / 100% 1px no-repeat;
+      pointer-events: none;
+    }
+    .share-bars-work .lps-bot.walk { bottom: 0; width: 18px; height: 11px; }
+    .share-bars-work .lps-bot svg { width: 18px; height: 11px; }
+    .share-bars[data-paused] :is(.share-bars-run, .lps-bot, .lps-bot svg, .lps-visor),
+    .share-bars[data-paused] .lps-bot::before { animation-play-state: paused; }
+    @keyframes share-bars-scroll { to { transform: translateX(-50%); } }
+    @media (prefers-reduced-motion: reduce) {
+      .share-bars-motion, .share-bars-window:has(.share-bars-run) .share-bars-work { display: none; }
+      .share-bars-window:has(.share-bars-run) { align-self: center; padding: 0; }
+      .share-bars-run { animation: none; }
+      .share-bars-copy[aria-hidden] { display: none; }
+    }
+    .share-bars-panel {
+      position: absolute; z-index: 63; top: 100%; left: var(--share-inset); width: min(calc(100% - 2 * var(--share-inset)), 470px);
+      padding: 8px 10px 10px; border: 1px solid var(--share-frame); border-top-color: #b0000e; border-radius: 16px;
+      background: #fff8f8; box-shadow: 0 8px 22px #7f000a26;
+    }
+    .share-bars-grid h2 { margin: 0; font-size: 15px; line-height: 1.2; letter-spacing: .01em; }
+    .share-bars-grid p { margin: 1px 0 0; color: #59464e; font-size: 12px; line-height: 1.3; }
+    .share-bars-grid section > p:first-of-type { text-transform: uppercase; }
+    .share-bars-grid a { color: #7f000a; text-decoration: underline; text-underline-offset: 2px; }
+    .share-bars-results { position: relative; }
+    .share-bars-track {
+      display: flex; height: 9px; margin-top: 4px; border: 1px solid #d68a94; border-radius: 999px; overflow: hidden;
+      background: repeating-linear-gradient(135deg, #fff8f8 0 3px, #f6d8dc 3px 4px);
+    }
+    .share-bars-track:has(.share-bars-segment) { box-shadow: 0 0 7px #ff2a3c40; }
+    .share-bars-segment, .share-bars-swatch { background: color-mix(in srgb, #b0000e var(--ink), #ffb3bb); }
+    .share-bars-segment { min-width: 0; box-shadow: inset -1px 0 #fff8f8, inset 0 1px #ffd1d180; cursor: pointer; }
+    .share-bars-segment:first-child { border-start-start-radius: 999px; border-end-start-radius: 999px; }
+    .share-bars-segment:last-child { border-start-end-radius: 999px; border-end-end-radius: 999px; box-shadow: inset 0 1px #ffd1d180; }
+    .share-bars-segment:hover { filter: brightness(1.25); }
+    .share-bars-legend { display: flex; flex-wrap: wrap; gap: 2px 9px; padding: 0; margin: 4px 0 0; list-style: none; font-size: 12px; line-height: 1.3; }
+    .share-bars-legend li { min-width: 0; }
+    .share-bars-entry { display: flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; line-height: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+    .share-bars-entry:focus-visible { outline: 1px solid #b0000e; outline-offset: 2px; }
+    .share-bars-entry:is(:hover, :focus-visible) b { text-decoration: underline; }
+    .share-bars-detail {
+      position: absolute; z-index: 4; top: 100%; right: 0; max-width: 100%; padding: 3px 7px;
+      border: 1px solid #e38592; border-radius: 999px; background: #fff; color: #7f000a; box-shadow: 0 0 8px #ff2a3c38;
+      font: 600 12px/1.3 var(--share-mono); font-variant-numeric: tabular-nums; pointer-events: none;
+    }
+    .share-bars-hover { z-index: 64; right: 8px; max-width: calc(100% - 16px); }
+    .share-bars-swatch { display: inline-block; flex: none; width: 7px; height: 7px; border: 1px solid #b0000e40; }
+    .share-bars-legend b { flex: none; color: #7f000a; font-family: var(--share-mono); font-variant-numeric: tabular-nums; }
+    @media (max-width: 760px) {
+      .share-bars-tag, .share-bars-top, .share-bars-top b { font-size: 11px; }
+    }
+
     .lp-rep .lp-free { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; color: #6b6b6b; }
     .lp-row { display: contents; }
     .lp-rep .lp-chip em { padding: 2px 4px; border-radius: 4px; background: rgba(255,74,92,.2); color: #ffc2c8; font: 700 8px/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-style: normal; letter-spacing: .1em; }
@@ -104,28 +189,6 @@
     @media (min-width: 521px) and (max-width: 980px) { header.top .tagline { display: none; } }
     @media (min-width: 521px) and (max-width: 760px) { header.top > #lp-rep-form { order: 3; flex: 1 0 100%; margin: 0; } #lp-rep-form #lp-rep-key { flex: 1; width: auto; } header.top > .brand { margin-right: auto; } }
     @media (min-width: 1240px) { #lp-rep { flex-wrap: nowrap; } #lp-rep .lp-free { flex: none; } }
-    @keyframes yt-pulse { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.55); } 70%, 100% { box-shadow: 0 0 0 6px rgba(255,255,255,0); } }
-    .yt-ticker-viewport { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-    .yt-ticker-viewport { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-    .yt-ticker-viewport img { pointer-events: none; }
-    .yt-ticker-rail { display: flex; width: max-content; will-change: transform; }
-    .yt-ticker-group { display: flex; flex: none; }
-    .yt-ticker-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-    .yt-ticker-item::after { content: '\2022'; padding: 0 16px; color: rgba(255,255,255,.32); }
-    .yt-ticker-item .flag { width: 16px; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255,255,255,.18); object-fit: cover; }
-    .yt-ticker-item .name { color: rgba(255,255,255,.78); font-weight: 500; }
-    .yt-ticker-item .num, .yt-ticker-meta { font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-variant-numeric: tabular-nums; }
-    .yt-ticker-item .num { color: #fff; font-weight: 600; letter-spacing: -.01em; }
-    .yt-ticker-meta { flex: none; display: flex; align-items: center; padding: 0 16px; border-left: 1px solid rgba(255,255,255,.14); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: rgba(255,255,255,.62); }
-    @media (max-width: 640px) { .yt-ticker-meta { display: none; } .yt-ticker-label { padding: 0 12px; } .yt-ticker-label .long { display: none; } }
-    @media (prefers-reduced-motion: reduce) {
-      .yt-ticker-rail { animation: none; }
-      .yt-ticker-viewport { overflow-x: auto; scrollbar-width: none; }
-      .yt-ticker-viewport::-webkit-scrollbar { display: none; }
-      .yt-ticker-group[aria-hidden] { display: none; }
-      .yt-ticker-label .pulse { animation: none; }
-    }
-
     /* Layout */
     .wrap { max-width: 1080px; margin: 0 auto; padding: 0 40px; }
     @media (max-width: 560px) { .wrap { padding: 0 30px; } }
@@ -772,13 +835,66 @@
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Dataset", "name": "Like Polling: what the world watches on YouTube", "description": "Estimated live YouTube viewers, YouTube Trending videos and YouTube Music top 10s, top news headlines (World News, Fashion News), and education and fashion videos for 14 countries, refreshed hourly. Live viewer figures are modelled estimates.", "url": "https://www.likepolling.com/data", "isAccessibleForFree": true, "creator": {"@type": "Organization", "name": "Like Polling", "url": "https://www.likepolling.com/"}, "keywords": ["YouTube", "trending", "music", "news", "education", "countries", "creators"], "distribution": [{"@type": "DataDownload", "encodingFormat": "text/markdown", "contentUrl": "https://www.likepolling.com/llms-full.txt"}, {"@type": "DataDownload", "encodingFormat": "text/html", "contentUrl": "https://www.likepolling.com/data"}, {"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": "https://www.likepolling.com/api/v1/worldwide"}]}</script>
 </head>
 <body>
-  <div class="yt-ticker" id="yt-ticker" role="region" aria-label="Estimated number of people watching YouTube right now, by country">
-    <button type="button" class="yt-ticker-label" id="yt-info-btn" aria-expanded="false" aria-controls="yt-note"><span class="pulse" aria-hidden="true"></span><span>Est. watching<span class="long"> YouTube</span></span><span class="yt-info" aria-hidden="true">i</span></button>
-    <div class="yt-ticker-viewport"><div class="yt-ticker-rail" id="yt-rail"></div></div>
-    <div class="yt-ticker-meta" id="yt-updated"></div>
-  </div>
-  <div class="yt-note" id="yt-note" role="dialog" aria-labelledby="yt-note-h" hidden>
-    <div class="yt-note-card"><b id="yt-note-h">Estimated, not exact</b><p>YouTube users in each country × average daily viewing time. Updated every 15 minutes.</p></div>
+  <div class="share-bars" id="share-bars" aria-label="Share bars" data-no-i18n>
+    <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+      <symbol id="share-bars-bot" viewBox="0 0 30 18">
+      <path d="M4 13h22" stroke="#ff2a3c" stroke-width="1.2" opacity=".5"/>
+      <rect x="7" y="3" width="16" height="9" rx="4.5" fill="#0b0d12" stroke="#ff2a3c" stroke-width="1.3"/>
+      <rect x="13" y="6" width="8" height="2.2" rx="1.1" fill="#fff"/>
+      <circle cx="10" cy="15" r="2" fill="#0b0d12" stroke="#ff2a3c" stroke-width="1.2"/>
+      <circle cx="20" cy="15" r="2" fill="#0b0d12" stroke="#ff2a3c" stroke-width="1.2"/>
+      </symbol>
+    </svg>
+    <button type="button" class="share-bars-motion" id="share-bars-motion" aria-label="Pause motion" title="Pause motion">Ⅱ</button>
+    <p class="share-bars-country" aria-live="polite"></p>
+    <div class="share-bars-grid">
+      <details id="music-share-panel" name="lp-share-panel">
+        <summary aria-describedby="music-share-title">
+          <span class="share-bars-tag" id="music-share-tag">YouTube Music</span>
+          <span class="share-bars-window">
+            <span class="share-bars-top" id="music-share-top"></span>
+            <span class="share-bars-work" aria-hidden="true"><span class="lps-bot walk" style="--a:2%;--b:calc(98% - 18px);--d:8s;animation-delay:0s"><svg viewBox="0 0 30 18"><use href="#share-bars-bot"/></svg></span></span>
+          </span>
+          <span class="share-bars-detail share-bars-hover" id="music-share-hover" aria-hidden="true" hidden></span>
+        </summary>
+        <section class="share-bars-panel" aria-labelledby="music-share-title">
+          <h2 id="music-share-title">Music share by genre</h2>
+          <p><span id="music-share-source">According to YouTube's music chart</span><span id="music-share-size"></span></p>
+          <div class="share-bars-results" id="music-share-result" aria-live="polite"></div>
+        </section>
+      </details>
+      <details id="video-share-panel" name="lp-share-panel">
+        <summary aria-describedby="video-share-title">
+          <span class="share-bars-tag" id="video-share-tag">YouTube Videos</span>
+          <span class="share-bars-window">
+            <span class="share-bars-top" id="video-share-top"></span>
+            <span class="share-bars-work" aria-hidden="true"><span class="lps-bot walk" style="--a:2%;--b:calc(98% - 18px);--d:11s;animation-delay:-13s"><svg viewBox="0 0 30 18"><use href="#share-bars-bot"/></svg></span></span>
+          </span>
+          <span class="share-bars-detail share-bars-hover" id="video-share-hover" aria-hidden="true" hidden></span>
+        </summary>
+        <section class="share-bars-panel" aria-labelledby="video-share-title">
+          <h2 id="video-share-title">Video share by category</h2>
+          <p><span id="video-share-source">According to YouTube's trending chart</span><span id="video-share-size"></span></p>
+          <div class="share-bars-results" id="video-share-result" aria-live="polite"></div>
+        </section>
+      </details>
+      <details id="ad-share-panel" name="lp-share-panel">
+        <summary aria-describedby="ad-share-title">
+          <span class="share-bars-tag" id="ad-share-tag">US Ad Spend</span>
+          <span class="share-bars-window">
+            <span class="share-bars-top" id="ad-share-top"></span>
+            <span class="share-bars-work" aria-hidden="true"><span class="lps-bot walk" style="--a:2%;--b:calc(98% - 18px);--d:10s;animation-delay:-4s"><svg viewBox="0 0 30 18"><use href="#share-bars-bot"/></svg></span></span>
+          </span>
+          <span class="share-bars-detail share-bars-hover" id="ad-share-hover" aria-hidden="true" hidden></span>
+        </summary>
+        <section class="share-bars-panel" aria-labelledby="ad-share-title">
+          <h2 id="ad-share-title">U.S. Advertising Spend by Industry</h2>
+          <p><a id="ad-share-source" href="https://www.irs.gov/pub/irs-soi/23co51ccr.xlsx">IRS SOI Table 5.1</a><span id="ad-share-year"></span></p>
+          <div class="share-bars-results" id="ad-share-result" aria-live="polite"></div>
+          <p id="ad-share-scope">Estimated corporate advertising deductions</p>
+        </section>
+      </details>
+    </div>
   </div>
   <div class="wrap">
     <div class="lp-head">
@@ -917,83 +1033,6 @@ ENERGY</div>
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     let versus = false;
     let searchToken = 0;
-
-    // ---------- Active-users ticker ----------
-    const tickerFlag = (code) => /^[A-Z]{2}$/.test(code) ? `<img class="flag" src="/assets/flags/${code.toLowerCase()}.svg" width="16" height="12" alt="" loading="lazy">` : '';
-    const tickerNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n);
-
-    async function loadActiveUsers() {
-      const rail = $('yt-rail');
-      try {
-        const res = await fetch('/api/metrics/youtube-active');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const { countries, updated_at } = await res.json();
-        if (!countries?.length) throw new Error('empty snapshot');
-        const items = countries.map((c) =>
-          `<span class="yt-ticker-item">${tickerFlag(c.code)}<span class="name">${esc(c.name)}:</span><span class="num">${tickerNum(Number(c.active))}</span></span>`
-        ).join('');
-        rail.innerHTML = `<div class="yt-ticker-group">${items}</div><div class="yt-ticker-group" aria-hidden="true">${items}</div>`;
-        if (updated_at) $('yt-updated').textContent = `As of ${new Date(updated_at).toISOString().slice(11, 16)} UTC`;
-        runTicker(rail);
-      } catch (err) {
-        console.error('Active users ticker:', err);
-        $('yt-ticker').hidden = true;
-      }
-    }
-
-    // Moved by script, not a CSS animation: Chrome can leave a resumed CSS marquee stuck after a click.
-    // Keeps moving after taps and clicks, pauses only while a mouse rests on it, and can be swiped.
-    function runTicker(rail) {
-      if (rail.lpTick || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      rail.lpTick = true;
-      const vp = rail.parentElement;
-      let x = 0, last = 0, hover = false, drag = null;
-      const step = (t) => {
-        const w = rail.firstElementChild ? rail.firstElementChild.offsetWidth : 0, dt = Math.min(50, t - (last || t)) / 1000;
-        last = t;
-        if (w) {
-          if (!hover && !drag) x -= (w / Math.max(40, w / 30)) * dt;
-          x = ((x % w) - w) % w;
-          rail.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`;
-        }
-        requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-      vp.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hover = true; });
-      vp.addEventListener('pointerleave', () => { hover = false; });
-      vp.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x0: e.clientX, start: x }; });
-      vp.addEventListener('pointermove', (e) => { if (drag && drag.id === e.pointerId) x = drag.start + e.clientX - drag.x0; });
-      ['pointerup', 'pointercancel'].forEach((n) => vp.addEventListener(n, () => { drag = null; }));
-    }
-
-    const ytNote = $('yt-note'), ytInfo = $('yt-info-btn');
-    // Same hover / click / tap rules as the truck cards and the Free Extension link; the card sits under the label.
-    let nHover = false, nT = 0;
-    function placeNote() {
-      if (ytNote.hidden) return;
-      const r = ytInfo.getBoundingClientRect();
-      if (r.bottom < 0) { setNote(false); return; }
-      ytNote.style.setProperty('--note-y', Math.round(r.bottom + 6) + 'px');
-      ytNote.style.setProperty('--note-x', Math.round(Math.max(8, Math.min(r.left + 6, document.documentElement.clientWidth - ytNote.offsetWidth - 8))) + 'px');
-    }
-    let noteY = 0;
-    function setNote(open) {
-      if (!open) { nHover = false; clearTimeout(nT); } else noteY = scrollY;
-      ytNote.hidden = !open;
-      ytInfo.setAttribute('aria-expanded', String(open));
-      placeNote();
-    }
-    if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
-      [ytInfo, ytNote].forEach((el) => {
-        el.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(nT); if (ytNote.hidden) nT = setTimeout(() => { setNote(true); nHover = true; }, 150); });
-        el.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(nT); if (nHover) nT = setTimeout(() => { if (nHover) setNote(false); }, 350); });
-      });
-    }
-    ytInfo.addEventListener('click', (e) => { e.stopPropagation(); if (nHover) { nHover = false; clearTimeout(nT); return; } setNote(ytNote.hidden); });
-    addEventListener('scroll', () => { if (!ytNote.hidden && Math.abs(scrollY - noteY) > 24) setNote(false); else placeNote(); }, { passive: true });
-    addEventListener('resize', placeNote);
-    document.addEventListener('click', (e) => { if (!ytNote.hidden && !ytNote.contains(e.target)) setNote(false); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !ytNote.hidden) { setNote(false); ytInfo.focus(); } });
 
     // ---------- Suggestions ----------
     async function loadChips() {
@@ -1522,7 +1561,7 @@ ENERGY</div>
       $('search-close').addEventListener('click', () => setOpen(false));
       scrim.addEventListener('click', () => setOpen(false));
       document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || !ytNote.hidden) return;
+        if (e.key !== 'Escape') return;
         if (!adPop.hidden) { setAd(false); adTab.focus({ preventScroll: true }); }
         else if (!sPop.hidden) { setSearch(false); tab.focus({ preventScroll: true }); }
         else if (!cpPop.hidden) { setCp(false); cpTab.focus({ preventScroll: true }); }
@@ -1534,7 +1573,6 @@ ENERGY</div>
     })();
 
     document.addEventListener('DOMContentLoaded', () => {
-      loadActiveUsers();
       loadChips();
       const params = new URLSearchParams(location.search);
       if (params.get('q')) {
@@ -1558,6 +1596,7 @@ ENERGY</div>
   <script src="/assets/pulse-pop.js" defer></script>
   <script src="/assets/ad-sign.js" defer></script>
   <script src="/assets/video-thumbs.js" defer></script>
+  <script src="/assets/share-bars.js" defer></script>
   <script src="/assets/attention.js" defer></script>
   <script src="/assets/trending-widget.js" defer></script>
   <script src="/assets/music-chart-widget.js" defer></script>

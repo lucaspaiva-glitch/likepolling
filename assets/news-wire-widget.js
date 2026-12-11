@@ -34,7 +34,7 @@
   const tr = (s) => (window.LP_I18N ? window.LP_I18N.t(s) : s);
   const { render: storyCard, toggleMotion, resetCaption } = window.LP_NEWS_STORY;
   const cache = {};
-  const rankUrl = `${base}/rest/v1/youtube_trending?select=country_code,rank,channel_id,channel_title`;
+  const rankUrl = `${base}/rest/v1/youtube_trending?select=country_code,rank,channel_id,channel_title&rank=lte.10`;
   let ranking = null;
   let token = 0;
 
@@ -98,7 +98,7 @@
   // only appears when a headline names one of them as a whole word.
   const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const known = Promise.all(['youtube_trending', 'youtube_music_chart'].map((t) =>
-    fetch(`${base}/rest/v1/${t}?select=channel_title`, { headers }).then((r) => (r.ok ? r.json() : [])).catch(() => [])))
+    fetch(`${base}/rest/v1/${t}?select=channel_title&rank=lte.10`, { headers }).then((r) => (r.ok ? r.json() : [])).catch(() => [])))
     .then((lists) => {
       const names = new Set();
       for (const r of lists.flat()) {

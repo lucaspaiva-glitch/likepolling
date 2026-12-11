@@ -39,7 +39,7 @@ test('fetches every tracked country and replaces the snapshot in one RPC', async
   assert.equal(s.updated, 2);
   assert.equal(s.rows, 3);
   assert.equal(rpcBody.payload.length, 3);
-  assert.ok(f.calls.some((c) => c.url.includes('chart=mostPopular') && c.url.includes('maxResults=10')));
+  assert.ok(f.calls.some((c) => c.url.includes('chart=mostPopular') && c.url.includes('maxResults=50')));
   assert.equal(f.calls.find((c) => c.url.includes('/rpc/')).init.headers.apikey, 'secret');
 });
 

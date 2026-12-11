@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const metrics = require('../api/metrics');
 const youtubeActive = require('../api/youtube-active');
+const shareBars = require('../api/share-bars');
 const v1 = require('../api/v1');
 const llms = require('../api/llms');
 const searchCount = require('../api/search-count');
@@ -18,7 +19,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const v1Route = url.pathname.match(/^\/api\/v1\/(\w+)$/);
   if (v1Route) url.searchParams.set('route', v1Route[1]);
-  const api = v1Route ? v1 : { '/api/metrics': metrics, '/api/metrics/youtube-active': youtubeActive, '/api/llms': llms, '/api/search-count': searchCount, '/api/report': report, '/api/visit': visit, '/api/services-data': servicesData }[url.pathname];
+  const api = v1Route ? v1 : { '/api/metrics': metrics, '/api/metrics/youtube-active': youtubeActive, '/api/share-bars': shareBars, '/api/llms': llms, '/api/search-count': searchCount, '/api/report': report, '/api/visit': visit, '/api/services-data': servicesData }[url.pathname];
   if (process.env.DEV_COUNTRY) req.headers['x-vercel-ip-country'] = process.env.DEV_COUNTRY; // try local prices, e.g. DEV_COUNTRY=BR
   if (api) {
     req.query = Object.fromEntries(url.searchParams);
@@ -32,7 +33,7 @@ http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return fs.createReadStream(path.join(root, page)).pipe(res);
   }
-  const types = { '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.txt': 'text/plain', '.svg': 'image/svg+xml' };
+  const types = { '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain', '.svg': 'image/svg+xml' };
   const file = path.join(root, path.normalize(url.pathname));
   if (url.pathname.startsWith('/assets/') && file.startsWith(path.join(root, 'assets')) && fs.existsSync(file)) {
     res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');

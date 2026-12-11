@@ -21,7 +21,7 @@
   const css = document.createElement('style');
   css.textContent = `
     html, body { overscroll-behavior-x: none; }
-    .wrap > section, .wrap > [id] { scroll-margin-top: 46px; }
+    .wrap > section, .wrap > [id] { scroll-margin-top: 12px; }
     .lp-cs-grp { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; height: 24px; box-sizing: border-box; border: 1px solid rgba(255,42,60,.55); border-radius: 5px; overflow: hidden; background: linear-gradient(180deg, #8c000c, #7f000a 55%, #6e0009); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 0 10px -5px rgba(255,42,60,.75); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
     .lp-cs-grp:hover { border-color: #ff2a3c; box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 12px -3px rgba(255,42,60,.85); }
     .lp-cs-grp:focus-within { outline: 2px solid rgba(255,42,60,.45); outline-offset: 2px; }
@@ -125,14 +125,8 @@
     for (let n = el; n && n !== panel; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
     return false;
   };
-  const topClearance = () => {
-    const ticker = document.querySelector('.yt-ticker');
-    const h = ticker && !ticker.hidden ? ticker.getBoundingClientRect().height : 0;
-    return h + 12;
-  };
   const revealTop = (panel) => {
-    const clear = topClearance();
-    panel.style.scrollMarginTop = `${clear}px`;
+    const clear = parseFloat(getComputedStyle(panel).scrollMarginTop) || 12;
     if (panel.getBoundingClientRect().top < clear) {
       panel.scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' });
     }

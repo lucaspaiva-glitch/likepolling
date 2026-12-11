@@ -20,6 +20,66 @@
 
   // English UI string -> [pt, es, de, ru, uk, ko, ja, fr, zh, hi]
   const DICT = {
+    "Video": ["Vídeo", "Vídeo", "Video", "Видео", "Відео", "영상", "動画", "Vidéo", "视频", "वीडियो"],
+    "YouTube Music": ["Música YouTube", "Música de YouTube", "YouTube-Musik", "Музыка YouTube", "Музика YouTube", "YouTube 음악", "YouTube 音楽", "Musique YouTube", "YouTube 音乐", "YouTube संगीत"],
+    "YouTube Videos": ["Vídeos YouTube", "Videos de YouTube", "YouTube-Videos", "Видео YouTube", "Відео YouTube", "YouTube 동영상", "YouTube 動画", "Vidéos YouTube", "YouTube 视频", "YouTube वीडियो"],
+    "US Ad Spend": ["Publicidade EUA", "Publicidad en EE. UU.", "US-Werbeausgaben", "Реклама США", "Реклама США", "미국 광고비", "米国の広告費", "Dépenses pub. US", "美国广告支出", "अमेरिकी विज्ञापन खर्च"],
+    "$1 of $2 songs": ["$1 de $2 músicas", "$1 de $2 canciones", "$1 von $2 Songs", "$1 из $2 песен", "$1 із $2 пісень", "노래 $2곡 중 $1곡", "$2曲中$1曲", "$1 sur $2 titres", "$2 首歌曲中的 $1 首", "$2 गानों में से $1"],
+    "$1 of $2 videos": ["$1 de $2 vídeos", "$1 de $2 videos", "$1 von $2 Videos", "$1 из $2 видео", "$1 із $2 відео", "동영상 $2개 중 $1개", "$2本中$1本", "$1 sur $2 vidéos", "$2 个视频中的 $1 个", "$2 वीडियो में से $1"],
+    "Music share by genre": ["Participação musical por gênero", "Cuota musical por género", "Musikanteil nach Genre", "Доля музыки по жанрам", "Частка музики за жанрами", "장르별 음악 비중", "ジャンル別音楽シェア", "Part de la musique par genre", "各音乐流派占比", "शैली के अनुसार संगीत की हिस्सेदारी"],
+    "According to YouTube's music chart": ["Segundo o ranking musical do YouTube", "Según la lista musical de YouTube", "Laut YouTube-Musikcharts", "По музыкальному чарту YouTube", "За музичним чартом YouTube", "YouTube 음악 차트 기준", "YouTube の音楽チャートによる", "Selon le classement musical de YouTube", "根据 YouTube 音乐榜单", "YouTube के संगीत चार्ट के अनुसार"],
+    "Video share by category": ["Participação de vídeos por categoria", "Cuota de vídeos por categoría", "Videoanteil nach Kategorie", "Доля видео по категориям", "Частка відео за категоріями", "카테고리별 동영상 비중", "カテゴリ別動画シェア", "Part des vidéos par catégorie", "各视频类别占比", "श्रेणी के अनुसार वीडियो की हिस्सेदारी"],
+    "According to YouTube's trending chart": ["Segundo os vídeos em alta do YouTube", "Según la lista de tendencias de YouTube", "Laut YouTube-Trendcharts", "По трендам YouTube", "За трендами YouTube", "YouTube 인기 차트 기준", "YouTube の急上昇チャートによる", "Selon le classement des tendances YouTube", "根据 YouTube 热门榜单", "YouTube के रुझान चार्ट के अनुसार"],
+    "Unknown": ["Desconhecido", "Desconocido", "Unbekannt", "Неизвестно", "Невідомо", "알 수 없음", "不明", "Inconnu", "未知", "अज्ञात"],
+    "No YouTube chart data for this country": ["Sem dados dos rankings do YouTube para este país", "No hay datos de YouTube para este país", "Keine YouTube-Chartdaten für dieses Land", "Для этой страны нет данных чартов YouTube", "Для цієї країни немає даних чартів YouTube", "이 국가의 YouTube 차트 데이터가 없습니다", "この国の YouTube チャートデータはありません", "Aucune donnée YouTube pour ce pays", "此国家/地区没有 YouTube 榜单数据", "इस देश के लिए YouTube चार्ट डेटा नहीं है"],
+    "Loading chart data…": ["Carregando rankings…", "Cargando listas…", "Chartdaten werden geladen…", "Загрузка чартов…", "Завантаження чартів…", "차트 데이터 로딩 중…", "チャートデータを読み込み中…", "Chargement des classements…", "正在加载榜单…", "चार्ट डेटा लोड हो रहा है…"],
+    "YouTube chart data is unavailable right now": ["Dados do YouTube indisponíveis no momento", "Los datos de YouTube no están disponibles ahora", "YouTube-Chartdaten sind derzeit nicht verfügbar", "Данные чартов YouTube сейчас недоступны", "Дані чартів YouTube зараз недоступні", "현재 YouTube 차트 데이터를 사용할 수 없습니다", "現在 YouTube チャートデータを取得できません", "Les classements YouTube sont indisponibles", "YouTube 榜单数据暂不可用", "YouTube चार्ट डेटा अभी उपलब्ध नहीं है"],
+    "No reported US spending data": ["Sem dados de gastos declarados nos EUA", "No hay datos de gasto declarados en EE. UU.", "Keine gemeldeten US-Ausgaben", "Нет данных о расходах компаний США", "Немає даних про витрати компаній США", "미국 지출 공시 데이터가 없습니다", "米国の支出開示データはありません", "Aucune dépense américaine déclarée", "没有美国支出申报数据", "अमेरिका के खर्च का डेटा उपलब्ध नहीं है"],
+    "$1 chart entries": ["$1 itens no ranking", "$1 entradas en la lista", "$1 Charteinträge", "Позиций в чарте: $1", "Позицій у чарті: $1", "차트 항목 $1개", "チャート掲載 $1 件", "$1 entrées au classement", "榜单共 $1 条", "चार्ट की $1 प्रविष्टियाँ"],
+    "Gaming": ["Jogos", "Videojuegos", "Gaming", "Видеоигры", "Відеоігри", "게임", "ゲーム", "Jeux vidéo", "游戏", "गेमिंग"],
+    "Entertainment": ["Entretenimento", "Entretenimiento", "Unterhaltung", "Развлечения", "Розваги", "엔터테인먼트", "エンターテインメント", "Divertissement", "娱乐", "मनोरंजन"],
+    "People & Blogs": ["Pessoas e blogs", "Personas y blogs", "Menschen & Blogs", "Люди и блоги", "Люди й блоги", "인물 및 블로그", "人物とブログ", "Personnes et blogs", "人物和博客", "लोग और ब्लॉग"],
+    "Film & Animation": ["Filmes e animação", "Cine y animación", "Film & Animation", "Кино и анимация", "Кіно й анімація", "영화 및 애니메이션", "映画とアニメーション", "Films et animation", "电影和动画", "फ़िल्म और ऐनिमेशन"],
+    "Autos & Vehicles": ["Automóveis e veículos", "Motor y vehículos", "Autos & Fahrzeuge", "Авто и транспорт", "Авто й транспорт", "자동차 및 교통수단", "自動車と乗り物", "Autos et véhicules", "汽车和交通工具", "कारें और वाहन"],
+    "Pets & Animals": ["Animais de estimação", "Mascotas y animales", "Haustiere & Tiere", "Домашние и дикие животные", "Домашні й дикі тварини", "반려동물 및 동물", "ペットと動物", "Animaux", "宠物和动物", "पालतू और अन्य जानवर"],
+    "Sports": ["Esportes", "Deportes", "Sport", "Спорт", "Спорт", "스포츠", "スポーツ", "Sports", "体育", "खेल"],
+    "Travel & Events": ["Viagens e eventos", "Viajes y eventos", "Reisen & Veranstaltungen", "Путешествия и события", "Подорожі й події", "여행 및 이벤트", "旅行とイベント", "Voyages et événements", "旅游和活动", "यात्रा और कार्यक्रम"],
+    "Comedy": ["Comédia", "Comedia", "Comedy", "Комедия", "Комедія", "코미디", "コメディ", "Comédie", "喜剧", "कॉमेडी"],
+    "News & Politics": ["Notícias e política", "Noticias y política", "Nachrichten & Politik", "Новости и политика", "Новини й політика", "뉴스 및 정치", "ニュースと政治", "Actualités et politique", "新闻和政治", "समाचार और राजनीति"],
+    "Howto & Style": ["Tutoriais e estilo", "Tutoriales y estilo", "Anleitungen & Stil", "Советы и стиль", "Поради й стиль", "노하우 및 스타일", "ハウツーとスタイル", "Tutoriels et style", "教程和风格", "कैसे करें और शैली"],
+    "Science & Technology": ["Ciência e tecnologia", "Ciencia y tecnología", "Wissenschaft & Technik", "Наука и технологии", "Наука й технології", "과학 및 기술", "科学と技術", "Sciences et technologie", "科学和技术", "विज्ञान और प्रौद्योगिकी"],
+    "Nonprofits & Activism": ["ONGs e ativismo", "ONG y activismo", "Gemeinnützigkeit & Aktivismus", "НКО и активизм", "Неприбуткові організації й активізм", "비영리 및 사회운동", "非営利団体と社会活動", "Associations et activisme", "非营利组织和社会活动", "गैर-लाभकारी संगठन और सक्रियता"],
+    "Short Movies": ["Curtas-metragens", "Cortometrajes", "Kurzfilme", "Короткометражки", "Короткометражки", "단편 영화", "短編映画", "Courts métrages", "短片", "लघु फ़िल्में"],
+    "Videoblogging": ["Videoblogs", "Videoblogs", "Videoblogs", "Видеоблоги", "Відеоблоги", "비디오 블로그", "動画ブログ", "Blogs vidéo", "视频博客", "वीडियो ब्लॉग"],
+    "Movies": ["Filmes", "Películas", "Filme", "Фильмы", "Фільми", "영화", "映画", "Films", "电影", "फ़िल्में"],
+    "Anime/Animation": ["Anime e animação", "Anime y animación", "Anime & Animation", "Аниме и анимация", "Аніме й анімація", "애니메이션", "アニメ", "Anime et animation", "动漫", "ऐनिमे और ऐनिमेशन"],
+    "Action/Adventure": ["Ação e aventura", "Acción y aventuras", "Action & Abenteuer", "Боевики и приключения", "Бойовики й пригоди", "액션 및 모험", "アクションと冒険", "Action et aventure", "动作和冒险", "ऐक्शन और रोमांच"],
+    "Classics": ["Clássicos", "Clásicos", "Klassiker", "Классика", "Класика", "고전", "名作", "Classiques", "经典", "क्लासिक"],
+    "Documentary": ["Documentário", "Documental", "Dokumentation", "Документальное кино", "Документальне кіно", "다큐멘터리", "ドキュメンタリー", "Documentaire", "纪录片", "वृत्तचित्र"],
+    "Drama": ["Drama", "Drama", "Drama", "Драма", "Драма", "드라마", "ドラマ", "Drame", "剧情", "ड्रामा"],
+    "Family": ["Família", "Familia", "Familie", "Семейное", "Сімейне", "가족", "ファミリー", "Famille", "家庭", "परिवार"],
+    "Foreign": ["Estrangeiros", "Extranjeras", "Ausländische Filme", "Зарубежное кино", "Закордонне кіно", "외국 영화", "外国映画", "Films étrangers", "海外电影", "विदेशी फ़िल्में"],
+    "Horror": ["Terror", "Terror", "Horror", "Ужасы", "Жахи", "공포", "ホラー", "Horreur", "恐怖", "हॉरर"],
+    "Sci-Fi/Fantasy": ["Ficção científica e fantasia", "Ciencia ficción y fantasía", "Science-Fiction & Fantasy", "Фантастика и фэнтези", "Фантастика й фентезі", "SF 및 판타지", "SFとファンタジー", "Science-fiction et fantasy", "科幻和奇幻", "विज्ञान-कथा और फ़ैंटेसी"],
+    "Thriller": ["Suspense", "Suspense", "Thriller", "Триллер", "Трилер", "스릴러", "スリラー", "Thriller", "惊悚", "थ्रिलर"],
+    "Shows": ["Programas", "Programas", "Sendungen", "Шоу", "Шоу", "프로그램", "番組", "Émissions", "节目", "शो"],
+    "Trailers": ["Trailers", "Tráilers", "Trailer", "Трейлеры", "Трейлери", "예고편", "予告編", "Bandes-annonces", "预告片", "ट्रेलर"],
+    "Manufacturing": ["Indústria de transformação", "Industria manufacturera", "Verarbeitendes Gewerbe", "Промышленное производство", "Промислове виробництво", "제조업", "製造業", "Industrie manufacturière", "制造业", "विनिर्माण"],
+    "Wholesale Trade": ["Atacado", "Comercio mayorista", "Großhandel", "Оптовая торговля", "Оптова торгівля", "도매업", "卸売業", "Commerce de gros", "批发业", "थोक व्यापार"],
+    "Retail Trade": ["Varejo", "Comercio minorista", "Einzelhandel", "Розничная торговля", "Роздрібна торгівля", "소매업", "小売業", "Commerce de détail", "零售业", "खुदरा व्यापार"],
+    "Other": ["Outros", "Otros", "Sonstige", "Прочее", "Інше", "기타", "その他", "Autres", "其他", "अन्य"],
+    "U.S. Advertising Spend by Industry": ["Gastos com publicidade por setor nos EUA", "Gasto publicitario por sector en EE. UU.", "US-Werbeausgaben nach Branche", "Расходы на рекламу по отраслям в США", "Витрати на рекламу за галузями у США", "미국 업종별 광고 지출", "米国の業種別広告費", "Dépenses publicitaires par secteur aux États-Unis", "美国各行业广告支出", "अमेरिका में उद्योगवार विज्ञापन खर्च"],
+    "IRS SOI Table 5.1": ["IRS SOI, tabela 5.1", "IRS SOI, tabla 5.1", "IRS SOI, Tabelle 5.1", "IRS SOI, таблица 5.1", "IRS SOI, таблиця 5.1", "IRS SOI 표 5.1", "IRS SOI 表5.1", "IRS SOI, tableau 5.1", "IRS SOI 表 5.1", "IRS SOI तालिका 5.1"],
+    "Tax year $1": ["Ano fiscal $1", "Año fiscal $1", "Steuerjahr $1", "Налоговый год $1", "Податковий рік $1", "$1 과세연도", "$1 年課税年度", "Année fiscale $1", "$1 纳税年度", "कर वर्ष $1"],
+    "Estimated corporate advertising deductions": ["Estimativa das deduções de publicidade das empresas", "Deducciones publicitarias estimadas de sociedades", "Geschätzte Werbeabzüge von Unternehmen", "Оценка налоговых вычетов компаний за рекламу", "Оцінка податкових відрахувань компаній за рекламу", "기업 광고비 공제 추정치", "法人の広告費控除額の推計", "Estimations des déductions publicitaires des sociétés", "企业广告费用扣除额估算", "कंपनियों की अनुमानित विज्ञापन कटौतियाँ"],
+    "Information": ["Informação", "Información", "Information", "Информация", "Інформація", "정보", "情報産業", "Information", "信息业", "सूचना"],
+    "Finance & Insurance": ["Finanças e seguros", "Finanzas y seguros", "Finanzen & Versicherungen", "Финансы и страхование", "Фінанси й страхування", "금융 및 보험", "金融・保険", "Finance et assurance", "金融和保险", "वित्त और बीमा"],
+    "Shorts": ["Shorts", "Shorts", "Shorts", "Короткие видео", "Короткі відео", "쇼츠", "ショート動画", "Vidéos courtes", "短视频", "शॉर्ट्स"],
+    "Electronic Forró": ["Forró eletrônico", "Forró electrónico", "Elektronischer Forró", "Электронный форро", "Електронний форро", "일렉트로닉 포호", "エレクトロニック・フォホー", "Forró électronique", "电子福罗", "इलेक्ट्रॉनिक फ़ोरो"],
+    "Regional Mexican Music": ["Música regional mexicana", "Música regional mexicana", "Regionale mexikanische Musik", "Мексиканская региональная музыка", "Мексиканська регіональна музика", "멕시코 지역 음악", "メキシコの地域音楽", "Musique régionale mexicaine", "墨西哥地方音乐", "क्षेत्रीय मैक्सिकन संगीत"],
+    "Latin Trap": ["Trap latino", "Trap latino", "Latin Trap", "Латинский трэп", "Латиноамериканський треп", "라틴 트랩", "ラテン・トラップ", "Trap latino", "拉丁陷阱音乐", "लैटिन ट्रैप"],
+    "Hip-Hop": ["Hip-hop", "Hip-hop", "Hip-Hop", "Хип-хоп", "Хіп-хоп", "힙합", "ヒップホップ", "Hip-hop", "嘻哈", "हिप-हॉप"],
+    "Reggaeton": ["Reggaeton", "Reguetón", "Reggaeton", "Реггетон", "Регетон", "레게톤", "レゲトン", "Reggaeton", "雷鬼动", "रेगेटोन"],
     "Free sample": ["Amostra grátis", "Muestra gratis", "Kostenlose Probe", "Бесплатный образец", "Безкоштовний зразок", "무료 샘플", "無料サンプル", "Échantillon gratuit", "免费样本", "मुफ़्त नमूना"],
     "week": ["semana", "semana", "Woche", "неделя", "тиждень", "주", "週", "semaine", "周", "सप्ताह"],
     "Explore reports": ["Ver relatórios", "Ver informes", "Berichte ansehen", "Посмотреть отчёты", "Переглянути звіти", "리포트 보기", "レポートを見る", "Voir les rapports", "浏览报告", "रिपोर्ट देखें"],
@@ -743,8 +803,7 @@
     "Building the page": ["Montando a página", "Armando la página", "Seite wird gebaut", "Собираем страницу", "Збираємо сторінку", "페이지 만드는 중", "ページを作成中", "Construction de la page", "正在生成页面", "पेज बना रहे हैं"],
     "Loading": ["Carregando", "Cargando", "Wird geladen", "Загрузка", "Завантаження", "로딩 중", "読み込み中", "Chargement", "加载中", "लोड हो रहा है"],
   };
-  // Exact text nodes, whitespace included (the headline wraps "YouTube" in <em>;
-  // the ticker label puts " YouTube" in its own span).
+  // Exact text nodes, whitespace included (the headline wraps "YouTube" in <em>).
   const RAW = {
     'Search any ': ['Pesquise qualquer canal do ', 'Busca cualquier canal de ', 'Durchsuche jeden ', 'Найдите любой канал на ', 'Знайдіть будь-який канал на ', '', '', "Rechercher n'importe quelle chaîne ", "搜索任何 ", "कोई भी चैनल खोजें "],
     ' channel.': ['.', '.', '-Kanal.', '.', '.', ' 채널을 검색하세요.', 'チャンネルを検索。', ".", "频道。", " चैनल।"],
@@ -1149,6 +1208,6 @@
     for (const l of navigator.languages || [navigator.language || '']) { const r = (l.split('-')[1] || '').toUpperCase(); if (codes.includes(r)) return r; }
     return codes.includes('US') ? 'US' : codes[0];
   };
-  window.LP_I18N = { get lang() { return lang; }, setLang, setSubjectTitle, t, locale: () => locale(lang) };
+  window.LP_I18N = { get lang() { return lang; }, get country() { return LANG_CC[lang]; }, setLang, setSubjectTitle, t, locale: () => locale(lang) };
   apply();
 })();

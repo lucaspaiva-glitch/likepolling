@@ -85,7 +85,7 @@
   (async () => {
     try {
       const [rows, countries] = await Promise.all([
-        get('youtube_music_chart?select=country_code,rank,video_id,title,channel_title,thumbnail_url,view_count,like_count,published_at,fetched_at&order=country_code,rank'),
+        get('youtube_music_chart?select=country_code,rank,video_id,title,channel_title,thumbnail_url,view_count,like_count,published_at,fetched_at&rank=lte.10&order=country_code,rank'),
         get('youtube_active_users?select=country_code,country_name&order=country_name'),
       ]);
       const byCountry = {};
