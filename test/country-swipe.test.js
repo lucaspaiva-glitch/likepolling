@@ -5,9 +5,8 @@ const test = require('node:test');
 
 const swipe = fs.readFileSync(path.join(__dirname, '..', 'assets/country-swipe.js'), 'utf8');
 
-test('country switcher keeps section headers clear of the sticky ticker on scroll', () => {
-  assert.match(swipe, /\.wrap > section,\s*\.wrap > \[id\]\s*\{\s*scroll-margin-top:\s*46px;\s*\}/);
-  assert.match(swipe, /const topClearance = \(\) => \{[\s\S]*?\.yt-ticker[\s\S]*?return h \+ 12;/);
+test('country switcher keeps section headers clear of the top edge on scroll', () => {
+  assert.match(swipe, /\.wrap > section,\s*\.wrap > \[id\]\s*\{\s*scroll-margin-top:\s*12px;\s*\}/);
   assert.match(swipe, /const revealTop = \(panel\) => \{[\s\S]*?scrollMarginTop[\s\S]*?getBoundingClientRect\(\)\.top < clear[\s\S]*?scrollIntoView/);
   assert.doesNotMatch(swipe, /getBoundingClientRect\(\)\.top < 0/);
 });

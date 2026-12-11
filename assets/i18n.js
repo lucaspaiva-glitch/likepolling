@@ -743,8 +743,7 @@
     "Building the page": ["Montando a página", "Armando la página", "Seite wird gebaut", "Собираем страницу", "Збираємо сторінку", "페이지 만드는 중", "ページを作成中", "Construction de la page", "正在生成页面", "पेज बना रहे हैं"],
     "Loading": ["Carregando", "Cargando", "Wird geladen", "Загрузка", "Завантаження", "로딩 중", "読み込み中", "Chargement", "加载中", "लोड हो रहा है"],
   };
-  // Exact text nodes, whitespace included (the headline wraps "YouTube" in <em>;
-  // the ticker label puts " YouTube" in its own span).
+  // Exact text nodes, whitespace included (the headline wraps "YouTube" in <em>).
   const RAW = {
     'Search any ': ['Pesquise qualquer canal do ', 'Busca cualquier canal de ', 'Durchsuche jeden ', 'Найдите любой канал на ', 'Знайдіть будь-який канал на ', '', '', "Rechercher n'importe quelle chaîne ", "搜索任何 ", "कोई भी चैनल खोजें "],
     ' channel.': ['.', '.', '-Kanal.', '.', '.', ' 채널을 검색하세요.', 'チャンネルを検索。', ".", "频道。", " चैनल।"],
@@ -1149,6 +1148,6 @@
     for (const l of navigator.languages || [navigator.language || '']) { const r = (l.split('-')[1] || '').toUpperCase(); if (codes.includes(r)) return r; }
     return codes.includes('US') ? 'US' : codes[0];
   };
-  window.LP_I18N = { get lang() { return lang; }, setLang, setSubjectTitle, t, locale: () => locale(lang) };
+  window.LP_I18N = { get lang() { return lang; }, get country() { return LANG_CC[lang]; }, setLang, setSubjectTitle, t, locale: () => locale(lang) };
   apply();
 })();

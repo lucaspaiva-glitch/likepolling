@@ -8,11 +8,11 @@
 'use strict';
 
 const { isMain } = require('../lib/countries.js');
+const { TOP_N, NO_YOUTUBE, resolveGenres } = require('../lib/share-bars.js');
 const { fetchJson, toRows, QuotaError } = require('./trending-routine');
 
 const YT_VIDEOS = 'https://www.googleapis.com/youtube/v3/videos';
 const MUSIC_CATEGORY = '10';
-const TOP_N = 10;
 const CONCURRENCY = 4;
 
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -21,7 +21,7 @@ const supabaseHeaders = (key) => ({ apikey: key, Authorization: `Bearer ${key}`,
 async function getCountries(env, deps) {
   const url = `${env.SUPABASE_URL}/rest/v1/youtube_active_users?select=country_code&order=country_code`;
   const rows = await fetchJson(url, { headers: supabaseHeaders(env.SUPABASE_KEY) }, deps);
-  return rows.map((r) => r.country_code).filter(isMain);
+  return rows.map((r) => r.country_code).filter((code) => isMain(code) && !NO_YOUTUBE.has(code));
 }
 
 async function fetchMusic(countryCode, env, deps) {
@@ -63,7 +63,7 @@ async function run(env = process.env, deps = {}) {
 
   const written = await fetchJson(
     `${env.SUPABASE_URL}/rest/v1/rpc/replace_youtube_music_chart`,
-    { method: 'POST', headers: supabaseHeaders(env.SUPABASE_KEY), body: JSON.stringify({ payload: rows }) },
+    { method: 'POST', headers: supabaseHeaders(env.SUPABASE_KEY), body: JSON.stringify({ payload: await resolveGenres(rows, deps) }) },
     deps
   );
   const summary = { countries: countries.length, updated: countries.length - failed.length, rows: written, failed, quotaHit };

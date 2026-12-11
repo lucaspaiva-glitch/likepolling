@@ -24,6 +24,9 @@ test('fetches the Music chart for every tracked country and writes one RPC', asy
     ['/rest/v1/youtube_active_users', () => json(200, [{ country_code: 'BR' }, { country_code: 'PT' }])],
     ['regionCode=BR', () => json(200, { items: [video('a', 5), video('b', 3)] })],
     ['regionCode=PT', () => json(200, { items: [video('c', 7)] })],
+    ['action=wbsearchentities', (u) => json(200, { search: new URL(u).searchParams.get('search') === 'C a' ? [{ id: 'Q1', match: { text: 'C a' } }] : [] })],
+    ['ids=Q1', () => json(200, { entities: { Q1: { claims: { P136: [{ mainsnak: { datavalue: { value: { id: 'Q2' } } } }] } } } })],
+    ['ids=Q2', () => json(200, { entities: { Q2: { labels: { en: { value: 'Sertanejo' } } } } })],
     ['/rpc/replace_youtube_music_chart', (u, init) => { rpcBody = JSON.parse(init.body); return json(200, 3); }],
   ]);
   const s = await run(env, { fetch: f, sleep: async () => {}, log: () => {} });
@@ -31,7 +34,9 @@ test('fetches the Music chart for every tracked country and writes one RPC', asy
   assert.equal(s.rows, 3);
   assert.deepEqual(rpcBody.payload.map((r) => `${r.country_code}${r.rank}:${r.video_id}`).sort(), ['BR1:a', 'BR2:b', 'PT1:c']);
   const br = f.calls.find((c) => c.url.includes('regionCode=BR')).url;
-  assert.ok(br.includes('chart=mostPopular') && br.includes('videoCategoryId=10') && br.includes('maxResults=10'));
+  assert.ok(br.includes('chart=mostPopular') && br.includes('videoCategoryId=10') && br.includes('maxResults=50'));
+  assert.equal(rpcBody.payload.find((r) => r.video_id === 'a').genre, 'Sertanejo');
+  assert.equal(rpcBody.payload.find((r) => r.video_id === 'b').genre, 'Unknown');
   assert.equal(f.calls.find((c) => c.url.includes('/rpc/')).init.headers.apikey, 'secret');
 });
 
