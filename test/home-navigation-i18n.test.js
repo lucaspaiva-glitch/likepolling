@@ -20,3 +20,10 @@ test('homepage navigation labels are available to the translator', () => {
     assert.ok(translations.every((value) => value && value !== label));
   }
 });
+
+test('Popular Shorts uses a localized top-level section heading', () => {
+  const widget = read('assets/news-wire-widget.js');
+  assert.match(widget, /<div class="nw-head">\s*<h2 id="nw-shorts-title" class="nw-title" data-no-i18n>\$\{S_TITLE\}<\/h2>/);
+  assert.match(widget, /credits\.setAttribute\('aria-labelledby', 'nw-shorts-title'\)/);
+  assert.match(widget, /sBox\.querySelector\('#nw-shorts-title'\)\.textContent = tr\(S_TITLE\)/);
+});
