@@ -191,7 +191,7 @@
   const credits = document.createElement('section');
   credits.className = 'nw nw-credits';
   credits.hidden = true;
-  credits.setAttribute('aria-label', 'Popular Shorts by country');
+  credits.setAttribute('aria-labelledby', 'nw-shorts-title');
   mount.before(credits);
   // Popular Shorts get their own feed above the creator-economy articles.
   const S_TITLE = 'Popular Shorts by country';
@@ -199,7 +199,9 @@
   const S_NONE = 'No Popular Shorts for this country right now.';
   mount.querySelector('.nw-rank').insertAdjacentHTML('afterend', `
     <div class="nw-shorts" hidden>
-      <h3 class="nw-sub" data-no-i18n>${S_TITLE}</h3>
+      <div class="nw-head">
+        <h2 id="nw-shorts-title" class="nw-title" data-no-i18n>${S_TITLE}</h2>
+      </div>
       <div class="nw-pick">
         <span class="nw-pick-l" data-no-i18n>Country</span>
         <img class="nw-pick-flag" src="" alt="" width="20" height="15">
@@ -861,7 +863,7 @@
     none.hidden = !!vids.length;
     sFeed.scrollTop = 0;
     renderPicker(ui, counts, sl);
-    sBox.querySelector('.nw-sub').textContent = tr(S_TITLE);
+    sBox.querySelector('#nw-shorts-title').textContent = tr(S_TITLE);
     sBox.querySelector('.nw-pick-l').textContent = tr('Country');
     sBox.querySelector('.nw-foot').textContent = tr(S_FOOT);
     sBox.querySelector('.nw-ghint').textContent = tr('Opens the whole ranking as a YouTube playlist');
