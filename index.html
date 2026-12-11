@@ -53,6 +53,7 @@
         linear-gradient(180deg, #fff, #fff5f6);
       border-top: 1px solid var(--share-frame);
       border-bottom: 1px solid #db8f9a;
+      border-radius: 16px;
       box-shadow: inset 0 -5px 12px -10px #ff2a3c80;
       color: #26171e;
       display: flex; align-items: stretch;
@@ -64,27 +65,25 @@
     }
     .share-bars-bot { flex: none; align-self: center; filter: drop-shadow(0 0 3px #ff2a3c99); }
     .share-bars-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) minmax(0, 1.15fr); position: relative; }
-    .share-bars-grid details { position: relative; min-width: 0; border-left: 1px solid var(--share-frame); }
-    .share-bars-grid details:last-child { border-right: 1px solid var(--share-frame); }
+    .share-bars-grid details { position: relative; min-width: 0; }
     .share-bars-grid summary {
-      display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: center;
+      display: grid; grid-template-columns: minmax(0, 1fr); align-content: center;
       gap: 2px 7px; min-height: 38px; height: 100%; padding: 2px 10px;
+      border-radius: 12px; box-shadow: inset 0 0 0 1px var(--share-frame);
       list-style: none; cursor: pointer;
     }
     .share-bars-grid summary::-webkit-details-marker { display: none; }
     .share-bars-grid summary:focus-visible { outline: 1px solid #b0000e; outline-offset: -2px; }
     .share-bars-grid summary:hover, .share-bars-grid details[open] > summary { background: #ff2a3c12; }
-    .share-bars-tag { min-width: 0; font: 700 12px/1.2 var(--share-mono); text-transform: uppercase; }
-    .share-bars-tag::after { content: '+'; margin-left: 5px; color: #b0000e; }
-    .share-bars-grid details[open] .share-bars-tag::after { content: '−'; }
-    .share-bars-top { grid-column: 1 / -1; font-size: 12px; line-height: 1.15; overflow-wrap: anywhere; }
+    .share-bars-tag { color: #7f000a; font-size: 12px; font-weight: 700; line-height: 1.1; }
+    .share-bars-top { font-size: 12px; line-height: 1.1; overflow-wrap: anywhere; }
     .share-bars-top b { color: #7f000a; font: 700 12px/1.15 var(--share-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .share-bars-compact-label { display: none; }
-    .share-bars-grid summary .share-bars-track { min-width: 0; height: 4px; margin: 0; }
+    .share-bars-grid summary .share-bars-track { min-width: 0; height: 3px; margin: 0; }
     .share-bars-grid summary .share-bars-segment { cursor: inherit; }
     .share-bars-panel {
       position: absolute; z-index: 63; top: 100%; left: 0; width: max(100%, min(330px, calc(100vw - 60px)));
-      padding: 8px 10px 10px; border: 1px solid var(--share-frame); border-top-color: #b0000e;
+      padding: 8px 10px 10px; border: 1px solid var(--share-frame); border-top-color: #b0000e; border-radius: 16px;
       background: #fff8f8; box-shadow: 0 8px 22px #7f000a26;
     }
     .share-bars-grid details:last-child .share-bars-panel { left: auto; right: 0; }
@@ -94,13 +93,14 @@
     .share-bars-grid a { color: #7f000a; text-decoration: underline; text-underline-offset: 2px; }
     .share-bars-results { position: relative; }
     .share-bars-track {
-      display: flex; height: 9px; margin-top: 4px; border: 1px solid #d68a94; overflow: hidden;
+      display: flex; height: 9px; margin-top: 4px; border: 1px solid #d68a94; border-radius: 999px; overflow: hidden;
       background: repeating-linear-gradient(135deg, #fff8f8 0 3px, #f6d8dc 3px 4px);
     }
     .share-bars-track:has(.share-bars-segment) { box-shadow: 0 0 7px #ff2a3c40; }
     .share-bars-segment, .share-bars-swatch { background: color-mix(in srgb, #b0000e var(--ink), #ffb3bb); }
     .share-bars-segment { min-width: 0; box-shadow: inset -1px 0 #fff8f8, inset 0 1px #ffd1d180; cursor: pointer; }
-    .share-bars-segment:last-child { box-shadow: inset 0 1px #ffd1d180; }
+    .share-bars-segment:first-child { border-start-start-radius: 999px; border-end-start-radius: 999px; }
+    .share-bars-segment:last-child { border-start-end-radius: 999px; border-end-end-radius: 999px; box-shadow: inset 0 1px #ffd1d180; }
     .share-bars-segment:hover { filter: brightness(1.25); }
     .share-bars-legend { display: flex; flex-wrap: wrap; gap: 2px 9px; padding: 0; margin: 4px 0 0; list-style: none; font-size: 12px; line-height: 1.3; }
     .share-bars-legend li { min-width: 0; }
@@ -109,7 +109,7 @@
     .share-bars-entry:is(:hover, :focus-visible) b { text-decoration: underline; }
     .share-bars-detail {
       position: absolute; z-index: 4; top: 100%; right: 0; max-width: 100%; padding: 3px 7px;
-      border: 1px solid #e38592; background: #fff; color: #7f000a; box-shadow: 0 0 8px #ff2a3c38;
+      border: 1px solid #e38592; border-radius: 999px; background: #fff; color: #7f000a; box-shadow: 0 0 8px #ff2a3c38;
       font: 600 12px/1.3 var(--share-mono); font-variant-numeric: tabular-nums; pointer-events: none;
     }
     .share-bars-swatch { display: inline-block; flex: none; width: 7px; height: 7px; border: 1px solid #b0000e40; }
@@ -118,10 +118,8 @@
       .share-bars-country { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       .share-bars-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .share-bars-grid details { position: static; }
-      .share-bars-grid summary { padding: 1px 4px; gap: 0 3px; }
-      .share-bars-tag { letter-spacing: -.04em; }
-      .share-bars-tag::after { margin-left: 2px; }
-      .share-bars-top, .share-bars-top b { font-size: 11px; }
+      .share-bars-grid summary { padding: 1px 5px; gap: 0; }
+      .share-bars-tag, .share-bars-top, .share-bars-top b { font-size: 11px; }
       .share-bars-runner-up, .share-bars-full-label { display: none; }
       .share-bars-compact-label { display: inline; }
       .share-bars-panel { width: 100%; }
@@ -830,7 +828,7 @@
     <p class="share-bars-country" aria-live="polite"></p>
     <div class="share-bars-grid">
       <details id="music-share-panel" name="lp-share-panel">
-        <summary aria-describedby="music-share-title"><span class="share-bars-tag" id="music-share-tag">Music</span><span class="share-bars-track" id="music-share-preview" aria-hidden="true"></span><span class="share-bars-top" id="music-share-top"></span></summary>
+        <summary aria-describedby="music-share-title"><span class="share-bars-tag" id="music-share-tag">YouTube Music</span><span class="share-bars-top" id="music-share-top"></span><span class="share-bars-track" id="music-share-preview" aria-hidden="true"></span></summary>
         <section class="share-bars-panel" aria-labelledby="music-share-title">
           <h2 id="music-share-title">Music share by genre</h2>
           <p><span id="music-share-source">According to YouTube's music chart</span><span id="music-share-size"></span></p>
@@ -838,7 +836,7 @@
         </section>
       </details>
       <details id="video-share-panel" name="lp-share-panel">
-        <summary aria-describedby="video-share-title"><span class="share-bars-tag" id="video-share-tag">Video</span><span class="share-bars-track" id="video-share-preview" aria-hidden="true"></span><span class="share-bars-top" id="video-share-top"></span></summary>
+        <summary aria-describedby="video-share-title"><span class="share-bars-tag" id="video-share-tag">YouTube Videos</span><span class="share-bars-top" id="video-share-top"></span><span class="share-bars-track" id="video-share-preview" aria-hidden="true"></span></summary>
         <section class="share-bars-panel" aria-labelledby="video-share-title">
           <h2 id="video-share-title">Video share by category</h2>
           <p><span id="video-share-source">According to YouTube's trending chart</span><span id="video-share-size"></span></p>
@@ -846,7 +844,7 @@
         </section>
       </details>
       <details id="ad-share-panel" name="lp-share-panel">
-        <summary aria-describedby="ad-share-title"><span class="share-bars-tag" id="ad-share-tag">U.S. Ads</span><span class="share-bars-track" id="ad-share-preview" aria-hidden="true"></span><span class="share-bars-top" id="ad-share-top"></span></summary>
+        <summary aria-describedby="ad-share-title"><span class="share-bars-tag" id="ad-share-tag">US Ad Spend</span><span class="share-bars-top" id="ad-share-top"></span><span class="share-bars-track" id="ad-share-preview" aria-hidden="true"></span></summary>
         <section class="share-bars-panel" aria-labelledby="ad-share-title">
           <h2 id="ad-share-title">U.S. Advertising Spend by Industry</h2>
           <p><a id="ad-share-source" href="https://www.irs.gov/pub/irs-soi/23co51ccr.xlsx">IRS SOI Table 5.1</a><span id="ad-share-year"></span></p>

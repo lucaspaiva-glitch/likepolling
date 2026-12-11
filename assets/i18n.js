@@ -20,9 +20,11 @@
 
   // English UI string -> [pt, es, de, ru, uk, ko, ja, fr, zh, hi]
   const DICT = {
-    "Manufacturing (compact)": ["Ind. fabril", "Manufactura", "Fertigung", "Производство", "Виробництво", "제조업", "製造業", "Fabrication", "制造业", "विनिर्माण"],
+    "Manufacturing (compact)": ["Indústria fabril", "Manufactura", "Fertigung", "Производство", "Виробництво", "제조업", "製造業", "Fabrication", "制造业", "विनिर्माण"],
     "Video": ["Vídeo", "Vídeo", "Video", "Видео", "Відео", "영상", "動画", "Vidéo", "视频", "वीडियो"],
-    "U.S. Ads": ["Pub. EUA", "Pub. EE. UU.", "US-Werbung", "Реклама США", "Реклама США", "미국 광고", "米国広告", "Pub. É.-U.", "美国广告", "यूएस विज्ञापन"],
+    "YouTube Music": ["Música YouTube", "Música de YouTube", "YouTube-Musik", "Музыка YouTube", "Музика YouTube", "YouTube 음악", "YouTube 音楽", "Musique YouTube", "YouTube 音乐", "YouTube संगीत"],
+    "YouTube Videos": ["Vídeos YouTube", "Videos de YouTube", "YouTube-Videos", "Видео YouTube", "Відео YouTube", "YouTube 동영상", "YouTube 動画", "Vidéos YouTube", "YouTube 视频", "YouTube वीडियो"],
+    "US Ad Spend": ["Publicidade EUA", "Publicidad en EE. UU.", "US-Werbeausgaben", "Реклама США", "Реклама США", "미국 광고비", "米国の広告費", "Dépenses pub. US", "美国广告支出", "अमेरिकी विज्ञापन खर्च"],
     "$1 of $2 songs": ["$1 de $2 músicas", "$1 de $2 canciones", "$1 von $2 Songs", "$1 из $2 песен", "$1 із $2 пісень", "노래 $2곡 중 $1곡", "$2曲中$1曲", "$1 sur $2 titres", "$2 首歌曲中的 $1 首", "$2 गानों में से $1"],
     "$1 of $2 videos": ["$1 de $2 vídeos", "$1 de $2 videos", "$1 von $2 Videos", "$1 из $2 видео", "$1 із $2 відео", "동영상 $2개 중 $1개", "$2本中$1本", "$1 sur $2 vidéos", "$2 个视频中的 $1 个", "$2 वीडियो में से $1"],
     "Music share by genre": ["Participação musical por gênero", "Cuota musical por género", "Musikanteil nach Genre", "Доля музыки по жанрам", "Частка музики за жанрами", "장르별 음악 비중", "ジャンル別音楽シェア", "Part de la musique par genre", "各音乐流派占比", "शैली के अनुसार संगीत की हिस्सेदारी"],
