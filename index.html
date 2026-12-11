@@ -47,6 +47,7 @@
     .share-bars {
       --share-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
       --share-frame: #efd0d5;
+      --share-inset: max(30px, calc((100% - 1210px) / 2));
       background:
         linear-gradient(#ff2a3c0b 1px, transparent 1px) 0 0/20px 20px,
         linear-gradient(90deg, #ff2a3c0b 1px, transparent 1px) 0 0/20px 20px,
@@ -57,7 +58,7 @@
       box-shadow: inset 0 -5px 12px -10px #ff2a3c80;
       color: #26171e;
       position: relative;
-      padding: 2px max(30px, calc((100% - 1210px) / 2));
+      padding: 2px var(--share-inset);
     }
     .share-bars-country {
       position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
@@ -66,9 +67,10 @@
       position: absolute; inset: 0 2px 0 auto; margin: auto 0; width: 24px; height: 26px; padding: 0;
       border: 1px solid var(--share-frame); border-radius: 12px; background: #fff; color: #7f000a; cursor: pointer;
     }
-    .share-bars-grid { display: grid; gap: 2px; position: relative; }
-    .share-bars-grid details { position: relative; min-width: 0; }
+    .share-bars-grid { display: grid; gap: 2px; }
+    .share-bars-grid details { min-width: 0; }
     .share-bars-grid summary {
+      position: relative;
       display: grid; grid-template-columns: minmax(100px, 15%) minmax(0, 1fr); align-items: center;
       gap: 6px; min-height: 28px; padding: 0 8px;
       border-radius: 999px; box-shadow: inset 0 0 0 1px var(--share-frame);
@@ -105,7 +107,7 @@
       .share-bars-copy[aria-hidden] { display: none; }
     }
     .share-bars-panel {
-      position: absolute; z-index: 63; top: 100%; left: 0; width: min(100%, 470px);
+      position: absolute; z-index: 63; top: 100%; left: var(--share-inset); width: min(calc(100% - 2 * var(--share-inset)), 470px);
       padding: 8px 10px 10px; border: 1px solid var(--share-frame); border-top-color: #b0000e; border-radius: 16px;
       background: #fff8f8; box-shadow: 0 8px 22px #7f000a26;
     }
