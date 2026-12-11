@@ -173,6 +173,9 @@ test('renders percentages and reveals count or spending details on tap and hover
   const get = await renderBars(charts, json(advertising), {
     t: (key) => key === '$1 of $2 songs' ? '$1 de $2 músicas' : key,
   });
+  assert.deepEqual(get('music-share-top').children.map((el) => el.textContent), ['70%', '30%']);
+  assert.equal(get('music-share-preview').children.length, 2);
+  assert.equal(get('ad-share-top').children[0].textContent, '26.4%');
   for (const [kind, share, value] of [
     ['music', '30%', '15 de 50 músicas'], ['video', '40%', '20 of 50 videos'], ['ad', '23.3%', '$113.69B'],
   ]) {
@@ -197,7 +200,10 @@ test('keeps US advertising independent of empty or unavailable country charts', 
   assert.equal(empty('music-share-result').children[1].textContent, 'No YouTube chart data for this country');
   assert.equal(empty('video-share-result').children[1].textContent, 'No YouTube chart data for this country');
   assert.equal(empty('ad-share-result').children[1].children.length, 6);
+  assert.equal(empty('music-share-top').textContent, '—');
+  assert.equal(empty('music-share-preview').children.length, 0);
   const error = await renderBars(json({}, 502), json({}, 404));
   assert.equal(error('music-share-result').children[1].textContent, 'YouTube chart data is unavailable right now');
   assert.equal(error('ad-share-result').children[1].textContent, 'No reported US spending data');
+  assert.equal(error('ad-share-top').textContent, '—');
 });

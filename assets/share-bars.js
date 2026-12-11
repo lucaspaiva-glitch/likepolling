@@ -9,8 +9,9 @@
   const locale = () => window.LP_I18N?.locale() || 'en';
   const tr = (text, ...args) => (window.LP_I18N?.t(text) || text).replace(/\$(\d)/g, (_, n) => args[n - 1]);
   const chartDetail = { music: '$1 of $2 songs', video: '$1 of $2 videos' };
+  const panels = ['music', 'video', 'ad'].map((kind) => document.getElementById(`${kind}-share-panel`));
   const strings = new Map(['music-share-title', 'music-share-source', 'video-share-title', 'video-share-source',
-    'ad-share-title', 'ad-share-source', 'ad-share-scope'].map((id) => {
+    'ad-share-title', 'ad-share-source', 'ad-share-scope', 'music-share-tag', 'video-share-tag', 'ad-share-tag'].map((id) => {
     const el = document.getElementById(id);
     return [el, el.textContent];
   }));
@@ -28,12 +29,23 @@
   }
   document.addEventListener('pointerdown', (event) => {
     if (selected && !selected.contains(event.target)) dismiss();
+    for (const panel of panels) {
+      if (panel.open && !panel.contains(event.target)) panel.open = false;
+    }
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      const hadDetail = selected || hovered;
       dismiss();
       hovered?.hide();
       hovered = null;
+      if (!hadDetail) {
+        const panel = panels.find((panel) => panel.open);
+        if (panel) {
+          panel.open = false;
+          panel.querySelector('summary').focus({ preventScroll: true });
+        }
+      }
     }
   });
 
@@ -42,14 +54,27 @@
     if (hovered && output.contains(hovered.button)) hovered = null;
     const track = element('div', 'share-bars-track');
     track.setAttribute('aria-hidden', 'true');
+    const prefix = output.id.replace(/-result$/, '');
+    const preview = document.getElementById(`${prefix}-preview`);
+    const top = document.getElementById(`${prefix}-top`);
+    preview.replaceChildren();
+    top.replaceChildren();
     output.replaceChildren(track);
     if (!shares.length) {
+      top.textContent = '—';
       output.append(element('p', '', tr(note || 'No YouTube chart data for this country')));
       return;
     }
     const total = shares.reduce((sum, row) => sum + row.count, 0);
     const format = new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1 });
     const legend = element('ul', 'share-bars-legend');
+    const leaders = [...shares].sort((a, b) => b.count - a.count).slice(0, 2);
+    leaders.forEach(({ label, count }, i) => {
+      const percentage = format.format(count / total);
+      const value = element('span', i ? 'share-bars-runner-up' : '', percentage);
+      value.title = `${tr(label)}: ${percentage}`;
+      top.append(value);
+    });
     shares.forEach(({ label, count }, index) => {
       const ink = `${index === 0 ? 100 : 75 - ((index - 1) % 5) * 13}%`;
       const segment = element('span', 'share-bars-segment');
@@ -57,6 +82,10 @@
       segment.style.flex = `${count} 1 0px`;
       const percentage = format.format(count / total);
       const translated = tr(label);
+      const miniSegment = element('span', 'share-bars-segment');
+      miniSegment.style.setProperty('--ink', ink);
+      miniSegment.style.flex = segment.style.flex;
+      preview.append(miniSegment);
       track.append(segment);
       const item = element('li');
       const button = element('button', 'share-bars-entry');
