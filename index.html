@@ -49,13 +49,6 @@
       --share-line: rgba(176, 0, 14, .065);
       --share-frame: rgba(176, 0, 14, .11);
       --share-inset: max(40px, calc((100% - 1270px) / 2));
-      background:
-        radial-gradient(ellipse 85% 130% at 50% 0%, rgba(176, 0, 14, .032), transparent 72%),
-        linear-gradient(rgba(176, 0, 14, .016) 1px, transparent 1px) 0 0/24px 24px,
-        linear-gradient(90deg, rgba(176, 0, 14, .016) 1px, transparent 1px) 0 0/24px 24px,
-        linear-gradient(180deg, rgba(255, 255, 255, .78) 0%, rgba(255, 252, 253, .52) 68%, rgba(255, 255, 255, 0) 100%);
-      -webkit-backdrop-filter: blur(14px) saturate(140%);
-      backdrop-filter: blur(14px) saturate(140%);
       border-top: 1px solid rgba(176, 0, 14, .28);
       border-bottom: 1px solid rgba(176, 0, 14, .06);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, .92), 0 10px 26px -18px rgba(176, 0, 14, .12);
@@ -63,7 +56,16 @@
       position: relative;
       padding: 0 calc(var(--share-inset) + 40px) 0 var(--share-inset);
     }
-    .share-bars:has(details[open]) { z-index: 63; }
+    .share-bars::before {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background:
+        radial-gradient(ellipse 85% 130% at 50% 0%, rgba(176, 0, 14, .032), transparent 72%),
+        linear-gradient(rgba(176, 0, 14, .016) 1px, transparent 1px) 0 0/24px 24px,
+        linear-gradient(90deg, rgba(176, 0, 14, .016) 1px, transparent 1px) 0 0/24px 24px,
+        linear-gradient(180deg, rgba(255, 255, 255, .78) 0%, rgba(255, 252, 253, .52) 68%, rgba(255, 255, 255, 0) 100%);
+      -webkit-backdrop-filter: blur(14px) saturate(140%);
+      backdrop-filter: blur(14px) saturate(140%);
+    }
     .share-bars-country {
       position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
     }
@@ -94,7 +96,7 @@
       transform: translateX(1px);
     }
     .share-bars[data-paused] .share-bars-motion::after { display: none; }
-    .share-bars-grid { display: grid; gap: 0; }
+    .share-bars-grid { position: relative; display: grid; gap: 0; }
     .share-bars-grid details { min-width: 0; }
     .share-bars-grid details + details > summary { border-top: 1px solid var(--share-line); }
     .share-bars-grid summary {
