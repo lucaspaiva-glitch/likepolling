@@ -1183,7 +1183,10 @@ ENERGY</div>
     // Anonymous lookup count per visitor country (api/search-count.js); never blocks or breaks a search.
     function countLookup(result) {
       const id = result?.entity?.handles?.youtube_channel_id;
-      try { if (id && navigator.sendBeacon) navigator.sendBeacon('/api/search-count', new Blob([JSON.stringify({ channel_id: id })], { type: 'application/json' })); } catch (e) {}
+      if (!id) return result;
+      const body = new Blob([JSON.stringify({ channel_id: id })], { type: 'application/json' });
+      try { if (navigator.sendBeacon?.('/api/search-count', body)) return result; } catch {}
+      fetch('/api/search-count', { method: 'POST', body, keepalive: true }).catch(() => {});
       return result;
     }
 

@@ -1,5 +1,4 @@
-// Anonymous interest counter: one "visit" per page load and one "buy" per Gumroad Buy click.
-// Sends only the page or product name; the server adds the visitor's country. No cookies.
+// Anonymous interest counters for page loads, campaigns, reading and Gumroad Buy clicks. No cookies.
 // Euro prices also show in the money of the chosen language: <span class="lp-local" data-eur="4"> becomes " ≈ R$49" in
 // Portuguese, and a tab price <em class="lp-price" data-eur="4">€4</em> becomes "≈R$49". Checkout stays in euros.
 // Rates: European Central Bank (frankfurter.dev); hryvnia from the National Bank of Ukraine. Euro languages see euros only.
@@ -26,6 +25,29 @@
   const store = {
     get(k) { try { return JSON.parse(sessionStorage.getItem(k) || 'null'); } catch { return null; } },
     set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+  };
+  const params = new URLSearchParams(location.search);
+  const source = params.get('utm_source')?.toLowerCase();
+  const slug = (v) => /^[a-z0-9][a-z0-9_-]{0,39}$/i.test(v || '') ? v : '';
+  const landing = source === 'youtube' || source === 'tiktok'
+    ? { utm_source: source, utm_medium: slug(params.get('utm_medium')), utm_campaign: slug(params.get('utm_campaign')) }
+    : null;
+  if (landing) {
+    store.set('lp_campaign', landing);
+    send('campaign', [landing.utm_source, landing.utm_medium, landing.utm_campaign].join(':'));
+  }
+  const campaign = landing || store.get('lp_campaign');
+  const GUMROAD = 'a[href^="https://lucaspoll.gumroad.com/l/"]';
+  const attributeCheckout = (a) => {
+    if (!a || !campaign) return;
+    const url = new URL(a.href);
+    for (const k of ['utm_source', 'utm_medium', 'utm_campaign']) {
+      if (campaign[k] && url.searchParams.get(k) !== campaign[k]) url.searchParams.set(k, campaign[k]);
+    }
+    if (a.href !== url.href) a.href = url.href;
+  };
+  const checkoutLinks = () => {
+    if (campaign) document.querySelectorAll(GUMROAD).forEach(attributeCheckout);
   };
   const rateOf = async (cur) => {
     let rate = store.get(`lp_rate_${cur}`);
@@ -63,7 +85,10 @@
   }
   localMoney();
   document.addEventListener('lp:lang', localMoney);
-  new MutationObserver(fill).observe(document.body, { childList: true, subtree: true }); // cards re-render on language change
+  checkoutLinks();
+  new MutationObserver(() => { fill(); checkoutLinks(); }).observe(document.body, {
+    childList: true, subtree: true, ...(campaign ? { attributeFilter: ['href'] } : {}),
+  });
   const page = PAGES[location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/'];
   if (page && !automated) {
     fetch('/api/visit', { method: 'POST', body: JSON.stringify({ kind: 'visit', item: page }), keepalive: true }).catch(() => {});
@@ -86,42 +111,68 @@
     document.addEventListener('lp:coverage-ready', ready);
     ready();
   }
-  // Reading time: seconds each news section fills at least half the screen (or half of itself)
-  // while the tab is visible, sent once when the page is hidden or closed.
-  const READ = { news: '#news-front', fashion: '#fashion' };
-  const seen = {}, since = {}, secs = {};
-  const tick = (k, now) => { if (since[k] != null) { secs[k] = (secs[k] || 0) + (now - since[k]); since[k] = now; } };
-  const flush = () => {
-    const now = performance.now();
-    const out = {};
-    for (const k in READ) { tick(k, now); if (secs[k] >= 1000) out[k] = Math.round(secs[k] / 1000); secs[k] = 0; }
-    if (Object.keys(out).length) send('read', undefined, out);
-  };
-  if (page === 'home' && 'IntersectionObserver' in window) {
-    const io = new IntersectionObserver((entries) => {
+  // Count time while at least half the section or half the viewport is on screen.
+  if (page === 'home' && !automated) {
+    const READ = {
+      news: '#news-front', fashion: '#fashion', gaming: '#gaming', music: '#yt-music',
+      trending: '#yt-trending', education: '#edu', food: '#food', surf: '#surfing',
+      politics: '#pol-pop', marketing: '#marketing', 'ai-builders': '#ai-builders',
+      'creator-news': '#news-wire', search: '#lps', 'global-trending': '#tr-pop',
+      'music-share': '#music-share-panel', 'video-share': '#video-share-panel', 'ad-share': '#ad-share-panel',
+      sponsor: '#ad-pop', extension: '#cp-pop', 'channel-search': '#search-pop', 'channel-report': '#search-drawer',
+    };
+    const sections = Object.entries(READ).map(([key, selector]) => ({ key, el: document.querySelector(selector), since: null, ms: 0 })).filter((s) => s.el);
+    const drawer = sections.find((s) => s.key === 'channel-report');
+    const tick = (s, now) => { if (s.since !== null) s.ms += now - s.since; };
+    const onScreen = (el) => {
+      const r = el.getBoundingClientRect();
+      const height = Math.min(innerHeight, r.bottom) - Math.max(0, r.top);
+      return r.height > 0 && r.width > 0 && r.right > 0 && r.left < innerWidth
+        && el.getAttribute('aria-hidden') !== 'true' && height >= Math.min(innerHeight, r.height) / 2;
+    };
+    let frame = null;
+    const measure = () => {
+      frame = null;
+      if (document.visibilityState !== 'visible') return;
       const now = performance.now();
-      for (const e of entries) {
-        const k = e.target.dataset.lpRead;
-        const on = e.isIntersecting && e.intersectionRect.height >= Math.min(innerHeight, e.boundingClientRect.height) / 2;
-        seen[k] = on;
-        tick(k, now);
-        since[k] = on && document.visibilityState === 'visible' ? now : null;
+      const drawerOn = drawer && onScreen(drawer.el);
+      for (const s of sections) {
+        const on = drawerOn ? s === drawer : s !== drawer && onScreen(s.el);
+        tick(s, now);
+        s.since = on ? now : null;
       }
-    }, { threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] });
-    const start = setInterval(() => {
-      for (const k in READ) {
-        const el = document.querySelector(READ[k]);
-        if (el && !el.dataset.lpRead) { el.dataset.lpRead = k; io.observe(el); }
+    };
+    const schedule = () => { if (frame === null) frame = requestAnimationFrame(measure); };
+    const flush = () => {
+      const now = performance.now(), out = {};
+      for (const s of sections) {
+        tick(s, now);
+        if (s.ms >= 1000) out[s.key] = Math.round(s.ms / 1000);
+        s.since = null;
+        s.ms = 0;
       }
-    }, 1000);
-    setTimeout(() => clearInterval(start), 20000);
+      if (Object.keys(out).length) send('read', undefined, out);
+    };
+    if ('ResizeObserver' in window) {
+      const resize = new ResizeObserver(schedule);
+      resize.observe(document.body);
+      sections.forEach(({ el }) => resize.observe(el));
+    }
+    if (drawer) new MutationObserver(schedule).observe(drawer.el, { attributeFilter: ['aria-hidden'] });
+    addEventListener('scroll', schedule, { passive: true });
+    addEventListener('resize', schedule);
+    document.addEventListener('transitionend', (e) => {
+      if (e.target.id === 'search-drawer') schedule();
+    });
     document.addEventListener('visibilitychange', () => {
-      const now = performance.now();
-      if (document.visibilityState === 'hidden') flush();
-      else for (const k in READ) since[k] = seen[k] ? now : null;
+      if (document.visibilityState === 'visible') schedule();
+      else flush();
     });
     addEventListener('pagehide', flush);
+    addEventListener('pageshow', schedule);
+    schedule();
   }
+  if (campaign) document.addEventListener('click', (e) => attributeCheckout(e.target.closest?.(GUMROAD)));
   document.addEventListener('click', (e) => {
     if (page === 'services' && e.target.closest?.('a[data-sample-download]')) send('download', 'services');
     const a = e.target.closest && e.target.closest('a[href*="gumroad.com/l/"]');
