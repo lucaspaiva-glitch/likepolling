@@ -42,7 +42,8 @@
   }
 
   try {
-    const response = await fetch('/api/v1/gaming', { signal: AbortSignal.timeout(15000) });
+    const signal = AbortSignal.timeout?.(15000);
+    const response = await fetch('/api/v1/gaming', { signal });
     if (!response.ok) throw new Error('Gaming snapshot unavailable');
     const { countries } = await response.json();
     const codes = Object.keys(countries).sort((a, b) => names.of(a).localeCompare(names.of(b), 'en'));
