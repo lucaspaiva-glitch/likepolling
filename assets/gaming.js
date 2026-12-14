@@ -44,7 +44,7 @@
   try {
     const signal = AbortSignal.timeout?.(15000);
     const response = await fetch('/api/v1/gaming', { signal });
-    if (!response.ok) throw new Error('Gaming snapshot unavailable');
+    if (!response.ok) throw new Error('Gaming Index snapshot unavailable');
     const { countries } = await response.json();
     const codes = Object.keys(countries).sort((a, b) => names.of(a).localeCompare(names.of(b), 'en'));
     for (const code of codes) select.add(new Option(names.of(code), code));
@@ -54,12 +54,12 @@
       list.replaceChildren(...rows.map(video));
       status.textContent = rows.length
         ? `YouTube Data API · ${snapshot.format(new Date(rows[0].fetched_at))} UTC`
-        : `No gaming videos in the latest snapshot for ${names.of(select.value)}.`;
+        : `No videos in the latest Gaming Index snapshot for ${names.of(select.value)}.`;
     }
     show();
     select.addEventListener('change', show);
     select.hidden = false;
   } catch {
-    status.textContent = 'Gaming videos are unavailable right now.';
+    status.textContent = 'The Gaming Index is unavailable right now.';
   }
 })();
