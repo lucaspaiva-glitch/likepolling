@@ -156,8 +156,10 @@
     @media (prefers-reduced-motion: reduce) {
       .share-bars { padding-inline-end: var(--share-inset); }
       .share-bars-motion, .share-bars-window:has(.share-bars-run) .share-bars-work { display: none; }
+      .share-bars-window { -webkit-mask-image: none; mask-image: none; }
       .share-bars-window:has(.share-bars-run) { align-self: center; }
-      .share-bars-window:has(.share-bars-run) .share-bars-top { padding: 0 16px; }
+      .share-bars-window:has(.share-bars-run) .share-bars-top { padding: 0 4px; }
+      .share-bars-tick { flex: 0 0 auto; padding-inline: 10px; }
       .share-bars-run { animation: none; }
       .share-bars-copy[aria-hidden] { display: none; }
     }
