@@ -77,7 +77,7 @@
     .share-bars-motion:active { transform: scale(.94); }
     .share-bars-motion:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
     .share-bars-motion::before, .share-bars-motion::after {
-      content: ''; position: absolute; width: 2.5px; height: 9px; border-radius: 1px; background: currentColor;
+      content: ''; position: absolute; width: 0; height: 9px; border-left: 2.5px solid currentColor; border-radius: 1px;
     }
     .share-bars-motion::before { transform: translateX(-2.5px); }
     .share-bars-motion::after { transform: translateX(2.5px); }
