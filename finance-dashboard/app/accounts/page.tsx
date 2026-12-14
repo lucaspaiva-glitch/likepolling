@@ -28,7 +28,7 @@ function costOf(a: MasterKeyAccount, lp: LikePollingSummary): Cost {
 }
 
 const pill = (ok: boolean) =>
-  `inline-block rounded-full px-2 py-0.5 text-xs font-medium ${ok ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`;
+  `inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${ok ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`;
 
 export default async function AccountsPage() {
   const { likePolling } = await getDashboardData();

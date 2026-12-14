@@ -104,7 +104,7 @@ export const masterKeyAccounts: MasterKeyAccount[] = [
     use: "Receives Gumroad payouts",
     owner: "unknown",
     type: "Not verified",
-    costNote: "No monthly bill.",
+    costNote: "No bill in Vault.",
     recovery: NOT_RECORDED,
     handover: "Needs doc",
   },
@@ -129,7 +129,7 @@ export const masterKeyAccounts: MasterKeyAccount[] = [
 ];
 
 export const OWNER_LABEL: Record<Owner, string> = {
-  company: "Company email (@likepolling.com)",
+  company: "Company (@likepolling.com)",
   personal: "Needs company email",
   unknown: "Not verified",
 };
