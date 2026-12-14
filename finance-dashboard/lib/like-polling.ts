@@ -35,7 +35,7 @@ export function likePollingVendor(payee: string | null, descriptor: string | nul
 const FIXED_PLANS: Record<string, number> = { Supabase: 25 };
 // Flat subscriptions the user confirmed; past top-ups shouldn't raise the plan.
 const SUBSCRIPTIONS: Record<string, number> = { "Devin (Cognition)": 200 };
-const ONE_OFF = new Set(["Chrome Web Store", "Domain"]);
+export const ONE_OFF = new Set(["Chrome Web Store", "Domain"]);
 
 export interface LikePollingPlan {
   basis: string; // the last full month the amounts come from (YYYY-MM)
@@ -75,6 +75,7 @@ export interface LikePollingSummary {
   since: string | null;
   today: string;
   vendors: Array<{ name: string; total: number }>;
+  thisMonth: Array<{ name: string; total: number }>; // costs by vendor in today's month
   daily: Array<{ date: string; spent: number }>;
   revenue: number;
   months: Array<{ month: string; costs: number; revenue: number }>; // newest first
@@ -86,11 +87,13 @@ export interface LikePollingSummary {
 export function likePollingSummary(txs: Transaction[], vendorOf: Map<string, string>, today: string): LikePollingSummary {
   const rows = txs.filter((t) => t.category === LIKE_POLLING_CATEGORY).sort((a, b) => a.date.localeCompare(b.date));
   const vendors = new Map<string, number>();
+  const thisMonth = new Map<string, number>();
   const daily = new Map<string, number>();
   for (const t of rows) {
     const spent = -t.amount; // refunds (positive amounts) reduce the total
     const name = vendorOf.get(t.id) ?? t.payee ?? "Other";
     vendors.set(name, (vendors.get(name) ?? 0) + spent);
+    if (t.date.startsWith(today.slice(0, 7))) thisMonth.set(name, (thisMonth.get(name) ?? 0) + spent);
     daily.set(t.date, (daily.get(t.date) ?? 0) + spent);
   }
   const months = new Map<string, { costs: number; revenue: number }>();
@@ -109,6 +112,7 @@ export function likePollingSummary(txs: Transaction[], vendorOf: Map<string, str
     since: rows[0]?.date ?? null,
     today,
     vendors: list,
+    thisMonth: Array.from(thisMonth, ([name, total]) => ({ name, total: Math.round(total * 100) / 100 })),
     daily: Array.from(daily, ([date, spent]) => ({ date, spent: Math.round(spent * 100) / 100 })),
     revenue,
     months: Array.from(months, ([month, m]) => ({ month, ...m })).sort((a, b) => b.month.localeCompare(a.month)),
