@@ -18,12 +18,12 @@ const find = (list: Array<{ name: string }>, vendor: string) => list.find((v) =>
 
 function costOf(a: MasterKeyAccount, lp: LikePollingSummary): Cost {
   if (!a.vaultVendor) return { main: a.costNote?.startsWith("No monthly") ? "No monthly bill" : "Unknown", detail: a.costNote ?? "Not in Vault.", verified: false };
-  const allTime = find(lp.vendors, a.vaultVendor) as { total: number } | undefined;
+  const last12 = find(lp.vendors, a.vaultVendor) as { total: number } | undefined;
   const month = (find(lp.thisMonth, a.vaultVendor) as { total: number } | undefined)?.total ?? 0;
   const plan = find(lp.plan.vendors, a.vaultVendor) as { monthly: number } | undefined;
-  if (!allTime) return { main: "Unknown", detail: "No charges in Vault yet.", verified: false };
-  if (ONE_OFF.has(a.vaultVendor)) return { main: "Not monthly", detail: `One-off or yearly · ${fmtUsd2(allTime.total)} all-time in Vault`, verified: true };
   if (plan) return { main: `${fmtUsd2(plan.monthly)}/mo`, detail: `Vault monthly plan · ${fmtUsd2(month)} billed this month`, verified: true };
+  if (!last12) return { main: "Unknown", detail: "No charges in Vault yet.", verified: false };
+  if (ONE_OFF.has(a.vaultVendor)) return { main: "Not monthly", detail: `One-off or yearly · ${fmtUsd2(last12.total)} all-time in Vault`, verified: true };
   return { main: fmtUsd2(month), detail: "Billed this month in Vault · no fixed plan", verified: true };
 }
 
