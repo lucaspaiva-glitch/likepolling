@@ -78,3 +78,26 @@ test('counts visible section dwell but not below-threshold, hidden, or backgroun
     ['/api/visit', { kind: 'read', seconds: { gaming: 1, politics: 2 } }],
   ]);
 });
+
+test('counts only the channel report while its drawer covers visible homepage sections', () => {
+  const rect = { top: 0, bottom: 700, height: 700, width: 400, right: 400, left: 0 };
+  let open = false;
+  const home = runPage('/', new Map(), {
+    '#gaming': { getBoundingClientRect: () => rect, getAttribute: () => null },
+    '#search-drawer': { getBoundingClientRect: () => rect, getAttribute: () => String(!open) },
+  });
+  home.frame();
+  home.at(1000);
+  open = true;
+  home.observers[1]();
+  home.frame();
+  home.at(4000);
+  open = false;
+  home.observers[1]();
+  home.frame();
+  home.at(5000);
+  home.winEvents.pagehide();
+  assert.deepEqual(home.events.filter(([, b]) => b.kind === 'read'), [
+    ['/api/visit', { kind: 'read', seconds: { gaming: 2, 'channel-report': 3 } }],
+  ]);
+});

@@ -122,17 +122,22 @@
       sponsor: '#ad-pop', extension: '#cp-pop', 'channel-search': '#search-pop', 'channel-report': '#search-drawer',
     };
     const sections = Object.entries(READ).map(([key, selector]) => ({ key, el: document.querySelector(selector), since: null, ms: 0 })).filter((s) => s.el);
+    const drawer = sections.find((s) => s.key === 'channel-report');
     const tick = (s, now) => { if (s.since !== null) s.ms += now - s.since; };
+    const onScreen = (el) => {
+      const r = el.getBoundingClientRect();
+      const height = Math.min(innerHeight, r.bottom) - Math.max(0, r.top);
+      return r.height > 0 && r.width > 0 && r.right > 0 && r.left < innerWidth
+        && el.getAttribute('aria-hidden') !== 'true' && height >= Math.min(innerHeight, r.height) / 2;
+    };
     let frame = null;
     const measure = () => {
       frame = null;
       if (document.visibilityState !== 'visible') return;
       const now = performance.now();
+      const drawerOn = drawer && onScreen(drawer.el);
       for (const s of sections) {
-        const r = s.el.getBoundingClientRect();
-        const height = Math.min(innerHeight, r.bottom) - Math.max(0, r.top);
-        const on = r.height > 0 && r.width > 0 && r.right > 0 && r.left < innerWidth
-          && s.el.getAttribute('aria-hidden') !== 'true' && height >= Math.min(innerHeight, r.height) / 2;
+        const on = drawerOn ? s === drawer : s !== drawer && onScreen(s.el);
         tick(s, now);
         s.since = on ? now : null;
       }
@@ -153,6 +158,7 @@
       resize.observe(document.body);
       sections.forEach(({ el }) => resize.observe(el));
     }
+    if (drawer) new MutationObserver(schedule).observe(drawer.el, { attributeFilter: ['aria-hidden'] });
     addEventListener('scroll', schedule, { passive: true });
     addEventListener('resize', schedule);
     document.addEventListener('transitionend', (e) => {
