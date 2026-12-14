@@ -23,8 +23,8 @@
     root.toggleAttribute('data-paused', paused);
     updateMotion();
   });
-  const strings = new Map(['music-share-title', 'music-share-source', 'video-share-title', 'video-share-source',
-    'ad-share-title', 'ad-share-source', 'ad-share-scope', 'music-share-tag', 'video-share-tag', 'ad-share-tag'].map((id) => {
+  const strings = new Map(['music-share-source', 'video-share-source', 'ad-share-source', 'ad-share-scope',
+    'music-share-tag', 'video-share-tag', 'ad-share-tag'].map((id) => {
     const el = document.getElementById(id);
     return [el, el.textContent];
   }));
@@ -35,7 +35,11 @@
     return el;
   };
 
-  let selected, hovered;
+  let selected, hovered, hoveredTick;
+  function dismissTick() {
+    if (hoveredTick) hoveredTick.hidden = true;
+    hoveredTick = null;
+  }
   function dismiss() {
     selected?.hide();
     selected = null;
@@ -48,8 +52,9 @@
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
-      const hadDetail = selected || hovered;
+      const hadDetail = selected || hovered || hoveredTick;
       dismiss();
+      dismissTick();
       hovered?.hide();
       hovered = null;
       if (!hadDetail) {
@@ -71,6 +76,7 @@
     const panel = document.getElementById(`${prefix}-panel`);
     const top = document.getElementById(`${prefix}-top`);
     const hover = document.getElementById(`${prefix}-hover`);
+    if (hoveredTick === hover) dismissTick();
     hover.hidden = true;
     top.replaceChildren();
     output.replaceChildren(track);
@@ -114,15 +120,19 @@
         const tick = element('span', 'share-bars-tick');
         tick.append(element('span', '', translated), ' ', element('b', '', percentage));
         tick.addEventListener('pointerenter', (event) => {
-          if (event.pointerType !== 'mouse' || panel.open) return;
+          if (event.pointerType !== 'mouse') return;
+          dismissTick();
           const source = document.getElementById(`${prefix}-source`).textContent;
           hover.textContent = `${translated}: ${amount} · ${source}${prefix === 'ad-share' ? adYear.textContent : ''}`;
           hover.hidden = false;
+          hoveredTick = hover;
         });
-        tick.addEventListener('pointerleave', () => { hover.hidden = true; });
+        tick.addEventListener('pointerleave', () => {
+          if (hoveredTick === hover) dismissTick();
+        });
         tick.addEventListener('click', (event) => {
           event.preventDefault();
-          hover.hidden = true;
+          dismissTick();
           panel.open = true;
           toggle();
         });

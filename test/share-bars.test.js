@@ -139,6 +139,55 @@ test('resolves exact artist matches from P136, caches them, and retries lookup e
   assert.deepEqual(calls, ['Error']);
 });
 
+test('uses credited names, matching channel IDs and sourced genre metadata without guessing', async () => {
+  const claim = (value) => ({ mainsnak: { datavalue: { value } } });
+  const idClaim = (id) => claim({ id });
+  const act = (kind, genre, youtube) => ({
+    claims: {
+      P31: [idClaim(kind)],
+      ...(genre ? { P136: [idClaim(genre)] } : {}),
+      ...(youtube ? { P2397: [claim(youtube)] } : {}),
+    },
+  });
+  const names = {
+    'Jamie Miller': ['Q1'], Ferrugem: ['Q2', 'Q3'], Artist: ['Q4', 'Q5'],
+    'Krept & Konan': ['Q6'], Solo: ['Q7'], 'Solo & Same': [],
+    Same: ['Q8'], 'Solo & Different': [], Different: ['Q9'],
+  };
+  const source = {
+    Q1: act('Q5', 'Q10'), Q2: act('Q11424', 'Q11'), Q3: act('Q5', 'Q12'),
+    Q4: act('Q5', 'Q11', 'other-channel'), Q5: act('Q5', 'Q12', 'matching-channel'),
+    Q6: { ...act('Q215380'), descriptions: { en: { value: 'British hip hop duo' } } },
+    Q7: act('Q5', 'Q10'), Q8: act('Q5', 'Q10'), Q9: act('Q5', 'Q12'),
+  };
+  const labels = { Q10: 'pop music', Q11: 'drama', Q12: 'samba' };
+  const lookup = async (url) => {
+    const p = new URL(url).searchParams;
+    const name = p.get('search');
+    if (name) return json({ search: (names[name] || []).map((id) => ({ id, match: { text: name } })) });
+    return json({ entities: Object.fromEntries(p.get('ids').split('|').map((id) => [
+      id, labels[id] ? { labels: { en: { value: labels[id] } } } : source[id],
+    ])) });
+  };
+  const { body } = await run(createHandler({ env: {}, genres: (rows) => resolveGenres(rows, { fetch: lookup, cache: new Map() }),
+    fetch: async (url) => url.includes('youtube_trending') ? json([{ category_id: '10' }]) : json([
+      { channel_title: 'JamieMillerVEVO', title: 'Jamie Miller - Babydoll (Official Music Video)', genre: 'Unknown' },
+      { channel_title: 'Ferrugem', title: 'Ferrugem - Você Me Vira A Cabeça' },
+      { channel_title: 'Artist', channel_id: 'matching-channel' },
+      { channel_title: 'Artist' },
+      { channel_title: 'Krept & Konan' },
+      { channel_title: 'Solo & Same' },
+      { channel_title: 'Solo & Different' },
+      { channel_title: 'Label', title: 'Unknown performer - New song' },
+      { channel_title: 'Not needed', genre: 'reggaeton' },
+    ]),
+  }), 'US');
+  assert.deepEqual(body.music, [
+    { label: 'Unknown', count: 3 }, { label: 'Pop Music', count: 2 }, { label: 'Samba', count: 2 },
+    { label: 'Hip-Hop', count: 1 }, { label: 'Reggaeton', count: 1 },
+  ]);
+});
+
 async function renderBars(charts, ads, i18n = {}) {
   class Element extends EventTarget {
     children = [];
@@ -187,8 +236,13 @@ test('renders percentages and reveals count or spending details on tap and hover
   assert.match(get('music-share-hover').textContent, /Hip-Hop: 35 de 50 músicas/);
   lead.dispatchEvent(new Event('pointerleave'));
   assert.equal(get('music-share-hover').hidden, true);
+  lead.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'touch' }));
+  assert.equal(get('music-share-hover').hidden, true);
   lead.dispatchEvent(new Event('click'));
   assert.equal(get('music-share-panel').open, true);
+  lead.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }));
+  assert.equal(get('music-share-hover').hidden, false);
+  lead.dispatchEvent(new Event('pointerleave'));
   const [, musicLegend] = get('music-share-result').children;
   const [, leadDetail] = musicLegend.children[1].children;
   assert.equal(leadDetail.hidden, false);
