@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHandler, parseChannelRef, chartRow } = require('../api/v1');
+const { MAIN } = require('../lib/countries');
 
 const NOW = Date.parse('2026-10-20T22:00:00Z');
 const env = { SUPABASE_URL: 'https://db.example', SUPABASE_KEY: 'k' };
@@ -112,6 +113,19 @@ test('trending: validates the country and flags the fastest video', async () => 
   assert.equal(res.body.country, 'BR');
   assert.equal(res.body.fastest_video_id, 'fast');
   assert.equal((await run({ route: 'trending', country: 'XX' }, { fetch: mockFetch({}) })).statusCode, 400);
+});
+
+test('gaming: reads only saved Gaming rows in chart order and preserves YouTube stats', async () => {
+  const first = { rank: 3, video_id: 'game', title: 'Gaming video', channel_title: 'Channel', view_count: 1234, fetched_at: '2026-10-20T21:00:00Z' };
+  const rows = Array.from({ length: 7 }, (_, i) => ({ country_code: 'BR', ...first, rank: first.rank + i }));
+  const fetch = mockFetch({ youtube_trending: [...rows, { country_code: 'XX', ...first }] });
+  const res = await run({ route: 'gaming' }, { fetch });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(fetch.calls, [`youtube_trending?select=country_code,rank,video_id,title,channel_title,view_count,fetched_at&category_id=eq.20&country_code=in.(${MAIN.join(',')})&order=country_code.asc,rank.asc&limit=700`]);
+  assert.deepEqual(Object.keys(res.body.countries), MAIN);
+  assert.deepEqual(res.body.countries.BR[0], first);
+  assert.deepEqual(res.body.countries.BR.map((item) => item.rank), [3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(res.body.countries.US, []);
 });
 
 test('worldwide: counts countries per video across pages', async () => {
