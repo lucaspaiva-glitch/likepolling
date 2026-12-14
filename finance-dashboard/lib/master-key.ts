@@ -1,0 +1,135 @@
+// Like Polling's "master key" checklist for a future sale: one row per account.
+// Metadata only. Never put a password, API key, token, 2FA seed or recovery code in this file:
+// `recovery` names WHERE the codes are kept, never the codes themselves.
+
+export type Owner = "company" | "personal" | "unknown";
+export type AccountType = "Team" | "Personal" | "Not verified";
+export type Handover = "Ready" | "Needs doc";
+
+export interface MasterKeyAccount {
+  service: string;
+  use: string;
+  owner: Owner;
+  type: AccountType;
+  note?: string;
+  vaultVendor?: string; // Like Polling vendor name in Vault, to read its real costs
+  costNote?: string; // when Vault has no charges for this account
+  recovery: string; // location label only, e.g. "Password manager" or "Not recorded yet"
+  handover: Handover;
+}
+
+export const NOT_RECORDED = "Not recorded yet";
+
+export const masterKeyAccounts: MasterKeyAccount[] = [
+  {
+    service: "GitHub",
+    use: "Site code, Vault code and scheduled jobs",
+    owner: "unknown",
+    type: "Personal",
+    note: "Repo sits on a personal user account, not an organization.",
+    vaultVendor: "GitHub",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+  {
+    service: "Vercel",
+    use: "Hosts likepolling.com and Vault",
+    owner: "company",
+    type: "Team",
+    note: "Team “like-polling”, Pro plan. Vault is hosted in the same team.",
+    vaultVendor: "Vercel",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+  {
+    service: "Supabase",
+    use: "Like Polling database",
+    owner: "unknown",
+    type: "Team",
+    note: "Organization “Like Polling”, Pro plan.",
+    vaultVendor: "Supabase",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+  {
+    service: "Gumroad",
+    use: "Sells reports and ad spots",
+    owner: "company",
+    type: "Personal",
+    note: "Single creator account; Gumroad has no team accounts.",
+    costNote: "No monthly bill; Gumroad keeps its fees from each sale.",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+  {
+    service: "Google Cloud / Gemini",
+    use: "Gemini and YouTube API keys",
+    owner: "unknown",
+    type: "Not verified",
+    vaultVendor: "Google Cloud",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+  {
+    service: "Devin",
+    use: "Runs Arnold, Walt and site work",
+    owner: "unknown",
+    type: "Not verified",
+    vaultVendor: "Devin (Cognition)",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+  {
+    service: "Domain registrar",
+    use: "likepolling.com",
+    owner: "unknown",
+    type: "Not verified",
+    note: "Squarespace Domains; renews Apr 28, 2027.",
+    vaultVendor: "Domain",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+  {
+    service: "Company email",
+    use: "@likepolling.com mailboxes",
+    owner: "unknown",
+    type: "Not verified",
+    note: "Mail runs on Google servers (Google Workspace).",
+    costNote: "No bill matched in Vault.",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+  {
+    service: "PayPal",
+    use: "Receives Gumroad payouts",
+    owner: "unknown",
+    type: "Not verified",
+    costNote: "No bill in Vault.",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+  {
+    service: "Chrome Web Store",
+    use: "Developer account for the Chrome extension",
+    owner: "unknown",
+    type: "Not verified",
+    vaultVendor: "Chrome Web Store",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+  {
+    service: "Poke",
+    use: "Billed to Like Polling in Vault",
+    owner: "unknown",
+    type: "Not verified",
+    vaultVendor: "Poke",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+];
+
+export const OWNER_LABEL: Record<Owner, string> = {
+  company: "Company (@likepolling.com)",
+  personal: "Needs company email",
+  unknown: "Not verified",
+};

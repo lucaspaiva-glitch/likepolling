@@ -3,6 +3,7 @@ import Link from "next/link";
 const pages = [
   { label: "Dashboard", href: "/" },
   { label: "Agenda", href: "/agenda" },
+  { label: "Accounts", href: "/accounts" },
 ] as const;
 
 export default function VaultNav({ current }: { current: (typeof pages)[number]["href"] }) {
