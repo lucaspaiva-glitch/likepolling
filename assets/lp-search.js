@@ -1,4 +1,4 @@
-// Homepage search bar (Google suggestions) and the search pages at /s/<sample> or /s?q=<name>.
+// Homepage search bar (Google suggestions) and the search pages at /s/<sample> or /s?find=<name>.
 // Samples are fully unlocked: their full history is the existing report (report.html?embed=1 in an iframe).
 (() => {
   const SAMPLES = {
@@ -9,9 +9,9 @@
     chatgpt: { name: 'ChatGPT', cat: 'ai' },
   };
   const CATS = {
-    person: { label: 'Person', color: '#b0000e', buy: 'https://lucaspoll.gumroad.com/l/ijixxs' },
-    brand: { label: 'Brand', color: '#141414', buy: 'https://lucaspoll.gumroad.com/l/linzh' },
-    country: { label: 'Country', color: '#009c3b', buy: 'https://lucaspoll.gumroad.com/l/udjsyu' },
+    person: { label: 'Person', color: '#b0000e', buy: 'https://lucaspoll.gumroad.com/l/ijixxs', price: 7 },
+    brand: { label: 'Brand', color: '#141414', buy: 'https://lucaspoll.gumroad.com/l/linzh', price: 9 },
+    country: { label: 'Country', color: '#009c3b', buy: 'https://lucaspoll.gumroad.com/l/udjsyu', price: 7 },
     sport: { label: 'Sport', color: '#0a7a3d', buy: '' },
     ai: { label: 'AI', color: '#10a37f', buy: '' },
     topic: { label: 'Topic', color: '#3a4a66', buy: '' },
@@ -111,7 +111,7 @@
       const cat = sample.cat;
       const who = sample.name;
       const [head, attn] = profile(data, cat);
-      page.innerHTML = `<section class="lps-card" style="--cat:${CATS[cat].color}">${head}</section>${statsHtml(data.key_stats, CATS[cat], who)}${attn ? `<section class="lps-card lps-attn" style="--cat:${CATS[cat].color}">${attn}</section>` : ''}
+      page.innerHTML = `<section class="lps-card" style="--cat:${CATS[cat].color}">${head}</section>${statsHtml(data.key_stats, CATS[cat], who, true)}${attn ? `<section class="lps-card lps-attn" style="--cat:${CATS[cat].color}">${attn}</section>` : ''}
         <section class="lps-card" id="lps-hist" style="--cat:${CATS[cat].color}"><h2>Full history</h2><p class="lps-sub">Graphs since 2017, saved snapshots and every number, ready to download. Unlocked in this free sample.</p>
         <div class="lps-acts lps-dl"><button type="button" data-act="pdf"><b>↓ Graphs</b><small>PDF</small></button><button type="button" data-act="pptx"><b>↓ Presentation</b><small>PowerPoint · Keynote · Google Slides</small></button><button type="button" data-act="xlsx"><b>↓ Excel</b><small>Excel · Google Sheets · Numbers</small></button></div>
         <p class="lps-dlerr" role="status" hidden>Couldn’t make the file. Please try again.</p>
@@ -143,30 +143,19 @@
   }
 
   const dayLabel = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  const DATE_PARTS = { month: { month: 'short' }, year: { month: 'short', year: 'numeric' }, day: { day: 'numeric', month: 'short' } };
-  const dateText = (date, format) => {
+  const dateText = (date) => {
     const i18n = window.LP_I18N;
     const locale = i18n && i18n.lang !== 'en' ? i18n.locale() : 'en-GB';
-    return new Date(`${date}${format === 'day' ? '' : '-01'}T00:00:00Z`).toLocaleDateString(locale, { ...DATE_PARTS[format], timeZone: 'UTC' });
+    return new Date(`${date}T00:00:00Z`).toLocaleDateString(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
   };
-  const chartDate = (date, format) => `<time datetime="${esc(date)}" data-lps-date="${format}" data-no-i18n>${esc(dateText(date, format))}</time>`;
-  const chartTip = (month, score) => `${chartDate(month, 'year')}: <span data-no-i18n>${esc(score)}</span> of 100`;
+  const searchDate = (date) => `<time datetime="${esc(date)}" data-lps-date data-no-i18n>${esc(dateText(date))}</time>`;
   document.addEventListener('lp:lang', () => {
     page.querySelectorAll('[data-lps-date]').forEach((el) => {
-      el.textContent = dateText(el.dateTime, el.dataset.lpsDate);
+      el.textContent = dateText(el.dateTime);
     });
   });
   const langName = (l) => { try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(l); } catch { return l; } };
-  const bars = (rows, label, value, suffix, flag) => `<ul class="lps-bars">${rows.map((r) => `<li>${flag ? `<img src="/assets/flags/${r.code.toLowerCase()}.svg" alt="" width="18" height="13" onerror="this.remove()">` : ''}<span${flag ? '' : ' data-no-i18n'}>${esc(label(r))}</span><i><b style="--w:${Math.max(3, value(r))}%"></b></i><em data-no-i18n>${value(r)}${suffix}</em></li>`).join('')}</ul>`;
-  function chart(months, name, extra, countryAttr) {
-    if (months.length < 3) return '';
-    const max = Math.max(...months.map((m) => m.value)) || 1;
-    const top = months.reduce((b, m) => (m.value > b.value ? m : b), months[0]);
-    return `<section class="lps-card lps-chart"><h2${countryAttr}>Is ${esc(name)} searched more?</h2>
-      <p class="lps-sub">Google searches worldwide, month by month. 100 = the busiest week. Most searched in <b>${chartDate(top.month, 'year')}</b>. Tap a month.</p>${extra}
-      <div class="lps-cols" role="list">${months.map((m) => `<button type="button" role="listitem" class="${m === top ? 'top' : ''}" data-month="${esc(m.month)}" data-score="${esc(m.value)}" style="--h:${Math.max(2, Math.round((m.value / max) * 100))}%"><i></i><span class="lps-month-name">${chartDate(m.month, 'month')}</span><span class="lps-month-number" aria-hidden="true">${Number(m.month.slice(-2))}</span></button>`).join('')}</div>
-      <p class="lps-tip" aria-live="polite">${chartTip(top.month, top.value)}</p></section>`;
-  }
+  const countryRanks = (rows) => `<ul class="lps-ranks">${rows.map((r) => `<li><img src="/assets/flags/${esc(r.code.toLowerCase())}.svg" alt="" width="18" height="13" onerror="this.remove()"><span>${esc(r.name)}</span><b data-no-i18n>${esc(r.value)}</b></li>`).join('')}</ul>`;
   // Real numbers from official or first-party sources (World Bank, SEC, Yahoo Finance, Deezer, TheSportsDB, TSE).
   const money = (v) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e12 ? `${sg}$${(a / 1e12).toFixed(2)}T` : a >= 1e9 ? `${sg}$${(a / 1e9).toFixed(1)}B` : a >= 1e6 ? `${sg}$${(a / 1e6).toFixed(1)}M` : `${sg}$${num(Math.round(a))}`; };
   function statValue(t, kind) {
@@ -179,14 +168,14 @@
   }
   const STAT_TITLE = { country: (n) => `${n}’s economy in numbers`, company: (n) => `${n} in numbers`,
     music: (n) => `${n}’s music in numbers`, club: (n) => `${n} on the pitch`, election: () => 'Who won the 2022 runoff?' };
-  function statsHtml(k, c, name) {
+  function statsHtml(k, c, name, showCharts = false) {
     if (!k || !k.tiles || !k.tiles.length) return '';
     const n = esc(name);
     const sources = (k.sources || [{ name: k.source, link: k.link }]).map((x) => `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.name)} ↗</a>`).join(' · ');
     const tiles = `<dl class="lps-fgrid lps-kgrid">${k.tiles.map((t) => `<div><dt>${esc(t.label)}</dt><dd data-no-i18n>${statValue(t, k.kind)}</dd>${t.year || t.note || t.change != null ? `<small><span data-no-i18n>${[t.year, t.note].filter(Boolean).map(esc).join(' · ')}</span>${t.change != null ? ` <em class="${t.change >= 0 ? 'up' : 'down'}"><span data-no-i18n>${t.change >= 0 ? '▲' : '▼'} ${Math.abs(t.change)}%</span> ${esc(t.change_label || 'vs year before')}</em>` : ''}</small>` : ''}</div>`).join('')}</dl>`;
-    const sp = k.split ? (() => { const tot = k.split.a.votes + k.split.b.votes, a = Math.round((k.split.a.votes / tot) * 1000) / 10;
+    const sp = showCharts && k.split ? (() => { const tot = k.split.a.votes + k.split.b.votes, a = Math.round((k.split.a.votes / tot) * 1000) / 10;
       return `<div class="lps-split" role="img" aria-label="${esc(k.split.a.name)} ${a}%, ${esc(k.split.b.name)} ${Math.round((100 - a) * 10) / 10}%"><i style="--w:${a}%"><span data-no-i18n>${esc(k.split.a.name)} ${a}%</span></i><b><span data-no-i18n>${esc(k.split.b.name)} ${Math.round((100 - a) * 10) / 10}%</span></b></div><p class="lps-sub">${esc(k.split.label)}. ${esc(k.note || '')}</p>`; })() : '';
-    const pts = k.series && k.series.points || [];
+    const pts = showCharts && k.series && k.series.points || [];
     const max = Math.max(...pts.map((p) => Math.abs(p.y))) || 1;
     const fmt = (y) => (k.series.unit === 'usd' ? money(y) : k.series.unit === 'pct' ? `${y}%` : statValue({ unit: 'price', value: y, currency: k.series.currency }));
     const series = pts.length >= 3 ? `<h3>${esc(k.series.label)}</h3><div class="lps-cols lps-kcols" role="list">${pts.map((p) => `<button type="button" role="listitem" class="${p.y < 0 ? 'neg' : ''}" data-tip="${esc(p.x)}: ${esc(fmt(p.y))}" style="--h:${Math.max(2, Math.round((Math.abs(p.y) / max) * 100))}%"><i></i><span data-no-i18n>’${esc(String(p.x).slice(-2))}</span></button>`).join('')}</div>
@@ -203,20 +192,21 @@
   const signed = (p) => `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p)}%`;
   const searchStats = (g, world) => `<div class="lps-stats three">${[
     g && g.change_pct != null ? stat(signed(g.change_pct), 'Google searches, last 4 weeks vs the 4 before') : '',
-    g && g.yoy_pct != null ? stat(signed(g.yoy_pct), 'Google searches vs the same weeks last year') : g && g.peak ? stat(chartDate(g.peak.day, 'day'), g.peak.times >= 1.5 ? `its busiest week of the year: ${g.peak.times}× a normal week` : 'its busiest week of the year') : '',
+    g && g.yoy_pct != null ? stat(signed(g.yoy_pct), 'Google searches vs the same weeks last year') : g && g.peak ? stat(searchDate(g.peak.day), g.peak.times >= 1.5 ? `its busiest week of the year: ${g.peak.times}× a normal week` : 'its busiest week of the year') : '',
     world && world[0] ? `<div class="lps-stat"><b class="txt">${esc(world[0].name)}</b><span>searches for it most, for its size</span></div>` : '',
   ].join('')}</div>`;
   function freeHtml(a, c) {
     const name = a.name;
     const countryAttr = a.cat === 'country' ? ' data-i18n-country' : '';
     const img = a.country ? `<img class="lps-av flag" src="/assets/flags/${a.country.toLowerCase()}.svg" alt="" onerror="this.remove()">` : a.image ? `<img class="lps-av" src="${esc(a.image)}" alt="">` : `<span class="lps-av lps-mono" aria-hidden="true">${esc(name[0] || '?')}</span>`;
-    const g = a.searches;
-    const where = a.world && a.world.length >= 2 ? `<section class="lps-card"><h2${countryAttr}>Where do people search for ${esc(name)}?</h2><p class="lps-sub">Google searches by country, last 12 months. 100 = the country that searches it most for its size.</p>${bars(a.world, (r) => r.name, (r) => r.value, '', true)}</section>` : '';
+    const stats = searchStats(a.searches, a.world);
+    const attention = /<b/.test(stats) ? `<section class="lps-card lps-attn" style="--cat:${c.color}"><h2${countryAttr}>Is ${esc(name)} searched more?</h2>${stats}</section>` : '';
+    const where = a.world && a.world.length >= 2 ? `<section class="lps-card"><h2${countryAttr}>Where do people search for ${esc(name)}?</h2><p class="lps-sub">Google searches by country, last 12 months. 100 = the country that searches it most for its size.</p>${countryRanks(a.world)}</section>` : '';
     const news = a.headlines && a.headlines.length ? `<section class="lps-card"><h2>What’s in the news?</h2><p class="lps-sub"${countryAttr}>The latest headlines that name ${esc(name)} (Google News).</p>
       <ul class="lps-news" data-no-i18n>${a.headlines.map((h) => `<li><a href="${esc(h.link)}" target="_blank" rel="noopener"><b>${esc(h.title)}</b><span>${esc(h.source)}${h.day ? ` · ${dayLabel(h.day)}` : ''}</span></a></li>`).join('')}</ul></section>` : '';
     const headCard = `<section class="lps-card" style="--cat:${c.color}"><div class="lps-prof">${img}<div class="lps-who"><div class="lps-tags"><span class="lps-tag">${c.label}</span></div><h1${a.cat === 'country' ? '' : ' data-no-i18n'}>${esc(name)}</h1><p data-no-i18n>${esc(a.description)}</p>${a.website ? `<p class="lps-site"><a href="${esc(a.website)}" target="_blank" rel="noopener">Official website ↗</a></p>` : ''}</div></div></section>`;
     return `${headCard}
-      ${statsHtml(a.key_stats, c, name)}${g ? chart(g.months || [], name, searchStats(g, a.world), countryAttr) : ''}${where}${news}`;
+      ${statsHtml(a.key_stats, c, name)}${attention}${where}${news}`;
   }
   // Numbers count up, bars grow, months answer a tap: small touches so the page feels alive (off with reduced motion).
   function liven() {
@@ -234,9 +224,7 @@
       const show = () => {
         box.querySelectorAll('.lps-cols button.on').forEach((x) => x.classList.remove('on'));
         b.classList.add('on');
-        if (!tip) return;
-        if (b.dataset.month) tip.innerHTML = chartTip(b.dataset.month, b.dataset.score);
-        else tip.textContent = b.dataset.tip;
+        if (tip) tip.textContent = b.dataset.tip;
       };
       b.addEventListener('click', show); b.addEventListener('pointerenter', show); b.addEventListener('focus', show);
     });
@@ -251,7 +239,7 @@
       const c = CATS[a.cat] || CATS.topic;
       const name = a.name;
       setTitle(name, a.cat);
-      const buy = c.buy ? `<div class="lps-acts"><a href="${c.buy}" target="_blank" rel="noopener">Get the full history · €4</a></div>
+      const buy = c.buy ? `<div class="lps-acts"><a href="${c.buy}" target="_blank" rel="noopener">Get the full history · €${c.price}</a></div>
         <form action="/report"><label class="lps-vh" for="lps-key">License key</label><input id="lps-key" placeholder="Paste your key" autocomplete="off" spellcheck="false" required><button type="submit">Open</button></form>`
         : '<p>Full history for this kind of search is coming soon. Meanwhile, try the free samples above.</p>';
       page.innerHTML = `${freeHtml(a, c)}
