@@ -14,6 +14,8 @@ function loadPreview(lang, textNodes = []) {
   const listeners = {};
   const nodes = Object.fromEntries(['preview', 'pv-pdf', 'pv-tag', 'pv-title', 'pv-nl', 'pv-rank-l',
     'pv-take', 'pv-kpis', 'pv-chart', 'pv-rank'].map((id) => [id, {}]));
+  nodes.preview.setAttribute = (name, value) => { nodes.preview[name] = value; };
+  const switcher = { setAttribute(name, value) { this[name] = value; }, addEventListener() {}, querySelectorAll: () => [] };
   const window = {};
   let respond;
   const request = new Promise((resolve) => { respond = resolve; });
@@ -24,7 +26,7 @@ function loadPreview(lang, textNodes = []) {
       body: { nodeType: 1, closest: () => null, hasAttribute: () => false },
       head: { appendChild() {} },
       documentElement: {},
-      createElement: () => ({ setAttribute() {}, addEventListener() {}, querySelectorAll: () => [] }),
+      createElement: (tag) => tag === 'div' ? switcher : {},
       createTreeWalker: () => { let i = 0; return { nextNode: () => textNodes[i++] ?? null }; },
       querySelector: () => null,
       getElementById: (id) => nodes[id],
@@ -44,7 +46,8 @@ function loadPreview(lang, textNodes = []) {
     },
   };
   for (const script of scripts) runInNewContext(script, context);
-  return { nodes, respond, setLang: window.LP_I18N.setLang };
+  const languages = [...switcher.innerHTML.matchAll(/data-lang="([^"]+)"/g)].map(([, code]) => code);
+  return { nodes, respond, switcher, languages, t: window.LP_I18N.t, setLang: window.LP_I18N.setLang };
 }
 
 function sample(news) {
@@ -92,20 +95,55 @@ test('reports and CSV packs show launch prices and link to the four new checkout
   }
 });
 
-test('the CSV badge and weekly ad cadence localize without changing the PDF badge', () => {
+test('both free-sample badges and the weekly ad cadence localize', () => {
   const csv = services.match(/<span class="tag">([^<]+)<\/span><h2 id="datasets-title">/)[1];
   const cadence = services.match(/<h2 id="ad-title">[^<]+<\/h2><p><strong>€20<\/strong> \/ <span>([^<]+)<\/span>/)[1];
-  const pdf = services.match(/<span class="tag" data-no-i18n>([^<]+)<\/span>\s*<h2>Brazil vs Portugal PDF/)[1];
-  const node = (data, skip = false) => ({ nodeType: 3, data, parentElement: { closest: () => skip, hasAttribute: () => false } });
-  const texts = [node(csv), node(cadence), node(pdf, true)];
+  const pdf = services.match(/<span class="tag">([^<]+)<\/span>\s*<h2>Brazil vs Portugal PDF/)[1];
+  const node = (data) => ({ nodeType: 3, data, parentElement: { closest: () => null, hasAttribute: () => false } });
+  const texts = [node(csv), node(cadence), node(pdf)];
   const { setLang } = loadPreview('pt-PT', texts);
-  assert.deepEqual(texts.map((n) => n.data), ['Amostra grátis', 'semana', 'Free sample']);
+  assert.deepEqual(texts.map((n) => n.data), ['Amostra grátis', 'semana', 'Amostra grátis']);
   for (const lang of ['pt', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
     setLang(lang);
     assert.notEqual(texts[0].data, csv, lang);
     assert.notEqual(texts[1].data, cadence, lang);
-    assert.equal(texts[2].data, pdf, lang);
+    assert.notEqual(texts[2].data, pdf, lang);
   }
+});
+
+test('every Services text label and chart message is covered in every site language', () => {
+  const markup = services.slice(services.indexOf('<main>'), services.indexOf('</main>'));
+  const staticText = markup
+    .replace(/<a class="preview"[^>]*>[\s\S]*?<\/a>/, '')
+    .split(/<[^>]+>/)
+    .map((s) => s.trim())
+    .filter((s) => /[a-z]{2}/i.test(s) && !['Like Polling', 'Dior', '· CC BY 4.0'].includes(s));
+  const texts = staticText.map((data) => ({ nodeType: 3, data, parentElement: { closest: () => null, hasAttribute: () => false } }));
+  const { languages, setLang, t, switcher, nodes } = loadPreview('en', texts);
+  const chart = ['Seasonal news coverage', 'Real GDP growth', 'Chart temporarily unavailable.'];
+  const preview = ['preview', 'pv-tag', 'pv-title', 'pv-nl', 'pv-rank-l', 'pv-take'];
+  const value = (id) => id === 'preview' ? nodes[id]['aria-label'] : nodes[id].textContent;
+  const englishPreview = preview.map(value);
+  for (const lang of [...languages.filter((l) => !l.startsWith('en')), 'en-GB', 'en']) {
+    setLang(lang);
+    const english = lang.startsWith('en');
+    for (const [i, label] of staticText.entries()) {
+      const expected = texts[i].data;
+      assert.equal(expected, t(label), `${lang}: ${label}`);
+      const sameSpelling = label === 'Portugal' || (lang === 'fr' && ['Contact', 'Questions'].includes(label));
+      if (!english && !sameSpelling) {
+        assert.notEqual(expected, label, `${lang}: ${label}`);
+      }
+    }
+    for (const label of chart) {
+      assert.equal(t(label) === label, english, `${lang}: ${label}`);
+    }
+    for (const [i, id] of preview.entries()) {
+      assert.equal(value(id) === englishPreview[i], english, `${lang}: ${id}`);
+    }
+    assert.equal(switcher['aria-label'] === 'Language', english, lang);
+  }
+  assert.deepEqual(texts.map((n) => n.data), staticText);
 });
 
 test('sample preview localizes before the request completes and preserves the localized live report', async () => {
