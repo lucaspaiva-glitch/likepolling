@@ -23,7 +23,8 @@ function createHandler({ env = process.env, fetch: fetchImpl = fetch, genres = r
       if (!response.ok) throw new Error('Live YouTube chart unavailable');
       const { items } = await response.json();
       return items.slice(0, TOP_N).filter((item) => item.snippet).map(({ snippet }) => ({
-        country_code: country, channel_title: snippet.channelTitle, category_id: snippet.categoryId,
+        country_code: country, title: snippet.title, channel_id: snippet.channelId,
+        channel_title: snippet.channelTitle, category_id: snippet.categoryId,
       }));
     })().catch(() => {
       entry.expires = Date.now() + 60_000;
@@ -61,8 +62,8 @@ function createHandler({ env = process.env, fetch: fetchImpl = fetch, genres = r
         return live.length >= snapshot.length ? live : snapshot;
       };
       const [music, video] = await Promise.all([
-        read('youtube_music_chart', 'country_code,channel_title,genre')
-          .then((rows) => rows ?? read('youtube_music_chart', 'country_code,channel_title'))
+        read('youtube_music_chart', 'country_code,channel_title,genre,title,channel_id')
+          .then((rows) => rows ?? read('youtube_music_chart', 'country_code,channel_title,title,channel_id'))
           .then((rows) => preferLive(rows, 'music')),
         read('youtube_trending', 'category_id').then((rows) => preferLive(rows, 'video')),
       ]);
