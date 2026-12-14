@@ -2,11 +2,14 @@
 // or Gumroad "Buy" click for today, per visitor country (Vercel's x-vercel-ip-country header).
 // Answers with the visitor's country code. No IP, cookie or user data is stored. Only the pages and products below are counted.
 // Automated browsers (headless, test tools, crawlers) get a normal answer but are not counted.
-// POST {"kind":"read","seconds":{"news":42,"fashion":8}} adds one reader and their seconds on screen to each news section.
+// Campaign visits are a separate aggregate; reading time is counted per homepage section.
 'use strict';
 const { allowed } = require('./search-count');
 
-const READ = ['news', 'fashion', 'ai'];
+const READ = ['news', 'fashion', 'ai', 'gaming', 'music', 'trending', 'education', 'food', 'surf',
+  'politics', 'marketing', 'ai-builders', 'creator-news', 'search', 'global-trending', 'music-share',
+  'video-share', 'ad-share', 'sponsor', 'extension', 'channel-search', 'channel-report'];
+const CAMPAIGN = /^(?:youtube|tiktok):(?:[A-Za-z0-9][A-Za-z0-9_-]{0,39})?:(?:[A-Za-z0-9][A-Za-z0-9_-]{0,39})?$/;
 const MAX_SECONDS = 1800;
 const BOT_UA = /headless|devin|bot\b|crawl|spider|slurp|playwright|puppeteer|selenium|phantomjs|lighthouse|curl|wget|python-requests|node-fetch|axios/i;
 
@@ -32,7 +35,10 @@ function createHandler(deps = {}) {
     const reads = kind === 'read' && seconds && typeof seconds === 'object'
       ? READ.filter((s) => Number.isInteger(seconds[s]) && seconds[s] > 0).map((s) => [s, Math.min(seconds[s], MAX_SECONDS)])
       : [];
-    if (kind === 'read' ? !reads.length : !Object.hasOwn(ITEMS, kind) || !ITEMS[kind].includes(item)) return res.status(400).json({ error: 'Unknown kind or item.' });
+    const valid = kind === 'read' ? reads.length
+      : kind === 'campaign' ? typeof item === 'string' && CAMPAIGN.test(item)
+        : Object.hasOwn(ITEMS, kind) && ITEMS[kind].includes(item);
+    if (!valid) return res.status(400).json({ error: 'Unknown kind or item.' });
     if (!env.SUPABASE_URL || !env.SUPABASE_KEY) return res.status(500).json({ error: 'Server is missing env vars.' });
     const ip = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
     if (!allowed(`v|${ip}`)) return res.status(429).json({ error: 'Too many requests.' });

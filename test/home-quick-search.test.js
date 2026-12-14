@@ -38,3 +38,25 @@ test('homepage YouTube quick search only adds an @ prefix when the input needs o
     assert.equal(sIn.value, value);
   }
 });
+
+test('a successful channel lookup falls back to keepalive when a beacon cannot be queued', async () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const script = html.match(/function countLookup\(result\) \{[\s\S]+?\n    \}/)?.[0];
+  assert.ok(script);
+  const channel = 'UCX6OQ3DkcsbYNE6H8uQQuVA';
+  const result = { entity: { handles: { youtube_channel_id: channel } } };
+  for (const [sendBeacon, expected] of [[undefined, 1], [() => false, 1], [() => { throw Error('blocked'); }, 1], [() => true, 0]]) {
+    const calls = [];
+    const context = { Blob, navigator: { sendBeacon }, fetch: async (...args) => { calls.push(args); } };
+    vm.runInNewContext(script, context);
+    assert.equal(context.countLookup(result), result);
+    assert.equal(context.countLookup({}).entity, undefined);
+    assert.equal(calls.length, expected);
+    if (!expected) continue;
+    const [url, options] = calls[0];
+    assert.equal(url, '/api/search-count');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.keepalive, true);
+    assert.deepEqual(JSON.parse(await options.body.text()), { channel_id: channel });
+  }
+});
