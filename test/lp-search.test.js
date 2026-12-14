@@ -150,22 +150,12 @@ test('search UI localizes country subjects but not namesakes when switching lang
   assert.deepEqual(nodes.map((n) => n.data), english);
 });
 
-test('search localizes chart dates and exposes only score and change labels for translation', async () => {
+test('free search localizes peak dates and preserves text stats without rendering graphs', async () => {
   const events = {};
-  const clicks = {};
-  const tip = {};
-  const date = { dateTime: '2026-08', dataset: { lpsDate: 'year' } };
-  const chart = { querySelector: () => tip, querySelectorAll: () => [] };
-  const bar = {
-    dataset: { month: '2026-09', score: '60' },
-    closest: () => chart,
-    classList: { add() {} },
-    addEventListener: (type, listener) => { clicks[type] = listener; },
-  };
+  const date = { dateTime: '2026-08-16' };
   const page = {
     querySelector: (selector) => selector === '.lps-bar' ? { firstElementChild: {} } : null,
     querySelectorAll: (selector) => {
-      if (selector === '.lps-cols button') return [bar];
       if (selector === '[data-lps-date]') return [date];
       return [];
     },
@@ -178,7 +168,10 @@ test('search localizes chart dates and exposes only score and change labels for 
       { code: 'US', name: 'United States', value: 100 }, { code: 'PH', name: 'Philippines', value: 93 },
       { code: 'DK', name: 'Denmark', value: 62 }, { code: 'GE', name: 'Georgia', value: 57 },
     ],
-    key_stats: { kind: 'country', source: 'World Bank', link: 'https://example.test', tiles: [
+    key_stats: { kind: 'country', source: 'World Bank', link: 'https://example.test',
+      series: { label: 'GDP per year', unit: 'usd', points: months.map(({ month, value }) => ({ x: month, y: value })) },
+      split: { a: { name: 'A', votes: 60 }, b: { name: 'B', votes: 40 } },
+      tiles: [
       { label: 'Economy size (GDP)', unit: 'usd', value: 200, year: 2025, note: 'Official data', change: 4.3 },
     ] },
   };
@@ -199,29 +192,91 @@ test('search localizes chart dates and exposes only score and change labels for 
     matchMedia: () => ({ matches: true }),
   });
   await new Promise(setImmediate);
-  assert.match(page.innerHTML, /datetime="2026-08" data-lps-date="year" data-no-i18n>08\/2026<|datetime="2026-08" data-lps-date="year" data-no-i18n>ago\.? de 2026</i);
-  assert.match(page.innerHTML, /data-no-i18n>95<\/span> of 100/);
-  assert.match(page.innerHTML, /<span class="lps-month-name"><time[^>]+>set\.<\/time><\/span><span class="lps-month-number" aria-hidden="true">9<\/span>/);
+  assert.match(page.innerHTML, /datetime="2026-08-16" data-lps-date data-no-i18n>(?:16\/08|16 de ago\.?)<\/time>/);
+  assert.doesNotMatch(page.innerHTML, /lps-chart|lps-cols|lps-split|lps-bars|<svg|<canvas/);
   assert.match(page.innerHTML, /<small><span data-no-i18n>2025 · Official data<\/span> <em class="up"><span data-no-i18n>▲ 4\.3%<\/span> vs year before<\/em>/);
   assert.match(page.innerHTML, /<b class="txt">United States<\/b><span>searches for it most, for its size<\/span>/);
-  assert.match(page.innerHTML, /<span>Philippines<\/span><i>/);
+  assert.match(page.innerHTML, /<span>Philippines<\/span><b data-no-i18n>93<\/b>/);
   for (const { code } of data.world) {
     const path = `/assets/flags/${code.toLowerCase()}.svg`;
     assert.ok(page.innerHTML.includes(`src="${path}"`));
     assert.match(readFileSync(join(__dirname, '..', path), 'utf8'), /^<svg\b/);
   }
   assert.match(page.innerHTML, /<h1 data-no-i18n>IKEA<\/h1><p data-no-i18n>Furniture retail company<\/p>/);
-  clicks.click();
-  assert.match(tip.innerHTML, /datetime="2026-09".*data-no-i18n>60<\/span> of 100/);
   i18n.lang = 'en';
   events['lp:lang']();
-  assert.equal(date.textContent, 'Aug 2026');
+  assert.equal(date.textContent, '16 Aug');
+});
+
+async function render(data, pathname = '/s') {
+  const page = {
+    querySelector: (selector) => selector === '.lps-bar' ? { firstElementChild: {} } : selector === '.lps-dl' ? { addEventListener() {} } : null,
+    querySelectorAll: () => [],
+  };
+  runInNewContext(script, {
+    document: {
+      querySelector: () => null,
+      getElementById: (id) => id === 'lps-page' ? page : null,
+      documentElement: { classList: { contains: () => true } },
+      addEventListener() {},
+    },
+    location: { pathname, search: '?find=' + data.name },
+    window: { addEventListener() {} },
+    URLSearchParams,
+    fetch: async () => ({ ok: true, json: async () => data }),
+    setInterval() {},
+    clearInterval() {},
+    requestAnimationFrame() {},
+    matchMedia: () => ({ matches: true }),
+  });
+  await new Promise(setImmediate);
+  return page.innerHTML;
+}
+
+test('free search offers the matching Gumroad report and price for all purchasable entity types', async () => {
+  for (const [cat, name, price, slug] of [
+    ['country', 'Norway', 7, 'udjsyu'], ['person', 'Radiohead', 7, 'ijixxs'], ['brand', 'IKEA', 9, 'linzh'],
+  ]) {
+    const page = await render({ cat, name });
+    assert.ok(page.includes(`href="https://lucaspoll.gumroad.com/l/${slug}" target="_blank" rel="noopener">Get the full history · €${price}</a>`));
+  }
+  const topic = await render({ cat: 'topic', name: 'Christmas' });
+  assert.doesNotMatch(topic, /gumroad\.com/);
+  assert.match(topic, /Full history for this kind of search is coming soon/);
+});
+
+test('free search CTA translations preserve each report price', () => {
+  const { LP_I18N: i18n } = loadI18n();
+  for (const lang of ['pt', 'pt-PT', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
+    i18n.setLang(lang);
+    for (const price of [7, 9]) {
+      const cta = `Get the full history · €${price}`;
+      assert.notEqual(i18n.t(cta), cta, lang);
+      assert.match(i18n.t(cta), new RegExp(`€${price}|${price} €`), lang);
+    }
+  }
+  i18n.setLang('pt-PT');
+  assert.equal(i18n.t('Get the full history · €9'), 'Obter o histórico completo · €9');
+});
+
+test('unlocked sample routes still render key stats graphs and embed the full report', async () => {
+  const page = await render({
+    name: 'Brazil', countries: [{ country: 'BR' }],
+    key_stats: {
+      kind: 'country', source: 'World Bank', link: 'https://example.test',
+      tiles: [{ label: 'Economy size (GDP)', unit: 'usd', value: 200 }],
+      series: { label: 'GDP per year', unit: 'usd', points: months.map(({ month, value }) => ({ x: month, y: value })) },
+    },
+  }, '/s/brazil');
+  assert.match(page, /class="lps-cols lps-kcols"/);
+  assert.match(page, /<iframe[^>]+src="\/report\?embed=1"/);
+  assert.doesNotMatch(page, /Get the full history ·/);
 });
 
 test('country headings and match statuses can translate without changing provider data', async () => {
   const country = {
     name: 'Norway', cat: 'country', description: 'country in Northern Europe',
-    searches: { months }, world: [{ code: 'NO', name: 'Norway', value: 100 }, { code: 'SE', name: 'Sweden', value: 45 }],
+    searches: { months, change_pct: 2 }, world: [{ code: 'NO', name: 'Norway', value: 100 }, { code: 'SE', name: 'Sweden', value: 45 }],
     headlines: [{ title: 'Norway news headline', link: 'https://example.test', source: 'Example' }],
   };
   const club = {
@@ -234,30 +289,6 @@ test('country headings and match statuses can translate without changing provide
       ] },
     },
   };
-  async function render(data) {
-    const page = {
-      querySelector: (selector) => selector === '.lps-bar' ? { firstElementChild: {} } : null,
-      querySelectorAll: () => [],
-    };
-    runInNewContext(script, {
-      document: {
-        querySelector: () => null,
-        getElementById: (id) => id === 'lps-page' ? page : null,
-        documentElement: { classList: { contains: () => true } },
-        addEventListener() {},
-      },
-      location: { pathname: '/s', search: '?find=' + data.name },
-      window: {},
-      URLSearchParams,
-      fetch: async () => ({ ok: true, json: async () => data }),
-      setInterval() {},
-      clearInterval() {},
-      requestAnimationFrame() {},
-      matchMedia: () => ({ matches: true }),
-    });
-    await new Promise(setImmediate);
-    return page.innerHTML;
-  }
   const page = await render(country);
   assert.match(page, /<h1>Norway<\/h1><p data-no-i18n>country in Northern Europe<\/p>/);
   assert.match(page, /<h2 data-i18n-country>Is Norway searched more\?<\/h2>/);

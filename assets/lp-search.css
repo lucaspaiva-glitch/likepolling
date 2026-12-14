@@ -113,27 +113,17 @@ html.lp-subj .wrap > section, html.lp-subj .wrap > .tm-tabs { display: none !imp
 .lps-stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .lps-card h3 { margin: 0 0 4px; font-size: 18px; font-weight: 700; }
 .lps-two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
-.lps-bars { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
-.lps-bars li { display: grid; grid-template-columns: auto 110px minmax(0, 1fr) 44px; align-items: center; gap: 8px; font-size: 15px; }
-.lps-bars li:not(:has(img)) { grid-template-columns: 110px minmax(0, 1fr) 44px; }
-.lps-bars img { border-radius: 2px; }
-.lps-bars span { line-height: 1.25; overflow-wrap: anywhere; }
-.lps-bars i { height: 12px; border-radius: 999px; background: #f5f5f7; overflow: hidden; }
-.lps-bars i b { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #b0000e, #ff4a5c); transition: width .9s cubic-bezier(.2,.8,.2,1); }
-.lps-in .lps-bars i b { width: var(--w); }
-.lps-bars em { font-style: normal; font-weight: 700; text-align: right; }
+.lps-ranks { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.lps-ranks li { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.lps-ranks img { border-radius: 2px; }
+.lps-ranks span { line-height: 1.25; overflow-wrap: anywhere; }
+.lps-ranks b { margin-left: auto; }
 .lps-cols { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; height: 190px; margin-top: 8px; }
 .lps-cols button { all: unset; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 6px; min-width: 0; }
 .lps-cols button i { display: block; width: 100%; height: 0; border-radius: 8px 8px 3px 3px; background: #f2c9cd; transition: height .8s cubic-bezier(.2,.8,.2,1), background .2s; }
 .lps-in .lps-cols button i { height: var(--h); }
-.lps-cols button.top i { background: #b0000e; }
 .lps-cols button.on i, .lps-cols button:hover i, .lps-cols button:focus-visible i { background: #ff2a3c; box-shadow: 0 0 12px -2px rgba(255,42,60,.7); }
 .lps-cols button span { font-size: 12px; color: #6e6e73; }
-.lps-cols .lps-month-number { display: none; }
-@media (max-width: 480px) {
-  .lps-cols .lps-month-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .lps-cols .lps-month-number { display: block; }
-}
 .lps-tip { margin: 10px 0 0; font-size: 16px; font-weight: 650; color: #b0000e; min-height: 22px; }
 .lps-news { list-style: none; margin: 0; padding: 0; }
 .lps-news a { display: block; padding: 12px 0; border-top: 1px solid #ebebeb; color: #1d1d1f; text-decoration: none; }
@@ -141,7 +131,7 @@ html.lp-subj .wrap > section, html.lp-subj .wrap > .tm-tabs { display: none !imp
 .lps-news b { display: block; font-size: 16px; line-height: 1.4; font-weight: 600; }
 .lps-news span { font-size: 14px; color: #6e6e73; }
 @media (max-width: 760px) { .lps-stats.three { grid-template-columns: 1fr; } .lps-two { grid-template-columns: 1fr; } .lps-cols { gap: 3px; height: 160px; } .lps-cols button span { font-size: 11px; } }
-@media (prefers-reduced-motion: reduce) { .lps-bars i b, .lps-cols button i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lps-cols button i { transition: none; } }
 .lps-stat b .lps-count { display: inline; margin: 0; font-size: inherit; color: inherit; line-height: inherit; }
 /* facts card */
 .lps-fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 0; }
@@ -180,7 +170,6 @@ html.lp-subj .wrap > section, html.lp-subj .wrap > .tm-tabs { display: none !imp
 .lps-klist li { padding: 10px 0; border-top: 1px solid #ebebeb; }
 .lps-klist b { font-size: 15px; }
 @media (max-width: 560px) { .lps-kcols { height: 120px; } .lps-split { font-size: 13px; } .lps-split i, .lps-split b { padding: 0 8px; } }
-.lps-chart .lps-stats { margin: 0 0 18px; }
 .lps-attn .lps-stats { margin-top: 14px; }
 /* Closed: only the bar shows; tapping it opens the samples and the bots. */
 .lps-sbox { transition: padding .35s ease; }
