@@ -18,8 +18,9 @@
   let data;
   function render() {
     setPdf();
+    $('preview').setAttribute('aria-label', L('Open the Brazil vs Portugal sample report (PDF)'));
     $('pv-tag').textContent = L('Extended Country Report');
-    $('pv-title').textContent = `${region('BR')} vs ${region('PT')}`;
+    $('pv-title').textContent = L('Brazil vs Portugal');
     $('pv-nl').textContent = L('News coverage per day');
     $('pv-rank-l').textContent = data ? `${L('Searched on Google')} · ${region('BR')}` : L('Searched on Google');
     if (data) draw(data);
