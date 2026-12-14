@@ -40,11 +40,26 @@ export async function PATCH(req: Request) {
   if ((!id && !label) || typeof body.done !== "boolean") {
     return NextResponse.json({ error: "id or label, and done (true or false), are required" }, { status: 400 });
   }
-  const query = getServerSupabase()
+  const db = getServerSupabase();
+  let target = id;
+  if (!target) {
+    // A label can repeat across finished jobs: finish the open one, or reopen the latest finished one.
+    const pick = db.from("agenda_items").select("id").eq("label", label!);
+    const { data: row, error } = await (body.done
+      ? pick.is("done_at", null)
+      : pick.not("done_at", "is", null).order("done_at", { ascending: false })
+    ).limit(1).maybeSingle();
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    target = row?.id ?? null;
+  }
+  if (!target) return NextResponse.json({ error: "No agenda item with that id or label" }, { status: 404 });
+  const { data, error } = await db
     .from("agenda_items")
-    .update({ done_at: body.done ? new Date().toISOString() : null });
-  const { data, error } = await (id ? query.eq("id", id) : query.eq("label", label!)).select(AGENDA_COLUMNS).maybeSingle();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    .update({ done_at: body.done ? new Date().toISOString() : null })
+    .eq("id", target)
+    .select(AGENDA_COLUMNS)
+    .maybeSingle();
+  if (error) return NextResponse.json({ error: error.message }, { status: error.code === "23505" ? 409 : 500 });
   if (!data) return NextResponse.json({ error: "No agenda item with that id or label" }, { status: 404 });
   return NextResponse.json(toItem(data));
 }
