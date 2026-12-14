@@ -93,7 +93,7 @@
     .share-bars-grid details + details > summary { border-top: 1px solid var(--share-line); }
     .share-bars-grid summary {
       position: relative;
-      display: grid; grid-template-columns: 126px minmax(0, 1fr); align-items: center;
+      display: grid; grid-template-columns: minmax(126px, 16%) minmax(0, 1fr); align-items: center;
       gap: 0; min-height: 35px; padding: 0;
       list-style: none; cursor: pointer;
       transition: background-color .16s ease;
@@ -103,9 +103,9 @@
     .share-bars-grid summary:hover, .share-bars-grid details[open] > summary { background: rgba(176, 0, 14, .035); }
     .share-bars-tag {
       position: relative; display: flex; align-items: center; gap: 8px;
-      padding: 0 12px 0 0;
+      min-width: 0; padding: 2px 12px 2px 0;
       color: #191316; font-size: 11.5px; font-weight: 600; letter-spacing: .01em; line-height: 1.15;
-      white-space: nowrap;
+      overflow-wrap: break-word;
       border-right: 1px solid var(--share-line);
     }
     .share-bars-tag::before {
@@ -200,7 +200,7 @@
     @media (max-width: 760px) {
       .share-bars { --share-inset: 14px; padding: 0 calc(var(--share-inset) + 34px) 0 var(--share-inset); }
       .share-bars-motion { width: 26px; height: 26px; }
-      .share-bars-grid summary { grid-template-columns: 104px minmax(0, 1fr); min-height: 34px; }
+      .share-bars-grid summary { grid-template-columns: minmax(104px, 28%) minmax(0, 1fr); min-height: 34px; }
       .share-bars-tag { gap: 6px; padding-right: 8px; font-size: 11px; }
       .share-bars-tag::before { height: 10px; }
       .share-bars-top { font-size: 11.5px; padding: 0 10px; }
