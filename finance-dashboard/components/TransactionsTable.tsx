@@ -122,7 +122,7 @@ export default function TransactionsTable({ transactions, accounts }: { transact
   const sum = filtered.reduce((s, r) => s + r.amount, 0);
 
   return (
-    <Card className="p-3">
+    <Card className="flex h-full flex-col p-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto w-full sm:w-auto">
           <h3 className="text-sm font-medium text-tremor-content-strong">Transactions</h3>
@@ -175,7 +175,7 @@ export default function TransactionsTable({ transactions, accounts }: { transact
         ))}
       </datalist>
 
-      <Table className="mt-2 max-h-[560px] overflow-auto">
+      <Table className="mt-2 max-h-[560px] overflow-auto lg:max-h-none lg:min-h-0 lg:flex-1">
         <TableHead className="sticky top-0 z-10 bg-tremor-background">
           <TableRow>
             <TableHeaderCell className="px-1.5 sm:px-4 w-20 py-1.5 text-xs sm:w-24">Date</TableHeaderCell>

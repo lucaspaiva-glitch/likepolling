@@ -36,6 +36,8 @@ const FIXED_PLANS: Record<string, number> = { Supabase: 25 };
 // Flat subscriptions the user confirmed; past top-ups shouldn't raise the plan.
 const SUBSCRIPTIONS: Record<string, number> = { "Devin (Cognition)": 200 };
 export const ONE_OFF = new Set(["Chrome Web Store", "Domain"]);
+// Subscriptions Lucas canceled (vendor -> month he stopped paying); past charges stay, the plan drops them.
+export const CANCELED: Record<string, string> = { Poke: "2026-12" };
 
 export interface LikePollingPlan {
   basis: string; // the last full month the amounts come from (YYYY-MM)
@@ -57,7 +59,7 @@ export function likePollingPlan(rows: Transaction[], vendorOf: Map<string, strin
   for (const t of rows) {
     const m = t.date.slice(0, 7);
     const name = vendorOf.get(t.id) ?? t.payee ?? "Other";
-    if ((m !== basis && m !== now) || ONE_OFF.has(name)) continue;
+    if ((m !== basis && m !== now) || ONE_OFF.has(name) || name in CANCELED) continue;
     const v = spent.get(name) ?? spent.set(name, {}).get(name)!;
     v[m] = (v[m] ?? 0) - t.amount;
   }

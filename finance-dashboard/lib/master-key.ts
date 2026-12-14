@@ -16,6 +16,7 @@ export interface MasterKeyAccount {
   costNote?: string; // when Vault has no charges for this account
   recovery: string; // location label only, e.g. "Password manager" or "Not recorded yet"
   handover: Handover;
+  canceled?: string; // month the subscription was canceled, e.g. "December 2026"; left out of the checklist counts
 }
 
 export const NOT_RECORDED = "Not recorded yet";
@@ -120,6 +121,7 @@ export const masterKeyAccounts: MasterKeyAccount[] = [
   {
     service: "Poke",
     use: "Billed to Like Polling in Vault",
+    canceled: "December 2026",
     owner: "unknown",
     type: "Not verified",
     vaultVendor: "Poke",
