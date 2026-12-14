@@ -6,10 +6,6 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LOGO = '<svg class="cp-logo" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#b0000e"/><polyline points="5,21 8,19 10.5,20.2 13.5,16.5 15.5,17.6 18.5,12.5 20.5,13.6 23,6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="6" r="1.9" fill="#fff"/></svg>';
   const ICON = {
-    min: '<svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg>',
-    full: '<svg viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>',
-    exit: '<svg viewBox="0 0 16 16"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/></svg>',
-    close: '<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
     gear: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M3.6 12.4l1.3-1.3M11.1 4.9l1.3-1.3"/></svg>',
   };
   const SITE = 'https://www.likepolling.com';
@@ -47,7 +43,6 @@
       if (r.ok) st.ch = { key, status: 'ok', body: r.body };
       else if (r.status === 404 && !st.ch.body) st.ch = { key, status: 'nodata', msg: refresh ? r.body?.error : null };
       else st.ch = { key, status: st.ch.body ? 'ok' : 'error', body: st.ch.body, msg: r.body?.error, warn: st.ch.body ? t('offline') : null };
-      opts.onChannel && opts.onChannel(st.ch);
       maybeRefresh();
       render();
     }
@@ -170,24 +165,27 @@
       const tab = (k) => `<button role="tab" aria-selected="${st.tab === k}" data-act="tab" data-v="${k}">${t(k)}</button>`;
       const tabs = `${tab('creators')}<i class="cp-tsep" aria-hidden="true"></i><span class="cp-tgrp">${tab('trending')}${tab('music')}</span>`;
       const tools = hud
-        ? `<button class="cp-ico" data-act="settings" title="${t('lang_country')}" aria-label="${t('lang_country')}">${ICON.gear}</button>
-           <button class="cp-ico" data-act="min" title="${t('minimize')}" aria-label="${t('minimize')}">${ICON.min}</button>
-           <button class="cp-ico" data-act="full" title="${t(st.full ? 'exit_full' : 'full')}" aria-label="${t(st.full ? 'exit_full' : 'full')}">${st.full ? ICON.exit : ICON.full}</button>`
+        ? `<button type="button" class="cp-ico cp-collapse" data-act="collapse" aria-controls="cp-panel" aria-expanded="true" title="${t('collapse_panel')}" aria-label="${t('collapse_panel')}"></button>`
         : `${opts.canShowOnPage ? `<button class="cp-btn small" data-act="show-on-page">${t('show_on_page')}</button>` : ''}<button class="cp-ico" data-act="settings" title="${t('lang_country')}" aria-label="${t('lang_country')}">${ICON.gear}</button>`;
       const view = st.settings ? settingsView() : st.tab === 'creators' ? creators() : chart(st.tab);
       const report = st.tab === 'creators' && st.ch?.body ? st.ch.body.channel.report_url : SITE;
       const scrollTop = container.querySelector('.cp-body')?.scrollTop || 0;
+      const footer = hud ? `<button type="button" data-act="settings">${t('settings')}</button><button type="button" data-act="full">${t(st.full ? 'exit_full' : 'full')}</button>` : '<span>likepolling.com</span>';
       const html = `<div class="cp ${hud ? 'hud' : 'popup'}${st.full ? ' full' : ''}" lang="${esc(CP.LOCALE[opts.lang] || 'en')}">
         <header class="cp-bar" data-drag>${LOGO}<span class="cp-name">Creators <i>+</i> <small>by Like Polling</small></span><span class="cp-tools">${tools}</span></header>
         ${opts.where ? `<div class="cp-where">${esc(t('w_where'))} <a href="https://www.youtube.com/" target="_blank" rel="noopener">${esc(t('open_yt'))} ↗</a></div>` : ''}
         <nav class="cp-tabs" role="tablist">${tabs}</nav>
         <div class="cp-body">${view}</div>
-        <footer class="cp-foot"><span>likepolling.com</span><a href="${esc(report)}" target="_blank" rel="noopener">${t('report')} ↗</a></footer>
+        <footer class="cp-foot">${footer}<a href="${esc(report)}" target="_blank" rel="noopener">${t('report')} ↗</a></footer>
       </div>`;
       // Re-rendering identical markup would reload every thumbnail and flash the list.
       if (container.__cpHtml === html) return;
+      const collapse = '[data-act="collapse"]';
+      const focused = container.getRootNode().activeElement;
+      const restoreCollapseFocus = focused && container.querySelector(collapse) === focused;
       container.__cpHtml = html;
       container.innerHTML = html;
+      if (restoreCollapseFocus) container.querySelector(collapse)?.focus();
       const body = container.querySelector('.cp-body');
       if (body) body.scrollTop = scrollTop;
     }
@@ -210,7 +208,7 @@
       }
       else if (act === 'settings') { st.settings = !st.settings; render(); }
       else if (act === 'full') { st.full = !st.full; opts.onAction && opts.onAction(st.full ? 'full' : 'panel'); render(); }
-      else if (['min', 'close', 'show-on-page'].includes(act)) opts.onAction && opts.onAction(act);
+      else if (['collapse', 'show-on-page'].includes(act)) opts.onAction && opts.onAction(act);
     });
     container.addEventListener('change', (e) => {
       const el = e.target;
@@ -234,5 +232,4 @@
   }
 
   CP.Dashboard = Dashboard;
-  CP.LOGO = LOGO;
 })(typeof globalThis !== 'undefined' ? globalThis : self);
