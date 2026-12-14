@@ -2,6 +2,7 @@
 // Routed by vercel.json: /api/v1/<route> -> /api/v1?route=<route>
 //   GET /api/v1/channel?handle=@x | ?id=UC…  [&refresh=1]
 //   GET /api/v1/trending?country=BR
+//   GET /api/v1/gaming
 //   GET /api/v1/music?country=BR
 //   GET /api/v1/worldwide
 //   GET /api/v1/education?country=BR
@@ -34,7 +35,7 @@ function rest(env, fetchImpl) {
   const base = `${env.SUPABASE_URL.trim().replace(/\/$/, '')}/rest/v1/`;
   const key = env.SUPABASE_KEY.trim();
   const once = async (path) => {
-    const res = await fetchImpl(base + path, { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) });
+    const res = await fetchImpl(base + path, { headers: { apikey: key, ...(!key.startsWith('sb_') && { Authorization: `Bearer ${key}` }) }, signal: AbortSignal.timeout(10000) });
     if (!res.ok) throw new HttpError(502, `Database read failed (${res.status})`);
     return res.json();
   };
@@ -171,6 +172,17 @@ function countryParam(req) {
   return c;
 }
 
+async function gamingRoute(get) {
+  const rows = await get(`youtube_trending?select=country_code,rank,video_id,title,channel_title,view_count,fetched_at&category_id=eq.20&country_code=in.(${COUNTRIES.join(',')})&order=country_code.asc,rank.asc&limit=${COUNTRIES.length * 50}`);
+  const countries = Object.fromEntries(COUNTRIES.map((code) => [code, []]));
+  for (const { country_code, ...item } of rows) {
+    if (Object.hasOwn(countries, country_code) && countries[country_code].length < 6) {
+      countries[country_code].push(item);
+    }
+  }
+  return { body: { countries }, cache: 'public, max-age=60, s-maxage=600, stale-while-revalidate=600' };
+}
+
 async function chartRoute(table, req, get) {
   const country = countryParam(req);
   const rows = (await get(`${table}?select=${CHART_COLS}&country_code=eq.${country}&rank=lte.10&order=rank.asc&limit=100`)).map(chartRow);
@@ -289,12 +301,13 @@ function createHandler(deps = {}) {
       const route = String(req.query.route || '');
       const out = route === 'channel' ? await channelRoute(req, get, deps, now)
         : route === 'trending' ? await chartRoute('youtube_trending', req, get)
+        : route === 'gaming' ? await gamingRoute(get)
         : route === 'music' ? await chartRoute('youtube_music_chart', req, get)
         : route === 'worldwide' ? await worldwideRoute(get)
         : route === 'education' ? await educationRoute(req, get)
         : route === 'news' ? await newsRoute(req, get)
         : null;
-      if (!out) throw new HttpError(404, 'Unknown route. Try /api/v1/channel, /trending, /music, /worldwide, /education or /news.');
+      if (!out) throw new HttpError(404, 'Unknown route. Try /api/v1/channel, /trending, /gaming, /music, /worldwide, /education or /news.');
       res.setHeader('Cache-Control', out.cache);
       if (String(req.query.format || '').toLowerCase() === 'csv') {
         const key = route === 'education' && req.query.list === 'subjects' ? 'subjects' : CSV_LISTS[route];
