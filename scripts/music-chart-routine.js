@@ -61,9 +61,24 @@ async function run(env = process.env, deps = {}) {
 
   if (!rows.length) throw new Error(`No music chart data fetched (${failed.map((f) => `${f.code}: ${f.error}`).join('; ')})`);
 
+  const lookupErrors = {};
+  const tagged = await resolveGenres(rows, {
+    fetch: deps.fetch,
+    deadline: AbortSignal.timeout(5 * 60_000),
+    batch: {
+      sleep: deps.sleep,
+      onError(action, reason) {
+        const key = `${action}: ${reason}`;
+        lookupErrors[key] = (lookupErrors[key] || 0) + 1;
+      },
+    },
+  });
+  const unresolved = tagged.filter((row) => row.genre == null).length;
+  const unknown = tagged.filter((row) => row.genre === 'Unknown').length;
+  deps.log(JSON.stringify({ genres: { classified: tagged.length - unresolved - unknown, unknown, unresolved, lookupErrors } }));
   const written = await fetchJson(
     `${env.SUPABASE_URL}/rest/v1/rpc/replace_youtube_music_chart`,
-    { method: 'POST', headers: supabaseHeaders(env.SUPABASE_KEY), body: JSON.stringify({ payload: await resolveGenres(rows, deps) }) },
+    { method: 'POST', headers: supabaseHeaders(env.SUPABASE_KEY), body: JSON.stringify({ payload: tagged }) },
     deps
   );
   const summary = { countries: countries.length, updated: countries.length - failed.length, rows: written, failed, quotaHit };

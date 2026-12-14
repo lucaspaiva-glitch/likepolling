@@ -56,6 +56,34 @@ test('keeps going when a country has no Music chart and stops on quota exhaustio
   assert.ok(f.calls.filter((c) => c.url.includes('googleapis.com')).length <= 6);
 });
 
+test('retries transient Wikidata failures and reports genre coverage before the RPC', async () => {
+  let payload, attempts = 0;
+  const delays = [], logs = [];
+  const f = mockFetch([
+    ['/rest/v1/youtube_active_users', () => json(200, [{ country_code: 'US' }])],
+    ['regionCode=US', () => json(200, { items: ['retry', 'missing', 'blocked'].map(id => video(id, 5)) })],
+    ['action=wbsearchentities', (u) => {
+      const name = new URL(u).searchParams.get('search');
+      if (name === 'C blocked') return json(403, {});
+      if (name === 'C missing') return json(200, { search: [] });
+      if (++attempts === 1) return { ...json(429, {}), headers: new Headers({ 'Retry-After': '2' }) };
+      return json(200, { search: [{ id: 'Q31', match: { text: name } }] });
+    }],
+    ['ids=Q31', () => json(200, { entities: { Q31: { claims: { P136: [{ mainsnak: { datavalue: { value: { id: 'Q32' } } } }] } } } })],
+    ['ids=Q32', () => json(200, { entities: { Q32: { labels: { en: { value: 'Samba' } } } } })],
+    ['/rpc/replace_youtube_music_chart', (u, init) => {
+      assert.equal(logs.length, 1);
+      payload = JSON.parse(init.body).payload;
+      return json(200, 3);
+    }],
+  ]);
+  await run(env, { fetch: f, sleep: async (ms) => delays.push(ms), log: (line) => logs.push(JSON.parse(line)) });
+  assert.deepEqual(delays, [2000]);
+  assert.deepEqual(payload.map(({ genre }) => genre), ['Samba', 'Unknown', null]);
+  assert.deepEqual(logs[0], { genres: { classified: 1, unknown: 1, unresolved: 1,
+    lookupErrors: { 'wbsearchentities: HTTP 429': 1, 'wbsearchentities: HTTP 403': 1 } } });
+});
+
 test('fails without writing when nothing could be fetched or env is missing', async () => {
   const f = mockFetch([
     ['/rest/v1/youtube_active_users', () => json(200, [{ country_code: 'BR' }])],
