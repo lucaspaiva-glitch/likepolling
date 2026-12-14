@@ -10,8 +10,8 @@
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     // tab.url is only visible for sites in host_permissions (YouTube), so other sites stay private.
     onYT = !!tab?.url?.startsWith('https://www.youtube.com/');
+    if (onYT) tabId = tab.id;
     if (tab?.url && CP.pageKind(tab.url).type !== 'other') {
-      tabId = tab.id;
       ref = (await chrome.tabs.sendMessage(tab.id, { type: 'getChannel' }).catch(() => null))?.ref || null;
     }
   } catch (e) { /* not a YouTube tab */ }

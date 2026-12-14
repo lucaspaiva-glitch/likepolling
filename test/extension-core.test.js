@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const CP = require('../extension/lib/core.js');
+require('../extension/lib/dashboard.js');
 
 test('pageKind recognises channel, video and Shorts pages only on YouTube', () => {
   assert.deepEqual(CP.pageKind('https://www.youtube.com/@MrBeast/videos'), { type: 'channel', ref: { handle: 'MrBeast' } });
@@ -25,4 +26,31 @@ test('language comes from the browser, with every string translated', () => {
     const t = CP.translator(lang);
     for (const key of ['creators', 'views30', 'in_countries', 'w_title', 'speed_h', 'education', 'edu_subjects', 'n_videos', 's_exams_admissions', 'no_edu']) assert.ok(t(key) && t(key) !== key, `${lang}:${key}`);
   }
+});
+
+test('the YouTube launcher and collapse control have distinct labels in every language', () => {
+  for (const lang of CP.LANGS) {
+    const t = CP.translator(lang);
+    assert.match(t('open_panel'), /Creators \+/);
+    assert.match(t('collapse_panel'), /Creators \+/);
+    assert.notEqual(t('open_panel'), t('collapse_panel'));
+  }
+});
+
+test('the YouTube header has only the collapse control and dispatches its action', () => {
+  const listeners = {};
+  const actions = [];
+  const container = {
+    addEventListener: (event, handler) => { listeners[event] = handler; },
+    querySelector: () => null,
+    getRootNode: () => ({ activeElement: null }),
+    contains: () => true,
+  };
+  const dashboard = globalThis.CP.Dashboard(container, { mode: 'hud', lang: 'en', onAction: (action) => actions.push(action) });
+  dashboard.activate();
+  const [header] = container.innerHTML.match(/<header[^]*?<\/header>/);
+  assert.equal((header.match(/<button/g) || []).length, 1);
+  assert.match(header, /data-act="collapse".*aria-expanded="true".*aria-label="Collapse Creators \+"/);
+  listeners.click({ target: { closest: () => ({ dataset: { act: 'collapse' } }) } });
+  assert.deepEqual(actions, ['collapse']);
 });

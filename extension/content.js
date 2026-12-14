@@ -1,5 +1,5 @@
 // Creators + on YouTube: finds the channel of the current channel/video/Shorts page locally,
-// shows the floating pill (left-middle by default) and the dashboard in a Shadow DOM.
+// shows the floating dot (left-middle by default) and the dashboard in a Shadow DOM.
 // Only the channel ID/handle leaves the page (to the Like Polling API via background.js).
 (function () {
   'use strict';
@@ -7,7 +7,6 @@
   const CP = globalThis.CP;
   let lang = CP.detectLang(navigator.languages || navigator.language);
   let t = CP.translator(lang);
-  let f = CP.formatter(lang);
   const request = (path, opt = {}) => chrome.runtime.sendMessage({ type: 'api', path, refresh: !!opt.refresh });
 
   for (const [family, file, weight] of [['CP Inter', 'inter-var-latin.woff2', '100 900'], ['CP Chakra', 'chakra-petch-bold-latin.woff2', '700']]) {
@@ -24,19 +23,23 @@
   document.documentElement.appendChild(host);
 
   let settings = { country: CP.HOME_COUNTRY[lang] || 'US', showPill: true, pos: null };
-  let state = 'hidden';   // hidden | pill | panel | full
-  let ref = null, summary = null;
+  let state = 'hidden';   // hidden | dot | panel | full
+  let ref = null;
 
-  const pill = document.createElement('div');
+  const dot = document.createElement('button');
+  dot.type = 'button';
+  dot.className = 'cp-dot';
+  dot.setAttribute('aria-controls', 'cp-panel');
+  dot.setAttribute('aria-expanded', 'false');
+  labelDot();
   const panel = document.createElement('div');
-  wrap.append(pill, panel);
+  panel.id = 'cp-panel';
+  wrap.append(dot, panel);
 
   const dash = CP.Dashboard(panel, {
     mode: 'hud', lang, country: settings.country, request,
-    onChannel: (ch) => { summary = ch; drawPill(); },
     onAction: (act, value) => {
-      if (act === 'min') setState('pill');
-      else if (act === 'close') setState('pill');
+      if (act === 'collapse') { setState('dot'); dot.focus(); }
       else if (act === 'full') setState('full');
       else if (act === 'panel') setState('panel');
       else if (act === 'lang') applyLang(value, true);
@@ -45,23 +48,21 @@
     },
   });
 
-  // Language chosen in the extension (gear) overrides the browser language.
+  // Language chosen in the extension overrides the browser language.
   function applyLang(l, fromDash) {
     if (!CP.LANGS.includes(l)) return;
-    lang = l; t = CP.translator(l); f = CP.formatter(l);
+    lang = l; t = CP.translator(l);
     if (fromDash) chrome.storage.local.set({ lang: l }); else dash.setLang(l);
-    drawPill();
+    labelDot();
   }
 
-  function drawPill() {
-    const b = summary?.body;
-    const name = b?.channel.handle || (ref ? (ref.handle ? '@' + ref.handle : 'YouTube') : 'Creators +');
-    const stat = b?.metrics ? `<b>${f.num(b.metrics.views_30d)}</b><span>${t('views')} / 30d</span>` : `<span>${ref ? t('channel_hint') : `${t('trending')} · ${t('music')}`}</span>`;
-    pill.innerHTML = `<div class="cp-pill" role="button" tabindex="0" aria-label="Creators +: ${CP.LOGO ? '' : ''}${name}">${CP.LOGO}<span style="color:#0d0d0d;font-weight:700">${name.replace(/[<>&]/g, '')}</span>${stat}</div>`;
+  function labelDot() {
+    dot.title = t('open_panel');
+    dot.setAttribute('aria-label', dot.title);
   }
 
   function place() {
-    const el = state === 'pill' ? pill.firstElementChild : panel.firstElementChild;
+    const el = state === 'dot' ? dot : panel.firstElementChild;
     if (state === 'full') { Object.assign(wrap.style, { left: '24px', top: '24px', width: 'calc(100vw - 48px)', height: 'calc(100vh - 48px)' }); return; }
     Object.assign(wrap.style, { width: 'auto', height: 'auto' });
     const w = el?.offsetWidth || 360, h = el?.offsetHeight || 40;
@@ -72,9 +73,9 @@
 
   function setState(next) {
     state = next;
-    const visible = ['pill', 'panel', 'full'].includes(state);
+    const visible = state !== 'hidden';
     wrap.style.display = visible ? 'block' : 'none';
-    pill.style.display = state === 'pill' ? 'block' : 'none';
+    dot.hidden = state !== 'dot';
     panel.style.display = state === 'panel' || state === 'full' ? 'block' : 'none';
     // Full view: the panel must fill the window so its list scrolls instead of running off-screen.
     panel.style.height = state === 'full' ? '100%' : '';
@@ -86,35 +87,48 @@
     requestAnimationFrame(place);
   }
 
-  // Drag by the pill or the panel header; a press without movement on the pill opens the panel.
+  let draggedDot = false;
+  dot.addEventListener('click', (e) => {
+    if (e.detail && draggedDot) return;
+    setState('panel');
+    panel.querySelector('[data-act="collapse"]')?.focus();
+  });
+
   function startDrag(e) {
     if (e.button !== 0 || state === 'full') return;
-    const onPill = !!e.target.closest('.cp-pill');
+    const onDot = e.target === dot;
     const onBar = e.target.closest('[data-drag]') && !e.target.closest('button');
-    if (!onPill && !onBar) return;
+    if (!onDot && !onBar) return;
+    if (onDot) draggedDot = false;
     const sx = e.clientX, sy = e.clientY, ox = parseFloat(wrap.style.left), oy = parseFloat(wrap.style.top);
     let moved = false;
     const move = (ev) => {
       if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
       moved = true;
+      if (onDot) draggedDot = true;
       settings.pos = { x: Math.round(ox + ev.clientX - sx), y: Math.round(oy + ev.clientY - sy) };
       place();
     };
-    const up = () => {
+    const end = () => {
       removeEventListener('pointermove', move, true);
-      removeEventListener('pointerup', up, true);
+      removeEventListener('pointerup', end, true);
+      removeEventListener('pointercancel', end, true);
       if (moved) { settings.pos = { x: parseFloat(wrap.style.left), y: parseFloat(wrap.style.top) }; chrome.storage.local.set({ pos: settings.pos }); }
-      else if (onPill) setState('panel');
     };
     addEventListener('pointermove', move, true);
-    addEventListener('pointerup', up, true);
-    e.preventDefault();
+    addEventListener('pointerup', end, true);
+    addEventListener('pointercancel', end, true);
+    if (onBar) e.preventDefault();
   }
   wrap.addEventListener('pointerdown', startDrag);
+  function keepToggleKeys(e) {
+    if ((e.key === ' ' || e.key === 'Enter') && (e.target === dot || e.target.matches('[data-act="collapse"]'))) e.stopPropagation();
+  }
   wrap.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.closest('.cp-pill')) setState('panel');
+    keepToggleKeys(e);
     if (e.key === 'Escape' && state === 'full') setState('panel');
   });
+  wrap.addEventListener('keyup', keepToggleKeys);
   addEventListener('resize', () => state !== 'hidden' && place());
 
   // ---------- channel detection (local, structured page data only) ----------
@@ -153,17 +167,15 @@
     }, 250);
   }
 
-  // The pill stays on every YouTube page; without a channel the panel opens on Trending.
+  // The dot stays on every YouTube page; without a channel the panel opens on Trending.
   let autoTab = false;
   function show(next) {
     ref = next;
     dash.setChannel(next);
     if (!next && dash.state.tab === 'creators') { autoTab = true; dash.setTab('trending'); }
     else if (next && autoTab) { autoTab = false; dash.setTab('creators'); }
-    summary = null;
-    drawPill();
     if (state === 'panel' || state === 'full') return;
-    setState(settings.showPill ? 'pill' : 'hidden');
+    setState(settings.showPill ? 'dot' : 'hidden');
   }
 
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
@@ -173,7 +185,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.lang?.newValue && changes.lang.newValue !== lang) applyLang(changes.lang.newValue, false);
-    if (changes.showPill) { settings.showPill = changes.showPill.newValue !== false; if (!settings.showPill && state === 'pill') setState('hidden'); else if (settings.showPill && state === 'hidden') setState('pill'); }
+    if (changes.showPill) { settings.showPill = changes.showPill.newValue !== false; if (!settings.showPill && state === 'dot') setState('hidden'); else if (settings.showPill && state === 'hidden') setState('dot'); }
   });
 
   chrome.storage.local.get(['country', 'showPill', 'pos', 'lang']).then((s) => {
