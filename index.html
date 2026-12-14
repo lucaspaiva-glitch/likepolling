@@ -1436,9 +1436,12 @@ ENERGY</div>
         if (on) setTimeout(() => sIn.focus({ preventScroll: true }), 30);
       }
       const pin = () => { sHover = false; clearTimeout(sT); };
-      // Links and channel IDs are looked up as they are, so the @ sign is hidden while one is in the box.
+      // Links and channel IDs are looked up as they are.
       const isLink = (v) => /\/|^https?:|youtube\.com|youtu\.be|^UC[\w-]{22}$/i.test(v.trim());
-      sIn.addEventListener('input', () => sIn.parentElement.classList.toggle('raw', isLink(sIn.value)));
+      sIn.addEventListener('input', () => {
+        const value = sIn.value.trim();
+        sIn.parentElement.classList.toggle('raw', value.startsWith('@') || isLink(value));
+      });
       if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
         [tab, sPop].forEach((el) => {
           el.addEventListener('pointerenter', (e) => {
