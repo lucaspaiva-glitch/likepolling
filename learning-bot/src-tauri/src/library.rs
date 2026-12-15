@@ -419,6 +419,41 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires the pinned Nomic model and llama-embedding executable"]
+    fn indexes_and_retrieves_with_real_nomic() {
+        let brain = Brain {
+            root: std::env::var_os("LEARNING_BOT_TEST_MODELS").unwrap().into(),
+            runtimes: std::env::var_os("LEARNING_BOT_TEST_RUNTIMES")
+                .unwrap()
+                .into(),
+        };
+        let bytes =
+            b"Photosynthesis converts sunlight into sugars.\nThe chloroplast contains chlorophyll.";
+        let mut library = Library::open(Path::new(":memory:")).unwrap();
+        let chunks = crate::source::parse("txt", bytes).unwrap();
+        library
+            .add(&brain, "Biology", None, bytes, &chunks)
+            .unwrap();
+        assert_eq!(library.status().unwrap().level, 2);
+        let stored: Vec<u8> = library
+            .0
+            .query_row("SELECT vector FROM chunks", [], |r| r.get(0))
+            .unwrap();
+        let stored = stored
+            .chunks_exact(4)
+            .map(|x| f32::from_le_bytes(x.try_into().unwrap()))
+            .collect::<Vec<_>>();
+        let related = brain
+            .embed(&["What does photosynthesis do?".into()], true)
+            .unwrap();
+        let unrelated = brain
+            .embed(&["Who won the basketball championship?".into()], true)
+            .unwrap();
+        assert!(supports(cosine(&related[0], &stored)));
+        assert!(!supports(cosine(&unrelated[0], &stored)));
+    }
+
+    #[test]
     fn refuses_weak_missing_and_invalid_evidence() {
         assert!(!supports(cosine(&[0., 1.], &[1., 0.])));
         assert!(!supports(cosine(&[0., 0.], &[1., 0.])));

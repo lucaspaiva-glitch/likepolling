@@ -163,6 +163,8 @@ impl Brain {
         let args = [
             "--pooling",
             "mean",
+            "--flash-attn",
+            "off",
             "--embd-output-format",
             "array",
             "--embd-normalize",
