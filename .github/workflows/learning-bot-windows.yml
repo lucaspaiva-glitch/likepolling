@@ -32,17 +32,44 @@ jobs:
           ref: cdedb70a998cea7052560fe0b0615a839443564d # b6368
           path: llama-source
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: 2eeeba56e9edd762b4b38467bab96c2517163158 # v1.8.3
+          path: whisper-source
+          persist-credentials: false
       - name: Build private CPU-only llama.cpp tools
         run: |
           git -C ../llama-source apply ../learning-bot/llama-stdin.patch
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake -S ../llama-source -B ../llama-build -A x64 -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF
+          cmake -S ../llama-source -B ../llama-build -A x64 -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build ../llama-build --config Release --target llama-cli llama-embedding --parallel 4
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory src-tauri/runtimes | Out-Null
           Copy-Item ../llama-build/bin/Release/llama-cli.exe, ../llama-build/bin/Release/llama-embedding.exe src-tauri/runtimes/
           Copy-Item ../llama-source/LICENSE src-tauri/runtimes/llama-license.txt
+      - name: Build private CPU-only Whisper tool
+        run: |
+          cmake -S ../whisper-source -B ../whisper-build -A x64 -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DWHISPER_FFMPEG=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build ../whisper-build --config Release --target whisper-cli --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item ../whisper-build/bin/Release/whisper-cli.exe src-tauri/runtimes/
+          Copy-Item ../whisper-source/LICENSE src-tauri/runtimes/whisper-license.txt
+      - name: Verify native tools do not require a Visual C++ redistributable
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (!$dumpbin) { throw 'dumpbin.exe not found' }
+          Get-ChildItem src-tauri/runtimes/*.exe | ForEach-Object {
+            $dependencies = & $dumpbin /dependents $_.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $dependencies
+            if ($dependencies -match '\b(?:msvcp14\w*|vcruntime14\w*|vcomp14\w*|concrt14\w*)\.dll\b') {
+              throw "External Visual C++ runtime dependency in $_"
+            }
+          }
       - run: npm ci
       - run: npm test
       - name: Build the NSIS installer

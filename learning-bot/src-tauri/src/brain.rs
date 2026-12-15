@@ -15,7 +15,7 @@ struct Asset {
     bytes: u64,
 }
 
-const ASSETS: [Asset; 4] = [
+const ASSETS: [Asset; 3] = [
     Asset {
         name: "nomic.gguf",
         url: "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/0188c9bf409793f810680a5a431e7b899c46104c/nomic-embed-text-v1.5.Q4_K_M.gguf",
@@ -34,20 +34,6 @@ const ASSETS: [Asset; 4] = [
         sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
         bytes: 77_691_713,
     },
-    Asset {
-        name: "whisper.zip",
-        url: "https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.3/whisper-bin-x64.zip",
-        sha256: "d824b1e37599f882b396e73f1ee0bfd5d0529f700314c48311dcbd00b803321d",
-        bytes: 3_968_674,
-    },
-];
-
-const WHISPER_FILES: [&str; 5] = [
-    "whisper-cli.exe",
-    "whisper.dll",
-    "ggml.dll",
-    "ggml-base.dll",
-    "ggml-cpu.dll",
 ];
 
 pub struct Brain {
@@ -56,23 +42,25 @@ pub struct Brain {
 }
 
 impl Brain {
-    fn llama(&self, name: &str) -> PathBuf {
+    fn runtime(&self, name: &str) -> PathBuf {
         self.runtimes
             .join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
     }
 
+    fn has_runtimes(&self) -> bool {
+        ["llama-cli", "llama-embedding", "whisper-cli"]
+            .iter()
+            .all(|name| self.runtime(name).is_file())
+    }
+
     pub fn ready(&self) -> bool {
-        self.llama("llama-cli").is_file()
-            && self.llama("llama-embedding").is_file()
-            && ASSETS[..3].iter().all(|a| {
+        self.has_runtimes()
+            && ASSETS.iter().all(|a| {
                 self.root
                     .join(a.name)
                     .metadata()
                     .is_ok_and(|m| m.len() == a.bytes)
             })
-            && WHISPER_FILES
-                .iter()
-                .all(|f| self.root.join("whisper").join(f).is_file())
     }
 
     pub fn download(&self, progress: impl Fn(&str)) -> Result<()> {
@@ -81,7 +69,7 @@ impl Brain {
             "Brain download is available in the Windows x64 installer."
         );
         ensure!(
-            self.llama("llama-cli").is_file() && self.llama("llama-embedding").is_file(),
+            self.has_runtimes(),
             "The local runtime is missing. Reinstall Learning Bot."
         );
         fs::create_dir_all(&self.root)?;
@@ -92,18 +80,11 @@ impl Brain {
             .into();
         for asset in &ASSETS {
             let target = self.root.join(asset.name);
-            if asset.name == "whisper.zip"
-                && WHISPER_FILES
-                    .iter()
-                    .all(|f| self.root.join("whisper").join(f).is_file())
-            {
-                continue;
-            }
             progress(match asset.name {
                 "nomic.gguf" => "Setting up the search model…",
                 "qwen.gguf" => "Setting up the answer model (1.12 GB)…",
                 "whisper.bin" => "Setting up the audio model…",
-                _ => "Setting up the audio runtime…",
+                _ => unreachable!(),
             });
             if !verified(&target, asset) {
                 let mut file = tempfile::NamedTempFile::new_in(&self.root)?;
@@ -124,18 +105,6 @@ impl Brain {
                     asset.name
                 );
                 file.persist(&target)?;
-            }
-            if asset.name == "whisper.zip" {
-                let mut archive = zip::ZipArchive::new(File::open(&target)?)?;
-                let dir = self.root.join("whisper");
-                fs::create_dir_all(&dir)?;
-                for name in WHISPER_FILES {
-                    let mut item = archive.by_name(&format!("Release/{name}"))?;
-                    let mut file = tempfile::NamedTempFile::new_in(&dir)?;
-                    io::copy(&mut item, &mut file)?;
-                    file.persist(dir.join(name))?;
-                }
-                fs::remove_file(target)?;
             }
         }
         Ok(())
@@ -178,7 +147,7 @@ impl Brain {
             "--no-warmup",
             "--no-escape",
         ];
-        let mut cmd = private_command(&self.llama("llama-embedding"));
+        let mut cmd = private_command(&self.runtime("llama-embedding"));
         let cmd = cmd
             .args(args)
             .arg("-m")
@@ -210,7 +179,7 @@ impl Brain {
     pub fn generate(&self, system: &str, data: &str, max_tokens: &str) -> Result<String> {
         let data = data.replace("<|", "‹|");
         let prompt = format!("<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{data}<|im_end|>\n<|im_start|>assistant\n");
-        let mut cmd = private_command(&self.llama("llama-cli"));
+        let mut cmd = private_command(&self.runtime("llama-cli"));
         let cmd = cmd
             .args([
                 "--no-conversation",
@@ -247,8 +216,7 @@ impl Brain {
     pub fn transcribe(&self, input: &Path) -> Result<String> {
         let work = tempfile::tempdir_in(&self.root)?;
         let output = work.path().join("transcript");
-        let dir = self.root.join("whisper");
-        let status = private_command(&dir.join("whisper-cli.exe"))
+        let status = private_command(&self.runtime("whisper-cli"))
             .args(["-ng", "-l", "auto", "-ovtt", "-m"])
             .arg(self.root.join("whisper.bin"))
             .arg("-f")
