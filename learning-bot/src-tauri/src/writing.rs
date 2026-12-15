@@ -32,6 +32,43 @@ pub fn fields(text: &str) -> Result<Vec<String>> {
     Ok(fields)
 }
 
+pub fn document_fields(text: &str) -> Result<Vec<String>> {
+    let mut candidates = Vec::new();
+    let mut previous = None;
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.chars().all(|c| c == '_' || c.is_whitespace()) {
+            if let Some((label_index, label)) = previous.take() {
+                if candidates
+                    .last()
+                    .is_none_or(|(last, _)| *last != label_index)
+                {
+                    candidates.push((label_index, label));
+                }
+            }
+        } else {
+            if line.ends_with(['?', ':']) || line.contains("___") {
+                candidates.push((index, line));
+            }
+            previous = Some((index, line));
+        }
+    }
+    if candidates.is_empty() {
+        fields(text)
+    } else {
+        fields(
+            &candidates
+                .into_iter()
+                .map(|(_, label)| label)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+    }
+}
+
 pub fn docx(text: &str) -> Result<Vec<u8>> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, body) in [
@@ -67,6 +104,17 @@ pub fn docx(text: &str) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognizes_labels_above_underscore_blanks() {
+        assert_eq!(
+            document_fields(
+                "Application\nName\n\n________\nEmail:\n____ ___\n___\nWhich class?\nNotes ____"
+            )
+            .unwrap(),
+            ["Name", "Email:", "Which class?", "Notes"]
+        );
+    }
 
     #[test]
     fn exports_text_as_an_office_document_and_keeps_special_characters() {

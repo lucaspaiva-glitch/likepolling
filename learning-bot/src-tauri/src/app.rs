@@ -296,20 +296,7 @@ async fn read_form(state: State<'_, Arc<Local>>, path: PathBuf) -> Reply<String>
             .map(|(_, text)| text)
             .collect::<Vec<_>>()
             .join("\n");
-        let candidates = text
-            .lines()
-            .filter(|line| {
-                let trimmed = line.trim();
-                trimmed.ends_with(['?', ':']) || trimmed.contains("___")
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        Ok(crate::writing::fields(if candidates.is_empty() {
-            &text
-        } else {
-            &candidates
-        })?
-        .join("\n"))
+        Ok(crate::writing::document_fields(&text)?.join("\n"))
     })
     .await
 }
