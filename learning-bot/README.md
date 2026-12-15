@@ -8,6 +8,8 @@ An isolated Windows x64 desktop prototype. The orb is designed for a €5 one-ti
 4. Use **··· → Explore Like Polling** for the 20 sections. Offline examples are dated snapshots, not current figures. The bundled sample PDF opens without internet. Live Like Polling pages open directly in a separate, top-level desktop window; the source link is a fallback if the live view fails. The bot’s own YouTube lookups display only raw fields, ask the saved-data endpoint at most once an hour per section, and do not persist results. YouTube’s Terms and Google’s Privacy Policy are linked alongside those views.
 5. In **··· → My bot**, name the orb, pin it or remove a source. The level keeps growing as the bot learns distinct files. Drag the header to move it and use the tray to bring it back after hiding it.
 
+Pocket Bot introduces itself on first launch. Say or type **Help** to see the steps again, or ask **What do you know?** to see its current level and the files it has learned.
+
 ## Privacy and uninstall
 
 Dropped files and microphone audio are processed locally. Teaching the bot adds to its private searchable library; it does not retrain a model, upload the source, or contribute it to a shared training pool. A shared training feature would need a separate, explicit opt-in and review of rights, personal data, retention and deletion. Retrieval already improves answers as you add relevant context without putting a training workload on the PC.

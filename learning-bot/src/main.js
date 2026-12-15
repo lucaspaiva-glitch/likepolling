@@ -4,7 +4,7 @@ import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
 import { defaultName, nameError, parseName } from './pet-name.js';
-import { dropSummary } from './orb-text.js';
+import { describeBot, dropSummary, introduction } from './orb-text.js';
 import { voice, gulp } from './voice.js';
 import { mountSections } from './sections.js';
 import './style.css';
@@ -13,11 +13,13 @@ const $ = (id) => document.getElementById(id);
 const shell = $('shell');
 const idle = 'Tap to talk · Drop files to teach me';
 const nameKey = 'learning-bot-name';
+const introKey = 'pocket-bot-introduced';
 let petName = parseName(localStorage.getItem(nameKey) || '') || defaultName;
 let snapshot;
 let busy = false;
 let pinned = false;
 let reactionTimer;
+let introduced = false;
 const drops = [];
 
 function element(tag, text) {
@@ -199,8 +201,46 @@ async function say(text) {
   }
 }
 
+function showReply(text, citations = []) {
+  $('answer-text').textContent = text;
+  $('citations').replaceChildren(...citations.map((citation) => {
+    const details = element('details');
+    details.append(element('summary', `[${citation.label}] ${citation.title} · ${citation.location}`),
+      element('p', citation.excerpt));
+    if (citation.link) details.append(element('p', citation.link));
+    return details;
+  }));
+  $('answer').hidden = false;
+  toggleBubble(true);
+}
+
+async function introduce(aloud) {
+  introduced = true;
+  localStorage.setItem(introKey, 'yes');
+  const text = introduction(petName);
+  showReply(text);
+  const status = 'Getting voice ready · about 150 MB on first use';
+  notice(aloud ? status : 'Here’s how to get started');
+  if (aloud) {
+    await say(text);
+    if ($('notice').textContent === status) notice('Here’s how to get started');
+  }
+}
+
 function ask(question, aloud) {
   return run(async () => {
+    const intent = question.toLowerCase().replace(/[.!?]+$/, '').trim();
+    if (/^(help|what can you do)$/.test(intent)) {
+      await introduce(aloud);
+      return;
+    }
+    if (/^(who are you|what do you know)$/.test(intent)) {
+      const text = describeBot(petName, snapshot?.library);
+      showReply(text);
+      notice('Here’s what I know');
+      if (aloud) await say(text);
+      return;
+    }
     if (!snapshot?.library.sources.length) {
       const message = 'Drop a file first, then ask me about it.';
       notice(message);
@@ -210,16 +250,7 @@ function ask(question, aloud) {
     setState('thinking');
     notice('Looking through your files…');
     const answer = await invoke('ask', { question });
-    $('answer-text').textContent = answer.text;
-    $('citations').replaceChildren(...answer.citations.map((citation) => {
-      const details = element('details');
-      details.append(element('summary', `[${citation.label}] ${citation.title} · ${citation.location}`),
-        element('p', citation.excerpt));
-      if (citation.link) details.append(element('p', citation.link));
-      return details;
-    }));
-    $('answer').hidden = false;
-    toggleBubble(true);
+    showReply(answer.text, answer.citations);
     notice('Answer ready');
     if (aloud) await say(answer.text);
   });
@@ -248,6 +279,10 @@ $('orb').onclick = async () => {
     return;
   }
   if (busy) return;
+  if (!introduced && snapshot && !snapshot.library.sources.length) {
+    await introduce(true);
+    return;
+  }
   try {
     notice('Getting ready to listen · first use downloads about 150 MB');
     const question = await speech.listen(() => notice('Listening · Tap to stop'));
@@ -276,4 +311,5 @@ if (isTauri()) {
     await listen('brain-progress', ({ payload }) => notice(payload));
     await listen('quit-busy', () => notice('Let me finish this job before quitting.'));
   });
+  if (snapshot && !busy && localStorage.getItem(introKey) !== 'yes') void introduce(true);
 }

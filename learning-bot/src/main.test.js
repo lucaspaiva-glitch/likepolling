@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { defaultName, nameError, parseName } from './pet-name.js';
+import { describeBot, introduction } from './orb-text.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8')
   .replace(/^import .+;\r?\n/gm, '');
@@ -26,7 +27,8 @@ async function mount(overrides = {}) {
     return nodes.get(id);
   };
   await runInNewContext(`(async () => { ${source} })()`, {
-    defaultName, nameError, parseName, localStorage: { getItem: () => defaultName },
+    defaultName, nameError, parseName, describeBot, introduction,
+    localStorage: { getItem: (key) => key === 'pocket-bot-introduced' ? 'yes' : defaultName },
     isTauri: () => true, voice: () => ({ stop() {} }), mountSections: () => {},
     document: { getElementById: get, createElement: node, querySelectorAll: () => [] },
     listen: async () => {}, getCurrentWebview: () => ({ onDragDropEvent: async () => {} }),
@@ -100,4 +102,48 @@ test('native file drop reads every path and gives one spoken summary', async () 
   assert.match(spoken[0], /unlocked copy with selectable text/);
   assert.match(spoken[0], /What do you wanna know about these files\?$/);
   assert.equal(get('notice').textContent, spoken[0]);
+});
+
+test('first launch shows and speaks the named bot’s onboarding only once', async () => {
+  const values = new Map([['learning-bot-name', 'Lara']]);
+  const spoken = [];
+  const options = {
+    localStorage: { getItem: (key) => values.get(key), setItem: (key, value) => values.set(key, value) },
+    getCurrentWindow: () => ({ setSize: async () => {} }),
+    LogicalSize: class {},
+    voice: () => ({ stop() {}, async say(text) { spoken.push(text); } }),
+    invoke: async () => ({ ready: false, library: { level: 1, sources: [] } }),
+  };
+  const get = await mount(options);
+  assert.equal(get('bubble').hidden, false);
+  const intro = get('answer-text').textContent;
+  assert.deepEqual(spoken, [intro]);
+  assert.match(intro, /Lara, your Like Polling \+ Pocket Bot/);
+  assert.match(intro, /learn only from files you give me, answer with citations, and open Like Polling sections/);
+  assert.match(intro, /1\. Drop files on me\.\n2\. Tap me to talk\. Tap again to stop\.\n3\. Open the bubble to type or pick a section\./);
+  const reopened = await mount(options);
+  assert.equal(spoken.length, 1);
+  await reopened('orb').onclick();
+  assert.deepEqual(spoken, [intro, intro]);
+  reopened('question').value = 'What can you do?';
+  await reopened('ask-form').onsubmit({ preventDefault() {} });
+  assert.equal(reopened('answer-text').textContent, intro);
+  assert.equal(spoken.length, 2);
+});
+
+test('identity and library questions use local status instead of the answer model', async () => {
+  const calls = [];
+  const spoken = [];
+  const get = await mount({
+    getCurrentWindow: () => ({ setSize: async () => {} }),
+    LogicalSize: class {},
+    voice: () => ({ stop() {}, async listen() { return 'Who are you'; }, async say(text) { spoken.push(text); } }),
+    invoke: async (command) => { calls.push(command); return data; },
+  });
+  await get('orb').onclick();
+  assert.match(spoken[0], /level 2\.\nMy files: Biology\./);
+  get('question').value = 'What do you know?';
+  await get('ask-form').onsubmit({ preventDefault() {} });
+  assert.equal(get('answer-text').textContent, spoken[0]);
+  assert.deepEqual(calls, ['status']);
 });

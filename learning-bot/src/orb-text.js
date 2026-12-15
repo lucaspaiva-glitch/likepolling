@@ -1,5 +1,24 @@
 export const followUp = 'What do you wanna know about these files?';
 
+export function introduction(name) {
+  return [
+    `I’m ${name}, your Like Polling + Pocket Bot.`,
+    'I learn only from files you give me, answer with citations, and open Like Polling sections.',
+    '',
+    '1. Drop files on me.',
+    '2. Tap me to talk. Tap again to stop.',
+    '3. Open the bubble to type or pick a section.',
+  ].join('\n');
+}
+
+export function describeBot(name, library) {
+  const sources = library?.sources ?? [];
+  const titles = sources.slice(0, 5).map(({ title }) => title).join(', ');
+  const more = sources.length > 5 ? ` and ${sources.length - 5} more` : '';
+  const files = sources.length ? `My files: ${titles}${more}.` : 'I don’t have any files yet. Drop one on me to get started.';
+  return `I’m ${name}, your Like Polling + Pocket Bot. I’m at level ${library?.level ?? 1}.\n${files}`;
+}
+
 export function dropSummary(results) {
   const learned = results.filter(({ read }) => read);
   const parts = [];
