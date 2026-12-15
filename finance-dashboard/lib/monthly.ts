@@ -321,24 +321,25 @@ export function buildMonthlySummaries(params: {
     }
     const spending = round2(Object.values(topCategories).reduce((s, v) => s + v, 0));
 
+    const adjacentPrev = prevRow && prevRow.month === prevMonthKey(month) ? prevRow : null;
     const row: MonthlySummaryRow = {
       month,
       frozen: isMonthFrozen(month, todayIso),
       spending,
-      spendingDelta: computeDelta(spending, prevRow ? prevRow.spending : null),
+      spendingDelta: computeDelta(spending, adjacentPrev ? adjacentPrev.spending : null),
       income,
-      incomeDelta: computeDelta(income, prevRow ? prevRow.income : null),
+      incomeDelta: computeDelta(income, adjacentPrev ? adjacentPrev.income : null),
       likePollingCosts,
-      likePollingCostsDelta: computeDelta(likePollingCosts, prevRow ? prevRow.likePollingCosts : null),
+      likePollingCostsDelta: computeDelta(likePollingCosts, adjacentPrev ? adjacentPrev.likePollingCosts : null),
       likePollingRevenue,
       likePollingProfit,
-      likePollingProfitDelta: computeDelta(likePollingProfit, prevRow ? prevRow.likePollingProfit : null),
+      likePollingProfitDelta: computeDelta(likePollingProfit, adjacentPrev ? adjacentPrev.likePollingProfit : null),
       reportsSold: b?.reportsSold ?? 0,
       adsSold: b?.adsSold ?? 0,
       portfolioEnd: pSlice.endValue,
       portfolioChangePct: pSlice.changePct,
       visitors,
-      visitorsDelta: computeDelta(visitors ?? 0, prevRow && prevRow.visitors !== null && visitors !== null ? prevRow.visitors : null),
+      visitorsDelta: computeDelta(visitors ?? 0, adjacentPrev && adjacentPrev.visitors !== null && visitors !== null ? adjacentPrev.visitors : null),
       topCategories,
     };
     rows.push(row);
