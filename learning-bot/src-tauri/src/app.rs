@@ -105,12 +105,13 @@ async fn teach(
                 .and_then(|e| e.to_str())
                 .unwrap_or("")
                 .to_ascii_lowercase();
+            ensure!(kind != "opus", "{AUDIO_FORMATS}");
             ensure!(
                 matches!(
                     kind.as_str(),
                     "pdf" | "txt" | "md" | "srt" | "vtt" | "wav" | "mp3" | "flac" | "ogg"
                 ),
-                "Choose a PDF, TXT, MD, SRT, VTT, WAV, MP3, FLAC or OGG file."
+                "Choose a text PDF, TXT, MD, SRT, VTT or an audio file (WAV, MP3, FLAC or Ogg Vorbis)."
             );
             let file = File::open(&path).context("Couldn't open that file.")?;
             ensure!(file.metadata()?.is_file(), "Choose a local file.");
@@ -145,6 +146,7 @@ async fn teach(
         ensure!(bytes.len() <= MAX_BYTES, "Use a file or notes under 20 MB.");
         library.check_new(&bytes)?;
         let chunks = if matches!(kind.as_str(), "wav" | "mp3" | "flac" | "ogg") {
+            check_audio_format(&kind, &bytes)?;
             let work = tempfile::tempdir_in(&brain.root)?;
             let input = work.path().join(format!("audio.{kind}"));
             fs::write(&input, &bytes)?;
@@ -156,6 +158,20 @@ async fn teach(
         snapshot(brain, library)
     })
     .await
+}
+
+const AUDIO_FORMATS: &str = "That audio format doesn't work here. Save the recording as WAV, MP3, FLAC or Ogg Vorbis and try again.";
+
+fn check_audio_format(kind: &str, bytes: &[u8]) -> Result<()> {
+    if kind == "ogg" {
+        let vorbis = bytes.starts_with(b"OggS")
+            && bytes
+                .get(26)
+                .and_then(|&segments| bytes.get(27 + usize::from(segments)..))
+                .is_some_and(|packet| packet.starts_with(b"\x01vorbis"));
+        ensure!(vorbis, "{AUDIO_FORMATS}");
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -319,6 +335,22 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_ogg_opus_without_rejecting_ogg_vorbis() {
+        let mut ogg = b"OggS".to_vec();
+        ogg.resize(26, 0);
+        ogg.extend([1, 19]);
+        let mut opus = ogg.clone();
+        opus.extend(b"OpusHead");
+        let mut vorbis = ogg;
+        vorbis.extend(b"\x01vorbis");
+        assert!(check_audio_format("ogg", &opus)
+            .unwrap_err()
+            .to_string()
+            .contains("WAV"));
+        assert!(check_audio_format("ogg", &vorbis).is_ok());
+    }
 
     #[test]
     fn a_panicking_import_does_not_block_the_next_job_or_quit() {
