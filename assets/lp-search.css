@@ -1,5 +1,7 @@
 /* Search strip with Tron-style bots (homepage) and search pages /s/… (assets/lp-search.js). */
 .lp-head > .lps-search { margin: 12px 0 0; }
+.lp-head > .lps-search[hidden] { display: none; }
+html.lp-subj .lp-head > .lps-search { display: block; }
 .lps-search { display: block; position: relative; overflow: hidden; border-radius: 16px; border: 1px solid rgba(255,42,60,.55); color: #f5f5f7; background:
   linear-gradient(rgba(255,42,60,.09) 1px, transparent 1px) 0 0/26px 26px,
   linear-gradient(90deg, rgba(255,42,60,.09) 1px, transparent 1px) 0 0/26px 26px,

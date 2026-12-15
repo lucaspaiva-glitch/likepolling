@@ -3,7 +3,7 @@
 // player); on touch screens the thumbnail on the middle line of the screen plays while
 // scrolling, and a tap opens the video. Only one preview plays at a time.
 (function () {
-  const SEL = '.ytt-cth, .ymu-cth, .ysh-cth, .ci-th, .lp-rth';
+  const SEL = '.ytt-cth, .ymu-cth, .ysh-cth, .ci-th, .lp-rth, .gaming-thumb';
 
   window.lpVph = (views, publishedAt, asOf) => {
     const h = (Date.parse(asOf || Date.now()) - Date.parse(publishedAt)) / 3600000;

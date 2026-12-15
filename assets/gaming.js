@@ -20,6 +20,8 @@
     const link = element('a', 'gaming-video');
     const id = encodeURIComponent(item.video_id);
     link.href = `https://www.youtube.com/watch?v=${id}`;
+    link.target = '_blank';
+    link.rel = 'noopener';
     const thumb = element('span', 'gaming-thumb');
     const img = document.createElement('img');
     img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
