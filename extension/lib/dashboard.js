@@ -1,4 +1,4 @@
-// Creators + dashboard: the Creators / Trending / Music / Education panel, shared by the YouTube
+// Creators + channel dashboard, shared by the YouTube
 // overlay (content.js, inside a Shadow DOM) and the toolbar popup.
 (function (root) {
   'use strict';
@@ -14,32 +14,21 @@
     let t = CP.translator(opts.lang);
     let f = CP.formatter(opts.lang);
     const st = {
-      tab: opts.tab || 'creators', full: false, active: false, settings: false,
-      country: opts.country || 'US', scope: 'country', ref: null, ch: null, sel: null,
-      charts: {}, refreshTried: {}, showPill: opts.showPill !== false,
+      full: false, active: false, settings: false, ref: null, ch: null, sel: null,
+      refreshTried: {}, showPill: opts.showPill !== false,
     };
     function setLang(l) { opts.lang = l; t = CP.translator(l); f = CP.formatter(l); render(); }
 
     // ---------- data ----------
-    async function load(key, path, opt = {}) {
-      st.charts[key] = { status: 'loading', body: st.charts[key]?.body };
-      render();
-      const r = await opts.request(path, opt).catch(() => ({ ok: false, status: 0 }));
-      st.charts[key] = r.ok ? { status: 'ok', body: r.body } : { status: 'error', code: r.status, body: st.charts[key]?.body };
-      render();
-      return r;
-    }
-    const need = (key, path) => { if (!st.charts[key] || (st.charts[key].status === 'error' && !st.charts[key].body)) load(key, path); };
-
     async function loadChannel(refresh) {
       const ref = st.ref;
       if (!ref) return;
       const key = CP.refKey(ref);
       const prev = st.ch && st.ch.key === key ? st.ch : null;
-      st.ch = { key, status: refresh ? 'refreshing' : 'loading', body: prev?.body || null };
+      const pending = st.ch = { key, status: refresh ? 'refreshing' : 'loading', body: prev?.body || null };
       render();
       const r = await opts.request(`channel?${CP.refQuery(ref)}${refresh ? '&refresh=1' : ''}`, { refresh }).catch(() => ({ ok: false, status: 0 }));
-      if (CP.refKey(st.ref) !== key) return;
+      if (st.ch !== pending) return;
       if (r.ok) st.ch = { key, status: 'ok', body: r.body };
       else if (r.status === 404 && !st.ch.body) st.ch = { key, status: 'nodata', msg: refresh ? r.body?.error : null };
       else st.ch = { key, status: st.ch.body ? 'ok' : 'error', body: st.ch.body, msg: r.body?.error, warn: st.ch.body ? t('offline') : null };
@@ -54,10 +43,10 @@
       loadChannel(true);
     }
 
-    function ensureTabData() {
-      if (st.tab === 'trending' && st.scope === 'worldwide') need('worldwide', 'worldwide');
-      if (st.tab === 'trending' && st.scope === 'country') need(`trending:${st.country}`, `trending?country=${st.country}`);
-      if (st.tab === 'music') need(`music:${st.country}`, `music?country=${st.country}`);
+    function updateChannel() {
+      if (!st.active) return;
+      if (st.ref && !st.ch) loadChannel(false);
+      else { maybeRefresh(); render(); }
     }
 
     // ---------- views ----------
@@ -82,7 +71,7 @@
     }
 
     function creators() {
-      if (!st.ref) return msg(t('open_channel'));
+      if (!st.ref) return msg(t('open_channel'), `<a href="https://www.youtube.com/" target="_blank" rel="noopener">${esc(t('open_yt'))} ↗</a>`);
       const ch = st.ch;
       if (!ch || ch.status === 'loading') return skeleton(5);
       if (ch.status === 'nodata') return msg(ch.msg || t('nodata'), `<button class="cp-btn" data-act="load-now">${t('load_now')}</button>`);
@@ -115,68 +104,26 @@
       </div>`;
     }
 
-    function rows(items, speedKey, unit, fastestId, worldwide, total) {
-      const max = Math.max(...items.map((r) => (worldwide ? r.country_count : r[speedKey]) || 0), 1);
-      const list = items.slice(0, st.full ? 25 : 10);
-      return `<ol class="cp-rows${st.full ? ' wide' : ''}">${list.map((r) => {
-        const val = worldwide ? r.country_count : r[speedKey];
-        const right = worldwide ? t('in_countries', { n: r.country_count, t: total }) : `${f.num(val)}${t(unit)}`;
-        return `<li><a href="https://www.youtube.com/watch?v=${esc(r.video_id)}" target="_blank" rel="noopener">
-          <span class="cp-rank">${String(r.rank).padStart(2, '0')}</span>
-          ${st.full ? `<img src="${esc(r.thumbnail_url || '')}" alt="" decoding="async">` : ''}
-          <span class="cp-title"><b>${esc(r.title)}</b><em>${esc(r.channel_title)} · ${f.num(r.views)} ${t('views')}${st.full && r.like_rate != null ? ` · ${t('like_rate')} ${f.pct(r.like_rate)}` : ''}</em></span>
-          <span class="cp-speed"><span class="cp-meter"><i style="width:${Math.max(4, (val / max) * 100).toFixed(0)}%"></i></span><span>${esc(right)}</span>${!worldwide && r.video_id === fastestId ? `<span class="cp-badge">${t('fastest')}</span>` : ''}</span>
-        </a></li>`;
-      }).join('')}</ol>`;
-    }
-
-    function chart(kind) {
-      const music = kind === 'music';
-      const worldwide = !music && st.scope === 'worldwide';
-      const key = worldwide ? 'worldwide' : `${kind}:${st.country}`;
-      const c = st.charts[key];
-      const picker = `<div class="cp-ctl">
-        ${music ? '' : `<button class="${worldwide ? '' : 'on'}" data-act="scope" data-v="country">${esc(f.country(st.country))}</button><button class="${worldwide ? 'on' : ''}" data-act="scope" data-v="worldwide">${t('worldwide')}</button>`}
-        ${worldwide ? '' : `<label class="cp-sel"><span class="cp-vh">${t('country')}</span><select data-act="country">${CP.COUNTRIES.map((k) => `<option value="${k}"${k === st.country ? ' selected' : ''}>${esc(f.country(k))}</option>`).join('')}</select></label>`}
-      </div>`;
-      let body;
-      if (!c || (c.status === 'loading' && !c.body)) body = skeleton(6);
-      else if (!c.body) body = msg(t('offline'), `<button class="cp-btn ghost" data-act="retry">${t('retry')}</button>`);
-      else if (!c.body.items.length) body = msg(t('no_rows'));
-      else {
-        const note = worldwide ? '' : `<p class="cp-note">${t('speed')} = ${t(music ? 'speed_d' : 'speed_h')}</p>`;
-        body = rows(c.body.items, music ? 'views_per_day' : 'views_per_hour', music ? 'per_day' : 'per_hour', c.body.fastest_video_id, worldwide, c.body.countries_total) + note
-          + (c.body.updated_at ? `<p class="cp-note">${t('updated', { t: f.ago(c.body.updated_at) })}</p>` : '');
-      }
-      return picker + body;
-    }
-
     const LANG_NAMES = { en: 'English', pt: 'Português (Brasil)', 'pt-PT': 'Português (Portugal)', es: 'Español', de: 'Deutsch', ru: 'Русский', uk: 'Українська', ko: '한국어', ja: '日本語' };
     function settingsView() {
       return `<div class="cp-settings"><label>${t('language')}<select data-act="lang">${CP.LANGS.map((k) => `<option value="${k}"${k === opts.lang ? ' selected' : ''}>${LANG_NAMES[k]}</option>`).join('')}</select></label>
-        <label>${t('country')}<select data-act="country">${CP.COUNTRIES.map((k) => `<option value="${k}"${k === st.country ? ' selected' : ''}>${esc(f.country(k))}</option>`).join('')}</select></label>
         <label class="cp-check"><input type="checkbox" data-act="pill"${st.showPill ? ' checked' : ''}> ${t('show_pill')}</label></div>`;
     }
 
     function render() {
       if (!st.active) return;
       const hud = opts.mode === 'hud';
-      // Creators (the channel you're on) stands apart from the two country rankings.
-      const tab = (k) => `<button role="tab" aria-selected="${st.tab === k}" data-act="tab" data-v="${k}">${t(k)}</button>`;
-      const tabs = `${tab('creators')}<i class="cp-tsep" aria-hidden="true"></i><span class="cp-tgrp">${tab('trending')}${tab('music')}</span>`;
       const tools = hud
         ? `<button type="button" class="cp-ico cp-collapse" data-act="collapse" aria-controls="cp-panel" aria-expanded="true" title="${t('collapse_panel')}" aria-label="${t('collapse_panel')}"></button>`
-        : `${opts.canShowOnPage ? `<button class="cp-btn small" data-act="show-on-page">${t('show_on_page')}</button>` : ''}<button class="cp-ico" data-act="settings" title="${t('lang_country')}" aria-label="${t('lang_country')}">${ICON.gear}</button>`;
-      const view = st.settings ? settingsView() : st.tab === 'creators' ? creators() : chart(st.tab);
-      const report = st.tab === 'creators' && st.ch?.body ? st.ch.body.channel.report_url : SITE;
+        : `${opts.canShowOnPage ? `<button class="cp-btn small" data-act="show-on-page">${t('show_on_page')}</button>` : ''}<button class="cp-ico" data-act="settings" title="${t('settings')}" aria-label="${t('settings')}">${ICON.gear}</button>`;
+      const view = st.settings ? settingsView() : creators();
+      const report = st.ch?.body?.channel.report_url;
       const scrollTop = container.querySelector('.cp-body')?.scrollTop || 0;
       const footer = hud ? `<button type="button" data-act="settings">${t('settings')}</button><button type="button" data-act="full">${t(st.full ? 'exit_full' : 'full')}</button>` : '<span>likepolling.com</span>';
       const html = `<div class="cp ${hud ? 'hud' : 'popup'}${st.full ? ' full' : ''}" lang="${esc(CP.LOCALE[opts.lang] || 'en')}">
         <header class="cp-bar" data-drag>${LOGO}<span class="cp-name">Creators <i>+</i> <small>by Like Polling</small></span><span class="cp-tools">${tools}</span></header>
-        ${opts.where ? `<div class="cp-where">${esc(t('w_where'))} <a href="https://www.youtube.com/" target="_blank" rel="noopener">${esc(t('open_yt'))} ↗</a></div>` : ''}
-        <nav class="cp-tabs" role="tablist">${tabs}</nav>
         <div class="cp-body">${view}</div>
-        <footer class="cp-foot">${footer}<a href="${esc(report)}" target="_blank" rel="noopener">${t('report')} ↗</a></footer>
+        <footer class="cp-foot">${footer}${report ? `<a href="${esc(report)}" target="_blank" rel="noopener">${t('report')} ↗</a>` : `<a href="${SITE}" target="_blank" rel="noopener">Like Polling ↗</a>`}</footer>
       </div>`;
       // Re-rendering identical markup would reload every thumbnail and flash the list.
       if (container.__cpHtml === html) return;
@@ -188,6 +135,7 @@
       if (restoreCollapseFocus) container.querySelector(collapse)?.focus();
       const body = container.querySelector('.cp-body');
       if (body) body.scrollTop = scrollTop;
+      opts.onRender?.();
     }
 
     // ---------- events ----------
@@ -195,10 +143,8 @@
       const el = e.target.closest('[data-act]');
       if (!el || !container.contains(el)) return;
       const act = el.dataset.act;
-      if (act === 'tab') { st.tab = el.dataset.v; st.settings = false; ensureTabData(); render(); }
-      else if (act === 'scope') { st.scope = el.dataset.v; ensureTabData(); render(); }
-      else if (act === 'load-now') loadChannel(true);
-      else if (act === 'retry') { if (st.tab === 'creators') loadChannel(false); else { st.charts = {}; ensureTabData(); } }
+      if (act === 'load-now') loadChannel(true);
+      else if (act === 'retry') loadChannel(false);
       else if (act === 'graph') {
         const box = el.getBoundingClientRect();
         const x = ((e.clientX - box.left) / box.width) * 320;
@@ -208,11 +154,15 @@
       }
       else if (act === 'settings') { st.settings = !st.settings; render(); }
       else if (act === 'full') { st.full = !st.full; opts.onAction && opts.onAction(st.full ? 'full' : 'panel'); render(); }
-      else if (['collapse', 'show-on-page'].includes(act)) opts.onAction && opts.onAction(act);
+      else if (act === 'collapse') {
+        const rect = el.getBoundingClientRect();
+        const point = e.detail ? { x: e.clientX, y: e.clientY } : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        opts.onAction?.(act, point);
+      }
+      else if (act === 'show-on-page') opts.onAction?.(act);
     });
     container.addEventListener('change', (e) => {
       const el = e.target;
-      if (el.dataset.act === 'country') { st.country = el.value; opts.onAction && opts.onAction('country', el.value); ensureTabData(); render(); }
       if (el.dataset.act === 'pill') { st.showPill = el.checked; opts.onAction && opts.onAction('pill', el.checked); }
       if (el.dataset.act === 'lang') { setLang(el.value); opts.onAction && opts.onAction('lang', el.value); }
     });
@@ -221,13 +171,12 @@
       setChannel(ref) {
         if (CP.refKey(ref) === CP.refKey(st.ref)) return;
         st.ref = ref; st.sel = null; st.ch = null;
-        if (ref) loadChannel(false); else render();
+        updateChannel();
       },
-      setTab(tab) { st.tab = tab; st.settings = false; ensureTabData(); render(); },
       setLang,
       setFull(on) { st.full = !!on; render(); },
-      activate(on = true) { st.active = on; if (on) { ensureTabData(); maybeRefresh(); render(); } },
-      get state() { return st; },
+      setShowPill(on) { st.showPill = on; render(); },
+      activate(on = true) { st.active = on; updateChannel(); },
     };
   }
 

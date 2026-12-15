@@ -46,11 +46,49 @@ test('the YouTube header has only the collapse control and dispatches its action
     getRootNode: () => ({ activeElement: null }),
     contains: () => true,
   };
-  const dashboard = globalThis.CP.Dashboard(container, { mode: 'hud', lang: 'en', onAction: (action) => actions.push(action) });
+  const dashboard = globalThis.CP.Dashboard(container, { mode: 'hud', lang: 'en', onAction: (...action) => actions.push(action) });
   dashboard.activate();
   const [header] = container.innerHTML.match(/<header[^]*?<\/header>/);
   assert.equal((header.match(/<button/g) || []).length, 1);
   assert.match(header, /data-act="collapse".*aria-expanded="true".*aria-label="Collapse Creators \+"/);
-  listeners.click({ target: { closest: () => ({ dataset: { act: 'collapse' } }) } });
-  assert.deepEqual(actions, ['collapse']);
+  const button = { dataset: { act: 'collapse' }, getBoundingClientRect: () => ({ left: 100, top: 200, width: 28, height: 28 }) };
+  const target = { closest: () => button };
+  listeners.click({ target, detail: 1, clientX: 106, clientY: 222 });
+  listeners.click({ target, detail: 0 });
+  assert.deepEqual(actions, [['collapse', { x: 106, y: 222 }], ['collapse', { x: 114, y: 214 }]]);
+});
+
+test('channel stats are requested only while opening or switching an active dashboard', async () => {
+  const requests = [];
+  const container = {
+    addEventListener: () => {},
+    querySelector: () => null,
+    getRootNode: () => ({ activeElement: null }),
+  };
+  const dashboard = globalThis.CP.Dashboard(container, {
+    mode: 'popup',
+    lang: 'en',
+    async request(path) {
+      requests.push(path);
+      return { ok: true, body: { channel: { name: 'Example Channel' } } };
+    },
+  });
+  dashboard.activate();
+  assert.match(container.innerHTML, /Open a YouTube channel/);
+  assert.doesNotMatch(container.innerHTML, /role="tab"|Trending|Music/);
+  dashboard.activate(false);
+  dashboard.setChannel({ handle: 'example' });
+  assert.deepEqual(requests, []);
+
+  dashboard.activate();
+  await new Promise(setImmediate);
+  assert.deepEqual(requests, ['channel?handle=%40example']);
+  assert.match(container.innerHTML, /Example Channel/);
+  assert.match(container.innerHTML, /Subscribers/);
+  dashboard.activate(false);
+  dashboard.activate();
+  assert.equal(requests.length, 1);
+
+  dashboard.setChannel({ handle: 'other' });
+  assert.deepEqual(requests, ['channel?handle=%40example', 'channel?handle=%40other']);
 });

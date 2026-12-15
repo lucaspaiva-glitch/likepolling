@@ -1,18 +1,13 @@
 // Creators + shared helpers: language, number formatting, YouTube page detection.
-// Loaded by the content script, popup, welcome page and background worker (and by node tests).
+// Loaded by the content script, popup, welcome page and node tests.
 (function (root) {
   'use strict';
-  // Same 14 countries as lib/countries.js.
-  const COUNTRIES = ['BR', 'PT', 'US', 'ES', 'FR', 'DE', 'GB', 'JP', 'KR', 'RU', 'UA', 'MX', 'IN', 'CN'];
   const LANGS = ['en', 'pt', 'pt-PT', 'es', 'de', 'ru', 'uk', 'ko', 'ja'];
   const LOCALE = { en: 'en-US', pt: 'pt-BR', 'pt-PT': 'pt-PT', es: 'es', de: 'de-DE', ru: 'ru-RU', uk: 'uk-UA', ko: 'ko-KR', ja: 'ja-JP' };
-  const HOME_COUNTRY = { en: 'US', pt: 'BR', 'pt-PT': 'PT', es: 'MX', de: 'DE', ru: 'US', uk: 'UA', ko: 'KR', ja: 'JP' };
 
   // English -> [pt, es, de, ru, uk, ko, ja]. pt-PT uses pt plus PT_PT.
   const S = {
     creators: ['Creators', 'Creators', 'Creators', 'Авторы', 'Автори', '크리에이터', 'クリエイター'],
-    trending: ['Em alta', 'Tendencias', 'Trends', 'В тренде', 'У тренді', '인기', '急上昇'],
-    music: ['Música', 'Música', 'Musik', 'Музыка', 'Музика', '음악', '音楽'],
     views30: ['Visualizações nos últimos 30 dias', 'Vistas en los últimos 30 días', 'Aufrufe der letzten 30 Tage', 'Просмотры за 30 дней', 'Перегляди за 30 днів', '최근 30일 조회수', '直近30日の再生回数'],
     subs: ['Inscritos', 'Suscriptores', 'Abonnenten', 'Подписчики', 'Підписники', '구독자', '登録者'],
     subs_sub: ['pessoas inscritas', 'personas suscritas', 'Personen haben abonniert', 'человек подписаны', 'людей підписані', '명이 구독 중', '人が登録'],
@@ -29,20 +24,13 @@
     top: ['Vídeos mais vistos', 'Videos más vistos', 'Meistgesehene Videos', 'Самые просматриваемые', 'Найпопулярніші відео', '인기 영상', '人気の動画'],
     report: ['Relatório completo', 'Informe completo', 'Vollständiger Bericht', 'Полный отчёт', 'Повний звіт', '전체 리포트', '詳細レポート'],
     updated: ['Atualizado {t}', 'Actualizado {t}', 'Aktualisiert {t}', 'Обновлено {t}', 'Оновлено {t}', '{t} 업데이트', '{t}に更新'],
-    loading: ['Carregando…', 'Cargando…', 'Wird geladen…', 'Загрузка…', 'Завантаження…', '불러오는 중…', '読み込み中…'],
     nodata: ['Ainda não temos dados deste canal', 'Aún no tenemos datos de este canal', 'Für diesen Kanal gibt es noch keine Daten', 'По этому каналу пока нет данных', 'Для цього каналу ще немає даних', '아직 이 채널의 데이터가 없습니다', 'このチャンネルのデータはまだありません'],
     load_now: ['Carregar agora', 'Cargar ahora', 'Jetzt laden', 'Загрузить', 'Завантажити', '지금 불러오기', '今すぐ読み込む'],
     refreshing: ['Buscando os números mais recentes…', 'Buscando los números más recientes…', 'Neueste Zahlen werden geladen…', 'Получаем свежие данные…', 'Отримуємо свіжі дані…', '최신 수치를 가져오는 중…', '最新の数値を取得中…'],
     offline: ['Não foi possível conectar ao Like Polling.', 'No se pudo conectar con Like Polling.', 'Like Polling ist nicht erreichbar.', 'Не удалось подключиться к Like Polling.', 'Не вдалося підключитися до Like Polling.', 'Like Polling에 연결할 수 없습니다.', 'Like Pollingに接続できません。'],
     retry: ['Tentar de novo', 'Reintentar', 'Erneut versuchen', 'Повторить', 'Повторити', '다시 시도', '再試行'],
     saved: ['Dados salvos', 'Datos guardados', 'Gespeicherte Daten', 'Сохранённые данные', 'Збережені дані', '저장된 데이터', '保存データ'],
-    worldwide: ['Mundo', 'Mundial', 'Weltweit', 'Весь мир', 'Увесь світ', '전 세계', '世界'],
-    speed: ['Velocidade', 'Velocidad', 'Tempo', 'Скорость', 'Швидкість', '속도', 'スピード'],
-    per_hour: ['/h', '/h', '/Std.', '/ч', '/год', '/시간', '/時'],
-    per_day: ['/dia', '/día', '/Tag', '/день', '/день', '/일', '/日'],
-    fastest: ['Mais rápido', 'Más rápido', 'Am schnellsten', 'Быстрее всех', 'Найшвидше', '가장 빠름', '最速'],
     in_countries: ['em {n} de {t} países', 'en {n} de {t} países', 'in {n} von {t} Ländern', 'в {n} из {t} стран', 'у {n} з {t} країн', '{t}개국 중 {n}개국', '{t}か国中{n}か国'],
-    like_rate: ['Taxa de curtidas', 'Tasa de me gusta', 'Like-Quote', 'Доля лайков', 'Частка лайків', '좋아요 비율', '高評価率'],
     views: ['visualizações', 'vistas', 'Aufrufe', 'просмотров', 'переглядів', '조회수', '回'],
     open_channel: ['Abra um canal ou vídeo do YouTube para ver as estatísticas aqui.', 'Abre un canal o video de YouTube para ver sus estadísticas aquí.', 'Öffne einen YouTube-Kanal oder ein Video, um hier die Statistiken zu sehen.', 'Откройте канал или видео на YouTube, чтобы увидеть статистику.', 'Відкрийте канал або відео на YouTube, щоб побачити статистику.', 'YouTube 채널이나 영상을 열면 여기에 통계가 표시됩니다.', 'YouTubeのチャンネルか動画を開くと、ここに統計が表示されます。'],
     collapse_panel: ['Recolher Creators +', 'Contraer Creators +', 'Creators + einklappen', 'Свернуть Creators +', 'Згорнути Creators +', 'Creators + 접기', 'Creators + を折りたたむ'],
@@ -50,28 +38,16 @@
     full: ['Tela cheia', 'Pantalla completa', 'Vollbild', 'Во весь экран', 'На весь екран', '전체 화면', '全画面'],
     exit_full: ['Sair da tela cheia', 'Salir de pantalla completa', 'Vollbild beenden', 'Выйти из полноэкранного режима', 'Вийти з повноекранного режиму', '전체 화면 종료', '全画面を終了'],
     show_on_page: ['Mostrar nesta página', 'Mostrar en esta página', 'Auf dieser Seite zeigen', 'Показать на странице', 'Показати на сторінці', '이 페이지에 표시', 'このページに表示'],
-    country: ['País', 'País', 'Land', 'Страна', 'Країна', '국가', '国'],
     show_pill: ['Mostrar o botão flutuante no YouTube', 'Mostrar el botón flotante en YouTube', 'Schwebende Schaltfläche auf YouTube zeigen', 'Показывать плавающую кнопку на YouTube', 'Показувати плаваючу кнопку на YouTube', 'YouTube에 플로팅 버튼 표시', 'YouTubeにフローティングボタンを表示'],
-    w_try: ['Experimente em um vídeo do MrBeast', 'Pruébalo en un video de MrBeast', 'Probier es an einem MrBeast-Video aus', 'Попробуйте на видео MrBeast', 'Спробуйте на відео MrBeast', 'MrBeast 영상에서 사용해 보기', 'MrBeast の動画で試す'],
+    w_try: ['Experimente no canal do MrBeast', 'Pruébalo en el canal de MrBeast', 'Probiere es auf dem Kanal von MrBeast aus', 'Попробуйте на канале MrBeast', 'Спробуйте на каналі MrBeast', 'MrBeast 채널에서 사용해 보기', 'MrBeast のチャンネルで試す'],
     language: ['Idioma', 'Idioma', 'Sprache', 'Язык', 'Мова', '언어', '言語'],
-    lang_country: ['Idioma e país', 'Idioma y país', 'Sprache & Land', 'Язык и страна', 'Мова та країна', '언어 및 국가', '言語と国'],
-    w_change: ['País e idioma vêm do seu navegador. Mude quando quiser no Creators + (ícone de engrenagem).', 'El país y el idioma se toman de tu navegador. Cámbialos cuando quieras en Creators + (icono de engranaje).', 'Land und Sprache kommen aus deinem Browser. Du kannst sie jederzeit in Creators + ändern (Zahnrad-Symbol).', 'Страна и язык берутся из браузера. Их можно изменить в любой момент в Creators + (значок шестерёнки).', 'Країна та мова беруться з браузера. Їх можна змінити будь-коли в Creators + (значок шестірні).', '국가와 언어는 브라우저 설정을 따릅니다. Creators +의 톱니바퀴 아이콘에서 언제든 바꿀 수 있습니다.', '国と言語はブラウザの設定から決まります。Creators + の歯車アイコンからいつでも変更できます。'],
+    w_change: ['Você pode mudar o idioma nas configurações do Creators +.', 'Puedes cambiar el idioma en los ajustes de Creators +.', 'Du kannst die Sprache in den Einstellungen von Creators + ändern.', 'Язык можно изменить в настройках Creators +.', 'Мову можна змінити в налаштуваннях Creators +.', 'Creators + 설정에서 언어를 바꿀 수 있습니다.', 'Creators + の設定から言語を変更できます。'],
     settings: ['Configurações', 'Ajustes', 'Einstellungen', 'Настройки', 'Налаштування', '설정', '設定'],
     w_title: ['Bem-vindo ao Creators +', 'Bienvenido a Creators +', 'Willkommen bei Creators +', 'Добро пожаловать в Creators +', 'Вітаємо в Creators +', 'Creators +에 오신 것을 환영합니다', 'Creators +へようこそ'],
-    w_sub: ['Rankings do YouTube, quem está em alta e gráficos dos canais, direto no seu navegador.', 'Rankings de YouTube, quién es tendencia y gráficos de canales, directo en tu navegador.', 'YouTube-Rankings, wer gerade trendet und Kanal-Grafiken – direkt im Browser.', 'Рейтинги YouTube, кто в тренде и графики каналов прямо в браузере.', 'Рейтинги YouTube, хто в тренді та графіки каналів просто в браузері.', 'YouTube 순위, 지금 뜨는 영상, 채널 그래프를 브라우저에서 바로.', 'YouTubeのランキング、急上昇、チャンネルのグラフをブラウザで。'],
-    w_q: ['De qual país você quer ver os rankings?', '¿De qué país quieres ver los rankings?', 'Die Rankings welches Landes möchtest du sehen?', 'Рейтинги какой страны показывать?', 'Рейтинги якої країни показувати?', '어느 나라의 순위를 볼까요?', 'どの国のランキングを表示しますか？'],
-    w_lang: ['Idioma: {l} (do seu navegador)', 'Idioma: {l} (de tu navegador)', 'Sprache: {l} (aus deinem Browser)', 'Язык: {l} (из браузера)', 'Мова: {l} (з браузера)', '언어: {l} (브라우저 설정)', '言語：{l}（ブラウザの設定）'],
-    w_pin: ['Dica: fixe o Creators +. Clique no ícone de peça na barra do Chrome e depois no alfinete ao lado de Creators +.', 'Consejo: fija Creators +. Haz clic en el icono de pieza de la barra de Chrome y luego en el pin junto a Creators +.', 'Tipp: Hefte Creators + an. Klicke in Chrome auf das Puzzle-Symbol und dann auf die Nadel neben Creators +.', 'Совет: закрепите Creators +. Нажмите на значок пазла в Chrome, затем на булавку рядом с Creators +.', 'Порада: закріпіть Creators +. Натисніть значок пазла в Chrome, потім шпильку біля Creators +.', '팁: Chrome 툴바의 퍼즐 아이콘을 누른 뒤 Creators + 옆의 핀을 눌러 고정하세요.', 'ヒント：Chromeのパズルアイコンを押し、Creators +の横のピンで固定しましょう。'],
-    w_start: ['Começar no YouTube', 'Empezar en YouTube', 'Auf YouTube loslegen', 'Начать на YouTube', 'Почати на YouTube', 'YouTube에서 시작하기', 'YouTube で始める'],
-    w_done: ['Abrindo o YouTube…', 'Abriendo YouTube…', 'YouTube wird geöffnet…', 'Открываем YouTube…', 'Відкриваємо YouTube…', 'YouTube를 여는 중…', 'YouTube を開いています…'],
     w_where: ['Funciona no youtube.com, no Chrome, Edge, Brave, Arc e Opera em computadores. Não funciona no celular nem no app do YouTube.', 'Funciona en youtube.com, en Chrome, Edge, Brave, Arc y Opera en computadoras. No funciona en celulares ni en la app de YouTube.', 'Funktioniert auf youtube.com in Chrome, Edge, Brave, Arc und Opera am Computer. Nicht auf dem Handy oder in der YouTube-App.', 'Работает на youtube.com в Chrome, Edge, Brave, Arc и Opera на компьютере. Не работает на телефоне и в приложении YouTube.', 'Працює на youtube.com у Chrome, Edge, Brave, Arc та Opera на комп’ютері. Не працює на телефоні та в застосунку YouTube.', '컴퓨터의 Chrome, Edge, Brave, Arc, Opera에서 youtube.com에 접속하면 작동합니다. 휴대폰이나 YouTube 앱에서는 작동하지 않습니다.', 'パソコンの Chrome、Edge、Brave、Arc、Opera で youtube.com を開くと使えます。スマホや YouTube アプリでは使えません。'],
     open_yt: ['Abrir o YouTube', 'Abrir YouTube', 'YouTube öffnen', 'Открыть YouTube', 'Відкрити YouTube', 'YouTube 열기', 'YouTube を開く'],
-    w_noacct: ['Sem conta, sem cadastro.', 'Sin cuenta ni registro.', 'Kein Konto, keine Anmeldung.', 'Без аккаунта и регистрации.', 'Без акаунта та реєстрації.', '계정이나 가입이 필요 없습니다.', 'アカウント登録は不要です。'],
-    w_privacy: ['Só enviamos o canal que você está vendo e o seu país. Nunca o conteúdo da página nem o seu histórico.', 'Solo enviamos el canal que estás viendo y tu país. Nunca el contenido de la página ni tu historial.', 'Wir senden nur den angesehenen Kanal und dein Land – nie Seiteninhalte oder deinen Verlauf.', 'Мы отправляем только канал, который вы смотрите, и вашу страну. Никогда — содержимое страниц или историю.', 'Ми надсилаємо лише канал, який ви дивитеся, і вашу країну. Ніколи — вміст сторінок чи історію.', '보고 있는 채널과 국가만 전송합니다. 페이지 내용이나 기록은 절대 보내지 않습니다.', '送信するのは表示中のチャンネルと国だけ。ページの内容や履歴は送信しません。'],
     earn_note: ['Por país, tema e Shorts (estimativa)', 'Por país, tema y Shorts (estimación)', 'Nach Land, Thema und Shorts (Schätzung)', 'По стране, теме и Shorts (оценка)', 'За країною, темою та Shorts (оцінка)', '국가·주제·Shorts 기준 (추정)', '国・トピック・ショートで算出（推定）'],
     speed_h: ['visualizações por hora desde a publicação', 'vistas por hora desde la publicación', 'Aufrufe pro Stunde seit Veröffentlichung', 'просмотров в час с момента публикации', 'переглядів на годину від публікації', '게시 후 시간당 조회수', '公開からの1時間あたり再生回数'],
-    speed_d: ['visualizações por dia desde a publicação', 'vistas por día desde la publicación', 'Aufrufe pro Tag seit Veröffentlichung', 'просмотров в день с момента публикации', 'переглядів на день від публікації', '게시 후 일일 조회수', '公開からの1日あたり再生回数'],
-    no_rows: ['Ainda não há ranking para este país.', 'Aún no hay ranking para este país.', 'Für dieses Land gibt es noch kein Ranking.', 'Для этой страны пока нет рейтинга.', 'Для цієї країни ще немає рейтингу.', '이 국가의 순위가 아직 없습니다.', 'この国のランキングはまだありません。'],
     education: ["Educação", "Educación", "Bildung", "Образование", "Освіта", "교육", "教育"],
     edu_index: ["Índice de Educação", "Índice de Educación", "Bildungs-Index", "Индекс образования", "Індекс освіти", "교육 지수", "教育指数"],
     edu_subjects: ["Assuntos mais comentados", "Temas más comentados", "Meistdiskutierte Themen", "Самые обсуждаемые темы", "Найобговорюваніші теми", "가장 많이 이야기되는 주제", "最も話題の分野"],
@@ -95,30 +71,24 @@
   };
   const PT_PT = {
     edu_note: "YouTube + Google News, classificados por assunto por IA. Mostra o que está a ser comentado, não inscrições.", s_climate_environment: "Clima e Ambiente", s_exams_admissions: "Exames e Candidaturas",
-    w_title: 'Bem-vindo ao Creators +', creators: 'Criadores', trending: 'Em destaque', subs: 'Subscritores', subs_sub: 'pessoas subscritas',
-    tap_dot: 'Toque num ponto para ver o vídeo', w_q: 'De que país quer ver os rankings?', w_pin: 'Dica: afixe o Creators +. Clique no ícone de peça na barra do Chrome e depois no pionés ao lado de Creators +.',
-    w_done: 'A abrir o YouTube…', w_try: 'Experimente num vídeo do MrBeast', w_change: 'País e idioma vêm do seu navegador. Mude quando quiser no Creators + (ícone da roda dentada).', w_where: 'Funciona no youtube.com, no Chrome, Edge, Brave, Arc e Opera em computadores. Não funciona no telemóvel nem na app do YouTube.', w_lang: 'Idioma: {l} (do seu navegador)', like_rate: 'Taxa de gostos',
-    w_privacy: 'Só enviamos o canal que está a ver e o seu país. Nunca o conteúdo da página nem o seu histórico.', w_noacct: 'Sem conta, sem registo.',
-    w_sub: 'Rankings do YouTube, o que está em destaque e gráficos dos canais, diretamente no seu navegador.', earn_note: 'Por país, tema e Shorts (estimativa)',
+    w_title: 'Bem-vindo ao Creators +', creators: 'Criadores', subs: 'Subscritores', subs_sub: 'pessoas subscritas',
+    w_try: 'Experimente no canal do MrBeast', w_change: 'Pode mudar o idioma nas definições do Creators +.',
+    w_where: 'Funciona no youtube.com, no Chrome, Edge, Brave, Arc e Opera em computadores. Não funciona no telemóvel nem na app do YouTube.',
+    earn_note: 'Por país, tema e Shorts (estimativa)',
   };
   const EN = {
-    creators: 'Creators', trending: 'Trending', music: 'Music', views30: 'Views in the last 30 days', subs: 'Subscribers', subs_sub: 'people subscribed',
+    creators: 'Creators', views30: 'Views in the last 30 days', subs: 'Subscribers', subs_sub: 'people subscribed',
     earn: 'Est. earnings', earn_sub: 'per month, from ads', avg: 'Avg. views', avg_sub: 'per video', comments: 'Comments', last30: 'last 30 days',
     graph: 'Views per video', long: 'Long-form', shorts: 'Shorts-length (≤3 min)', tap_dot: 'Tap a dot to see the video', top: 'Top videos',
-    report: 'Full report', updated: 'Updated {t}', loading: 'Loading…', nodata: 'No data yet for this channel', load_now: 'Load it now',
-    refreshing: 'Getting the latest numbers…', offline: 'Can’t reach Like Polling.', retry: 'Try again', saved: 'Saved data', worldwide: 'Worldwide',
-    speed: 'Speed', per_hour: '/h', per_day: '/day', fastest: 'Fastest', in_countries: 'in {n} of {t} countries', like_rate: 'Like rate', views: 'views',
+    report: 'Full report', updated: 'Updated {t}', nodata: 'No data yet for this channel', load_now: 'Load it now',
+    refreshing: 'Getting the latest numbers…', offline: 'Can’t reach Like Polling.', retry: 'Try again', saved: 'Saved data',
+    in_countries: 'in {n} of {t} countries', views: 'views',
     open_channel: 'Open a YouTube channel or video to see its stats here.', collapse_panel: 'Collapse Creators +', open_panel: 'Open Creators +',
-    full: 'Full screen', exit_full: 'Exit full screen', show_on_page: 'Show on this page', country: 'Country', show_pill: 'Show the floating button on YouTube', settings: 'Settings', w_try: 'Try it on a MrBeast video', language: 'Language', lang_country: 'Language & country',
-    w_change: 'Country and language are set from your browser. Change them anytime in Creators + (gear icon).',
-    w_title: 'Welcome to Creators +', w_sub: 'YouTube’s rankings, who’s trending and channel graphs, right in your browser.',
-    w_q: 'Which country’s rankings do you want to see?', w_lang: 'Language: {l} (from your browser)',
-    w_pin: 'Tip: pin Creators +. Click the puzzle icon in Chrome’s toolbar, then the pin next to Creators +.', w_start: 'Start on YouTube',
-    w_done: 'Opening YouTube…', open_yt: 'Open YouTube',
-    w_where: 'Works on youtube.com in Chrome, Edge, Brave, Arc and Opera on computers. Not on phones or the YouTube app.', w_noacct: 'No account, no sign-up.',
-    w_privacy: 'We only send the channel you’re viewing and your country. Never page contents or your history.',
-    earn_note: 'By country, topic and Shorts (estimate)', speed_h: 'views per hour since posting', speed_d: 'views per day since posting',
-    no_rows: 'No ranking for this country yet.',
+    full: 'Full screen', exit_full: 'Exit full screen', show_on_page: 'Show on this page', show_pill: 'Show the floating button on YouTube', settings: 'Settings', w_try: 'Try it on the MrBeast channel', language: 'Language',
+    w_change: 'You can change the language in Creators + settings.',
+    w_title: 'Welcome to Creators +', open_yt: 'Open YouTube',
+    w_where: 'Works on youtube.com in Chrome, Edge, Brave, Arc and Opera on computers. Not on phones or the YouTube app.',
+    earn_note: 'By country, topic and Shorts (estimate)', speed_h: 'views per hour since posting',
     education: "Education",
     edu_index: "Education Index",
     edu_subjects: "Most talked-about subjects",
@@ -164,14 +134,12 @@
     const loc = LOCALE[lang] || 'en-US';
     const compact = new Intl.NumberFormat(loc, { notation: 'compact', maximumFractionDigits: 1 });
     const money = new Intl.NumberFormat(loc, { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 });
-    const pct = new Intl.NumberFormat(loc, { style: 'percent', maximumFractionDigits: 1 });
     const rel = new Intl.RelativeTimeFormat(loc, { numeric: 'auto' });
     let names = null;
     try { names = new Intl.DisplayNames([loc], { type: 'region' }); } catch (e) { /* old browser */ }
     return {
       num: (n) => (n == null || isNaN(n) ? '—' : compact.format(Number(n))),
       usd: (n) => (n == null || isNaN(n) ? '—' : money.format(Number(n))),
-      pct: (n) => (n == null || isNaN(n) ? '—' : pct.format(Number(n))),
       date: (iso) => new Date(iso).toLocaleDateString(loc, { day: 'numeric', month: 'short' }),
       ago: (iso, now = Date.now()) => {
         const s = (Date.parse(iso) - now) / 1000;
@@ -214,7 +182,7 @@
   const refKey = (ref) => (ref ? (ref.id ? `id:${ref.id}` : `handle:${String(ref.handle).toLowerCase()}`) : '');
   const refQuery = (ref) => (ref.id ? `id=${encodeURIComponent(ref.id)}` : `handle=${encodeURIComponent('@' + ref.handle)}`);
 
-  const api = { COUNTRIES, LANGS, LOCALE, HOME_COUNTRY, detectLang, translator, formatter, pageKind, channelRefFromHref, refKey, refQuery };
+  const api = { LANGS, LOCALE, detectLang, translator, formatter, pageKind, channelRefFromHref, refKey, refQuery };
   root.CP = Object.assign(root.CP || {}, api);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -2,14 +2,13 @@
 // from) with a short local cache, and opens the welcome page on install.
 importScripts('config.js');
 
-const TTL_MS = { channel: 5 * 60 * 1000, default: 10 * 60 * 1000 };
+const TTL_MS = 5 * 60 * 1000;
 
 async function apiGet(path, refresh) {
   const key = `api:${path.replace('&refresh=1', '')}`;
   if (!refresh) {
     const hit = (await chrome.storage.session.get(key))[key];
-    const ttl = path.startsWith('channel') ? TTL_MS.channel : TTL_MS.default;
-    if (hit && Date.now() - hit.at < ttl) return hit.res;
+    if (hit && Date.now() - hit.at < TTL_MS) return hit.res;
   }
   let res;
   try {
@@ -23,7 +22,7 @@ async function apiGet(path, refresh) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (msg?.type === 'api' && typeof msg.path === 'string' && /^(channel|trending|music|worldwide)\b/.test(msg.path)) {
+  if (msg?.type === 'api' && typeof msg.path === 'string' && msg.path.startsWith('channel?')) {
     apiGet(msg.path, !!msg.refresh).then(reply);
     return true;
   }

@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Creators + by Like Polling",
   "short_name": "Creators +",
-  "version": "1.4.0",
-  "description": "YouTube channel stats, plus each country's Trending and Music rankings, from Like Polling, right on youtube.com (desktop browsers).",
+  "version": "1.5.0",
+  "description": "See YouTube channel stats and recent video performance from Like Polling, right on YouTube (desktop browsers).",
   "homepage_url": "https://www.likepolling.com",
   "minimum_chrome_version": "116",
   "icons": {
@@ -37,7 +37,6 @@
         "https://www.youtube.com/*"
       ],
       "js": [
-        "config.js",
         "lib/core.js",
         "lib/dashboard.js",
         "content.js"
