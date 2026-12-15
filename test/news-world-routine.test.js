@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { run, feedUrl, sectionUrl, EDITIONS, SEARCH, PHOTO_TARGET, numbersCheckOut } = require('../scripts/news-world-routine');
+const { run, feedUrl, sectionUrl, EDITIONS, SEARCH, PHOTO_TARGET, WORLD, geminiSummarizer, numbersCheckOut, SITE_LANGS } = require('../scripts/news-world-routine');
 
 const env = { SUPABASE_URL: 'https://db.test', SUPABASE_KEY: 'secret' };
 const item = (title, source, link) =>
@@ -206,6 +206,42 @@ test("drops a summary whose description doesn't fit or that invents a number, an
   assert.equal(get('US', 1).sv, 4);
   assert.equal(get('US', 2).sum, '');
   assert.equal(get('JP', 1).sum, '');
+});
+
+test('prompts for shorter complete summaries and stores all languages only within the new cap', async () => {
+  let payload;
+  const f = async (url, init = {}) => {
+    if (url.includes('/rpc/replace_news_world')) { payload = JSON.parse(init.body).payload; return text(200, String(payload.length)); }
+    if (url.includes('title_tr=not.is.null')) return text(200, '[]');
+    if (url.includes('/rest/v1/news_world')) return text(200, JSON.stringify(['first', 'second', 'third'].map((id) => ({
+      link: `https://news.google.com/rss/articles/${id}`, image_url: `https://img.test/${id}.jpg`,
+    }))));
+    if (url.includes('/rss/articles/')) return text(200, '<c-wiz data-n-a-sg="sg" data-n-a-ts="1"></c-wiz>');
+    if (url.includes('batchexecute')) return text(200, `)]}'\n\n${JSON.stringify([['wrb.fr', 'Fbv4je', JSON.stringify(['garturlres', 'https://paper.test/story'])]])}`);
+    if (url === 'https://paper.test/story') return text(200, '<meta property="og:description" content="People gather to talk about the news and what happened in their town.">');
+    assert.equal(url, feedUrl('US'));
+    return text(200, rss(...['first', 'second', 'third'].map((id) => item(`${id} story`, 'Wire', `https://news.google.com/rss/articles/${id}`))));
+  };
+  const atCap = '界'.repeat(539) + '。';
+  const overCap = '界'.repeat(540) + '。';
+  const inAllLanguages = (line) => Object.fromEntries(SITE_LANGS.map((l) => [l, line]));
+  const summarize = geminiSummarizer(async (prompt) => {
+    assert.match(prompt, /two or three clear, complete English sentences, at most 40 words/);
+    assert.match(prompt, /In every language, be as concise as the English version using natural, complete sentences/);
+    assert.match(prompt, /including English, at 540 characters or fewer; rephrase rather than cut a sentence short/);
+    SITE_LANGS.forEach((l) => assert.ok(prompt.includes(JSON.stringify(l))));
+    return JSON.parse(prompt.split('\n\n').at(-1)).map(({ id, headline }) => ({
+      id, fits: true, ...inAllLanguages('People met. They talked about their town.'),
+      ja: headline.startsWith('second') ? overCap : ` ${atCap} `,
+      ...(headline.startsWith('third') ? { en: overCap } : {}),
+    }));
+  });
+  const result = await run(env, { ...deps(f), translate: async (titles) => titles.map(inAllLanguages), summarize }, { ...WORLD, countries: ['US'], photoTarget: 3 });
+  assert.equal(result.summaries.summarized, 1);
+  assert.equal(result.summaries.rejected, 2);
+  assert.deepEqual(Object.keys(payload[0].title_tr.sum), SITE_LANGS);
+  assert.equal(payload[0].title_tr.sum.ja, atCap);
+  assert.deepEqual(payload.slice(1).map((r) => r.title_tr.sum), ['', '']);
 });
 
 test('a summary may only use numbers found in its headline or description', () => {
