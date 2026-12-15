@@ -43,13 +43,14 @@
   </nav>
   <div class="workspace">
     <aside id="brain" class="download">
-      <div><strong>Give me a brain</strong><p>1.28 GB once. Then study offline.</p></div>
-      <button id="download" class="primary" type="button">Download brain</button>
+      <div><strong>One quick setup</strong><p>About 1.3 GB, just once. Then you can use me offline.</p></div>
+      <button id="download" class="primary main-action" type="button" disabled>Get my brain</button>
     </aside>
     <p id="notice" class="notice" role="status" hidden></p>
     <section id="teach" class="panel" hidden>
-      <h2>Add a source</h2>
-      <p class="muted">Notes, PDFs, transcripts, or your own audio.</p>
+      <h2>Teach me something</h2>
+      <p class="muted">Pick a PDF, notes, a transcript, or your own recording.</p>
+      <button type="button" id="import" class="primary main-action">Pick a file</button>
       <form id="teach-form">
         <label for="title">Title <span>(optional)</span></label>
         <input id="title" maxlength="100" placeholder="e.g. Biology notes">
@@ -60,23 +61,23 @@
           <input id="link" type="url" maxlength="1000" placeholder="https://…">
         </details>
         <div class="row">
-          <button type="submit" class="primary" id="save">Teach notes</button>
-          <button type="button" id="import">Pick a file</button>
+          <button type="submit" id="save">Teach these notes</button>
         </div>
       </form>
       <div class="library-head">
         <h2>Your library</h2><button type="button" id="reset" class="quiet danger" hidden>Reset library</button>
       </div>
-      <p id="empty" class="muted">Nothing here yet. Start with one class or topic.</p>
+      <p id="empty" class="muted">Nothing here yet. Pick a PDF or paste a few lines to get started.</p>
       <ul id="sources" class="sources"></ul>
     </section>
-    <section id="ask" class="panel">
-      <h2>Ask your notes</h2>
-      <p class="muted">I look in your sources, not on the web.</p>
+    <section id="ask" class="panel" hidden>
+      <h2>Ask me a question</h2>
+      <p id="ask-hint" class="muted">Ask me anything about what you taught me.</p>
+      <button id="teach-first" type="button" class="primary main-action" hidden>Teach me first</button>
       <form id="ask-form">
         <label for="question">Your question</label>
         <input id="question" maxlength="320" required placeholder="What does this chapter explain?">
-        <button type="submit" class="primary">Ask bot</button>
+        <button type="submit" class="primary main-action">Ask me</button>
       </form>
       <div id="chat" aria-live="polite"></div>
     </section>

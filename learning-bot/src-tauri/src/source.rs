@@ -21,7 +21,7 @@ pub fn parse(kind: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
             chunks.extend(chunk([(location.as_str(), page.as_str())])?);
             ensure!(
                 chunks.len() <= MAX_CHUNKS,
-                "This source exceeds the chunk limit."
+                "That PDF has too much text. Try a few pages at a time."
             );
         }
         ensure!(!chunks.is_empty(), "This PDF has no selectable text. For a scanned PDF, paste the notes or try a text PDF.");
@@ -83,7 +83,7 @@ fn chunk<'a>(segments: impl IntoIterator<Item = (&'a str, &'a str)>) -> Result<V
                     chunks.push(render(&words));
                     ensure!(
                         chunks.len() < MAX_CHUNKS,
-                        "This source exceeds the chunk limit."
+                        "That's too much text at once. Try a smaller file or fewer notes."
                     );
                     let mut overlap = 0;
                     let keep = words

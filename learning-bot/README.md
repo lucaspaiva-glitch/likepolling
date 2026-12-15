@@ -6,7 +6,7 @@ Give a tiny desktop study buddy your class material. It starts blank, grows as y
 
 1. Open the PR's **Learning Bot Windows installer** check. On the completed Actions run, download **Learning-Bot-Windows-x64** from **Artifacts** and unzip it.
 2. Open the setup `.exe`. It's unsigned. If Windows SmartScreen appears, use **More info → Run anyway** only if you got the file from this PR's Actions run. Start **Learning Bot** from the Start menu. This prototype targets a Windows 11 x64 PC with AVX2, 8 GB RAM and 3 GB free disk.
-3. Name your bot (or keep **Mochi**), then click **Download brain**. It downloads about 1.28 GB and checks every download. After setup, turn off Wi‑Fi if you like; teaching, asking and studying run offline. **Settings** changes the name later.
+3. Name your bot (or keep **Mochi**), then click **Get my brain**. It downloads about 1.3 GB once. After that, you can teach and ask with Wi‑Fi off. **Settings** changes the name later.
 4. Try **Teach** with a short text PDF or paste a few sentences from your notes. You can also pick TXT/MD, a transcript (TXT/SRT/VTT), or your own WAV, MP3, FLAC or Ogg Vorbis audio (not Opus). A scanned PDF needs selectable text or pasted notes. Video links are optional text for citations, not downloads.
 5. In **Ask**, try one question your notes answer and one they don't. Open a source under the answer to see where it came from.
 

@@ -198,7 +198,7 @@ async fn ask(state: State<'_, Arc<Local>>, question: String) -> Reply<Answer> {
         let question = question.trim();
         ensure!(
             !question.is_empty() && question.len() <= 650,
-            "Ask a short question, up to 650 bytes."
+            "Try a shorter question."
         );
         ensure!(
             brain.ready() || library.status()?.is_empty(),

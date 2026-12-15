@@ -75,7 +75,7 @@ impl Brain {
         );
         ensure!(
             self.has_runtimes(),
-            "The local runtime is missing. Reinstall Learning Bot."
+            "Part of the app is missing. Please reinstall Learning Bot."
         );
         fs::create_dir_all(&self.root)?;
         let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -86,28 +86,24 @@ impl Brain {
         for asset in &ASSETS {
             let target = self.root.join(asset.name);
             progress(match asset.name {
-                "nomic.gguf" => "Setting up the search model…",
-                "qwen.gguf" => "Setting up the answer model (1.12 GB)…",
-                "whisper.bin" => "Setting up the audio model…",
+                "nomic.gguf" => "Getting ready to read your notes…",
+                "qwen.gguf" => "Getting ready to answer you. This is the biggest download…",
+                "whisper.bin" => "Getting ready to listen to recordings…",
                 _ => unreachable!(),
             });
             if !verified(&target, asset) {
                 let mut file = tempfile::NamedTempFile::new_in(&self.root)?;
-                let mut response = agent.get(asset.url).call().with_context(|| {
-                    format!(
-                        "Couldn't download {}. Check your connection and try again.",
-                        asset.name
-                    )
-                })?;
+                let retry = "The download stopped. Check your internet connection and choose Get my brain again.";
+                let mut response = agent.get(asset.url).call().context(retry)?;
                 io::copy(
                     &mut response.body_mut().as_reader().take(asset.bytes + 1),
                     &mut file,
-                )?;
+                )
+                .context(retry)?;
                 file.flush()?;
                 ensure!(
                     verified(file.path(), asset),
-                    "The {} download did not match its checksum. Try again.",
-                    asset.name
+                    "The download didn't finish correctly. Choose Get my brain to try again."
                 );
                 file.persist(&target)?;
             }
@@ -161,22 +157,23 @@ impl Brain {
         let output = with_prompt(cmd, &input)?;
         ensure!(
             output.status.success(),
-            "The search model couldn't run. Check that the brain is installed."
+            "I couldn't read that. Try again, or reinstall Learning Bot if it keeps happening."
         );
         let out = String::from_utf8(output.stdout)?;
         let start = out
             .find("[[")
-            .context("The search model didn't return vectors.")?;
+            .context("I couldn't read that. Try a smaller file or a few lines of notes.")?;
         let end = out
             .rfind("]]")
-            .context("The search model returned incomplete vectors.")?;
-        let vectors: Vec<Vec<f32>> = serde_json::from_str(&out[start..end + 2])?;
+            .context("I couldn't finish reading that. Try a smaller file.")?;
+        let vectors: Vec<Vec<f32>> = serde_json::from_str(&out[start..end + 2])
+            .context("I couldn't read that. Try a smaller file.")?;
         ensure!(
             vectors.len() == texts.len()
                 && vectors
                     .iter()
                     .all(|v| v.len() == 768 && v.iter().all(|n| n.is_finite())),
-            "The search model returned unexpected vectors."
+            "I couldn't finish reading that. Try a smaller file."
         );
         Ok(vectors)
     }
@@ -192,7 +189,8 @@ impl Brain {
             output.status.success(),
             "I couldn't read your question. Try again."
         );
-        let tokens: Vec<i32> = serde_json::from_slice(&output.stdout)?;
+        let tokens: Vec<i32> = serde_json::from_slice(&output.stdout)
+            .context("I couldn't read your question. Try again.")?;
         Ok(tokens.len() + 180 + 4 <= 2048)
     }
 
@@ -218,7 +216,7 @@ impl Brain {
         let output = with_prompt(cmd, prompt)?;
         ensure!(
             output.status.success(),
-            "The answer model couldn't run. Check that the brain is installed."
+            "I couldn't finish the answer. Try again in a moment."
         );
         let response = String::from_utf8_lossy(&output.stdout);
         Ok(response
@@ -243,10 +241,11 @@ impl Brain {
             .arg(&output)
             .output()?;
         if !status.status.success() {
-            bail!("Couldn't transcribe this audio. Try a clear WAV, MP3, FLAC or OGG file.");
+            bail!("I couldn't read that recording. Try a clear WAV, MP3, FLAC or Ogg Vorbis file.");
         }
-        fs::read_to_string(output.with_extension("vtt"))
-            .context("Whisper didn't return a transcript.")
+        fs::read_to_string(output.with_extension("vtt")).context(
+            "I couldn't turn that recording into text. Try a shorter or clearer recording.",
+        )
     }
 }
 

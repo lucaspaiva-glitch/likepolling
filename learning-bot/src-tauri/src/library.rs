@@ -117,7 +117,7 @@ impl Library {
             .query_row("SELECT COUNT(*) FROM chunks", [], |r| r.get(0))?;
         ensure!(
             count + chunks.len() <= MAX_CHUNKS,
-            "Your library holds 3,000 chunks. Remove a source to make room."
+            "Your library is full. Remove something you taught me to make room."
         );
         let tx = self.0.transaction()?;
         tx.execute(

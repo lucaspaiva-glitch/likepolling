@@ -21,6 +21,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 :focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
 button.primary { background: var(--lavender); color: #24193d; border-color: transparent; }
 button.primary:hover:not(:disabled) { background: #dfd2ff; }
+.main-action { min-height: 42px; width: 100%; margin-top: 6px; }
 button.quiet { background: transparent; border-color: transparent; padding: 3px 7px; }
 .danger { color: #ffbbce; }
 .shell {
@@ -63,9 +64,8 @@ nav button { background: transparent; border-color: transparent; }
 nav [aria-current="page"] { background: #3d3055; border-color: #594575; }
 .workspace { overflow-y: auto; padding: 12px; flex: 1; scrollbar-color: #594575 #201b30; }
 .panel { padding: 6px 2px; }
-.download { display: flex; gap: 8px; align-items: center; justify-content: space-between; border: 1px solid #53604d; background: #2b332d; border-radius: 12px; padding: 9px; margin-bottom: 8px; }
-.download p { font-size: 11px; color: #e1efd9; }
-.download button { font-size: 12px; }
+.download { border: 1px solid #53604d; background: #2b332d; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+.download p { font-size: 13px; color: #e1efd9; }
 .notice { padding: 8px; border-radius: 8px; background: #352a4b; margin: 2px 0 8px; overflow-wrap: anywhere; }
 form { display: grid; gap: 6px; margin: 10px 0; }
 label { font-weight: 650; font-size: 12px; }

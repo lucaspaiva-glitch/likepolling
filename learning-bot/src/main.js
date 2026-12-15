@@ -11,6 +11,7 @@ const nameKey = 'learning-bot-name';
 let petName = parseName(localStorage.getItem(nameKey) || '') || defaultName;
 let snapshot;
 let busy = false;
+let tab = 'ask';
 let pinned = false;
 
 function element(tag, text, className) {
@@ -36,7 +37,8 @@ function notice(text = '') {
 function controls() {
   const ready = snapshot?.ready;
   $('download').disabled = busy || !snapshot;
-  $('import').disabled = $('save').disabled = busy || !ready;
+  $('import').disabled = busy || !ready;
+  $('save').disabled = busy || !ready || !$('notes').value.trim();
   document.querySelectorAll('#sources button, #reset, #ask-form button')
     .forEach((node) => { node.disabled = busy || !snapshot; });
 }
@@ -64,6 +66,12 @@ function render(data) {
   $('level').textContent = `LEVEL ${level} · ${levels[level - 1].toUpperCase()}`;
   $('source-count').textContent = `${sources.length} ${sources.length === 1 ? 'source' : 'sources'} taught`;
   $('brain').hidden = data.ready;
+  $('ask-form').hidden = sources.length === 0;
+  $('teach-first').hidden = sources.length !== 0;
+  $('ask-hint').textContent = sources.length
+    ? 'Ask me anything about what you taught me.'
+    : 'Give me a PDF, some notes, or a recording. Then I can help answer questions about it.';
+  renderTab();
   $('reset').hidden = sources.length === 0;
   $('empty').hidden = sources.length !== 0;
   $('sources').replaceChildren(...sources.map((source) => {
@@ -86,14 +94,20 @@ function render(data) {
 }
 
 function showTab(next) {
-  if (busy) return;
-  document.querySelectorAll('[data-tab]').forEach((node) => {
-    if (node.dataset.tab === next) node.setAttribute('aria-current', 'page');
-    else node.removeAttribute('aria-current');
-  });
-  document.querySelectorAll('.panel').forEach((node) => { node.hidden = node.id !== next; });
+  if (busy || !snapshot?.ready) return;
+  tab = next;
+  renderTab();
   document.querySelector('.workspace').scrollTop = 0;
   notice();
+}
+
+function renderTab() {
+  document.querySelectorAll('[data-tab]').forEach((node) => {
+    node.disabled = !snapshot?.ready;
+    if (node.dataset.tab === tab) node.setAttribute('aria-current', 'page');
+    else node.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('.panel').forEach((node) => { node.hidden = !snapshot?.ready || node.id !== tab; });
 }
 
 function setName(name) {
@@ -132,6 +146,8 @@ $('name-form').onsubmit = (event) => {
 if (!localStorage.getItem(nameKey)) nameDialog();
 
 document.querySelectorAll('[data-tab]').forEach((node) => { node.onclick = () => showTab(node.dataset.tab); });
+$('teach-first').onclick = () => showTab('teach');
+$('notes').oninput = controls;
 $('pin').onclick = async () => {
   try {
     await getCurrentWindow().setAlwaysOnTop(!pinned);
@@ -141,30 +157,30 @@ $('pin').onclick = async () => {
   } catch (error) { notice(String(error)); }
 };
 $('hide').onclick = () => getCurrentWindow().hide().catch((error) => notice(String(error)));
-$('download').onclick = () => run('Connecting to the model downloads…', async () => {
+$('download').onclick = () => run('Starting the download…', async () => {
   render(await invoke('download_brain'));
-  return 'Brain ready. Add something you want to study.';
+  return 'I’m ready! Teach me something to get started.';
 });
 $('teach-form').onsubmit = (event) => {
   event.preventDefault();
-  run('Reading and indexing your notes…', async () => {
+  run('Reading your notes…', async () => {
     const notes = $('notes').value.trim();
     if (!notes) return 'Paste some notes or pick a file.';
     render(await invoke('teach', { notes, title: $('title').value, link: $('link').value }));
     $('teach-form').reset();
-    return 'Source taught.';
+    return 'I’ve learned your notes. Try asking me a question!';
   });
 };
 $('import').onclick = () => run('', async () => {
   const path = await open({
     multiple: false,
-    filters: [{ name: 'Study sources', extensions: ['pdf', 'txt', 'md', 'srt', 'vtt', 'wav', 'mp3', 'flac', 'ogg'] }],
+    filters: [{ name: 'Files I can read', extensions: ['pdf', 'txt', 'md', 'srt', 'vtt', 'wav', 'mp3', 'flac', 'ogg', 'opus'] }],
   });
   if (!path) return;
-  notice('Reading and indexing your file. Audio can take a few minutes…');
+  notice('Reading your file. Recordings can take a few minutes…');
   render(await invoke('teach', { path, link: $('link').value }));
   $('link').value = '';
-  return 'Source taught.';
+  return 'I’ve learned from that file. Try asking me a question!';
 });
 $('reset').onclick = () => {
   if (!confirm('Reset your library? This removes everything you taught the bot. Your original files are not touched.')) return;
@@ -182,6 +198,9 @@ $('ask-form').onsubmit = (event) => {
     const answer = await invoke('ask', { question });
     const turn = element('article', null, 'turn');
     turn.append(element('strong', 'You'), element('p', question), element('strong', petName, 'bot-byline'), element('p', answer.text));
+    if (!answer.citations.length) {
+      turn.append(element('p', 'Teach me something that covers it, then try again.', 'muted'));
+    }
     for (const c of answer.citations) {
       const details = element('details');
       details.append(element('summary', `[${c.label}] ${c.title} · ${c.location}`), element('p', c.excerpt, 'excerpt'));
