@@ -175,7 +175,7 @@ pub async fn voice_samples(
 ) -> Reply<Option<String>> {
     job(state, move |voice| {
         ensure!(
-            samples.len() == 2560 && samples.iter().all(|n| n.is_finite()),
+            samples.is_empty() || (samples.len() == 2560 && samples.iter().all(|n| n.is_finite())),
             "Bad audio frame"
         );
         let mut slot = voice
@@ -185,13 +185,17 @@ pub async fn voice_samples(
         let Some(stream) = slot.as_mut().filter(|stream| stream.id == id) else {
             return Ok(Some(String::new()));
         };
-        let bytes: Vec<_> = samples.into_iter().flat_map(f32::to_le_bytes).collect();
-        stream
-            .child
-            .stdin
-            .as_mut()
-            .context("Voice input pipe")?
-            .write_all(&bytes)?;
+        if samples.is_empty() {
+            drop(stream.child.stdin.take());
+        } else {
+            let bytes: Vec<_> = samples.into_iter().flat_map(f32::to_le_bytes).collect();
+            stream
+                .child
+                .stdin
+                .as_mut()
+                .context("Voice input pipe")?
+                .write_all(&bytes)?;
+        }
         let mut result = String::new();
         stream.output.read_line(&mut result)?;
         if result.trim() == "+" {

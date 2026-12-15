@@ -54,11 +54,14 @@ void recognize() {
   std::cout << "ready\n" << std::flush;
   std::array<float, 2560> samples{};
   int total = 0;
-  while (std::cin.read(reinterpret_cast<char*>(samples.data()), sizeof(samples))) {
-    total += samples.size();
-    SherpaOnnxVoiceActivityDetectorAcceptWaveform(vad.get(), samples.data(), samples.size());
-    SherpaOnnxOnlineStreamAcceptWaveform(stream.get(), 16000, samples.data(), samples.size());
-    const bool done = !SherpaOnnxVoiceActivityDetectorEmpty(vad.get()) || total >= 16000 * 14;
+  while (true) {
+    const bool received = !!std::cin.read(reinterpret_cast<char*>(samples.data()), sizeof(samples));
+    if (received) {
+      total += samples.size();
+      SherpaOnnxVoiceActivityDetectorAcceptWaveform(vad.get(), samples.data(), samples.size());
+      SherpaOnnxOnlineStreamAcceptWaveform(stream.get(), 16000, samples.data(), samples.size());
+    }
+    const bool done = !received || !SherpaOnnxVoiceActivityDetectorEmpty(vad.get()) || total >= 16000 * 14;
     if (done) {
       const std::array<float, 4800> tail{};
       SherpaOnnxOnlineStreamAcceptWaveform(stream.get(), 16000, tail.data(), tail.size());

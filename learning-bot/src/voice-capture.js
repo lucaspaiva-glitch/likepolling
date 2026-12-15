@@ -6,7 +6,18 @@ class PocketMic extends AudioWorkletProcessor {
   buffer = new Float32Array(2560);
   offset = 0;
 
+  constructor() {
+    super();
+    this.port.onmessage = ({ data }) => {
+      if (data !== 'finish') return;
+      if (this.offset) this.port.postMessage(this.buffer, [this.buffer.buffer]);
+      this.port.postMessage(null);
+      this.finished = true;
+    };
+  }
+
   process(inputs) {
+    if (this.finished) return false;
     for (const sample of inputs[0]?.[0] ?? []) {
       this.sum += sample;
       this.count++;

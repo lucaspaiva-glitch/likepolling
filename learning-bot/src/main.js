@@ -278,7 +278,7 @@ $('copy').onclick = async () => {
 };
 $('orb').onclick = async () => {
   if (speech.active) {
-    speech.stop();
+    speech.finishOrStop();
     notice();
     return;
   }

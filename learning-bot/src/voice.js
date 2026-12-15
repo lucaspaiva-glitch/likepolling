@@ -54,6 +54,11 @@ export function voice(invoke, state, level) {
     state('idle');
   }
 
+  function finishOrStop() {
+    if (current?.finish) current.finish();
+    else stop();
+  }
+
   async function listen(onReady) {
     stop();
     const job = current = {};
@@ -98,16 +103,21 @@ export function voice(invoke, state, level) {
         let queue = Promise.resolve();
         let outstanding = 0;
         timer = setTimeout(() => resolve(''), 15000);
+        job.finish = () => {
+          job.finish = () => {};
+          stream.getTracks().forEach((track) => track.stop());
+          processor.port.postMessage('finish');
+        };
         processor.port.onmessage = ({ data }) => {
           if (closed) return;
-          level(meter(data));
+          if (data !== null) level(meter(data));
           if (++outstanding > 20) {
             reject(new Error('Voice input fell behind.'));
             return;
           }
           queue = queue.then(async () => {
             if (closed) return;
-            const result = await invoke('voice_samples', { id: job.id, samples: Array.from(data) });
+            const result = await invoke('voice_samples', { id: job.id, samples: data === null ? [] : Array.from(data) });
             outstanding--;
             if (result !== null) resolve(result);
           }).catch(reject);
@@ -159,5 +169,5 @@ export function voice(invoke, state, level) {
     }
   }
 
-  return { listen, say, stop, get active() { return !!current; } };
+  return { listen, say, stop, finishOrStop, get active() { return !!current; } };
 }
