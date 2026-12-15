@@ -82,6 +82,7 @@ export function liveRequests(load, now = Date.now, storage = null) {
 
 export function mountSections(select, pane, invoke, native = true) {
   const request = liveRequests((section, query) => invoke('live_section', { section, query }), Date.now, localStorage);
+  const lastResults = new Map();
   const $ = (tag, text) => {
     const node = document.createElement(tag);
     if (text != null) node.textContent = text;
@@ -118,8 +119,10 @@ export function mountSections(select, pane, invoke, native = true) {
     pane.replaceChildren();
     if (!select.value) return;
     const [name, anchor, fallback, kind] = sections[Number(select.value)];
+    const selected = select.value;
     const status = $('p');
     status.role = 'status';
+    const countryControl = $('div');
     const results = $('div');
     pane.append($('h3', name));
     if (anchor) pane.append(official('Open live section', () => native
@@ -159,6 +162,28 @@ export function mountSections(select, pane, invoke, native = true) {
       if (['trending', 'music', 'channel'].includes(kind)) form.append(input);
       const submit = $('button', 'Look up');
       form.append(submit);
+      const drawLookup = ({ query, rows, groups, country }) => {
+        input.value = query;
+        if (!groups) {
+          draw(rows);
+          return;
+        }
+        const picker = $('select');
+        picker.setAttribute('aria-label', 'Gaming country');
+        for (const code of Object.keys(groups)) {
+          const option = $('option', code);
+          option.value = code;
+          picker.append(option);
+        }
+        picker.value = country;
+        picker.onchange = () => {
+          lastResults.get(kind).country = picker.value;
+          draw(groups[picker.value]);
+        };
+        countryControl.replaceChildren(picker);
+        picker.onchange();
+      };
+      if (lastResults.has(kind)) drawLookup(lastResults.get(kind));
       form.onsubmit = async (event) => {
         event.preventDefault();
         submit.disabled = true;
@@ -170,25 +195,18 @@ export function mountSections(select, pane, invoke, native = true) {
           const data = await request(kind, query);
           if (kind === 'gaming') {
             const groups = eligibleCountries(data.countries);
-            const entries = Object.entries(groups);
-            if (!entries.length) throw new Error('No country has five results right now.');
-            const picker = $('select');
-            picker.setAttribute('aria-label', 'Gaming country');
-            for (const [code] of entries) {
-              const option = $('option', code);
-              option.value = code;
-              picker.append(option);
-            }
-            picker.onchange = () => draw(groups[picker.value]);
-            results.before(picker);
-            draw(entries[0][1]);
+            const [country] = Object.keys(groups);
+            if (!country) throw new Error('No country has five results right now.');
+            lastResults.set(kind, { query, groups, country });
           } else {
             const rows = rawVideos(data.items ?? data.videos);
             if (!rows.length || (['trending', 'music'].includes(kind) && rows.length < 5)) {
               throw new Error('There aren’t enough results for this view right now.');
             }
-            draw(rows);
+            lastResults.set(kind, { query, rows });
           }
+          if (select.value === selected && !results.isConnected) select.onchange();
+          else drawLookup(lastResults.get(kind));
           status.textContent = '';
         } catch (error) {
           status.textContent = typeof error === 'string' ? error : error.message;
@@ -204,7 +222,7 @@ export function mountSections(select, pane, invoke, native = true) {
       event.preventDefault();
       void invoke('open_link', { url: source.href }).catch(() => {});
     };
-    pane.append(status, results, source);
+    pane.append(status, countryControl, results, source);
     if (youtubeSections.has(anchor || kind)) {
       const terms = $('p', 'Data from YouTube · ');
       terms.append(link('https://www.youtube.com/t/terms', 'YouTube Terms'), ' · ',
