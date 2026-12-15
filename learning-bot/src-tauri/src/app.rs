@@ -8,6 +8,7 @@ use serde::Serialize;
 use std::{
     fs::{self, File},
     io::Read,
+    panic::{catch_unwind, AssertUnwindSafe},
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -31,18 +32,26 @@ struct Snapshot {
 
 type Reply<T> = std::result::Result<T, String>;
 
+fn run_locked<T>(mutex: &Mutex<()>, action: impl FnOnce() -> Reply<T>) -> Reply<T> {
+    let _guard = mutex
+        .try_lock()
+        .map_err(|_| "I'm still working. Try again in a moment.".to_owned())?;
+    catch_unwind(AssertUnwindSafe(action)).map_err(|_| {
+        "I couldn't finish that. If you were adding a file, try another file or paste its text."
+            .to_owned()
+    })?
+}
+
 async fn job<T: Send + 'static>(
     state: State<'_, Arc<Local>>,
     action: impl FnOnce(&Brain, &mut Library) -> Result<T> + Send + 'static,
 ) -> Reply<T> {
     let local = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        let _guard = local
-            .job
-            .try_lock()
-            .map_err(|_| "I'm still working. Try again in a moment.".to_owned())?;
-        let mut library = Library::open(&local.db).map_err(|e| e.to_string())?;
-        action(&local.brain, &mut library).map_err(|e| e.to_string())
+        run_locked(&local.job, || {
+            let mut library = Library::open(&local.db).map_err(|e| e.to_string())?;
+            action(&local.brain, &mut library).map_err(|e| e.to_string())
+        })
     })
     .await
     .map_err(|_| "Something went wrong. Please try again.".to_owned())?
@@ -305,4 +314,18 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("couldn't start Learning Bot");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panicking_import_does_not_block_the_next_job_or_quit() {
+        let mutex = Mutex::new(());
+        let result = run_locked::<()>(&mutex, || panic!("bad font"));
+        assert!(result.unwrap_err().contains("paste its text"));
+        assert_eq!(run_locked(&mutex, || Ok(42)), Ok(42));
+        assert!(mutex.try_lock().is_ok());
+    }
 }
