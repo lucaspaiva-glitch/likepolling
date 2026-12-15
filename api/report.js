@@ -251,7 +251,7 @@ function withProjections(body, { paid = false } = {}) {
     if (!paid) return { ...c, coverage_projection: coverage(c.news_by_month) };
     const history = (c.through_time || []).filter((m) => m.month < body.generated_at.slice(0, 7))
       .map(({ month, news_articles }) => ({ date: month + '-01', value: news_articles }));
-    const forecast = projection(history);
+    const forecast = projection(history, { max: Infinity });
     const coverage_projection = forecast.length ? { history, forecast, unit: 'articles' } : coverage(c.news_by_month);
     return { ...c, coverage_projection };
   }) };
