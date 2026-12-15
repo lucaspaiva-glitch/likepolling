@@ -2,14 +2,14 @@
   'use strict';
   const root = document.getElementById('share-bars');
   if (!root) return;
-  const outputs = ['music', 'video'].map((kind) => document.getElementById(`${kind}-share-result`));
-  const adOutput = document.getElementById('ad-share-result');
-  const adSource = document.getElementById('ad-share-source');
-  const adYear = document.getElementById('ad-share-year');
+  const output = document.getElementById('video-share-result');
+  const panel = document.getElementById('video-share-panel');
+  const top = document.getElementById('video-share-top');
+  const hover = document.getElementById('video-share-hover');
+  const sizeEl = document.getElementById('video-share-size');
+  const sourceEl = document.getElementById('video-share-source');
   const locale = () => window.LP_I18N?.locale() || 'en';
   const tr = (text, ...args) => (window.LP_I18N?.t(text) || text).replace(/\$(\d)/g, (_, n) => args[n - 1]);
-  const chartDetail = { music: '$1 of $2 songs', video: '$1 of $2 videos' };
-  const panels = ['music', 'video', 'ad'].map((kind) => document.getElementById(`${kind}-share-panel`));
   const motion = document.getElementById('share-bars-motion');
   let paused = false;
   function updateMotion() {
@@ -23,8 +23,7 @@
     root.toggleAttribute('data-paused', paused);
     updateMotion();
   });
-  const strings = new Map(['music-share-source', 'video-share-source', 'ad-share-source', 'ad-share-scope',
-    'music-share-tag', 'video-share-tag', 'ad-share-tag'].map((id) => {
+  const strings = new Map(['video-share-source', 'video-share-tag'].map((id) => {
     const el = document.getElementById(id);
     return [el, el.textContent];
   }));
@@ -46,9 +45,7 @@
   }
   document.addEventListener('pointerdown', (event) => {
     if (selected && !selected.contains(event.target)) dismiss();
-    for (const panel of panels) {
-      if (panel.open && !panel.contains(event.target)) panel.open = false;
-    }
+    if (panel.open && !panel.contains(event.target)) panel.open = false;
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
@@ -57,25 +54,18 @@
       dismissTick();
       hovered?.hide();
       hovered = null;
-      if (!hadDetail) {
-        const panel = panels.find((panel) => panel.open);
-        if (panel) {
-          panel.open = false;
-          panel.querySelector('summary').focus({ preventScroll: true });
-        }
+      if (!hadDetail && panel.open) {
+        panel.open = false;
+        panel.querySelector('summary').focus({ preventScroll: true });
       }
     }
   });
 
-  function render(output, shares, note, detailFor) {
+  function render(shares, note, detailFor) {
     if (selected && output.contains(selected.button)) dismiss();
     if (hovered && output.contains(hovered.button)) hovered = null;
     const track = element('div', 'share-bars-track');
     track.setAttribute('aria-hidden', 'true');
-    const prefix = output.id.replace(/-result$/, '');
-    const panel = document.getElementById(`${prefix}-panel`);
-    const top = document.getElementById(`${prefix}-top`);
-    const hover = document.getElementById(`${prefix}-hover`);
     if (hoveredTick === hover) dismissTick();
     hover.hidden = true;
     top.replaceChildren();
@@ -122,8 +112,7 @@
         tick.addEventListener('pointerenter', (event) => {
           if (event.pointerType !== 'mouse') return;
           dismissTick();
-          const source = document.getElementById(`${prefix}-source`).textContent;
-          hover.textContent = `${translated}: ${amount} · ${source}${prefix === 'ad-share' ? adYear.textContent : ''}`;
+          hover.textContent = `${translated}: ${amount} · ${sourceEl.textContent}`;
           hover.hidden = false;
           hoveredTick = hover;
         });
@@ -180,31 +169,12 @@
     top.append(run);
   }
 
-  function showCharts(charts, note) {
-    ['music', 'video'].forEach((kind, i) => {
-      const shares = charts?.[kind] || [];
-      const total = shares.reduce((sum, row) => sum + row.count, 0);
-      document.getElementById(`${kind}-share-size`).textContent = total ? ` · ${tr('$1 chart entries', total)}` : '';
-      const format = new Intl.NumberFormat(locale());
-      render(outputs[i], shares, note, (count, size) => tr(chartDetail[kind], format.format(count), format.format(size)));
-    });
-  }
-
-  let ad;
-  let adError = false;
-  function showAds() {
-    if (!ad) {
-      render(adOutput, [], adError ? 'No reported US spending data' : 'Loading chart data…');
-      return;
-    }
-    adSource.href = ad.source;
-    adYear.textContent = ` · ${tr('Tax year $1', ad.taxYear)}`;
-    const remainder = ad.totalThousandsUsd - ad.sectors.reduce((sum, row) => sum + row.count, 0);
-    const sectors = [...ad.sectors, ...(remainder > 0 ? [{ label: 'Other', count: remainder }] : [])];
-    const dollars = new Intl.NumberFormat(locale(), {
-      style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', notation: 'compact', maximumFractionDigits: 2,
-    });
-    render(adOutput, sectors, null, (count) => dollars.format(count * 1000));
+  function showChart(charts, note) {
+    const shares = charts?.video || [];
+    const total = shares.reduce((sum, row) => sum + row.count, 0);
+    sizeEl.textContent = total ? ` · ${tr('$1 chart entries', total)}` : '';
+    const format = new Intl.NumberFormat(locale());
+    render(shares, note, (count, size) => tr('$1 of $2 videos', format.format(count), format.format(size)));
   }
 
   let current;
@@ -217,31 +187,19 @@
     updateMotion();
     const names = new Intl.DisplayNames([locale()], { type: 'region' });
     root.querySelector('.share-bars-country').textContent = names.of(country);
-    showAds();
-    showCharts(null, 'Loading chart data…');
+    showChart(null, 'Loading chart data…');
     try {
       const response = await fetch(`/api/share-bars?country=${country}`, { signal: controller.signal });
       if (!response.ok) throw new Error('Chart request failed');
       const charts = await response.json();
       if (current !== controller) return;
-      showCharts(charts);
+      showChart(charts);
     } catch {
       if (current !== controller) return;
-      showCharts(null, 'YouTube chart data is unavailable right now');
+      showChart(null, 'YouTube chart data is unavailable right now');
     }
   }
 
   document.addEventListener('lp:lang', load);
   load();
-  fetch('/assets/us-advertising-share.json').then((response) => {
-    if (!response.ok) throw new Error('IRS snapshot unavailable');
-    return response.json();
-  }).then((data) => {
-    ad = data;
-    showAds();
-  }).catch(() => {
-    ad = null;
-    adError = true;
-    showAds();
-  });
 })();
