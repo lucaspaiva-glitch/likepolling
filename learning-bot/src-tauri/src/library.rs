@@ -72,8 +72,7 @@ impl Library {
              CREATE TABLE IF NOT EXISTS chunks (
                  id INTEGER PRIMARY KEY, source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
                  location TEXT NOT NULL, text TEXT NOT NULL, vector BLOB NOT NULL
-             );
-             DROP TABLE IF EXISTS cards;",
+             );",
         )?;
         Ok(Self(db))
     }
@@ -297,6 +296,22 @@ fn supports(score: f32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preserves_legacy_cards_when_opening_the_library() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let db = Connection::open(file.path()).unwrap();
+        db.execute_batch(
+            "CREATE TABLE cards (review_count INTEGER); INSERT INTO cards VALUES (7);",
+        )
+        .unwrap();
+        let library = Library::open(file.path()).unwrap();
+        let reviews: i64 = library
+            .0
+            .query_row("SELECT review_count FROM cards", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(reviews, 7);
+    }
 
     #[test]
     fn keeps_passage_tails_and_drops_lower_ranked_passages_that_do_not_fit() {
