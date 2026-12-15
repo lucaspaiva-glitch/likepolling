@@ -3,6 +3,10 @@ use std::io::{Cursor, Write};
 use zip::{write::SimpleFileOptions, ZipWriter};
 
 pub fn fields(text: &str) -> Result<Vec<String>> {
+    ensure!(
+        text.chars().take(16_001).count() <= 16_000,
+        "Use up to 16,000 characters for your form fields."
+    );
     let fields = text
         .lines()
         .map(str::trim)
@@ -64,5 +68,13 @@ mod tests {
             fields("Name: ____\n\nWhat do you do?").unwrap(),
             ["Name:", "What do you do?"]
         );
+    }
+
+    #[test]
+    fn accepts_pasted_forms_longer_than_a_draft_topic() {
+        let text = (0..18).map(|i| format!("{i}: {}", "é".repeat(100)))
+            .collect::<Vec<_>>().join("\n");
+        assert_eq!(fields(&text).unwrap().len(), 18);
+        assert!(fields(&"é".repeat(16_001)).is_err());
     }
 }

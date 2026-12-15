@@ -327,7 +327,6 @@ struct FormAnswer {
 #[tauri::command]
 async fn fill_form(state: State<'_, Arc<Local>>, fields: String) -> Reply<Vec<FormAnswer>> {
     job(state, move |brain, library| {
-        ensure!(fields.len() <= 16_000, "Try a shorter set of fields.");
         crate::writing::fields(&fields)?
             .into_iter()
             .map(|field| {
