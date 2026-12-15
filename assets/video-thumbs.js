@@ -463,5 +463,15 @@ a:hover > .lp-rth img { transform: scale(1.04); }
   function check() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; pick(); }); }
   addEventListener('scroll', check, { passive: true, capture: true });
   addEventListener('resize', check, { passive: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!loud()) stop(); } else check(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (!loud()) stop();
+    } else {
+      if (loud()) {
+        const f = hold?.firstChild || box?.querySelector('.lp-prev');
+        if (f) ytSend(f, 'playVideo');
+      }
+      check();
+    }
+  });
 })();

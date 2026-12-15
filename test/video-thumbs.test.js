@@ -92,6 +92,7 @@ function thumbnailPreview(mouse) {
     getClientRects: () => [1],
     querySelector(selector) {
       if (selector === 'img') return { src: 'https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg', after() {} };
+      if (selector === '.lp-prev' && iframe.isConnected) return iframe;
       if (selector === '.lp-snd[aria-pressed="true"]' && sound.getAttribute('aria-pressed') === 'true') return sound;
       return null;
     },
@@ -139,6 +140,7 @@ function thumbnailPreview(mouse) {
     },
     blur() { events.get('blur')(); },
     hide() { document.hidden = true; },
+    show() { document.hidden = false; },
     visibilitychange() { documentEvents.get('visibilitychange')(); },
     pick() { events.get('scroll')(); frames.shift()(); },
     outOfView() { intersection([{ target: box, isIntersecting: false }]); },
@@ -161,6 +163,20 @@ test('touch viewport selection keeps an audible preview while hidden', () => {
   player.hide();
   player.pick();
   assert.equal(player.iframe.isConnected, true);
+});
+
+test('touch tab return resumes an audible preview paused while hidden, but not a muted preview', () => {
+  for (const audible of [false, true]) {
+    const player = thumbnailPreview(false);
+    player.start(audible);
+    player.hide();
+    player.visibilitychange();
+    if (audible) player.notify({ playerState: 2 });
+    assert.deepEqual(player.messages, []);
+    player.show();
+    player.visibilitychange();
+    assert.deepEqual(player.messages, audible ? ['playVideo'] : []);
+  }
 });
 
 test('desktop blur and tab hiding stop muted previews and keep audible previews', () => {
