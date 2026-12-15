@@ -40,6 +40,7 @@ function notice(text = '') {
 function controls() {
   const ready = snapshot?.ready;
   $('pin').disabled = busy;
+  $('write-kind').disabled = busy;
   $('download').disabled = busy || !snapshot;
   $('import').disabled = busy || !ready;
   $('save').disabled = busy || !ready || !$('notes').value.trim();
@@ -308,6 +309,7 @@ $('write-kind').onchange = () => {
   const form = $('write-kind').value === 'form';
   $('pick-form').hidden = !form;
   $('write-label').textContent = form ? 'Fields or questions, one per line' : 'Topic or instructions';
+  showDrafts([]);
 };
 async function readForm(path) {
   $('write-input').value = await invoke('read_form', { path });
