@@ -199,10 +199,11 @@ fn xml_text(kind: &str, bytes: &[u8]) -> Result<String> {
                     text.push_str(value);
                 }
             }
+            Event::Empty(tag) if matches!(tag.name().as_ref(), "w:br" | "w:cr") => text.push('\n'),
             Event::Empty(tag)
                 if matches!(
                     tag.name().as_ref(),
-                    "w:tab" | "a:br" | "w:br" | "text:s" | "text:tab" | "text:line-break"
+                    "w:tab" | "a:br" | "text:s" | "text:tab" | "text:line-break"
                 ) =>
             {
                 text.push(' ')
@@ -229,6 +230,12 @@ mod tests {
     use super::*;
     use std::io::Write;
     use zip::{write::SimpleFileOptions, ZipWriter};
+
+    #[test]
+    fn preserves_word_soft_line_breaks_in_forms() {
+        let text = xml_text("docx", br#"<w:p><w:r><w:t>First question?</w:t><w:br/><w:t>Second question?</w:t><w:cr/><w:t>Third?</w:t></w:r></w:p>"#).unwrap();
+        assert_eq!(text, "First question?\nSecond question?\nThird?\n");
+    }
 
     #[test]
     fn renders_spreadsheet_dates_times_and_durations() {
