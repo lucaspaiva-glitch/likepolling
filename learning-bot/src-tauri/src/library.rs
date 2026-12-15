@@ -280,7 +280,8 @@ mod tests {
             link: None,
             excerpt: excerpt.into(),
         })
-        .to_vec();
+        .into_iter()
+        .collect::<Vec<_>>();
         let prompt = fit_passages("Question", &mut citations, |p| {
             Ok(!p.contains("Second relevant passage"))
         })
@@ -368,5 +369,37 @@ mod tests {
         let answer = library.ask(&unused_brain, "What did I learn?").unwrap();
         assert_eq!(answer.text, REFUSAL);
         assert!(answer.citations.is_empty());
+    }
+
+    #[test]
+    #[ignore = "requires the pinned Nomic and Qwen models plus the llama.cpp tools"]
+    fn answers_with_real_models_and_cites_the_full_passage() {
+        let brain = Brain {
+            root: std::env::var_os("LEARNING_BOT_TEST_MODELS").unwrap().into(),
+            runtimes: std::env::var_os("LEARNING_BOT_TEST_RUNTIMES")
+                .unwrap()
+                .into(),
+        };
+        let bytes =
+            b"Photosynthesis converts sunlight into sugars.\nThe chloroplast contains chlorophyll.";
+        let mut library = Library::open(Path::new(":memory:")).unwrap();
+        let chunks = crate::source::parse("txt", bytes).unwrap();
+        library
+            .add(&brain, "Biology", None, bytes, &chunks)
+            .unwrap();
+        let answer = library.ask(&brain, "What does photosynthesis do?").unwrap();
+        assert!(
+            answer.text.to_lowercase().contains("sugar"),
+            "{}",
+            answer.text
+        );
+        assert_eq!(answer.citations[0].excerpt, chunks[0].text);
+        assert_eq!(
+            library
+                .ask(&brain, "Who won the basketball championship?")
+                .unwrap()
+                .text,
+            REFUSAL
+        );
     }
 }
