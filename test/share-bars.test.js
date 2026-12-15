@@ -5,6 +5,12 @@ const { runInNewContext } = require('node:vm');
 const { createHandler } = require('../api/share-bars');
 const { resolveGenres, musicShares } = require('../lib/share-bars');
 
+test('homepage does not mount the video share bar or load its script', () => {
+  const homepage = readFileSync(require.resolve('../index.html'), 'utf8');
+  assert.doesNotMatch(homepage, /id=["'](?:share-bars|video-share-panel)["']/);
+  assert.doesNotMatch(homepage, /src=["'][^"']*\/share-bars\.js\b/);
+});
+
 const json = (body, status = 200) => Response.json(body, { status });
 function run(handler, country, method = 'GET') {
   const res = {
