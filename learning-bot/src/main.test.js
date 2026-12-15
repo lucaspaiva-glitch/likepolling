@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { defaultName, nameError, parseName } from './pet-name.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8')
-  .replace(/^import .+;\n/gm, '');
+  .replace(/^import .+;\r?\n/gm, '');
 
 function node(tag, textContent = '') {
   return {
