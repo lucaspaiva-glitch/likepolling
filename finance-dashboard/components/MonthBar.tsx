@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Card } from "@tremor/react";
 import type { SelectedMonthMeta } from "@/lib/data";
@@ -13,8 +13,19 @@ export default function MonthBar({ month }: { month: SelectedMonthMeta }) {
   const olderMonth = idx >= 0 && idx < month.available.length - 1 ? month.available[idx + 1] : null;
   const newerMonth = idx > 0 ? month.available[idx - 1] : null;
 
+  // Next.js resets scroll to the top on search-param navigation even with scroll: false,
+  // so we save and restore it ourselves across a month switch.
+  useEffect(() => {
+    const y = sessionStorage.getItem("vault-month-scroll");
+    if (y) {
+      sessionStorage.removeItem("vault-month-scroll");
+      window.scrollTo(0, parseInt(y, 10));
+    }
+  }, [month.selected]);
+
   function go(m: string) {
     if (pending) return;
+    sessionStorage.setItem("vault-month-scroll", String(window.scrollY));
     startTransition(() => {
       router.push(m === month.current ? "/" : `/?month=${encodeURIComponent(m)}`, { scroll: false });
     });
