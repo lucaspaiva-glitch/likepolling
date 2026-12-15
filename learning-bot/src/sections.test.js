@@ -36,19 +36,20 @@ test('live lookups use an hour cooldown across queries, failed requests and rela
   assert.deepEqual([...values.keys()], ['pocket-refresh:trending']);
 });
 
-test('returning to a section restores its lookup without another API request', async (t) => {
+function sectionFixture(t) {
   const node = (tag) => ({
-    tag, value: '', children: [], isConnected: true,
+    tag, value: '', children: [], isConnected: true, attributes: {},
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; },
-    setAttribute() {},
+    setAttribute(key, value) { this.attributes[key] = value; },
   });
+  const writes = [];
   const document = Object.getOwnPropertyDescriptor(globalThis, 'document');
   const localStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: node } });
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: () => null,
-    setItem(key) { assert.equal(key, 'pocket-refresh:trending'); },
+    setItem(key) { writes.push(key); },
   } });
   t.after(() => {
     if (document) Object.defineProperty(globalThis, 'document', document);
@@ -56,8 +57,11 @@ test('returning to a section restores its lookup without another API request', a
     if (localStorage) Object.defineProperty(globalThis, 'localStorage', localStorage);
     else delete globalThis.localStorage;
   });
-  const select = node('select');
-  const pane = node('div');
+  return { select: node('select'), pane: node('div'), writes };
+}
+
+test('returning to a section restores its lookup without another API request', async (t) => {
+  const { select, pane, writes } = sectionFixture(t);
   const calls = [];
   mountSections(select, pane, async (command, args) => {
     calls.push([command, args]);
@@ -76,4 +80,36 @@ test('returning to a section restores its lookup without another API request', a
   const results = pane.children.find(({ children }) => children.length === 5);
   assert.equal(results.children[0].children[0].textContent, 'Live test');
   assert.deepEqual(calls, [['live_section', { section: 'trending', query: 'BR' }]]);
+  assert.deepEqual(writes, ['pocket-refresh:trending']);
+});
+
+test('hourly Gaming refresh leaves one country selector with fresh results', async (t) => {
+  const { select, pane } = sectionFixture(t);
+  let time = 0;
+  t.mock.method(Date, 'now', () => time);
+  const country = (title) => Array(5).fill({ ...row, title });
+  const datasets = [
+    { BR: country('Old Brazil'), US: country('Old US') },
+    { US: country('New US'), PT: country('New Portugal') },
+  ];
+  mountSections(select, pane, async () => ({ countries: datasets.shift() }), false);
+  select.value = '6';
+  select.onchange();
+  const form = pane.children.find(({ tag }) => tag === 'form');
+  const refresh = () => form.onsubmit({ preventDefault() {} });
+  const visit = (node) => [node, ...node.children.flatMap((child) => typeof child === 'object' ? visit(child) : [])];
+  const pickers = () => visit(pane).filter(({ attributes }) => attributes['aria-label'] === 'Gaming country');
+  await refresh();
+  assert.equal(pickers().length, 1);
+  assert.equal(pickers()[0].value, 'BR');
+  time += oneHour;
+  await refresh();
+  assert.equal(pickers().length, 1);
+  const [picker] = pickers();
+  assert.deepEqual(picker.children.map(({ value }) => value), ['US', 'PT']);
+  picker.value = 'PT';
+  picker.onchange();
+  const rendered = visit(pane).map(({ textContent }) => textContent);
+  assert.ok(rendered.includes('New Portugal'));
+  assert.ok(!rendered.includes('Old Brazil') && !rendered.includes('Old US'));
 });
