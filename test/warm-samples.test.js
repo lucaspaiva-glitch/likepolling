@@ -5,12 +5,13 @@ const { join } = require('node:path');
 const { PAGES } = require('../api/report');
 const { warmSamples } = require('../scripts/warm-samples');
 
-const homepage = readFileSync(join(__dirname, '../index.html'), 'utf8');
-const slugs = [...homepage.matchAll(/class="lps-chip" href="\/s\/([\w-]+)"/g)].map((m) => m[1]);
+const searchScript = readFileSync(join(__dirname, '../assets/lp-search.js'), 'utf8');
+const samplesBlock = searchScript.match(/const SAMPLES = \{([\s\S]*?)\};/)?.[1] || '';
+const slugs = [...samplesBlock.matchAll(/^\s*([\w-]+):/gm)].map((m) => m[1]);
 const urls = slugs.map((slug) => `https://www.likepolling.com/api/report?page=${slug}`);
 const response = (url, cache, data) => Response.json(data || { sample: true, page: new URL(url).searchParams.get('page') }, { headers: { 'x-vercel-cache': cache } });
 
-test('warms the five homepage sample API URLs, then verifies a cache hit', async () => {
+test('warms the five sample API URLs, then verifies a cache hit', async () => {
   assert.equal(slugs.length, 5);
   assert.deepEqual(slugs, Object.keys(PAGES));
   const seen = [], logs = [];
