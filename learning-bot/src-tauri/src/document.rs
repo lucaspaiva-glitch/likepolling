@@ -1,7 +1,10 @@
 use anyhow::{bail, ensure, Context, Result};
 use calamine::{open_workbook_auto_from_rs, DataType as _, Reader as _};
 use quick_xml::{events::Event, Reader, XmlVersion};
-use std::io::{Cursor, Read};
+use std::{
+    collections::HashMap,
+    io::{Cursor, Read},
+};
 use zip::ZipArchive;
 
 const MAX_EXPANDED: u64 = 40_000_000;
@@ -153,15 +156,14 @@ fn archive_part(
     Ok(data)
 }
 
-fn presentation_slides(
-    archive: &mut ZipArchive<Cursor<&[u8]>>,
+fn presentation_relationships(
+    xml: &[u8],
+    base: &str,
+    relationship: &str,
     remaining: &mut u64,
-) -> Result<Vec<(usize, String)>> {
-    use std::collections::HashMap;
-    let presentation = archive_part(archive, "ppt/presentation.xml", remaining)?;
-    let relationships = archive_part(archive, "ppt/_rels/presentation.xml.rels", remaining)?;
+) -> Result<HashMap<String, String>> {
     let mut targets = HashMap::new();
-    let mut reader = Reader::from_reader(relationships.as_slice());
+    let mut reader = Reader::from_reader(xml);
     loop {
         match reader.read_event()? {
             Event::Start(tag) | Event::Empty(tag)
@@ -171,29 +173,44 @@ fn presentation_slides(
                 let target = tag.try_get_attribute("Target")?;
                 let kind = tag.try_get_attribute("Type")?;
                 if let (Some(id), Some(target), Some(kind)) = (id, target, kind) {
+                    let mode = tag.try_get_attribute("TargetMode")?;
                     if kind
                         .normalized_value(XmlVersion::Implicit1_0)?
-                        .ends_with("/slide")
+                        .rsplit('/')
+                        .next()
+                        == Some(relationship)
+                        && mode
+                            .map(|mode| mode.normalized_value(XmlVersion::Implicit1_0))
+                            .transpose()?
+                            .as_deref()
+                            != Some("External")
                     {
                         let target = target.normalized_value(XmlVersion::Implicit1_0)?;
                         let absolute = target.strip_prefix('/');
                         let mut parts = if absolute.is_some() {
                             vec![]
                         } else {
-                            vec!["ppt"]
+                            base.split('/').filter(|part| !part.is_empty()).collect()
                         };
                         for part in absolute.unwrap_or(&target).split('/') {
                             match part {
                                 "" | "." => {}
                                 ".." => {
-                                    ensure!(parts.pop().is_some(), "Invalid slide path");
+                                    ensure!(
+                                        parts.pop().is_some(),
+                                        "Invalid presentation part path"
+                                    );
                                 }
                                 _ => parts.push(part),
                             }
                         }
+                        let path = parts.join("/");
+                        *remaining = remaining
+                            .checked_sub(path.len() as u64)
+                            .context("Too much expanded data")?;
                         targets.insert(
                             id.normalized_value(XmlVersion::Implicit1_0)?.into_owned(),
-                            parts.join("/"),
+                            path,
                         );
                     }
                 }
@@ -202,6 +219,40 @@ fn presentation_slides(
             _ => {}
         }
     }
+    Ok(targets)
+}
+
+fn presentation_slides(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+    remaining: &mut u64,
+) -> Result<Vec<(usize, String)>> {
+    let has_root = archive
+        .file_names()
+        .any(|name| name.is_ok_and(|name| name == "_rels/.rels"));
+    let main = if has_root {
+        let root = archive_part(archive, "_rels/.rels", remaining)?;
+        let mut targets =
+            presentation_relationships(&root, "", "officeDocument", remaining)?.into_values();
+        let main = targets
+            .next()
+            .context("Missing presentation relationship")?;
+        ensure!(
+            targets.next().is_none(),
+            "Multiple presentation relationships"
+        );
+        main
+    } else {
+        "ppt/presentation.xml".to_owned()
+    };
+    let (base, filename) = main.rsplit_once('/').unwrap_or(("", &main));
+    let rels = if base.is_empty() {
+        format!("_rels/{filename}.rels")
+    } else {
+        format!("{base}/_rels/{filename}.rels")
+    };
+    let presentation = archive_part(archive, &main, remaining)?;
+    let relationships = archive_part(archive, &rels, remaining)?;
+    let targets = presentation_relationships(&relationships, base, "slide", remaining)?;
     let mut slides = Vec::new();
     let mut reader = quick_xml::NsReader::from_reader(presentation.as_slice());
     loop {
@@ -475,8 +526,39 @@ mod tests {
         }
         let bytes = zip.finish().unwrap().into_inner();
         let mut archive = checked_archive(&bytes).unwrap();
-        let mut budget = (presentation.len() + relationships.len() + 2048) as u64;
+        let mut budget = (presentation.len() + relationships.len() + path.len() + 2048) as u64;
         let error = presentation_slides(&mut archive, &mut budget).unwrap_err();
         assert_eq!(error.to_string(), "Too much expanded data");
+    }
+
+    #[test]
+    fn follows_the_package_relationship_to_a_nonstandard_presentation_part() {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, body) in [
+            (
+                "_rels/.rels",
+                r#"<Relationships><Relationship Id="deck" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="/deck/custom.xml"/></Relationships>"#,
+            ),
+            (
+                "deck/custom.xml",
+                r#"<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId r:id="slide"/></p:sldIdLst></p:presentation>"#,
+            ),
+            (
+                "deck/_rels/custom.xml.rels",
+                r#"<Relationships><Relationship Id="slide" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="../photos/slide.xml"/></Relationships>"#,
+            ),
+            (
+                "photos/slide.xml",
+                "<a:p><a:r><a:t>Custom deck</a:t></a:r></a:p>",
+            ),
+        ] {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+        }
+        let bytes = zip.finish().unwrap().into_inner();
+        assert_eq!(
+            extract("pptx", &bytes).unwrap(),
+            [("Slide 1".into(), "Custom deck\n".into())]
+        );
     }
 }
