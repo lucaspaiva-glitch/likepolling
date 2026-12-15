@@ -39,6 +39,7 @@ function notice(text = '') {
 
 function controls() {
   const ready = snapshot?.ready;
+  $('pin').disabled = busy;
   $('download').disabled = busy || !snapshot;
   $('import').disabled = busy || !ready;
   $('save').disabled = busy || !ready || !$('notes').value.trim();
@@ -185,14 +186,23 @@ if (!localStorage.getItem(nameKey)) nameDialog();
 document.querySelectorAll('[data-tab]').forEach((node) => { node.onclick = () => showTab(node.dataset.tab); });
 $('teach-first').onclick = () => showTab('teach');
 $('notes').oninput = controls;
-$('pin').onclick = async () => {
+$('pin').onclick = () => run('', async () => {
+  await getCurrentWindow().setAlwaysOnTop(!pinned);
+  pinned = !pinned;
+  $('pin').setAttribute('aria-pressed', pinned);
+  $('pin').textContent = pinned ? 'Pinned' : 'Pin';
+});
+
+async function withFileDialog(action) {
+  if (!pinned) return action();
+  const window = getCurrentWindow();
+  await window.setAlwaysOnTop(false);
   try {
-    await getCurrentWindow().setAlwaysOnTop(!pinned);
-    pinned = !pinned;
-    $('pin').setAttribute('aria-pressed', pinned);
-    $('pin').textContent = pinned ? 'Pinned' : 'Pin';
-  } catch (error) { notice(String(error)); }
-};
+    return await action();
+  } finally {
+    await window.setAlwaysOnTop(true);
+  }
+}
 $('hide').onclick = () => getCurrentWindow().hide().catch((error) => notice(String(error)));
 $('download').onclick = () => run('Starting the download…', async () => {
   render(await invoke('download_brain'));
@@ -231,7 +241,7 @@ async function teachFiles(paths) {
   return [taught && (paths.length > 1 || !details.length) && `I’ve learned from ${taught} ${taught === 1 ? 'file' : 'files'}.`, ...details, ...errors].filter(Boolean).join('\n');
 }
 
-$('import').onclick = () => run('', async () => teachFiles(await open({ multiple: true }) || []));
+$('import').onclick = () => run('', async () => teachFiles(await withFileDialog(() => open({ multiple: true })) || []));
 $('reset').onclick = () => {
   if (!confirm('Reset your library? This removes everything you taught the bot. Your original files are not touched.')) return;
   run('Resetting library…', async () => {
@@ -304,7 +314,7 @@ async function readForm(path) {
   return 'Check the fields, then choose Make a draft.';
 }
 $('pick-form').onclick = () => run('', async () => {
-  const path = await open({ multiple: false });
+  const path = await withFileDialog(() => open({ multiple: false }));
   if (path) return readForm(path);
 });
 $('write-form').onsubmit = (event) => {
@@ -328,7 +338,7 @@ $('copy-draft').onclick = () => run('', async () => {
   return 'Draft copied.';
 });
 for (const format of ['docx', 'txt']) {
-  $(`save-${format}`).onclick = () => run('', () => invoke('save_writing', { text: draftText(), format }));
+  $(`save-${format}`).onclick = () => run('', () => withFileDialog(() => invoke('save_writing', { text: draftText(), format })));
 }
 
 await run('Opening your library…', async () => {
