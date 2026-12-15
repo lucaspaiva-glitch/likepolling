@@ -17,6 +17,14 @@ function audit() {
   const gap = parseFloat(getComputedStyle(doc).getPropertyValue('--lp-gap')) || (innerWidth <= 560 ? 28 : 36);
   const wrap = document.querySelector('#news-front') && document.querySelector('#news-front').parentElement;
   if (!wrap) return ['homepage sections not found'];
+  const search = wrap.querySelector('.lp-head > .lps-search');
+  const news = wrap.querySelector('#news-front');
+  if (search && R(news).height) {
+    const leadGap = Math.round(R(news).top - R(search).bottom);
+    if (Math.abs(leadGap - 20) > 2) out.push(`gap Search -> World News is ${leadGap}px, should be 20px`);
+    const rail = document.querySelector('#lp-rail');
+    if (rail && R(rail).top > R(news).top + 2) out.push('left rail starts below World News');
+  }
   const kids = [...wrap.children].filter((k) => R(k).height > 0 && !/SCRIPT|STYLE|TEMPLATE/.test(k.tagName));
   const secs = kids.filter((k) => k.tagName === 'SECTION');
   const name = (s) => s.id || String(s.className).split(' ')[0];
