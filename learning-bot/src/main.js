@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
-import { defaultName, parseName } from './pet-name.js';
+import { defaultName, nameError, parseName } from './pet-name.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
@@ -105,19 +105,24 @@ function setName(name) {
 setName(petName);
 function nameDialog() {
   $('name').value = petName;
-  $('name').setCustomValidity('');
+  showNameError();
   $('name-dialog').showModal();
   $('name').select();
 }
 $('settings').onclick = nameDialog;
 $('cancel-name').onclick = () => $('name-dialog').close();
-$('name').oninput = () => $('name').setCustomValidity('');
+function showNameError(message = '') {
+  $('name-error').textContent = message;
+  $('name-error').hidden = !message;
+  $('name').setAttribute('aria-invalid', Boolean(message));
+}
+$('name').oninput = () => showNameError();
 $('name-form').onsubmit = (event) => {
   event.preventDefault();
   const name = parseName($('name').value);
   if (!name) {
-    $('name').setCustomValidity('Use a name with 1 to 24 characters.');
-    $('name').reportValidity();
+    showNameError(nameError($('name').value));
+    $('name').focus();
     return;
   }
   localStorage.setItem(nameKey, name);

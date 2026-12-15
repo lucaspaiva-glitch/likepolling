@@ -83,11 +83,12 @@
   </div>
 </main>
 <dialog id="name-dialog">
-  <form id="name-form">
-    <h2>Give your bot a name</h2>
+  <form id="name-form" novalidate>
+    <h2>Name your bot</h2>
     <p class="muted">Pick any name you like. You can change it in Settings.</p>
     <label for="name">Bot name</label>
-    <input id="name" maxlength="48" required value="Mochi" autocomplete="off">
+    <input id="name" aria-describedby="name-error" required value="Mochi" autocomplete="off">
+    <p id="name-error" class="danger" role="alert" hidden></p>
     <div class="row">
       <button type="submit" class="primary">Save name</button>
       <button id="cancel-name" type="button">Cancel</button>
