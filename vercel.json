@@ -1,9 +1,4 @@
 {
-  "git": {
-    "deploymentEnabled": {
-      "devin/1797333637-shorter-world-news-summaries": false
-    }
-  },
   "redirects": [
     { "source": "/pulse", "destination": "/services", "permanent": true }
   ],
