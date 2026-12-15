@@ -222,14 +222,11 @@ fn presentation_relationships(
     Ok(targets)
 }
 
-fn presentation_slides(
+fn presentation_part(
     archive: &mut ZipArchive<Cursor<&[u8]>>,
     remaining: &mut u64,
-) -> Result<Vec<(usize, String)>> {
-    let has_root = archive
-        .file_names()
-        .any(|name| name.is_ok_and(|name| name == "_rels/.rels"));
-    let main = if has_root {
+) -> Result<String> {
+    if archive.index_for_name("_rels/.rels").is_some() {
         let root = archive_part(archive, "_rels/.rels", remaining)?;
         let mut targets =
             presentation_relationships(&root, "", "officeDocument", remaining)?.into_values();
@@ -240,9 +237,32 @@ fn presentation_slides(
             targets.next().is_none(),
             "Multiple presentation relationships"
         );
-        main
+        Ok(main)
     } else {
-        "ppt/presentation.xml".to_owned()
+        Ok("ppt/presentation.xml".to_owned())
+    }
+}
+
+fn presentation_slides(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+    remaining: &mut u64,
+) -> Result<Vec<(usize, String)>> {
+    let main = match presentation_part(archive, remaining) {
+        Ok(main) if archive.index_for_name(&main).is_some() => main,
+        _ => {
+            return Ok(archive
+                .file_names()
+                .filter_map(Result::ok)
+                .filter_map(|name| {
+                    let order = name
+                        .strip_prefix("ppt/slides/slide")?
+                        .strip_suffix(".xml")?
+                        .parse()
+                        .ok()?;
+                    Some((order, name.into_owned()))
+                })
+                .collect());
+        }
     };
     let (base, filename) = main.rsplit_once('/').unwrap_or(("", &main));
     let rels = if base.is_empty() {
@@ -559,6 +579,37 @@ mod tests {
         assert_eq!(
             extract("pptx", &bytes).unwrap(),
             [("Slide 1".into(), "Custom deck\n".into())]
+        );
+    }
+
+    #[test]
+    fn falls_back_to_part_numbers_when_the_presentation_target_does_not_match() {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, body) in [
+            (
+                "_rels/.rels",
+                r#"<Relationships><Relationship Id="deck" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="PPT/Presentation.xml"/></Relationships>"#,
+            ),
+            ("ppt/presentation.xml", "<p:presentation/>"),
+            (
+                "ppt/slides/slide12.xml",
+                "<a:p><a:r><a:t>Later</a:t></a:r></a:p>",
+            ),
+            (
+                "ppt/slides/slide2.xml",
+                "<a:p><a:r><a:t>Earlier</a:t></a:r></a:p>",
+            ),
+        ] {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+        }
+        let bytes = zip.finish().unwrap().into_inner();
+        assert_eq!(
+            extract("pptx", &bytes).unwrap(),
+            [
+                ("Slide 2".into(), "Earlier\n".into()),
+                ("Slide 12".into(), "Later\n".into()),
+            ]
         );
     }
 }
