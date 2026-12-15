@@ -1,6 +1,6 @@
 use anyhow::{bail, ensure, Context, Result};
 use calamine::{open_workbook_auto_from_rs, DataType as _, Reader as _};
-use quick_xml::{events::Event, Reader};
+use quick_xml::{events::Event, Reader, XmlVersion};
 use std::io::{Cursor, Read};
 use zip::ZipArchive;
 
@@ -90,43 +90,34 @@ fn read(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
         }
         "docx" | "pptx" | "odt" | "epub" => {
             let mut archive = checked_archive(bytes)?;
-            let mut entries = archive
-                .file_names()
-                .filter_map(Result::ok)
-                .filter_map(|name| {
-                    let slide = || {
-                        name.strip_prefix("ppt/slides/slide")?
-                            .strip_suffix(".xml")?
-                            .parse::<usize>()
-                            .ok()
-                    };
-                    let order = match kind {
-                        "docx" if name == "word/document.xml" => 0,
-                        "odt" if name == "content.xml" => 0,
-                        "pptx" => slide()?,
-                        "epub"
-                            if [".xhtml", ".html", ".htm"]
-                                .iter()
-                                .any(|ext| name.ends_with(ext)) =>
-                        {
-                            0
-                        }
-                        _ => return None,
-                    };
-                    Some((order, name.into_owned()))
-                })
-                .collect::<Vec<_>>();
+            let mut remaining = MAX_EXPANDED;
+            let mut entries = if kind == "pptx" {
+                presentation_slides(&mut archive, &mut remaining)?
+            } else {
+                archive
+                    .file_names()
+                    .filter_map(Result::ok)
+                    .filter_map(|name| {
+                        let order = match kind {
+                            "docx" if name == "word/document.xml" => 0,
+                            "odt" if name == "content.xml" => 0,
+                            "epub"
+                                if [".xhtml", ".html", ".htm"]
+                                    .iter()
+                                    .any(|ext| name.ends_with(ext)) =>
+                            {
+                                0
+                            }
+                            _ => return None,
+                        };
+                        Some((order, name.into_owned()))
+                    })
+                    .collect::<Vec<_>>()
+            };
             entries.sort_unstable();
             let mut sections = Vec::new();
-            let mut remaining = MAX_EXPANDED;
             for (order, name) in entries {
-                let mut data = Vec::new();
-                archive
-                    .by_name(&name)?
-                    .take(remaining + 1)
-                    .read_to_end(&mut data)?;
-                ensure!(data.len() as u64 <= remaining, "Too much expanded data");
-                remaining -= data.len() as u64;
+                let data = archive_part(&mut archive, &name, &mut remaining)?;
                 if kind == "epub" {
                     sections.push((
                         name.rsplit('/').next().unwrap_or(&name).to_owned(),
@@ -145,6 +136,98 @@ fn read(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
         }
         _ => bail!("Unsupported document"),
     }
+}
+
+fn archive_part(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+    name: &str,
+    remaining: &mut u64,
+) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    archive
+        .by_name(name)?
+        .take(*remaining + 1)
+        .read_to_end(&mut data)?;
+    ensure!(data.len() as u64 <= *remaining, "Too much expanded data");
+    *remaining -= data.len() as u64;
+    Ok(data)
+}
+
+fn presentation_slides(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+    remaining: &mut u64,
+) -> Result<Vec<(usize, String)>> {
+    use std::collections::HashMap;
+    let presentation = archive_part(archive, "ppt/presentation.xml", remaining)?;
+    let relationships = archive_part(archive, "ppt/_rels/presentation.xml.rels", remaining)?;
+    let mut targets = HashMap::new();
+    let mut reader = Reader::from_reader(relationships.as_slice());
+    loop {
+        match reader.read_event()? {
+            Event::Start(tag) | Event::Empty(tag)
+                if tag.local_name().as_ref() == "Relationship" =>
+            {
+                let id = tag.try_get_attribute("Id")?;
+                let target = tag.try_get_attribute("Target")?;
+                let kind = tag.try_get_attribute("Type")?;
+                if let (Some(id), Some(target), Some(kind)) = (id, target, kind) {
+                    if kind
+                        .normalized_value(XmlVersion::Implicit1_0)?
+                        .ends_with("/slide")
+                    {
+                        let target = target.normalized_value(XmlVersion::Implicit1_0)?;
+                        let absolute = target.strip_prefix('/');
+                        let mut parts = if absolute.is_some() {
+                            vec![]
+                        } else {
+                            vec!["ppt"]
+                        };
+                        for part in absolute.unwrap_or(&target).split('/') {
+                            match part {
+                                "" | "." => {}
+                                ".." => {
+                                    ensure!(parts.pop().is_some(), "Invalid slide path");
+                                }
+                                _ => parts.push(part),
+                            }
+                        }
+                        targets.insert(
+                            id.normalized_value(XmlVersion::Implicit1_0)?.into_owned(),
+                            parts.join("/"),
+                        );
+                    }
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    let mut slides = Vec::new();
+    let mut reader = quick_xml::NsReader::from_reader(presentation.as_slice());
+    loop {
+        match reader.read_event()? {
+            Event::Start(tag) | Event::Empty(tag) if tag.local_name().as_ref() == "sldId" => {
+                for attribute in tag.attributes() {
+                    let attribute = attribute?;
+                    let (namespace, local) = reader.resolver().resolve_attribute(attribute.key);
+                    if local.as_ref() != "id"
+                        || !matches!(namespace, quick_xml::name::ResolveResult::Bound(ns) if ns.as_ref().ends_with("/relationships"))
+                    {
+                        continue;
+                    }
+                    let id = attribute.normalized_value(XmlVersion::Implicit1_0)?;
+                    let target = targets
+                        .get(id.as_ref())
+                        .context("Missing slide relationship")?;
+                    slides.push((slides.len() + 1, target.clone()));
+                    break;
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    Ok(slides)
 }
 
 fn time_only_format(code: &str) -> bool {
@@ -314,7 +397,7 @@ mod tests {
                 "pptx",
                 "ppt/slides/slide12.xml",
                 "<a:p><a:r><a:t>Water &amp; salt</a:t></a:r></a:p>",
-                "Slide 12",
+                "Slide 1",
             ),
             (
                 "odt",
@@ -332,11 +415,27 @@ mod tests {
             let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
             zip.start_file(name, SimpleFileOptions::default()).unwrap();
             zip.write_all(body.as_bytes()).unwrap();
+            if kind == "pptx" {
+                zip.start_file("ppt/presentation.xml", SimpleFileOptions::default())
+                    .unwrap();
+                zip.write_all(br#"<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="257" r:id="rId2"/><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>"#).unwrap();
+                zip.start_file(
+                    "ppt/_rels/presentation.xml.rels",
+                    SimpleFileOptions::default(),
+                )
+                .unwrap();
+                zip.write_all(br#"<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide12.xml"/></Relationships>"#).unwrap();
+                zip.start_file("ppt/slides/slide1.xml", SimpleFileOptions::default())
+                    .unwrap();
+                zip.write_all(b"<a:p><a:r><a:t>Second</a:t></a:r></a:p>")
+                    .unwrap();
+            }
             let bytes = zip.finish().unwrap().into_inner();
-            assert_eq!(
-                extract(kind, &bytes).unwrap(),
-                [(location.into(), "Water & salt\n".into())]
-            );
+            let mut expected = vec![(location.into(), "Water & salt\n".into())];
+            if kind == "pptx" {
+                expected.push(("Slide 2".into(), "Second\n".into()));
+            }
+            assert_eq!(extract(kind, &bytes).unwrap(), expected);
         }
     }
 
