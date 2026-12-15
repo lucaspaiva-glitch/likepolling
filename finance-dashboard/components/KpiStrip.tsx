@@ -28,8 +28,10 @@ export default function KpiStrip({ kpis, month }: { kpis: DashboardData["kpis"];
     return month.frozen ? `Frozen · ${month.rangeLabel}` : `Personal spending · ${month.rangeLabel}`;
   })();
 
-  const portfolioValue = month.frozen && kpis.monthPortfolioEnd != null ? kpis.monthPortfolioEnd : kpis.portfolio;
+  const portfolioMissing = month.frozen && kpis.monthPortfolioEnd == null;
+  const portfolioValue = month.frozen ? kpis.monthPortfolioEnd : kpis.portfolio;
   const portfolioSub = (() => {
+    if (portfolioMissing) return `No snapshots in ${mLabel}`;
     if (kpis.monthPortfolioChangePct != null) {
       return `${fmtSignedPct(kpis.monthPortfolioChangePct)} in ${mLabel}${month.frozen ? " (frozen)" : ""}`;
     }
@@ -68,7 +70,7 @@ export default function KpiStrip({ kpis, month }: { kpis: DashboardData["kpis"];
       />
       <Kpi
         label={month.frozen ? `Portfolio (${mLabel})` : "Portfolio value"}
-        value={fmtUsd(portfolioValue)}
+        value={portfolioValue != null ? fmtUsd(portfolioValue) : "—"}
         sub={portfolioSub}
       />
       <Kpi
