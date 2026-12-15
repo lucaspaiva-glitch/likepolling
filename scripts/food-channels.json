@@ -34,6 +34,51 @@
    "id": "UC1rIOwTqDuWkFj87HZYRFOg",
    "name": "NYT Cooking",
    "handle": "@NYTCooking"
+  },
+  {
+   "id": "UCDq5v10l4wkV5-ZBIJJFbzQ",
+   "name": "Ethan Chlebowski",
+   "handle": "@ethanchlebowski"
+  },
+  {
+   "id": "UCcjhYlL1WRBjKaJsMH_h7Lg",
+   "name": "Epicurious",
+   "handle": "@epicurious"
+  },
+  {
+   "id": "UCbRj3Tcy1Zoz3rcf83nW5kw",
+   "name": "SAM THE COOKING GUY",
+   "handle": "@samthecookingguy"
+  },
+  {
+   "id": "UCxAS_aK7sS2x_bqnlJHDSHw",
+   "name": "America's Test Kitchen",
+   "handle": "@americastestkitchen"
+  },
+  {
+   "id": "UCuL-5ytBmu6KG0BwjSFaD0g",
+   "name": "NOT ANOTHER COOKING SHOW",
+   "handle": "@NotAnotherCookingShow"
+  },
+  {
+   "id": "UCRIZtPl9nb9RiXc9btSTQNw",
+   "name": "Food Wishes",
+   "handle": "@foodwishes"
+  },
+  {
+   "id": "UCfE5Cz44GlZVyoaYTHJbuZw",
+   "name": "Guga Foods",
+   "handle": "@GugaFoods"
+  },
+  {
+   "id": "UC_pT_Iz6XjuM-eMTlXghdfw",
+   "name": "Max the Meat Guy",
+   "handle": "@maxthemeatguy"
+  },
+  {
+   "id": "UC9_p50tH3WmMslWRWKnM7dQ",
+   "name": "Adam Ragusea",
+   "handle": "@aragusea"
   }
  ],
  "GB": [
@@ -58,14 +103,27 @@
    "handle": "@FoodwithChetna"
   },
   {
-   "id": "UCZh_x46-uGGM7PN4Nrq1-bQ",
-   "name": "Mob - The weekly cooking app",
-   "handle": "@mobkitchen"
-  },
-  {
    "id": "UCm_k-dtiNNeGQq1NrJKdZGA",
    "name": "Tasty UK",
    "handle": "@Tasty_UK"
+  },
+  {
+   "id": "UCRApGxpHKY_-8sWds7DEbIA",
+   "name": "Poppy Cooks",
+   "handle": "@poppycooks"
+  },
+  {
+   "id": "UCr1PC384fLPw5PxyXecQDTw",
+   "name": "The Happy Pear",
+   "handle": "@TheHappyPear"
+  },
+  {
+   "id": "UCl4i6QsatTho9QJW50GbLAA",
+   "name": "Good Food"
+  },
+  {
+   "id": "UCay2P72vJn22IdJ7Mh25ccg",
+   "name": "Twisted"
   }
  ],
  "BR": [
@@ -85,11 +143,6 @@
    "handle": "@anamariabrogui"
   },
   {
-   "id": "UCyWjZRvcqvzc8Fkd9czV9vQ",
-   "name": "Paola Carosella",
-   "handle": "@paolacarosella"
-  },
-  {
    "id": "UCr-FSSGzeh9Q9iuQWDhW_gQ",
    "name": "Receitas",
    "handle": "@receitas"
@@ -103,6 +156,19 @@
    "id": "UCBuP6FLScLbgTEUWP0wmI3A",
    "name": "TudoGostoso",
    "handle": "@tudogostoso"
+  },
+  {
+   "id": "UC13rG0yXTSoSrIMzEH5Q4Wg",
+   "name": "Alice Queiroz",
+   "handle": "@SaborDivino"
+  },
+  {
+   "id": "UCkxRI0nFUwjx0WgoXG1b0yQ",
+   "name": "Receitas de Mãe"
+  },
+  {
+   "id": "UC92stP3p40WmY-6-8X14zbQ",
+   "name": "Mohamad Hindi"
   }
  ],
  "PT": [
@@ -117,19 +183,17 @@
    "handle": "@casaportuguesa"
   },
   {
-   "id": "UCMlPmrt1V19DKmlbRYbT7tg",
-   "name": "TeleCulinária",
-   "handle": "@TeleCulinária-g8t"
+   "id": "UC4wsBtWPyyIGHX79-xe_YVg",
+   "name": "SaborIntenso",
+   "handle": "@saborintenso"
   },
   {
-   "id": "UCQsv1xHocEAPjVdOyhRiKXQ",
-   "name": "Receitas Vovó Zuzu",
-   "handle": "@receitasvovozuzu"
+   "id": "UCRotQnDNrxOIlDH-7_uWpnA",
+   "name": "Pingo Doce"
   },
   {
-   "id": "UCZ9agbZ3JB6rTOrmNNgPIjw",
-   "name": "As Receitas de Portugal",
-   "handle": "@AsReceitasdePortugal"
+   "id": "UCopBsxnA8zM4N8Fu4P6gPcA",
+   "name": "Continente"
   }
  ],
  "ES": [
@@ -167,6 +231,16 @@
    "id": "UCU86bnOawv60AYZYauqFsdg",
    "name": "Cooking Recipes | JRF Chef",
    "handle": "@JRFChef"
+  },
+  {
+   "id": "UCjgl7IsyBNE6bl7d5RnnFXg",
+   "name": "Cocina con Coqui",
+   "handle": "@CocinaconCoqui"
+  },
+  {
+   "id": "UCZT_O0AMbA5SbKwdu5ho-6A",
+   "name": "Dani García",
+   "handle": "@daniGarciaChef"
   }
  ],
  "MX": [
@@ -194,6 +268,26 @@
    "id": "UCbhkhvERpaXkp1ltYzrhS9A",
    "name": "Mire y sus recetas Comida Mexicana",
    "handle": "@mireysusrecetas"
+  },
+  {
+   "id": "UCycFGHPovhJt1HaJBHNSovw",
+   "name": "Paulina Abascal",
+   "handle": "@PaulinaAbascal"
+  },
+  {
+   "id": "UCr0qUEUfy5H7rtpil9_jw_w",
+   "name": "Cocina Delirante",
+   "handle": "@cocinadelirante"
+  },
+  {
+   "id": "UCrN5l3YrBp8CiYNv7_xf2AA",
+   "name": "Cocina Vegan fácil",
+   "handle": "@CocinaVeganFacil"
+  },
+  {
+   "id": "UCG1Oeb4kuYSAuoEgJO4R-NA",
+   "name": "Chef Oropeza",
+   "handle": "@cheforopeza"
   }
  ],
  "FR": [
@@ -221,6 +315,31 @@
    "id": "UC4Jb1G4MOrJR8SBqbewIreQ",
    "name": "Easy Recipes",
    "handle": "@MesRecettesRapides"
+  },
+  {
+   "id": "UCnp9rE2FX3LKf60beJGjNSA",
+   "name": "Ptitchef.com",
+   "handle": "@Ptitchef"
+  },
+  {
+   "id": "UCKq9JxyISqBHDd-fXfV3QtQ",
+   "name": "FastGoodCuisine",
+   "handle": "@FastGoodCuisine"
+  },
+  {
+   "id": "UC8AdLDn2gJf2sam4HJXGX3g",
+   "name": "CuisineAZ.com",
+   "handle": "@CuisineAZ"
+  },
+  {
+   "id": "UCSLyEx8ISkp567AjOAHYN5Q",
+   "name": "Chef Michel Dumas et Jean-Pierre Dumas",
+   "handle": "@chefmicheldumas"
+  },
+  {
+   "id": "UCO5U-JvGcz9B6ZoWvW77Tng",
+   "name": "Philippe Etchebest",
+   "handle": "@chefetchebest"
   }
  ],
  "DE": [
@@ -253,6 +372,26 @@
    "id": "UCpAoI5d5sBauYrcBlS1G7yg",
    "name": "Marias Rezepte",
    "handle": "@mariasrezepte"
+  },
+  {
+   "id": "UCy09EjddvdmB-22lKH8ZZ2A",
+   "name": "Einfach Backen",
+   "handle": "@einfachbacken"
+  },
+  {
+   "id": "UC0VJr7Z-CAxtao2hEqbYsdw",
+   "name": "Leckerschmecker",
+   "handle": "@Leckerschmecker"
+  },
+  {
+   "id": "UC3LdGhl7Poqqxk7k6GM-sSw",
+   "name": "Felicitas Then",
+   "handle": "@FelicitasThen"
+  },
+  {
+   "id": "UCu5n7oy87E0RbcOKD4pASZw",
+   "name": "Thermomix Deutschland",
+   "handle": "@ThermomixDeutschland"
   }
  ],
  "JP": [
@@ -290,6 +429,26 @@
    "id": "UC0aYTKOmcdvER5gd5hxxIEg",
    "name": "簡単レシピ🤍東京OLむむちゃん",
    "handle": "@channel_mumumu"
+  },
+  {
+   "id": "UCmZkxD6Tq9mL_pMT-UNS-GA",
+   "name": "syun cooking",
+   "handle": "@syuncooking"
+  },
+  {
+   "id": "UCehG5sNhRrezrnBQ-X3DuHA",
+   "name": "macaroniのあみもの | 新美由布子",
+   "handle": "@macaroni"
+  },
+  {
+   "id": "UCaak9sggUeIBPOd8iK_BXcQ",
+   "name": "きまぐれクックKimagure Cook",
+   "handle": "@kimagurecook"
+  },
+  {
+   "id": "UCilGprjH_UBgR5vLVXPff3Q",
+   "name": "Tasty Japan",
+   "handle": "@TastyJapan"
   }
  ],
  "KR": [
@@ -319,22 +478,27 @@
    "handle": "@Recipe_MBN"
   },
   {
-   "id": "UC7NxEL116K3KZjQYNr1eXHg",
-   "name": "YoriTV",
-   "handle": "@YoriTVc"
+   "id": "UC1oXmhvYHVI2bApphh3IzuQ",
+   "name": "정육왕 MeatCreator",
+   "handle": "@meatcreator"
   },
   {
-   "id": "UCYQLDgb9v-3QUktWm8OgJ6Q",
-   "name": "요레시피",
-   "handle": "@요레시피"
+   "id": "UCgsffS7MfKL6YU3r_U3E-aA",
+   "name": "승우아빠",
+   "handle": "@swab85"
+  },
+  {
+   "id": "UCdf63FXOD_6DJRGNmWWo7oQ",
+   "name": "Aeri's Kitchen",
+   "handle": "@aeriskitchen"
+  },
+  {
+   "id": "UCA6KBBX8cLwYZNepxlE_7SA",
+   "name": "히밥heebab",
+   "handle": "@heebab"
   }
  ],
  "RU": [
-  {
-   "id": "UCOJf39BZ-T8DVRqflg5enGw",
-   "name": "Коллекция Рецептов",
-   "handle": "@DinaRecipes"
-  },
   {
    "id": "UCpXsZ0ntv2szSaG3LzWI6OA",
    "name": "Рецепты в гостях у Вани",
@@ -356,9 +520,16 @@
    "handle": "@foodblog_sabina"
   },
   {
-   "id": "UCurLuJnkvZQqFvpBsZ3aOMw",
-   "name": "РЕЦЕПТЫ / ВИКТОРИЯ КУЗЬМИЧ",
-   "handle": "@viktoriyakuzmich"
+   "id": "UCZEqXoz7G4sPniv_hJJbVhw",
+   "name": "Ольга Матвей"
+  },
+  {
+   "id": "UCl8VG7Dp_MwvxGrUxLqxqcQ",
+   "name": "ИРИНА ВАЛЕРЬЕВНА"
+  },
+  {
+   "id": "UCcJ42urZmoOG3IV0Okd8haw",
+   "name": "Готовим дома"
   }
  ],
  "UA": [
@@ -391,6 +562,18 @@
    "id": "UCrAmUDbY5h-Squi3s6l5Brw",
    "name": "Ukrainian recipes",
    "handle": "@RetseptyUA"
+  },
+  {
+   "id": "UC-tj0_cQH4L2GzT2NqdmllA",
+   "name": "Тетяна Літвінова"
+  },
+  {
+   "id": "UCZZogvzFoBBnEcwNYA9u7zQ",
+   "name": "СМАЧНО"
+  },
+  {
+   "id": "UC88CqIMT-C5bzApDAWJmPTw",
+   "name": "Вдома Смачніше"
   }
  ],
  "IN": [
@@ -418,14 +601,24 @@
    "id": "UCBSwcEOp0PMwhvE6FVjgITw",
    "name": "Vismai Food",
    "handle": "@VismaiFood"
+  },
+  {
+   "id": "UCk3JZr7eS3pg5AGEvBdEvFg",
+   "name": "Village Cooking Channel",
+   "handle": "@VillageCookingChannel"
+  },
+  {
+   "id": "UCmoX4QULJ9MB00xW4coMiOw",
+   "name": "Sanjeev Kapoor Khazana",
+   "handle": "@SanjeevKapoorKhazana"
+  },
+  {
+   "id": "UClfidxoNRvDO361TM5rw64Q",
+   "name": "CookwithParul",
+   "handle": "@CookwithParul"
   }
  ],
  "CN": [
-  {
-   "id": "UCoC47do520os_4DBMEFGg4A",
-   "name": "李子柒 Liziqi",
-   "handle": "@cnliziqi"
-  },
   {
    "id": "UCr90FXGOO8nAE9B6FAUeTNA",
    "name": "MASA's Cooking ABC",
@@ -437,19 +630,34 @@
    "handle": "@majiemeishiji-b1d"
   },
   {
-   "id": "UCJFlFWwC4cn3SBsIV_cjuFA",
-   "name": "Xiaohua Delicious Food",
-   "handle": "@小畫美食"
-  },
-  {
-   "id": "UC3psFXixOSzxSHQ2dvzZIuQ",
-   "name": "美食做法",
-   "handle": "@imeishi"
-  },
-  {
    "id": "UCGhLTa2WPbfSyexW2NqZNNQ",
    "name": "Gabaomom Cuisine",
    "handle": "@gabaomomcuisine"
+  },
+  {
+   "id": "UCQG_fzADCunBTV1KwjkfAQQ",
+   "name": "滇西小哥 Dianxi Xiaoge",
+   "handle": "@DianxiXiaoge"
+  },
+  {
+   "id": "UCg0m_Ah8P_MQbnn77-vYnYw",
+   "name": "美食作家王刚",
+   "handle": "@ChefWang"
+  },
+  {
+   "id": "UCBJmYv3Vf_tKcQr5_qmayXg",
+   "name": "老饭骨",
+   "handle": "@laofangu"
+  },
+  {
+   "id": "UCJJDD-Hy76jvUMRG-dpFkcw",
+   "name": "小穎美食",
+   "handle": "@XiaoYingFood"
+  },
+  {
+   "id": "UC54SLBnD5k5U3Q6N__UjbAw",
+   "name": "Chinese Cooking Demystified",
+   "handle": "@ChineseCookingDemystified"
   }
  ]
 }

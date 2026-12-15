@@ -141,6 +141,7 @@ test('renders one Marketing Index title with ranked videos and a country picker'
   assert.equal(parts['.fsh-select'].value, 'FR');
   const [[url, options]] = requests;
   assert.equal(url.pathname, '/rest/v1/marketing_videos');
+  assert.equal(url.searchParams.get('rank'), 'eq.5', 'a country needs 5 ranked videos before it gets a tab');
   assert.equal(options.headers.apikey, 'test');
   assert.equal(requests[2][0].searchParams.get('limit'), '10');
 });
@@ -151,4 +152,9 @@ test('stays hidden when there are no commercials or the API is unavailable', asy
     assert.equal(mount.hidden, true);
     assert.equal(requests.length, 1);
   }
+});
+
+test('Education also needs 5 ranked videos before a country gets a tab', () => {
+  const edu = readFileSync(require.resolve('../assets/education-widget.js'), 'utf8');
+  assert.match(edu, /education_videos\?select=country_code&rank=eq\.5'/);
 });

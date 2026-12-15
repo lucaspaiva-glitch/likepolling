@@ -1,67 +1,123 @@
 {
   "BR": [
     { "id": "UC1tTYixeA2X9IJDAegAJ-6w", "handle": "CocaColaBrasil" },
-    { "id": "UCDxLs0ybYQatRdK86waeoTQ", "handle": "CasasBahia" }
+    { "id": "UCDxLs0ybYQatRdK86waeoTQ", "handle": "CasasBahia" },
+    { "id": "UCgsDX3hTwiPdtGHJjMFfDxg", "handle": "nubank" },
+    { "id": "UCPN_tMDcDoQCxoP4fVkQAxw", "handle": "vivo" },
+    { "id": "UCeaQ72LrN6K3f9a8JkFV98w", "handle": "magazineluiza" },
+    { "id": "UCwVzFkXszeP__iWXNV2EjhA", "handle": "bradesco" },
+    { "id": "UCrv2g4QkbJw0L79xANq_VNg", "handle": "havaianas" }
   ],
   "PT": [
     { "id": "UCf_cqLCsun-Inel0x2yXhRA", "handle": "NOSPortugal" },
     { "id": "UCX6p-QaL90RMS03CTuZCm6Q", "handle": "LidlPortugal" },
-    { "id": "UC57TLcLPrJrBpckOt1Vn9kQ", "handle": "McDonaldsPortugal" }
+    { "id": "UC57TLcLPrJrBpckOt1Vn9kQ", "handle": "McDonaldsPortugal" },
+    { "id": "UCnKKies1NM3MwEJQbCfjpMg", "handle": "worten" },
+    { "id": "UCFIXjlNIk3uG0SEppEhlbbw", "handle": "cgd" },
+    { "id": "UC2HuLcvYGI2USkn-zkdXvhw", "name": "Vodafone Portugal" },
+    { "id": "UCQsmqN3k_IMW81M5bwtiGoA", "name": "MEO - Incredible Moments" }
   ],
   "US": [
     { "id": "UCE_M8A5yxnLfW0KghEeajjw", "handle": "Apple" },
     { "id": "UCHxcqJWQQcoVmVh5eHVqVxg", "handle": "GEICO" },
-    { "id": "UCzX4gPZ9x1iK29lv_sHhuDQ", "handle": "Progressive" }
+    { "id": "UCzX4gPZ9x1iK29lv_sHhuDQ", "handle": "Progressive" },
+    { "id": "UCUFgkRb0ZHc4Rpq15VRCICA", "handle": "Nike" },
+    { "id": "UC701pqb1-HJPS4RMjSmK4Yg", "handle": "Walmart" },
+    { "id": "UCH47Lk8Qv2Vdr7yu7JHyvug", "handle": "Pepsi" },
+    { "id": "UCralvBh1hSGRf4SrjS-mY7Q", "handle": "Target" },
+    { "id": "UCkLXELm63_pH7L-r-548kig", "handle": "amazon" },
+    { "id": "UCsjj_YdoShWrnAHrgN9ud-g", "handle": "StateFarm" }
   ],
   "ES": [
     { "id": "UCsWa-Yp7Oso3vryuZqpmOAA", "handle": "ElCorteIngles" },
     { "id": "UCCtNzUoX7txbtFGSNdURJoA", "handle": "BurgerKingEspana" },
-    { "id": "UCnD6pQmtDCx-vhe0q0B5zkA", "handle": "McDonaldsSpain" }
+    { "id": "UCnD6pQmtDCx-vhe0q0B5zkA", "handle": "McDonaldsSpain" },
+    { "id": "UCQSLny1RMIQ0jTp0o8h0yPg", "handle": "orangeespana" },
+    { "id": "UC_l2qfHIuh-w2lWw6VoL7JQ", "handle": "vodafonees" },
+    { "id": "UCDVurrJorgCaFvc9orfpGyQ", "handle": "mercadona" }
   ],
   "FR": [
     { "id": "UC2_6yNdzqnTG8QxaeOdD_0g", "handle": "McDonaldsFrance" },
     { "id": "UCRMu2Bs7litn7jfnrh-STXA", "handle": "LidlFrance" },
-    { "id": "UCfcVlVplwcHZNrQpeXmeHTQ", "handle": "BouyguesTelecom" }
+    { "id": "UCfcVlVplwcHZNrQpeXmeHTQ", "handle": "BouyguesTelecom" },
+    { "id": "UCDdBzyuqG1oWoQmf7Ih9isw", "handle": "orange" },
+    { "id": "UC2pAIqBgaTxNbNRLPfsZdnw", "handle": "intermarche" },
+    { "id": "UCNQ_I8AhYrV9y1uTWVNTTtA", "handle": "CarrefourFrance" },
+    { "id": "UC1VOZroPEnEaDDEqnMtdgiw", "handle": "peugeot" }
   ],
   "DE": [
     { "id": "UC1JXm5fNgwdnIhAUq_ni0Bg", "handle": "VodafoneDeutschland" },
     { "id": "UCOSj4xuN0t90CpPPeXLQ2sQ", "handle": "Kaufland" },
-    { "id": "UCLwv98v9TGlqqCiaIRDbDWg", "handle": "AldiSuedDE" }
+    { "id": "UCLwv98v9TGlqqCiaIRDbDWg", "handle": "AldiSuedDE" },
+    { "id": "UC4U21wzihiCvS3-SyIvoeEA", "handle": "EDEKA" },
+    { "id": "UCLp49LH9EQJjbMJPqRKkBXQ", "handle": "deutschetelekom" },
+    { "id": "UCDjs-YnLzdYUREkCkLT4H1g", "name": "Lidl" },
+    { "id": "UCPM443QsHVGPrAm52bCof8w", "name": "REWE" },
+    { "id": "UCsPZ4fFsohK_Zw3UkjJnmWw", "name": "A Taste Of ALDI Nord" }
   ],
   "GB": [
     { "id": "UCUA_qA_AK1qLSpIQMztOP4A", "handle": "Tesco" },
     { "id": "UCa1yUHQmV6Z0PpAUtfgNd9g", "handle": "JohnLewisRetail" },
-    { "id": "UC_e9Azz4JfxNXE0P1dtEmcQ", "handle": "LidlGB" }
+    { "id": "UC_e9Azz4JfxNXE0P1dtEmcQ", "handle": "LidlGB" },
+    { "id": "UCC4mmbgZTljy5DSMVWMwWfw", "handle": "Asda" },
+    { "id": "UCgY-h0zGG5EOa3f_k22wMJg", "handle": "Sainsburys" },
+    { "id": "UCi86xSII1cJOOwOtiefntRw", "handle": "marksandspencer" },
+    { "id": "UCtbCLKu58bBQnvuZWjTTvHA", "handle": "AldiUK" }
   ],
   "JP": [
     { "id": "UCyhBnB7_27lhyaYgjCf9Z4g", "handle": "SuntoryGroup" },
-    { "id": "UCcMKfz1n6L6erIlyyowlOOA", "handle": "SoftBank" }
+    { "id": "UCcMKfz1n6L6erIlyyowlOOA", "handle": "SoftBank" },
+    { "id": "UCxvxIxnS9cjPyeebbiOd4lg", "name": "トヨタ YouTubeショールーム" },
+    { "id": "UC_Mqb6toM3tO8aAD6Q5HXvA", "name": "日清食品グループ公式チャンネル" },
+    { "id": "UCzQYLTxCoPdA2P6F1C3CXrg", "name": "UQ mobile/UQ WiMAX" },
+    { "id": "UCsqyXuphJN_Msxuik8QOW5Q", "name": "アサヒグループ公式チャンネル" }
   ],
   "KR": [
     { "id": "UCrIAnDo3VuWex3fywkGpB1g", "handle": "LGElectronicsKorea" },
-    { "id": "UC_rBRrHKHnHkzgx8qIWwygg", "handle": "hyundai_kor" }
+    { "id": "UC_rBRrHKHnHkzgx8qIWwygg", "handle": "hyundai_kor" },
+    { "id": "UCA5vKQkvC9zlTDOSNtoMdCQ", "handle": "SKtelecom" },
+    { "id": "UCp3BSINVC7Ggj4kChEUiy7Q", "handle": "LGUplus" },
+    { "id": "UCYSjF7_K6jBVzYVuqrE0uZA", "name": "삼성전자 Samsung Electronics" },
+    { "id": "UC_q3OgvzbVrHhII7N9Uetfw", "name": "배달의민족" },
+    { "id": "UC4E394G9WuS9y6SlBZslMsQ", "name": "신한은행" }
   ],
   "RU": [
     { "id": "UCoccStVNr8i6chFCylAJb0w", "handle": "MTS" },
-    { "id": "UCixlrqz8w-oa4UzdKyHLMaA", "handle": "yandex" }
+    { "id": "UCixlrqz8w-oa4UzdKyHLMaA", "handle": "yandex" },
+    { "id": "UC42Djx5cN5-A9b15lDGgVPw", "name": "Пятёрочка" }
   ],
   "UA": [
     { "id": "UCP7oJAEdGKcvSvWLd7HMMfQ", "handle": "McDonaldsUA" },
-    { "id": "UClF9NLW6p4QZ28rGp8ExbAg", "handle": "monobankua" }
+    { "id": "UClF9NLW6p4QZ28rGp8ExbAg", "handle": "monobankua" },
+    { "id": "UCr7r1-z79TYfqS2IPeRR47A", "handle": "rozetka" },
+    { "id": "UCYkyLT5wOXRH-RnGcs5UoJQ", "name": "Kyivstar" },
+    { "id": "UC0az-FlqBizfD_Hs5hbKA4Q", "name": "ПриватБанк Україна" },
+    { "id": "UCJHxggYqgGUSDYRHg56agLQ", "name": "Сільпо" },
+    { "id": "UCUgNSjGSiSdJBTjGG2IA4JA", "name": "Нова пошта" }
   ],
   "MX": [
     { "id": "UCDZ40-j2wxIpYmNoxCFeLzw", "handle": "Telmex" },
     { "id": "UCyQgWu57_uNc1QnqzwgO1vA", "handle": "Telcel" },
-    { "id": "UCC7F-J_TTiLvaEKfS04_2Vw", "handle": "WalmartMexico" }
+    { "id": "UCC7F-J_TTiLvaEKfS04_2Vw", "handle": "WalmartMexico" },
+    { "id": "UCNSop0BmORXrnIksKZo_H7w", "handle": "coppel" },
+    { "id": "UCxO4_fQ3VAO1NSsanKge7qg", "name": "BBVA México" },
+    { "id": "UCEcAY1HQ7DWLXGHsCNYrgnw", "name": "Bodega Aurrera" }
   ],
   "IN": [
     { "id": "UC3O8-tKnz9VUn3sxZKyKN3w", "handle": "SamsungIndia" },
     { "id": "UC7x7gqeQQ5dazPAvDgC7TIw", "handle": "Jio" },
-    { "id": "UCWZc94oeti-YQsI9995G3aA", "handle": "Flipkart" }
+    { "id": "UCWZc94oeti-YQsI9995G3aA", "handle": "Flipkart" },
+    { "id": "UCGk_EOyEtbl-XdbVHRPwnfQ", "handle": "TataMotors" },
+    { "id": "UCD7kbZQyYIR6RgJQYW9w0Tg", "handle": "zomato" },
+    { "id": "UC2cZjd8SBxVvZFGC5FEXn2Q", "name": "Amazon India" }
   ],
   "CN": [
     { "id": "UCM_zp2dVNflkGFWAFM_N7lg", "handle": "HuaweiMobile" },
     { "id": "UCCspJ6mFfCwOV4qFjZWi2wg", "handle": "Xiaomi" },
-    { "id": "UCsNGtpqGsyw0U6qEG-WHadA", "handle": "DJI" }
+    { "id": "UCsNGtpqGsyw0U6qEG-WHadA", "handle": "DJI" },
+    { "id": "UCpvg0uZH-oxmCagOWJo9p9g", "handle": "Lenovo" },
+    { "id": "UC2v9iAMYFDY-_eNw3t0W4-Q", "name": "HONOR" },
+    { "id": "UCHlKiZpRUfYpxgiNrFzpjbA", "name": "BYD Global" },
+    { "id": "UC1ET-1gMajGNKzOvm2e_D7Q", "name": "OPPO" }
   ]
 }

@@ -1,13 +1,40 @@
 // Layout check for the live homepage, at phone (375 px) and desktop (1366 px) widths:
 //   - every section is the same distance (--lp-gap) from the one above it,
 //   - nothing spills sideways off the page or out of its section,
-//   - the bottom "Next country" buttons are centred on phones and their flag matches the country.
+//   - the bottom "Next country" buttons are centred on phones and their flag matches the country,
+//   - no empty aisles: every country tab in a video section has at least 5 videos.
 // Needs a Chrome with remote debugging (Devin machines: http://localhost:29229). No packages.
 // Usage: node scripts/check-layout.js [url]     (exit code 1 when a problem is found)
 const CDP = process.env.CDP || 'http://localhost:29229';
 const URL_ = process.argv[2] || `https://www.likepolling.com/?v=${Date.now()}`;
 const VIEWS = [['phone', 375, 812, true], ['desktop', 1366, 900, false]];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function thinTabs() {
+  const MIN = 5;
+  const out = [];
+  const pick = (s) => [...s.options].map((o) => o.value).filter(Boolean);
+  const counts = (rows) => rows.reduce((n, r) => ({ ...n, [r.country_code]: (n[r.country_code] || 0) + 1 }), {});
+  const tables = [['edu', '.edu-select', 'education_videos'], ['fashion', '.fsh-select', 'fashion_videos'], ['surfing', '.fsh-select', 'surfing_videos'],
+    ['food', '.fsh-select', 'food_videos'], ['marketing', '.fsh-select', 'marketing_videos']];
+  for (const [id, sel, table] of tables) {
+    const box = document.getElementById(id);
+    const select = box && !box.hidden && box.querySelector(sel);
+    if (!select) continue;
+    const base = box.dataset.supabaseUrl.replace(/\/$/, '');
+    const headers = { apikey: box.dataset.supabaseKey, Authorization: `Bearer ${box.dataset.supabaseKey}` };
+    const res = await fetch(`${base}/rest/v1/${table}?select=country_code&limit=2000`, { headers });
+    if (!res.ok) { out.push(`${id}: could not count videos (HTTP ${res.status})`); continue; }
+    const n = counts(await res.json());
+    for (const cc of pick(select)) if ((n[cc] || 0) < MIN) out.push(`${id}: ${cc} tab has ${n[cc] || 0} videos, needs ${MIN}`);
+  }
+  const gaming = document.getElementById('gaming-country');
+  if (gaming && !gaming.hidden) {
+    const { countries = {} } = await (await fetch('/api/v1/gaming')).json().catch(() => ({}));
+    for (const cc of pick(gaming)) if ((countries[cc] || []).length < MIN) out.push(`gaming: ${cc} tab has ${(countries[cc] || []).length} videos, needs ${MIN}`);
+  }
+  return out;
+}
 
 function audit() {
   const out = [];
@@ -72,6 +99,7 @@ function audit() {
     await sleep(2500);
     const found = (await run(audit)) || ['page did not load'];
     found.forEach((p) => problems.push(`${view}: ${p}`));
+    if (view === 'desktop') ((await run(thinTabs)) || ['video tab check did not run']).forEach((p) => problems.push(p));
     ws.close();
     await fetch(`${CDP}/json/close/${t.id}`).catch(() => {});
   }

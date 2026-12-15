@@ -29,6 +29,36 @@
    "id": "UCr7ZFxNlDvb3waeoTN1_3mA",
    "name": "Teen Vogue",
    "handle": "@TeenVogue"
+  },
+  {
+   "id": "UCWpf8dFplG_k7HTTQBVllsA",
+   "name": "Ralph Lauren",
+   "handle": "@RalphLauren"
+  },
+  {
+   "id": "UC0Ecp-GtoM5xxRC4hvSLirg",
+   "name": "coach",
+   "handle": "@Coach"
+  },
+  {
+   "id": "UCWZTQLvNSm92fZPnjVGFRIA",
+   "name": "Michael Kors",
+   "handle": "@MichaelKors"
+  },
+  {
+   "id": "UCb0tMboxhHE8Jx6-nhJmRPw",
+   "name": "Allure",
+   "handle": "@allure"
+  },
+  {
+   "id": "UC4LADtN8xwppFydHUB1s5uA",
+   "name": "Cosmopolitan",
+   "handle": "@Cosmopolitan"
+  },
+  {
+   "id": "UCAMKhkqz7fh2d1Z-vM-eBIA",
+   "name": "Tory Burch",
+   "handle": "@ToryBurch"
   }
  ],
  "GB": [
@@ -51,6 +81,16 @@
    "id": "UCeOTjQIX1I90BTO1m4gDz-Q",
    "name": "SHOWstudio",
    "handle": "@showstudio"
+  },
+  {
+   "id": "UCw5QfJ2YiUmCUM9lZPlXxhw",
+   "name": "McQueen",
+   "handle": "@alexandermcqueen"
+  },
+  {
+   "id": "UCrmC7FlbQ3QFYeTwn8YW8Rw",
+   "name": "Stella McCartney",
+   "handle": "@stellamccartney"
   }
  ],
  "FR": [
@@ -83,6 +123,21 @@
    "id": "UCB9eJ05Qv9wbwCDeUg6yBEQ",
    "name": "Balmain",
    "handle": "@BALMAIN"
+  },
+  {
+   "id": "UCp28L5GnKYqJVqKFvZZX_Bg",
+   "name": "Celine",
+   "handle": "@celine"
+  },
+  {
+   "id": "UCgXIDZzs8ksN7k9pl3K-50Q",
+   "name": "GQ France",
+   "handle": "@GQFrance"
+  },
+  {
+   "id": "UCli6Q1pd3DitknGEuMKnAVA",
+   "name": "Vogue France",
+   "handle": "@VogueFrance"
   }
  ],
  "IT": [
@@ -127,6 +182,36 @@
    "id": "UCjfFAxLaJ_oGCjrFSGWI9vg",
    "name": "GQ Germany",
    "handle": "@GQGermany"
+  },
+  {
+   "id": "UCFKQYs1RovAG8SqFUjXAkTw",
+   "name": "BOSS",
+   "handle": "@BOSS"
+  },
+  {
+   "id": "UCH8Kxr6Z5SQ8mj8HiF5syLw",
+   "name": "Zalando",
+   "handle": "@zalando"
+  },
+  {
+   "id": "UC7Jcy9H1paeaC9bqN6uYcHw",
+   "name": "GLAMOUR Germany",
+   "handle": "@GlamourGermany"
+  },
+  {
+   "id": "UCuLUOxd7ezJ8c6NSLBNRRfg",
+   "name": "adidas",
+   "handle": "@adidas"
+  },
+  {
+   "id": "UCZq427EjGqUbV6pZIjEKkgg",
+   "name": "PUMA",
+   "handle": "@PUMA"
+  },
+  {
+   "id": "UC-ztWTSQ9eOxWIZJbCm6JSA",
+   "name": "JIL SANDER",
+   "handle": "@JilSander"
   }
  ],
  "ES": [
@@ -144,6 +229,26 @@
    "id": "UCXAYDnIfvOZKDAEOUTVQThg",
    "name": "MANGO",
    "handle": "@MANGO"
+  },
+  {
+   "id": "UCIkFEXV_zvjOlmOcKEHW_hg",
+   "name": "LOEWE",
+   "handle": "@loewe"
+  },
+  {
+   "id": "UC1PSmdhqAToqNMb-TRiE6Nw",
+   "name": "BERSHKA",
+   "handle": "@Bershka"
+  },
+  {
+   "id": "UCyQHV7vXT4ZIA4qf5NNcG3w",
+   "name": "Pull&Bear",
+   "handle": "@pullandbear"
+  },
+  {
+   "id": "UC7mg-R8sonGRbOtLYEsy4EA",
+   "name": "Stradivarius",
+   "handle": "@stradivarius"
   }
  ],
  "JP": [
@@ -166,6 +271,18 @@
    "id": "UCvm-1tfv4nk4dz_EHeRGbXw",
    "name": "UNIQLO ユニクロ",
    "handle": "@UNIQLO"
+  },
+  {
+   "id": "UCKBlY5O1ZdxFG-bQVUHo1vg",
+   "name": "Harper's BAZAAR Japan"
+  },
+  {
+   "id": "UCt-fvA_YnI0H_o5srszaLRQ",
+   "name": "Numéro TOKYO"
+  },
+  {
+   "id": "UCY3GAhz3uFomVm5nPgMWdPw",
+   "name": "niaulab TV by ZOZO - 似合うラボTV"
   }
  ],
  "KR": [
@@ -188,6 +305,16 @@
    "id": "UCjO3ji06DxmTM1RrzLVwmkA",
    "name": "W KOREA",
    "handle": "@wkorea"
+  },
+  {
+   "id": "UCcTWmzBmvxAKtM1tQ0VMwZA",
+   "name": "Allure Korea",
+   "handle": "@allurekorea"
+  },
+  {
+   "id": "UCNM1fP42FFhNkHngPMCiljw",
+   "name": "DAZED KOREA",
+   "handle": "@dazedkorea"
   }
  ],
  "BR": [
@@ -195,6 +322,24 @@
    "id": "UCEhkEygfrxwWPSHlSK6aM1w",
    "name": "Vogue Brasil",
    "handle": "@VogueBrasil"
+  },
+  {
+   "id": "UCA2vv0MsHcl_IVhjzTHK84g",
+   "name": "Glamour Brasil",
+   "handle": "@glamourbrasil"
+  },
+  {
+   "id": "UCGJkIQPyWklB8MEtC1and5Q",
+   "name": "GQ Brasil",
+   "handle": "@GQBrasil"
+  },
+  {
+   "id": "UCcslL01-bATnBUw6caIRLkw",
+   "name": "SPFW"
+  },
+  {
+   "id": "UC0VJYO6w_6rR9qTissTbCgQ",
+   "name": "Lu Ferreira"
   }
  ],
  "IN": [
@@ -207,6 +352,26 @@
    "id": "UCaOWowT_-_8hPofUxfoHwYQ",
    "name": "Lakmé Fashion Week",
    "handle": "@lakmefashionweek"
+  },
+  {
+   "id": "UCeUSGX1vk7epdNZWDaXcqsQ",
+   "name": "Harper's Bazaar India",
+   "handle": "@HarpersBazaarIndia"
+  },
+  {
+   "id": "UCMlJjMRSKaUQhXQ_9XjCGpg",
+   "name": "Myntra",
+   "handle": "@Myntra"
+  },
+  {
+   "id": "UCkxP6nWL35Yq6QEjiwWBITw",
+   "name": "GQ India",
+   "handle": "@GQIndia"
+  },
+  {
+   "id": "UCIOqqQV8fbeKkKalAlICG0g",
+   "name": "Fashion Design Council of India (FDCI)",
+   "handle": "@FDCIofficial"
   }
  ],
  "AU": [
@@ -226,6 +391,15 @@
    "id": "UCMMI4xC-Re-OymZU2N14Icg",
    "name": "ELLE México",
    "handle": "@ElleMexicoDigital"
+  },
+  {
+   "id": "UCz62UYi3VqW06SpVvSXZJRg",
+   "name": "GQ México y Latinoamérica",
+   "handle": "@GQMexicoyLatinoamerica"
+  },
+  {
+   "id": "UCfY5wSKOGzH-f0uqtYPjXrQ",
+   "name": "Liverpool México"
   }
  ],
  "CO": [

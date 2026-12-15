@@ -6,6 +6,7 @@
   const list = document.getElementById('gaming-videos');
   const names = new Intl.DisplayNames('en', { type: 'region' });
   const counts = new Intl.NumberFormat('en');
+  const MIN_VIDEOS = 5;
   const snapshot = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 
   function element(tag, className, value) {
@@ -48,9 +49,11 @@
     const response = await fetch('/api/v1/gaming', { signal });
     if (!response.ok) throw new Error('Gaming Index snapshot unavailable');
     const { countries } = await response.json();
-    const codes = Object.keys(countries).sort((a, b) => names.of(a).localeCompare(names.of(b), 'en'));
+    // No empty aisles: list only countries with a full shelf of videos.
+    const codes = Object.keys(countries).filter((code) => countries[code].length >= MIN_VIDEOS).sort((a, b) => names.of(a).localeCompare(names.of(b), 'en'));
+    if (!codes.length) throw new Error('Gaming Index snapshot empty');
     for (const code of codes) select.add(new Option(names.of(code), code));
-    select.value = 'US';
+    select.value = codes.includes('US') ? 'US' : codes[0];
     function show() {
       const rows = countries[select.value];
       list.replaceChildren(...rows.map(video));
