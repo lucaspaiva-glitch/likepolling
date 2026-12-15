@@ -311,6 +311,7 @@ if (isTauri()) {
     notice('Drag and drop isn’t available. Use + to pick files.');
   }
   await run(async () => {
+    await listen('pocket-hide', () => speech.stop());
     render(await invoke('status'));
     await listen('brain-progress', ({ payload }) => notice(payload));
     await listen('quit-busy', () => notice('Let me finish this job before quitting.'));

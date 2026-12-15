@@ -384,6 +384,7 @@ fn toggle(app: &tauri::AppHandle) {
         return;
     };
     if window.is_visible().unwrap_or(false) {
+        let _ = app.emit_to("pet", "pocket-hide", ());
         let _ = window.hide();
     } else {
         let _ = window.show();
@@ -458,6 +459,7 @@ pub fn run() {
             if window.label() == "pet" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
+                    let _ = window.emit_to("pet", "pocket-hide", ());
                     let _ = window.hide();
                 }
             }

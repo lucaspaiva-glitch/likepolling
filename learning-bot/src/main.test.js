@@ -158,3 +158,21 @@ test('an overlong UTF-8 question stays in the input for editing', async () => {
   assert.equal(get('notice').textContent, 'Try a shorter question.');
   assert.deepEqual(calls, ['status']);
 });
+
+test('native window hide cancels a recording without submitting a question', async () => {
+  let onHide;
+  let finish;
+  const calls = [];
+  const get = await mount({
+    listen: async (event, handler) => { if (event === 'pocket-hide') onHide = handler; },
+    voice: () => ({
+      listen: () => new Promise((resolve) => { finish = resolve; }),
+      stop: () => finish(''),
+    }),
+    invoke: async (command) => { calls.push(command); return data; },
+  });
+  const recording = get('orb').onclick();
+  onHide();
+  await recording;
+  assert.deepEqual(calls, ['status']);
+});
