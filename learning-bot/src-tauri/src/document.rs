@@ -219,6 +219,10 @@ fn presentation_slides(
                     let target = targets
                         .get(id.as_ref())
                         .context("Missing slide relationship")?;
+                    let cost = (std::mem::size_of::<(usize, String)>() + target.len()) as u64;
+                    *remaining = remaining
+                        .checked_sub(cost)
+                        .context("Too much expanded data")?;
                     slides.push((slides.len() + 1, target.clone()));
                     break;
                 }
@@ -449,5 +453,30 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rtf[0].1, "Local text.");
+    }
+
+    #[test]
+    fn repeated_slide_targets_count_toward_the_expansion_limit() {
+        let slides = r#"<p:sldId r:id="slide"/>"#.repeat(4);
+        let presentation = format!(
+            r#"<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst>{slides}</p:sldIdLst></p:presentation>"#
+        );
+        let path = format!("slides/{}.xml", "x".repeat(1024));
+        let relationships = format!(
+            r#"<Relationships><Relationship Id="slide" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="{path}"/></Relationships>"#
+        );
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, body) in [
+            ("ppt/presentation.xml", &presentation),
+            ("ppt/_rels/presentation.xml.rels", &relationships),
+        ] {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+        }
+        let bytes = zip.finish().unwrap().into_inner();
+        let mut archive = checked_archive(&bytes).unwrap();
+        let mut budget = (presentation.len() + relationships.len() + 2048) as u64;
+        let error = presentation_slides(&mut archive, &mut budget).unwrap_err();
+        assert_eq!(error.to_string(), "Too much expanded data");
     }
 }
