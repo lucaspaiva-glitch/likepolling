@@ -260,6 +260,10 @@ $('ask-form').onsubmit = (event) => {
   event.preventDefault();
   const question = $('question').value.trim();
   if (!question || busy) return;
+  if (new TextEncoder().encode(question).length > 650) {
+    notice('Try a shorter question.');
+    return;
+  }
   speech.stop();
   $('question').value = '';
   return ask(question, false);

@@ -27,7 +27,7 @@ async function mount(overrides = {}) {
     return nodes.get(id);
   };
   await runInNewContext(`(async () => { ${source} })()`, {
-    defaultName, nameError, parseName, describeBot, introduction,
+    defaultName, nameError, parseName, describeBot, introduction, TextEncoder,
     localStorage: { getItem: (key) => key === 'pocket-bot-introduced' ? 'yes' : defaultName },
     isTauri: () => true, voice: () => ({ stop() {} }), mountSections: () => {},
     document: { getElementById: get, createElement: node, querySelectorAll: () => [] },
@@ -145,5 +145,16 @@ test('identity and library questions use local status instead of the answer mode
   get('question').value = 'What do you know?';
   await get('ask-form').onsubmit({ preventDefault() {} });
   assert.equal(get('answer-text').textContent, spoken[0]);
+  assert.deepEqual(calls, ['status']);
+});
+
+test('an overlong UTF-8 question stays in the input for editing', async () => {
+  const calls = [];
+  const get = await mount({ invoke: async (command) => { calls.push(command); return data; } });
+  const question = 'é'.repeat(326);
+  get('question').value = question;
+  await get('ask-form').onsubmit({ preventDefault() {} });
+  assert.equal(get('question').value, question);
+  assert.equal(get('notice').textContent, 'Try a shorter question.');
   assert.deepEqual(calls, ['status']);
 });
