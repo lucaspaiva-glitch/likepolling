@@ -441,7 +441,7 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
 
   const availableMonths = listAvailableMonths(
     transactions.map((t) => t.date),
-    portfolioSeries.map((p) => p.date),
+    portfolioSeries.filter((p) => p.date >= since12).map((p) => p.date),
     todayIso,
     12,
   );
