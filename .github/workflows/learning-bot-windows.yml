@@ -42,7 +42,8 @@ jobs:
         run: |
           git -C ../llama-source apply ../learning-bot/llama-stdin.patch
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake -S ../llama-source -B ../llama-build -A x64 -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF
+          $manifest = (Resolve-Path utf8.manifest).Path
+          cmake -S ../llama-source -B ../llama-build -A x64 "-DCMAKE_EXE_LINKER_FLAGS=/MANIFESTINPUT:`"$manifest`"" -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build ../llama-build --config Release --target llama-cli llama-embedding --parallel 4
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -51,7 +52,8 @@ jobs:
           Copy-Item ../llama-source/LICENSE src-tauri/runtimes/llama-license.txt
       - name: Build private CPU-only Whisper tool
         run: |
-          cmake -S ../whisper-source -B ../whisper-build -A x64 -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DWHISPER_FFMPEG=OFF
+          $manifest = (Resolve-Path utf8.manifest).Path
+          cmake -S ../whisper-source -B ../whisper-build -A x64 "-DCMAKE_EXE_LINKER_FLAGS=/MANIFESTINPUT:`"$manifest`"" -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DWHISPER_FFMPEG=OFF
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build ../whisper-build --config Release --target whisper-cli --parallel 4
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
