@@ -1,0 +1,168 @@
+use anyhow::{ensure, Context, Result};
+
+pub const MAX_BYTES: usize = 20_000_000;
+pub const MAX_CHUNKS: usize = 3_000;
+const CHUNK_TOKENS: usize = 350;
+const OVERLAP: usize = 50;
+
+#[derive(Debug)]
+pub struct Chunk {
+    pub location: String,
+    pub text: String,
+}
+
+pub fn parse(kind: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
+    if kind == "pdf" {
+        let pages = pdf_extract::extract_text_from_mem_by_pages(bytes)
+            .context("Couldn't read this PDF. Try an unlocked PDF with selectable text.")?;
+        let mut chunks = Vec::new();
+        for (i, page) in pages.iter().enumerate() {
+            let location = format!("Page {}", i + 1);
+            chunks.extend(chunk([(location.as_str(), page.as_str())])?);
+            ensure!(
+                chunks.len() <= MAX_CHUNKS,
+                "This source exceeds the chunk limit."
+            );
+        }
+        ensure!(!chunks.is_empty(), "This PDF has no selectable text. For a scanned PDF, paste the notes or try a text PDF.");
+        return Ok(chunks);
+    }
+    let text = std::str::from_utf8(bytes)
+        .context("Save the text or transcript as UTF-8 and try again.")?;
+    let text = text.trim_start_matches('\u{feff}');
+    let chunks = if matches!(kind, "srt" | "vtt") {
+        let clean = text.replace("\r\n", "\n");
+        let cues = clean
+            .split("\n\n")
+            .filter_map(|block| {
+                let mut lines = block.lines();
+                let timing = lines.find_map(|line| {
+                    let (start, end) = line.split_once(" --> ")?;
+                    let end = end.split_whitespace().next()?;
+                    let looks_like_time = |time: &str| {
+                        time.contains(':')
+                            && time
+                                .chars()
+                                .all(|c| c.is_ascii_digit() || matches!(c, ':' | ',' | '.'))
+                    };
+                    (looks_like_time(start) && looks_like_time(end)).then_some((start, end))
+                })?;
+                Some((
+                    format!("{} → {}", timing.0, timing.1),
+                    lines.collect::<Vec<_>>().join(" "),
+                ))
+            })
+            .collect::<Vec<_>>();
+        chunk(cues.iter().map(|(loc, line)| (loc.as_str(), line.as_str())))?
+    } else {
+        let lines = text
+            .lines()
+            .enumerate()
+            .map(|(i, line)| (format!("Line {}", i + 1), line))
+            .collect::<Vec<_>>();
+        chunk(lines.iter().map(|(loc, line)| (loc.as_str(), *line)))?
+    };
+    ensure!(
+        !chunks.is_empty(),
+        "No readable text found. Paste some notes or use a TXT, SRT or VTT transcript with text."
+    );
+    Ok(chunks)
+}
+
+fn chunk<'a>(segments: impl IntoIterator<Item = (&'a str, &'a str)>) -> Result<Vec<Chunk>> {
+    let mut words = Vec::new();
+    let mut chunks = Vec::new();
+    let mut tokens = 0;
+    let mut fresh = false;
+    for (location, text) in segments {
+        for word in text.split_whitespace() {
+            for part in split_word(word) {
+                let cost = part.len().div_ceil(4).max(1);
+                if tokens + cost > CHUNK_TOKENS && fresh {
+                    chunks.push(render(&words));
+                    ensure!(
+                        chunks.len() < MAX_CHUNKS,
+                        "This source exceeds the chunk limit."
+                    );
+                    let mut overlap = 0;
+                    let keep = words
+                        .iter()
+                        .rev()
+                        .take_while(|(_, _, cost)| {
+                            overlap += cost;
+                            overlap <= OVERLAP
+                        })
+                        .count();
+                    words.drain(..words.len() - keep);
+                    tokens = words.iter().map(|(_, _, cost)| cost).sum();
+                }
+                words.push((location, part, cost));
+                tokens += cost;
+                fresh = true;
+            }
+        }
+    }
+    if fresh {
+        chunks.push(render(&words));
+    }
+    Ok(chunks)
+}
+
+fn split_word(mut word: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        if word.is_empty() {
+            return None;
+        }
+        let (part, rest) = word.split_at(word.floor_char_boundary(word.len().min(160)));
+        word = rest;
+        Some(part)
+    })
+}
+
+fn render(words: &[(&str, &str, usize)]) -> Chunk {
+    let first = words[0].0;
+    let last = words.last().unwrap().0;
+    Chunk {
+        location: if first == last {
+            first.to_owned()
+        } else {
+            format!("{first} – {last}")
+        },
+        text: words
+            .iter()
+            .map(|(_, word, _)| *word)
+            .collect::<Vec<_>>()
+            .join(" "),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunks_overlap_and_retains_locations() {
+        let text = (0..400)
+            .map(|i| format!("{i:03}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let chunks = parse("txt", text.as_bytes()).unwrap();
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks[0].location, "Line 1 – Line 350");
+        assert_eq!(chunks[1].location, "Line 301 – Line 400");
+        assert!(chunks[0].text.ends_with("349"));
+        assert!(chunks[1].text.starts_with("300"));
+        assert!(parse("txt", b" \n ").is_err());
+    }
+
+    #[test]
+    fn transcript_keeps_timing_not_cue_numbers() {
+        let chunks = parse(
+            "vtt",
+            b"WEBVTT\n\n1\n00:01.000 --> 00:02.000 align:start\nHello world\n",
+        )
+        .unwrap();
+        assert_eq!(chunks[0].location, "00:01.000 → 00:02.000");
+        assert_eq!(chunks[0].text, "Hello world");
+    }
+}

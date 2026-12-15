@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Learning Bot</title>
+</head>
+<body>
+<main class="shell" id="shell" data-level="1">
+  <header class="bar" data-tauri-drag-region>
+    <strong data-tauri-drag-region><span data-tauri-drag-region class="brand-dot"></span> Learning Bot</strong>
+    <div class="window-actions">
+      <button id="settings" class="quiet" type="button">Settings</button>
+      <button id="pin" class="quiet" type="button" aria-pressed="false">Pin</button>
+      <button id="hide" class="quiet" type="button" aria-label="Hide to tray">−</button>
+    </div>
+  </header>
+  <section class="hero">
+    <svg class="pet" viewBox="0 0 120 122" aria-hidden="true">
+      <ellipse cx="60" cy="111" rx="33" ry="5" fill="#141222" opacity=".24"/>
+      <path d="M60 44V30" class="antenna"/>
+      <circle cx="60" cy="26" r="6" class="accent"/>
+      <path class="evolve sprout" d="M59 29q-18-2-17-15 16 1 17 15m2 0q17-2 16-16-15 2-16 16"/>
+      <path class="evolve wings" d="M25 91Q4 85 5 69q16 1 23 12m67 10q21-6 20-22-16 1-23 12"/>
+      <rect x="23" y="42" width="74" height="59" rx="25" class="body"/>
+      <rect x="34" y="53" width="52" height="32" rx="13" fill="#211e38"/>
+      <circle cx="49" cy="67" r="3.4" class="accent"/>
+      <circle cx="71" cy="67" r="3.4" class="accent"/>
+      <path d="M56 72q4 4 8 0" class="smile"/>
+      <path class="evolve glasses" d="M42 62h14v10H42zm22 0h14v10H64zm-8 4h8"/>
+      <path class="evolve crown" d="M47 41l-3-14 9 5 7-9 7 9 9-5-3 14Z"/>
+      <path d="M21 38v10m-5-5h10m76-9v8m-4-4h8" class="evolve sparkle"/>
+    </svg>
+    <div class="hero-copy">
+      <p class="eyebrow" id="level">LEVEL 1 · BLANK</p>
+      <h1 id="pet-name">Mochi</h1>
+      <p id="source-count" class="muted">0 sources taught</p>
+      <button id="due" class="badge" type="button">0 cards due</button>
+    </div>
+  </section>
+  <nav aria-label="Learning Bot">
+    <button type="button" data-tab="teach" aria-current="page">Teach</button>
+    <button type="button" data-tab="ask">Ask</button>
+    <button type="button" data-tab="study">Study</button>
+  </nav>
+  <div class="workspace">
+    <aside id="brain" class="download">
+      <div><strong>Give me a brain</strong><p>1.28 GB once. Then study offline.</p></div>
+      <button id="download" class="primary" type="button">Download brain</button>
+    </aside>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="teach" class="panel">
+      <h2>Add a source</h2>
+      <p class="muted">Notes, PDFs, transcripts, or your own audio.</p>
+      <form id="teach-form">
+        <label for="title">Title <span>(optional)</span></label>
+        <input id="title" maxlength="100" placeholder="e.g. Biology notes">
+        <label for="notes">Paste notes or a transcript</label>
+        <textarea id="notes" rows="3" maxlength="1000000" placeholder="What are you studying?"></textarea>
+        <details><summary>Add a video link for citations</summary>
+          <label for="link">Video link (not downloaded)</label>
+          <input id="link" type="url" maxlength="1000" placeholder="https://…">
+        </details>
+        <div class="row">
+          <button type="submit" class="primary" id="save">Teach notes</button>
+          <button type="button" id="import">Pick a file</button>
+        </div>
+      </form>
+      <div class="library-head">
+        <h2>Your library</h2><button type="button" id="reset" class="quiet danger" hidden>Reset library</button>
+      </div>
+      <p id="empty" class="muted">Nothing here yet. Start with one class or topic.</p>
+      <ul id="sources" class="sources"></ul>
+    </section>
+    <section id="ask" class="panel" hidden>
+      <h2>Ask your notes</h2>
+      <p class="muted">I look in your sources, not on the web.</p>
+      <form id="ask-form">
+        <label for="question">Your question</label>
+        <input id="question" maxlength="320" required placeholder="What does this chapter explain?">
+        <button type="submit" class="primary">Ask bot</button>
+      </form>
+      <div id="chat" aria-live="polite"></div>
+    </section>
+    <section id="study" class="panel" hidden>
+      <h2>Review cards</h2>
+      <p class="muted">Review just before you're likely to forget.</p>
+      <div id="review"></div>
+    </section>
+  </div>
+</main>
+<dialog id="name-dialog">
+  <form id="name-form">
+    <h2>Give your bot a name</h2>
+    <p class="muted">Pick any name you like. You can change it in Settings.</p>
+    <label for="name">Bot name</label>
+    <input id="name" maxlength="48" required value="Mochi" autocomplete="off">
+    <div class="row">
+      <button type="submit" class="primary">Save name</button>
+      <button id="cancel-name" type="button">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

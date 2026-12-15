@@ -1,0 +1,24 @@
+diff --git a/common/arg.cpp b/common/arg.cpp
+--- a/common/arg.cpp
++++ b/common/arg.cpp
+@@ -24,6 +24,8 @@
+ #include <cstdarg>
+ #include <filesystem>
+ #include <fstream>
++#include <iostream>
++#include <iterator>
+ #include <list>
+ #include <regex>
+ #include <set>
+@@ -1585,7 +1587,10 @@
+         {"-f", "--file"}, "FNAME",
+         "a file containing the prompt (default: none)",
+         [](common_params & params, const std::string & value) {
+-            params.prompt = read_file(value);
++            params.prompt = value == "-"
++                ? std::string(std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>())
++                : read_file(value);
++            if (value == "-") { return; }
+             // store the external file name in params
+             params.prompt_file = value;
+             if (!params.prompt.empty() && params.prompt.back() == '\n') {

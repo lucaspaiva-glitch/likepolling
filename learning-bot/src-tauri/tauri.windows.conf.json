@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": [
+      "runtimes/llama-cli.exe",
+      "runtimes/llama-embedding.exe",
+      "runtimes/llama-license.txt"
+    ]
+  }
+}

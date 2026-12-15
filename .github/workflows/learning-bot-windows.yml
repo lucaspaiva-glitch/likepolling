@@ -1,0 +1,56 @@
+name: Learning Bot Windows installer
+
+on:
+  pull_request:
+    paths:
+      - learning-bot/**
+      - .github/workflows/learning-bot-windows.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: learning-bot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: learning-bot/package-lock.json
+      - uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: cdedb70a998cea7052560fe0b0615a839443564d # b6368
+          path: llama-source
+          persist-credentials: false
+      - name: Build private CPU-only llama.cpp tools
+        run: |
+          git -C ../llama-source apply ../learning-bot/llama-stdin.patch
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -S ../llama-source -B ../llama-build -A x64 -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build ../llama-build --config Release --target llama-cli llama-embedding --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory src-tauri/runtimes | Out-Null
+          Copy-Item ../llama-build/bin/Release/llama-cli.exe, ../llama-build/bin/Release/llama-embedding.exe src-tauri/runtimes/
+          Copy-Item ../llama-source/LICENSE src-tauri/runtimes/llama-license.txt
+      - run: npm ci
+      - run: npm test
+      - name: Build the NSIS installer
+        run: npm run tauri -- build --ci --bundles nsis
+      - name: Run Rust tests
+        run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Learning-Bot-Windows-x64
+          path: learning-bot/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
