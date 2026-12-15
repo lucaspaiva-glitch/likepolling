@@ -26,7 +26,8 @@ const TRANSLATIONS_PER_RUN = 800;
 const SUMMARY_LOOKUPS_PER_RUN = 500;
 const SUMMARY_CONCURRENCY = 6;
 const SUMMARY_BATCH = 10;
-const SUMMARY_WORDS = 45;
+const SUMMARY_WORDS = 40;
+const SUMMARY_CHARS = 540;
 // Bump to rewrite every stored summary with the current rules (title_tr.sv).
 const SUMMARY_VERSION = 4;
 
@@ -211,14 +212,13 @@ function geminiTranslator(apiKey, classify = false) {
   };
 }
 
-function geminiSummarizer(apiKey) {
-  const ask = geminiJson(apiKey);
+function geminiSummarizer(ask) {
   return async (stories) => {
     const input = stories.map((st, id) => ({ id, ...st }));
     const prompt = `Each news story below has an id, its headline and the publisher's own description of the article. For each story:
 1. Set "fits" to false only if the description is about different news than the headline (for example a generic site text, a live page about other news, or a different article). A description about the same people and the same event fits, even if it tells an earlier or different part of the story; then summarize what the headline and description say.
 2. If it fits, write "en": two or three clear, complete English sentences, at most ${SUMMARY_WORDS} words in total, that explain the story to a reader who hasn't seen the headline. Each sentence must add a new fact (who, what, where, when, how much, why, or what happens next); don't repeat the headline's wording. Write a third sentence only if the description has another fact for it; never pad. Say who did what: name the people, groups, products or places instead of vague references like "the advice", "a candidate", "a new colour" or "the plan". If the description doesn't say what the headline hints at, don't hint at it either: say what is known. Use only facts stated in the headline or description. Never add, guess or change names, dates, years, numbers or places. No quotation marks, no hashtags.
-3. Then translate that exact "en" text into ${LANG_LIST.replace(/^en \(English\), /, '')}, with the keys ${LANG_KEYS.replace(/^"en", /, '')}. Write each one as a native news writer of that language would: natural word order and the usual local spelling of names, not word-for-word. Keep every fact, name and number exactly.
+3. Then translate that exact "en" text into ${LANG_LIST.replace(/^en \(English\), /, '')}, with the keys ${LANG_KEYS.replace(/^"en", /, '')}. In every language, be as concise as the English version using natural, complete sentences, with no padding or word-for-word phrasing. Use the usual local spelling of names and keep every fact, name and number exactly. Keep each summary, including English, at ${SUMMARY_CHARS} characters or fewer; rephrase rather than cut a sentence short.
 If it doesn't fit, return only "id" and "fits". Reply with only a JSON array with one object per story, each with "id", "fits" and, when it fits, exactly the keys ${LANG_KEYS}.
 
 ${JSON.stringify(input)}`;
@@ -326,11 +326,14 @@ async function addSummaries(rows, deps, cfg = WORLD) {
       const out = await deps.summarize(batch.map(([r, d]) => ({ headline: r.title, description: d })));
       batch.forEach(([r, d], k) => {
         const t = out[k] || {};
-        if (t.fits === false || (typeof t.en === 'string' && !numbersCheckOut(t.en, r.title, d))) {
+        const sum = SITE_LANGS.every((l) => typeof t[l] === 'string' && t[l].trim())
+          ? Object.fromEntries(SITE_LANGS.map((l) => [l, t[l].trim()])) : null;
+        if (t.fits === false || (typeof t.en === 'string' && !numbersCheckOut(t.en, r.title, d))
+          || (sum && Object.values(sum).some((s) => s.length > SUMMARY_CHARS))) {
           r.title_tr = { ...r.title_tr, sum: '', sv: SUMMARY_VERSION, sr: 1 };
           rejected++;
-        } else if (SITE_LANGS.every((l) => typeof t[l] === 'string' && t[l].trim())) {
-          r.title_tr = { ...r.title_tr, sum: Object.fromEntries(SITE_LANGS.map((l) => [l, t[l].trim().slice(0, 600)])), sv: SUMMARY_VERSION };
+        } else if (sum) {
+          r.title_tr = { ...r.title_tr, sum, sv: SUMMARY_VERSION };
           summarized++;
         }
       });
@@ -349,7 +352,7 @@ async function run(env = process.env, deps = {}, cfg = WORLD) {
     try { deps.translate = geminiTranslator(env.GEMINI_API_KEY, cfg.classify); } catch (err) { deps.log(`Translations skipped: ${err.message.split('\n')[0]}`); }
   }
   if (!deps.summarize && env.GEMINI_API_KEY && cfg.summaries) {
-    try { deps.summarize = geminiSummarizer(env.GEMINI_API_KEY); } catch (err) { deps.log(`Summaries skipped: ${err.message.split('\n')[0]}`); }
+    try { deps.summarize = geminiSummarizer(geminiJson(env.GEMINI_API_KEY)); } catch (err) { deps.log(`Summaries skipped: ${err.message.split('\n')[0]}`); }
   }
   const missing = ['SUPABASE_URL', 'SUPABASE_KEY'].filter((k) => !env[k]);
   if (missing.length) throw new Error(`Missing env vars: ${missing.join(', ')}`);
@@ -404,7 +407,7 @@ async function run(env = process.env, deps = {}, cfg = WORLD) {
   return summary;
 }
 
-module.exports = { run, feedUrl, sectionUrl, EDITIONS, FEATURED, SEARCH, PHOTO_TARGET, WORLD, geminiTranslator, geminiJson, numbersCheckOut, SITE_LANGS, LANG_LIST };
+module.exports = { run, feedUrl, sectionUrl, EDITIONS, FEATURED, SEARCH, PHOTO_TARGET, WORLD, geminiTranslator, geminiSummarizer, geminiJson, numbersCheckOut, SITE_LANGS, LANG_LIST };
 
 if (require.main === module) {
   run().catch((err) => {
