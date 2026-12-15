@@ -34,7 +34,7 @@ pub fn fields(text: &str) -> Result<Vec<String>> {
 
 pub fn document_fields(text: &str) -> Result<Vec<String>> {
     let mut candidates = Vec::new();
-    let mut previous = None;
+    let mut previous: Option<(usize, &str)> = None;
     for (index, line) in text.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
@@ -52,7 +52,7 @@ pub fn document_fields(text: &str) -> Result<Vec<String>> {
         } else {
             if line.ends_with(['?', ':']) || line.contains("___") {
                 let question = previous
-                    .filter(|(i, prior): &(usize, &str)| {
+                    .filter(|(i, prior)| {
                         *i + 1 == index
                             && line.ends_with('?')
                             && !prior.ends_with(['?', ':', '.', '!'])
