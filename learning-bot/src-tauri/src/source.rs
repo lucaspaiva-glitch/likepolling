@@ -37,7 +37,8 @@ pub fn parse(kind: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
             .filter_map(|block| {
                 let mut lines = block.lines();
                 let timing = lines.find_map(|line| {
-                    let (start, end) = line.split_once(" --> ")?;
+                    let (start, end) = line.split_once("-->")?;
+                    let start = start.trim();
                     let end = end.split_whitespace().next()?;
                     let looks_like_time = |time: &str| {
                         time.contains(':')
@@ -164,5 +165,19 @@ mod tests {
         .unwrap();
         assert_eq!(chunks[0].location, "00:01.000 → 00:02.000");
         assert_eq!(chunks[0].text, "Hello world");
+    }
+
+    #[test]
+    fn transcripts_accept_tabs_and_extra_spaces_around_timing_arrows() {
+        let vtt = b"WEBVTT\n\n00:01.000\t-->\t 00:02.000 align:start\nTabbed cue\n";
+        let srt = b"1\r\n00:00:01,000   -->   00:00:02,000\r\nSpaced cue\r\n";
+        for (kind, bytes, expected) in [
+            ("vtt", vtt.as_slice(), "Tabbed cue"),
+            ("srt", srt.as_slice(), "Spaced cue"),
+        ] {
+            let chunks = parse(kind, bytes).unwrap();
+            assert_eq!(chunks[0].text, expected);
+            assert!(chunks[0].location.contains(" → "));
+        }
     }
 }
