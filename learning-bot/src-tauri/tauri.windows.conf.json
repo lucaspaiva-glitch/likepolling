@@ -13,7 +13,8 @@
       "runtimes/onnxruntime-third-party.txt",
       "runtimes/json-license.txt",
       "runtimes/silero-license.txt",
-      "runtimes/voice-models.txt"
+      "runtimes/voice-models.txt",
+      "runtimes/THIRD-PARTY-LICENSES.txt"
     ]
   }
 }

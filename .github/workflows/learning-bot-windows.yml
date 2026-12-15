@@ -87,6 +87,24 @@ jobs:
           Invoke-WebRequest https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/ThirdPartyNotices.txt -OutFile src-tauri/runtimes/onnxruntime-third-party.txt
           Invoke-WebRequest https://raw.githubusercontent.com/nlohmann/json/v3.12.0/LICENSE.MIT -OutFile src-tauri/runtimes/json-license.txt
           Invoke-WebRequest https://raw.githubusercontent.com/snakers4/silero-vad/84768cefdf5a3852400e9d8237f7315d14b64a08/LICENSE -OutFile src-tauri/runtimes/silero-license.txt
+          $notices = 'src-tauri/runtimes/THIRD-PARTY-LICENSES.txt'
+          Copy-Item voice/third-party-notices.txt $notices
+          $deps = '../sherpa-build/_deps'
+          $licenses = [ordered]@{
+            'KissFFT' = @('kissfft-src/COPYING', 'kissfft-src/LICENSES/BSD-3-Clause')
+            'Eigen' = @('eigen-src/COPYING.MPL2', 'eigen-src/COPYING.BSD')
+            'kaldi-native-fbank' = @('kaldi_native_fbank-src/LICENSE')
+            'kaldi-decoder' = @('kaldi_decoder-src/LICENSE')
+            'kaldifst' = @('kaldifst-src/LICENSE')
+            'OpenFst' = @('openfst-src/COPYING')
+            'simple-sentencepiece' = @('simple-sentencepiece-src/LICENSE')
+          }
+          foreach ($component in $licenses.Keys) {
+            Add-Content -Encoding utf8 $notices "`n--- $component ---"
+            foreach ($file in $licenses[$component]) {
+              Get-Content -Raw -Encoding utf8 "$deps/$file" | Add-Content -Encoding utf8 $notices
+            }
+          }
       - name: Verify native tools do not require a Visual C++ redistributable
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
