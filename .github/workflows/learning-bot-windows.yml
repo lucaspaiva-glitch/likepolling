@@ -45,10 +45,10 @@ jobs:
           $manifest = (Resolve-Path utf8.manifest).Path
           cmake -S ../llama-source -B ../llama-build -A x64 "-DCMAKE_EXE_LINKER_FLAGS=/MANIFESTINPUT:`"$manifest`"" -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build ../llama-build --config Release --target llama-cli llama-embedding --parallel 4
+          cmake --build ../llama-build --config Release --target llama-cli llama-embedding llama-tokenize --parallel 4
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory src-tauri/runtimes | Out-Null
-          Copy-Item ../llama-build/bin/Release/llama-cli.exe, ../llama-build/bin/Release/llama-embedding.exe src-tauri/runtimes/
+          Copy-Item ../llama-build/bin/Release/llama-cli.exe, ../llama-build/bin/Release/llama-embedding.exe, ../llama-build/bin/Release/llama-tokenize.exe src-tauri/runtimes/
           Copy-Item ../llama-source/LICENSE src-tauri/runtimes/llama-license.txt
       - name: Build private CPU-only Whisper tool
         run: |

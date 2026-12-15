@@ -48,9 +48,14 @@ impl Brain {
     }
 
     fn has_runtimes(&self) -> bool {
-        ["llama-cli", "llama-embedding", "whisper-cli"]
-            .iter()
-            .all(|name| self.runtime(name).is_file())
+        [
+            "llama-cli",
+            "llama-embedding",
+            "llama-tokenize",
+            "whisper-cli",
+        ]
+        .iter()
+        .all(|name| self.runtime(name).is_file())
     }
 
     pub fn ready(&self) -> bool {
@@ -176,9 +181,26 @@ impl Brain {
         Ok(vectors)
     }
 
+    pub fn fits_answer(&self, prompt: &str) -> Result<bool> {
+        let mut cmd = private_command(&self.runtime("llama-tokenize"));
+        let output = with_prompt(
+            cmd.args(["--stdin", "--ids", "--no-escape", "-m"])
+                .arg(self.root.join("qwen.gguf")),
+            prompt,
+        )?;
+        ensure!(
+            output.status.success(),
+            "I couldn't read your question. Try again."
+        );
+        let tokens: Vec<i32> = serde_json::from_slice(&output.stdout)?;
+        Ok(tokens.len() + 180 + 4 <= 2048)
+    }
+
     pub fn generate(&self, system: &str, data: &str, max_tokens: &str) -> Result<String> {
-        let data = data.replace("<|", "‹|");
-        let prompt = format!("<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{data}<|im_end|>\n<|im_start|>assistant\n");
+        self.generate_prompt(&prompt(system, data), max_tokens)
+    }
+
+    pub fn generate_prompt(&self, prompt: &str, max_tokens: &str) -> Result<String> {
         let mut cmd = private_command(&self.runtime("llama-cli"));
         let cmd = cmd
             .args([
@@ -197,7 +219,7 @@ impl Brain {
             .arg("-m")
             .arg(self.root.join("qwen.gguf"))
             .args(["-f", "-"]);
-        let output = with_prompt(cmd, &prompt)?;
+        let output = with_prompt(cmd, prompt)?;
         ensure!(
             output.status.success(),
             "The answer model couldn't run. Check that the brain is installed."
@@ -230,6 +252,11 @@ impl Brain {
         fs::read_to_string(output.with_extension("vtt"))
             .context("Whisper didn't return a transcript.")
     }
+}
+
+pub fn prompt(system: &str, data: &str) -> String {
+    let data = data.replace("<|", "‹|");
+    format!("<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{data}<|im_end|>\n<|im_start|>assistant\n")
 }
 
 fn verified(path: &Path, asset: &Asset) -> bool {
