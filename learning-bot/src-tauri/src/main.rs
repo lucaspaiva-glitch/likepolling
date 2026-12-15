@@ -5,7 +5,9 @@ mod brain;
 mod document;
 mod library;
 mod music;
+mod sections;
 mod source;
+mod voice;
 mod writing;
 
 fn main() {

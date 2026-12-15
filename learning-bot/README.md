@@ -1,24 +1,23 @@
-# Learning Bot · Windows prototype
+# Like Polling + Pocket Bot
 
-Give a tiny desktop study buddy your class material. It starts blank, grows as you teach it, and uses only your library for answers. It does not retrain any model.
+An isolated Windows x64 desktop prototype. The orb is designed for a €5 one-time purchase, with no trial or add-ons. This branch does not change the live site, create a checkout, or publish an installer to customers.
 
-## Try it on Windows
+1. From the **Pocket Bot Windows installer** Actions run, download and unzip **Pocket-Bot-Windows-x64**. Run the unsigned NSIS installer only if you trust that build. Open **Like Polling + Pocket Bot** from Start.
+2. Drop files from Explorer onto the orb, or click **+** to pick them from Desktop or Documents. The orb acknowledges the drop, says what it could read, and asks what you want to know. The first import needs about 1.3 GB for the offline reading and answer models.
+3. Tap the orb to talk, and tap again to stop. Voice downloads about 150 MB the first time it’s used. Allow microphone access for English voice questions, or use **··· → Ask quietly**. Answers can be copied, and citations are expandable.
+4. Use **··· → Explore Like Polling** for the 20 sections. Offline examples are dated snapshots, not current figures. The bundled sample PDF opens without internet. Live Like Polling pages open directly in a separate, top-level desktop window; the source link is a fallback if the live view fails. The bot’s own YouTube lookups display only raw fields, ask the saved-data endpoint at most once an hour per section, and do not persist results. YouTube’s Terms and Google’s Privacy Policy are linked alongside those views.
+5. In **··· → My bot**, name the orb, pin it or remove a source. The level keeps growing as the bot learns distinct files. Drag the header to move it and use the tray to bring it back after hiding it.
 
-1. Open the PR's **Learning Bot Windows installer** check. On the completed Actions run, download **Learning-Bot-Windows-x64** from **Artifacts** and unzip it.
-2. Open the setup `.exe`. It's unsigned. If Windows SmartScreen appears, use **More info → Run anyway** only if you got the file from this PR's Actions run. Start **Learning Bot** from the Start menu. This prototype targets a Windows 11 x64 PC with AVX2, 8 GB RAM and 3 GB free disk.
-3. Name your bot (or keep **Mochi**), then click **Get my brain**. It downloads about 1.3 GB once. After that, you can teach and ask with Wi‑Fi off. **Settings** changes the name later.
-4. Drag several files onto the bot at once, or use **Teach → Pick files**. Try a text PDF, Word or PowerPoint file, spreadsheet, EPUB, RTF, HTML, transcript, code or plain text (up to 20 MB per file). You can also paste notes. Pictures and scanned PDFs need pasted text or a PDF with selectable text.
-5. In **Ask**, try one question your notes answer and one they don't. Open a source under the answer to see where it came from.
-6. In **Write**, pick a paper, essay, letter or email and enter a topic. For **Form answers**, drop a text PDF or Word form into that screen, or paste the fields one per line. Check the fields and edit the draft before copying it or saving it as Word or text. A **?** means the bot couldn't find an answer in your sources.
+## Privacy and uninstall
 
-**Music:** Drop your own WAV, MP3, FLAC or Ogg Vorbis recordings for song details and a local attempt at transcribing the words. M4A, AAC and Opus are tags-only when readable. Drop Ableton Live Sets (.als), Logic projects (.logicx folders or ZIPs containing them), and Reason projects (.reason) for project details. Reason only gets best-effort text hints; for all three, drop an audio export to teach the bot what was recorded. The app doesn't change the projects.
+Dropped files and microphone audio are processed locally. Teaching the bot adds to its private searchable library; it does not retrain a model, upload the source, or contribute it to a shared training pool. A shared training feature would need a separate, explicit opt-in and review of rights, personal data, retention and deletion. Retrieval already improves answers as you add relevant context without putting a training workload on the PC.
 
-Drag the top bar to move the pet. **Pin** keeps it on top. **−** hides it; use the tray icon to bring it back or quit. Five looks track the number of distinct sources taught; after Level 5 the level grows every ten more sources. More sources give the bot more material to draw from; they don't retrain it. There is no fixed library size, but large libraries use more disk and take longer to search. Your pet name and imported materials stay in your Windows user profile. Reset clears the library, not your bot's name or downloaded brain. Ask history and unsaved drafts stay in memory.
+To remove the previous prototype or this one from your PC, quit it from the tray, open **Settings → Apps → Installed apps**, and uninstall **Learning Bot** or **Like Polling + Pocket Bot**. To remove the library and downloaded brains too, open `%LOCALAPPDATA%\com.likepolling.learningbot` and delete that folder, if present. This does not delete your original documents. Pocket Bot intentionally retains the original application identifier so a replacement install can use the previous local library.
 
-There are no accounts, polls or analytics. No pricing or checkout is included. Release speed, citation quality and laptop compatibility still need a Windows pilot.
+## Build and tests
 
-## Develop
+With Node 24, Rust and [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/), run `npm ci`, `npm test`, `npm run build` and `cargo test --locked --manifest-path src-tauri/Cargo.toml` here. The Windows workflow builds private CPU-only executables and an unsigned NSIS installer. No model server or cloud inference runs.
 
-With Node 24, Rust and [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/), run `npm ci && npm test && npm run build` here, then `cargo test --locked --manifest-path src-tauri/Cargo.toml` and `cargo build --locked --manifest-path src-tauri/Cargo.toml`. The Windows workflow builds the CPU-only llama.cpp and whisper.cpp tools from pinned commits and bundles them in the installer. A small patch lets the bot pass prompts through stdin instead of writing them to disk. First-run setup fetches only the pinned model weights. No inference server runs.
+Voice uses MIT Silero VAD, Apache-2.0 sherpa-onnx streaming Zipformer, and Apache-2.0 Kokoro-82M ONNX with the Apache-2.0 Misaki English ONNX phonemizer; see [model notices](voice/model-notices.txt). The sherpa build disables its built-in TTS, so no eSpeak is built or shipped. Whisper remains the existing importer for supported audio files only, not the microphone stack. Pinned weights are SHA-256 verified before installation.
 
-Model and runtime notices: [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/b6368) (MIT), [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/v1.8.3) (MIT), [Whisper Tiny](https://github.com/openai/whisper/blob/main/LICENSE) (MIT), [Nomic Embed v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF) and [Qwen2.5 1.5B Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) (Apache 2.0). PDF text extraction uses [pdf-extract](https://github.com/jrmuizel/pdf-extract) (MIT).
+Offline examples come from the site’s public GitHub and politics snapshots, [GDELT and WDI](https://www.likepolling.com/api/services-data), [SEC EDGAR](https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json), Like Polling’s Brazil holiday data, and the site’s [public sample PDF](https://www.likepolling.com/services#inside).

@@ -27,6 +27,7 @@ async function mount(overrides = {}) {
   };
   await runInNewContext(`(async () => { ${source} })()`, {
     defaultName, nameError, parseName, localStorage: { getItem: () => defaultName },
+    isTauri: () => true, voice: () => ({ stop() {} }), mountSections: () => {},
     document: { getElementById: get, createElement: node, querySelectorAll: () => [] },
     listen: async () => {}, getCurrentWebview: () => ({ onDragDropEvent: async () => {} }),
     invoke: async () => data,
@@ -43,9 +44,8 @@ test('source deletion waits for Yes and Keep it cancels', async () => {
       return data;
     },
   });
-  const [remove, confirmation] = get('sources').children[0].children[1].children;
-  const [prompt, choices] = confirmation.children;
-  const [yes, keep] = choices.children;
+  const [, remove, confirmation] = get('sources').children[0].children;
+  const [prompt, yes, keep] = confirmation.children;
   assert.equal(confirmation.hidden, true);
   remove.onclick();
   assert.equal(confirmation.hidden, false);
@@ -64,36 +64,40 @@ test('pin is suspended during a file chooser and restored after it fails', async
   const calls = [];
   const get = await mount({
     getCurrentWindow: () => ({ setAlwaysOnTop: async (value) => calls.push(value) }),
-    open: async () => { calls.push('open'); throw new Error('Could not open'); },
+    invoke: async (command) => command === 'picker_directory' ? 'C:\\Users\\Lucas\\Desktop' : data,
+    open: async ({ defaultPath }) => { calls.push(defaultPath); throw new Error('Could not open'); },
   });
   await get('pin').onclick();
   await get('import').onclick();
-  assert.deepEqual(calls, [true, false, 'open', true]);
+  assert.deepEqual(calls, [true, false, 'C:\\Users\\Lucas\\Desktop', true]);
   assert.equal(get('pin').textContent, 'Pinned');
 });
 
-test('changing Write mode hides the previous draft and its export buttons', async () => {
+test('native file drop reads every path and gives one spoken summary', async () => {
+  let handler;
+  const taught = [];
+  const spoken = [];
+  const { dropSummary } = await import('./orb-text.js');
   const get = await mount({
-    invoke: async (command) => command === 'draft'
-      ? { text: 'Draft', citations: [{ label: 1, title: 'Biology', location: 'Line 1' }] }
-      : data,
+    dropSummary, gulp() {},
+    setTimeout: () => 1, clearTimeout() {},
+    voice: () => ({ stop() {}, async say(text) { spoken.push(text); } }),
+    getCurrentWebview: () => ({ async onDragDropEvent(callback) { handler = callback; } }),
+    invoke: async (command, args) => {
+      if (command === 'teach') {
+        taught.push(args.path);
+        if (args.path.endsWith('scan.pdf')) throw new Error('Unreadable file');
+        return { ...data, preview: 'A note about plants.' };
+      }
+      return data;
+    },
   });
-  get('write-input').value = 'Plants';
-  get('write-kind').value = 'paper';
-  get('write-form').onsubmit({ preventDefault() {} });
+  handler({ payload: { type: 'drop', paths: ['C:\\Users\\Lucas\\plants.txt', 'C:\\Users\\Lucas\\scan.pdf'] } });
   await new Promise(setImmediate);
-  assert.equal(get('drafts').hidden, false);
-  const paper = get('drafts').children[0].children[1];
-  paper.value = 'Edited paper';
-  paper.oninput();
-  get('write-kind').value = 'form';
-  get('write-kind').onchange();
-  assert.equal(get('drafts').hidden, true);
-  assert.equal(get('export-draft').hidden, true);
-  assert.equal(get('drafts').children.length, 0);
-  get('write-kind').value = 'paper';
-  get('write-kind').onchange();
-  assert.equal(get('drafts').hidden, false);
-  assert.equal(get('export-draft').hidden, false);
-  assert.equal(get('drafts').children[0].children[1].textContent, 'Edited paper');
+  assert.deepEqual(taught, ['C:\\Users\\Lucas\\plants.txt', 'C:\\Users\\Lucas\\scan.pdf']);
+  assert.equal(spoken.length, 1);
+  assert.match(spoken[0], /A note about plants/);
+  assert.match(spoken[0], /unlocked copy with selectable text/);
+  assert.match(spoken[0], /What do you wanna know about these files\?$/);
+  assert.equal(get('notice').textContent, spoken[0]);
 });

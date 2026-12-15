@@ -1,6 +1,12 @@
-name: Learning Bot Windows installer
+name: Pocket Bot Windows installer
 
 on:
+  push:
+    branches:
+      - 'devin/*-pocket-bot-orb'
+    paths:
+      - learning-bot/**
+      - .github/workflows/learning-bot-windows.yml
   pull_request:
     paths:
       - learning-bot/**
@@ -13,7 +19,7 @@ permissions:
 jobs:
   installer:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     defaults:
       run:
         working-directory: learning-bot
@@ -38,6 +44,12 @@ jobs:
           ref: 2eeeba56e9edd762b4b38467bab96c2517163158 # v1.8.3
           path: whisper-source
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: k2-fsa/sherpa-onnx
+          ref: e0ab4a8beb10477d25ef48e518a537995c38c698 # v1.12.31
+          path: sherpa-source
+          persist-credentials: false
       - name: Build private CPU-only llama.cpp tools
         run: |
           git -C ../llama-source apply ../learning-bot/llama-stdin.patch
@@ -59,6 +71,22 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item ../whisper-build/bin/Release/whisper-cli.exe src-tauri/runtimes/
           Copy-Item ../whisper-source/LICENSE src-tauri/runtimes/whisper-license.txt
+      - name: Build offline voice tools without sherpa TTS or eSpeak
+        run: |
+          $voice = (Resolve-Path voice/embed.cmake).Path.Replace('\', '/')
+          cmake -S ../sherpa-source -B ../sherpa-build -A x64 "-DCMAKE_PROJECT_INCLUDE=$voice" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DSHERPA_ONNX_ENABLE_TTS=OFF -DSHERPA_ONNX_ENABLE_SPEAKER_DIARIZATION=OFF -DSHERPA_ONNX_ENABLE_PORTAUDIO=OFF -DSHERPA_ONNX_ENABLE_WEBSOCKET=OFF -DSHERPA_ONNX_ENABLE_BINARY=OFF -DSHERPA_ONNX_BUILD_C_API_EXAMPLES=OFF -DSHERPA_ONNX_USE_STATIC_CRT=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build ../sherpa-build --config Release --target pocket-voice --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = Get-ChildItem ../sherpa-build -Recurse -Filter pocket-voice.exe | Select-Object -First 1
+          if (!$exe) { throw 'pocket-voice.exe not found' }
+          Copy-Item $exe.FullName src-tauri/runtimes/
+          Copy-Item ../sherpa-source/LICENSE src-tauri/runtimes/sherpa-license.txt
+          Copy-Item voice/model-notices.txt src-tauri/runtimes/voice-models.txt
+          Invoke-WebRequest https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/LICENSE -OutFile src-tauri/runtimes/onnxruntime-license.txt
+          Invoke-WebRequest https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/ThirdPartyNotices.txt -OutFile src-tauri/runtimes/onnxruntime-third-party.txt
+          Invoke-WebRequest https://raw.githubusercontent.com/nlohmann/json/v3.12.0/LICENSE.MIT -OutFile src-tauri/runtimes/json-license.txt
+          Invoke-WebRequest https://raw.githubusercontent.com/snakers4/silero-vad/84768cefdf5a3852400e9d8237f7315d14b64a08/LICENSE -OutFile src-tauri/runtimes/silero-license.txt
       - name: Verify native tools do not require a Visual C++ redistributable
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -80,6 +108,6 @@ jobs:
         run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml
       - uses: actions/upload-artifact@v4
         with:
-          name: Learning-Bot-Windows-x64
+          name: Pocket-Bot-Windows-x64
           path: learning-bot/src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error

@@ -8,11 +8,11 @@ use std::{
     time::Duration,
 };
 
-struct Asset {
-    name: &'static str,
-    url: &'static str,
-    sha256: &'static str,
-    bytes: u64,
+pub(crate) struct Asset {
+    pub name: &'static str,
+    pub url: &'static str,
+    pub sha256: &'static str,
+    pub bytes: u64,
 }
 
 const ASSETS: [Asset; 3] = [
@@ -259,6 +259,28 @@ pub fn prompt(system: &str, data: &str) -> String {
     format!("<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{data}<|im_end|>\n<|im_start|>assistant\n")
 }
 
+pub(crate) fn download_assets(root: &Path, assets: &[Asset]) -> Result<()> {
+    fs::create_dir_all(root)?;
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(30)))
+        .timeout_recv_body(Some(Duration::from_secs(3600)))
+        .build()
+        .into();
+    for asset in assets {
+        let target = root.join(asset.name);
+        if verified(&target, asset) {
+            continue;
+        }
+        let mut file = tempfile::NamedTempFile::new_in(root)?;
+        let mut response = agent.get(asset.url).call()?;
+        io::copy(&mut response.body_mut().as_reader().take(asset.bytes + 1), &mut file)?;
+        file.flush()?;
+        ensure!(verified(file.path(), asset), "The offline download did not match its checksum.");
+        file.persist(target)?;
+    }
+    Ok(())
+}
+
 fn verified(path: &Path, asset: &Asset) -> bool {
     (|| -> io::Result<bool> {
         let mut file = File::open(path)?;
@@ -272,7 +294,7 @@ fn verified(path: &Path, asset: &Asset) -> bool {
     .unwrap_or(false)
 }
 
-fn private_command(binary: &Path) -> Command {
+pub(crate) fn private_command(binary: &Path) -> Command {
     let mut cmd = Command::new(binary);
     cmd.current_dir(binary.parent().expect("runtime directory"))
         .stdin(Stdio::null())

@@ -29,6 +29,7 @@ struct Snapshot {
     ready: bool,
     library: Status,
     message: Option<String>,
+    preview: Option<String>,
 }
 
 type Reply<T> = std::result::Result<T, String>;
@@ -63,12 +64,24 @@ fn snapshot(brain: &Brain, library: &Library) -> Result<Snapshot> {
         ready: brain.ready(),
         library: library.status()?,
         message: None,
+        preview: None,
     })
 }
 
 #[tauri::command]
 async fn status(state: State<'_, Arc<Local>>) -> Reply<Snapshot> {
     job(state, |brain, library| snapshot(brain, library)).await
+}
+
+#[tauri::command]
+fn picker_directory(app: tauri::AppHandle) -> Reply<PathBuf> {
+    let path = app.path();
+    path.desktop_dir()
+        .ok()
+        .filter(|dir| dir.is_dir())
+        .or_else(|| path.document_dir().ok().filter(|dir| dir.is_dir()))
+        .or_else(|| path.home_dir().ok())
+        .ok_or_else(|| "I couldn’t find your home folder.".to_owned())
 }
 
 #[tauri::command]
@@ -200,6 +213,15 @@ async fn teach(
         library.add(brain, &title, link, &bytes, &chunks)?;
         let mut result = snapshot(brain, library)?;
         result.message = message;
+        result.preview = chunks.first().map(|chunk| {
+            let text = chunk.text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let preview: String = text.chars().take(130).collect();
+            if text.len() > preview.len() {
+                format!("{}…", preview.trim_end())
+            } else {
+                preview
+            }
+        });
         Ok(result)
     })
     .await
@@ -376,6 +398,7 @@ pub fn run() {
             let root = app.path().app_local_data_dir()?;
             fs::create_dir_all(&root)?;
             let runtimes = app.path().resource_dir()?.join("runtimes");
+            app.manage(Arc::new(crate::voice::Voice::new(root.join("voice"), &runtimes)));
             app.manage(Arc::new(Local {
                 db: root.join("library.sqlite3"),
                 brain: Brain {
@@ -387,15 +410,15 @@ pub fn run() {
             let show = MenuItem::with_id(
                 app,
                 "toggle",
-                "Show / hide Learning Bot",
+                "Show / hide Pocket Bot",
                 true,
                 None::<&str>,
             )?;
-            let quit = MenuItem::with_id(app, "quit", "Quit Learning Bot", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit Pocket Bot", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
             let mut tray = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("Learning Bot")
+                .tooltip("Like Polling + Pocket Bot")
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "toggle" => toggle(app),
@@ -432,25 +455,32 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            if window.label() == "pet" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
             status,
+            picker_directory,
+            crate::voice::prepare_voice,
+            crate::voice::start_voice,
+            crate::voice::stop_voice,
+            crate::voice::voice_samples,
+            crate::voice::speak_voice,
+            crate::sections::open_section,
+            crate::sections::live_section,
+            crate::sections::open_link,
+            crate::sections::open_sample,
             download_brain,
             teach,
             delete_source,
-            reset_library,
-            ask,
-            draft,
-            read_form,
-            fill_form,
-            save_writing
+            ask
         ])
         .run(tauri::generate_context!())
-        .expect("couldn't start Learning Bot");
+        .expect("couldn't start Pocket Bot");
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Learning Bot",
+  "productName": "Like Polling + Pocket Bot",
   "version": "0.1.0",
   "identifier": "com.likepolling.learningbot",
   "build": {
@@ -12,11 +12,12 @@
   "app": {
     "windows": [{
       "label": "pet",
-      "title": "Learning Bot",
-      "width": 390,
-      "height": 620,
-      "minWidth": 340,
-      "minHeight": 460,
+      "title": "Like Polling + Pocket Bot",
+      "width": 355,
+      "height": 405,
+      "minWidth": 355,
+      "minHeight": 405,
+      "dragDropEnabled": true,
       "transparent": true,
       "decorations": false,
       "center": true
@@ -29,7 +30,11 @@
         "permissions": [
           "core:event:allow-listen", "core:event:allow-unlisten",
           "core:window:allow-start-dragging", "core:window:allow-set-always-on-top",
-          "core:window:allow-hide", "dialog:allow-open"
+          "core:window:allow-hide", "core:window:allow-set-size", "dialog:allow-open",
+          "allow-status", "allow-picker-directory", "allow-download-brain", "allow-teach",
+          "allow-delete-source", "allow-ask", "allow-prepare-voice", "allow-start-voice",
+          "allow-voice-samples", "allow-stop-voice", "allow-speak-voice", "allow-open-section",
+          "allow-live-section", "allow-open-link", "allow-open-sample"
         ]
       }]
     }
