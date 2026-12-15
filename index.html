@@ -99,7 +99,6 @@
     .share-bars[data-paused] .share-bars-motion::after { display: none; }
     .share-bars-grid { position: relative; display: grid; gap: 0; }
     .share-bars-grid details { min-width: 0; }
-    .share-bars-grid details + details > summary { border-top: 1px solid var(--share-line); }
     .share-bars-grid summary {
       position: relative;
       display: grid; grid-template-columns: minmax(224px, 23%) minmax(0, 1fr); align-items: center;
@@ -931,7 +930,7 @@
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Dataset", "name": "Like Polling: what the world watches on YouTube", "description": "Estimated live YouTube viewers, YouTube Trending videos and YouTube Music top 10s, top news headlines (World News, Fashion News), and education and fashion videos for 14 countries, refreshed hourly. Live viewer figures are modelled estimates.", "url": "https://www.likepolling.com/data", "isAccessibleForFree": true, "creator": {"@type": "Organization", "name": "Like Polling", "url": "https://www.likepolling.com/"}, "keywords": ["YouTube", "trending", "music", "news", "education", "countries", "creators"], "distribution": [{"@type": "DataDownload", "encodingFormat": "text/markdown", "contentUrl": "https://www.likepolling.com/llms-full.txt"}, {"@type": "DataDownload", "encodingFormat": "text/html", "contentUrl": "https://www.likepolling.com/data"}, {"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": "https://www.likepolling.com/api/v1/worldwide"}]}</script>
 </head>
 <body>
-  <div class="share-bars" id="share-bars" aria-label="Share bars" data-no-i18n>
+  <div class="share-bars" id="share-bars" aria-label="Video share by category" data-no-i18n>
     <svg aria-hidden="true" width="0" height="0" style="position:absolute">
       <symbol id="share-bars-bot" viewBox="0 0 30 18">
       <path d="M4 13h22" stroke="#ff2a3c" stroke-width="1.2" opacity=".5"/>
@@ -944,21 +943,7 @@
     <button type="button" class="share-bars-motion" id="share-bars-motion" aria-label="Pause motion" title="Pause motion">Ⅱ</button>
     <p class="share-bars-country" aria-live="polite"></p>
     <div class="share-bars-grid">
-      <details id="music-share-panel" name="lp-share-panel">
-        <summary aria-labelledby="music-share-tag">
-          <span class="share-bars-tag" id="music-share-tag">Music share by genre</span>
-          <span class="share-bars-window">
-            <span class="share-bars-top" id="music-share-top"></span>
-            <span class="share-bars-hover" id="music-share-hover" aria-hidden="true" hidden></span>
-            <span class="share-bars-work" aria-hidden="true"><span class="lps-bot walk" style="--a:2%;--b:calc(98% - 18px);--d:8s;animation-delay:0s"><svg viewBox="0 0 30 18"><use href="#share-bars-bot"/></svg></span></span>
-          </span>
-        </summary>
-        <section class="share-bars-panel" aria-labelledby="music-share-tag">
-          <p><span id="music-share-source">According to YouTube's music chart</span><span id="music-share-size"></span></p>
-          <div class="share-bars-results" id="music-share-result" aria-live="polite"></div>
-        </section>
-      </details>
-      <details id="video-share-panel" name="lp-share-panel">
+      <details id="video-share-panel">
         <summary aria-labelledby="video-share-tag">
           <span class="share-bars-tag" id="video-share-tag">Video share by category</span>
           <span class="share-bars-window">
@@ -970,21 +955,6 @@
         <section class="share-bars-panel" aria-labelledby="video-share-tag">
           <p><span id="video-share-source">According to YouTube's trending chart</span><span id="video-share-size"></span></p>
           <div class="share-bars-results" id="video-share-result" aria-live="polite"></div>
-        </section>
-      </details>
-      <details id="ad-share-panel" name="lp-share-panel">
-        <summary aria-labelledby="ad-share-tag">
-          <span class="share-bars-tag" id="ad-share-tag">U.S. Advertising Spend by Industry</span>
-          <span class="share-bars-window">
-            <span class="share-bars-top" id="ad-share-top"></span>
-            <span class="share-bars-hover" id="ad-share-hover" aria-hidden="true" hidden></span>
-            <span class="share-bars-work" aria-hidden="true"><span class="lps-bot walk" style="--a:2%;--b:calc(98% - 18px);--d:10s;animation-delay:-4s"><svg viewBox="0 0 30 18"><use href="#share-bars-bot"/></svg></span></span>
-          </span>
-        </summary>
-        <section class="share-bars-panel" aria-labelledby="ad-share-tag">
-          <p><a id="ad-share-source" href="https://www.irs.gov/pub/irs-soi/23co51ccr.xlsx">IRS SOI Table 5.1</a><span id="ad-share-year"></span></p>
-          <div class="share-bars-results" id="ad-share-result" aria-live="polite"></div>
-          <p id="ad-share-scope">Estimated corporate advertising deductions</p>
         </section>
       </details>
     </div>
