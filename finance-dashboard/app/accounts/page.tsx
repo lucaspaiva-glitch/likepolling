@@ -17,6 +17,10 @@ interface Cost {
 const find = (list: Array<{ name: string }>, vendor: string) => list.find((v) => v.name.startsWith(vendor));
 
 function costOf(a: MasterKeyAccount, lp: LikePollingSummary): Cost {
+  if (a.canceled) {
+    const paid = a.vaultVendor ? (find(lp.vendors, a.vaultVendor) as { total: number } | undefined)?.total : undefined;
+    return { main: "Canceled", detail: `Lucas stopped paying in ${a.canceled}${paid ? ` · ${fmtUsd2(paid)} in Vault's last 12 months` : ""}`, verified: true };
+  }
   if (!a.vaultVendor) return { main: a.costNote?.startsWith("No monthly") ? "No monthly bill" : "Unknown", detail: a.costNote ?? "Not in Vault.", verified: false };
   const last12 = find(lp.vendors, a.vaultVendor) as { total: number } | undefined;
   const month = (find(lp.thisMonth, a.vaultVendor) as { total: number } | undefined)?.total ?? 0;
@@ -32,13 +36,16 @@ const pill = (ok: boolean) =>
 
 export default async function AccountsPage() {
   const { likePolling } = await getDashboardData();
-  const rows = masterKeyAccounts.map((a) => ({ ...a, cost: costOf(a, likePolling) }));
-  const n = rows.length;
+  const rows = masterKeyAccounts
+    .map((a) => ({ ...a, cost: costOf(a, likePolling) }))
+    .sort((a, b) => Number(!!a.canceled) - Number(!!b.canceled));
+  const active = rows.filter((r) => !r.canceled);
+  const n = active.length;
   const done = [
-    ["On company email", rows.filter((r) => r.owner === "company").length],
-    ["Team accounts", rows.filter((r) => r.type === "Team").length],
-    ["2FA location recorded", rows.filter((r) => r.recovery !== NOT_RECORDED).length],
-    ["Handover doc ready", rows.filter((r) => r.handover === "Ready").length],
+    ["On company email", active.filter((r) => r.owner === "company").length],
+    ["Team accounts", active.filter((r) => r.type === "Team").length],
+    ["2FA location recorded", active.filter((r) => r.recovery !== NOT_RECORDED).length],
+    ["Handover doc ready", active.filter((r) => r.handover === "Ready").length],
   ] as const;
 
   return (
@@ -67,8 +74,8 @@ export default async function AccountsPage() {
 
       <ol className="space-y-3 md:hidden">
         {rows.map((r) => (
-          <li key={r.service} className="rounded-xl border border-emerald-100 bg-white px-4 py-4">
-            <h2 className="text-base font-bold text-slate-900">{r.service}</h2>
+          <li key={r.service} className={`rounded-xl border px-4 py-4 ${r.canceled ? "border-slate-200 bg-slate-50" : "border-emerald-100 bg-white"}`}>
+            <h2 className="text-base font-bold text-slate-900">{r.service}{r.canceled && <span className="ml-2 align-middle text-xs font-medium text-slate-500">Canceled</span>}</h2>
             <p className="text-sm text-slate-600">{r.use}</p>
             {r.note && <p className="mt-1 text-sm text-slate-500">{r.note}</p>}
             <dl className="mt-3 grid grid-cols-[7.5rem_1fr] gap-x-3 gap-y-2 text-sm">
@@ -83,9 +90,9 @@ export default async function AccountsPage() {
                 <span className={`mt-1 ${pill(r.cost.verified)}`}>{r.cost.verified ? "Matched to Vault" : "Not in Vault"}</span>
               </dd>
               <dt className="text-slate-500">2FA / recovery</dt>
-              <dd><span className={pill(r.recovery !== NOT_RECORDED)}>{r.recovery}</span></dd>
+              <dd>{r.canceled ? <span className="text-slate-500">Not needed</span> : <span className={pill(r.recovery !== NOT_RECORDED)}>{r.recovery}</span>}</dd>
               <dt className="text-slate-500">Handover doc</dt>
-              <dd><span className={pill(r.handover === "Ready")}>{r.handover}</span></dd>
+              <dd>{r.canceled ? <span className="text-slate-500">Not needed</span> : <span className={pill(r.handover === "Ready")}>{r.handover}</span>}</dd>
             </dl>
           </li>
         ))}
@@ -105,9 +112,9 @@ export default async function AccountsPage() {
           </thead>
           <tbody className="divide-y divide-emerald-50 align-top">
             {rows.map((r) => (
-              <tr key={r.service}>
+              <tr key={r.service} className={r.canceled ? "bg-slate-50" : undefined}>
                 <td className="px-4 py-3">
-                  <p className="font-semibold text-slate-900">{r.service}</p>
+                  <p className="font-semibold text-slate-900">{r.service}{r.canceled && <span className="ml-2 text-xs font-medium text-slate-500">Canceled</span>}</p>
                   <p className="text-slate-600">{r.use}</p>
                   {r.note && <p className="text-xs text-slate-500">{r.note}</p>}
                 </td>
@@ -118,8 +125,8 @@ export default async function AccountsPage() {
                   <p className="text-xs text-slate-500">{r.cost.detail}</p>
                   <span className={`mt-1 ${pill(r.cost.verified)}`}>{r.cost.verified ? "Matched to Vault" : "Not in Vault"}</span>
                 </td>
-                <td className="px-3 py-3"><span className={pill(r.recovery !== NOT_RECORDED)}>{r.recovery}</span></td>
-                <td className="px-3 py-3"><span className={pill(r.handover === "Ready")}>{r.handover}</span></td>
+                <td className="px-3 py-3">{r.canceled ? <span className="text-slate-500">Not needed</span> : <span className={pill(r.recovery !== NOT_RECORDED)}>{r.recovery}</span>}</td>
+                <td className="px-3 py-3">{r.canceled ? <span className="text-slate-500">Not needed</span> : <span className={pill(r.handover === "Ready")}>{r.handover}</span>}</td>
               </tr>
             ))}
           </tbody>

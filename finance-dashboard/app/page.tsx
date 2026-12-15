@@ -55,18 +55,24 @@ export default async function Page() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
-        <div className="lg:col-span-9">
+      {/* Side cards span all three rows on desktop so the left column fills beside them. */}
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:grid-rows-[auto_1fr_auto]">
+        <div className="lg:col-span-9 lg:col-start-1 lg:row-start-1">
           <CategoryBreakdown categories={data.categories} />
         </div>
-        <div className="flex flex-col gap-2 lg:col-span-3">
+        <div className="flex flex-col gap-2 lg:col-span-3 lg:col-start-10 lg:row-span-3 lg:row-start-1">
           <LikePollingCard data={data.likePolling} gemini={data.geminiCredit} />
           <CompanyInsightsCard data={data.insights} />
         </div>
+        <div className="min-w-0 lg:relative lg:col-span-9 lg:col-start-1 lg:row-start-2 lg:min-h-[680px]">
+          <div className="lg:absolute lg:inset-0">
+            <TransactionsTable transactions={data.transactions} accounts={data.accounts} />
+          </div>
+        </div>
+        <div className="lg:col-span-9 lg:col-start-1 lg:row-start-3">
+          <CsvDropzone accounts={data.accounts} />
+        </div>
       </div>
-
-      <TransactionsTable transactions={data.transactions} accounts={data.accounts} />
-      <CsvDropzone accounts={data.accounts} />
     </main>
   );
 }
