@@ -133,11 +133,6 @@
    "id": "UCyHDQ5C6z1NDmJ4g6SerW8g",
    "name": "MAITHINK X",
    "handle": "@maithinkx"
-  },
-  {
-   "id": "UC146qqkUMTrn4nfSSOTNwiA",
-   "name": "musstewissen Chemie",
-   "handle": "@musstewissenchemie"
   }
  ],
  "BR": [
@@ -150,16 +145,6 @@
    "id": "UCn9Erjy00mpnWeLnRqhsA1g",
    "name": "Ciência Todo Dia",
    "handle": "@CienciaTodoDia"
-  },
-  {
-   "id": "UClu474HMt895mVxZdlIHXEA",
-   "name": "Nerdologia",
-   "handle": "@nerdologia"
-  },
-  {
-   "id": "UCWv7JMNjrWlVtkiBmygefHQ",
-   "name": "Me Salva! ENEM",
-   "handle": "@MeSalva"
   },
   {
    "id": "UCT0JugAtGmqiYkwxFZOwAtg",
@@ -194,11 +179,6 @@
    "handle": "@EscolaVirtual"
   },
   {
-   "id": "UCR-8OqCp-koLUfT4SIDznIQ",
-   "name": "As Explicações do Pontes",
-   "handle": "@asexplicacoesdopontes"
-  },
-  {
    "id": "UCfgDai8wARSkUag_-WRGlmw",
    "name": "Matemática Professor Costa",
    "handle": "@professorcosta_matematica"
@@ -209,24 +189,23 @@
    "handle": "@psicologiatambemeciencia"
   },
   {
-   "id": "UC_zvZTmpIZKG409vGX4znxQ",
-   "name": "Explicamat",
-   "handle": "@explicamat-1"
-  },
-  {
-   "id": "UCkRcdeyQ50TWFmk7vyuzf_g",
-   "name": "Arrasa na Escola | Ricardo Ferreira",
-   "handle": "@ricardo-ferreira"
-  },
-  {
    "id": "UCuFDhQPQLpiMFEz6FkZTKrg",
    "name": "matematicaonline",
    "handle": "@matematica_online"
   },
   {
-   "id": "UCUd-GRkHLRPVkL92RY2Z6Zg",
-   "name": "GD Online - Geometria Descritiva",
-   "handle": "@gdonline"
+   "id": "UCOkPDtY26xYAy00qLY7TxBQ",
+   "name": "ULisboa",
+   "handle": "@ulisboa"
+  },
+  {
+   "id": "UCpVCedJTnJPM-i1aVgpeMng",
+   "name": "Universidade do Porto",
+   "handle": "@universidadedoporto"
+  },
+  {
+   "id": "UC6yVe4JNXUdKFxZizE_ldsA",
+   "name": "Fundação Francisco Manuel dos Santos"
   }
  ],
  "ES": [
@@ -261,11 +240,6 @@
    "handle": "@Derivando"
   },
   {
-   "id": "UCa3DVlGH2_QhvwuWlPa6MDQ",
-   "name": "Jaime Altozano",
-   "handle": "@JaimeAltozano"
-  },
-  {
    "id": "UCV5G678sZwW5IcF3pCfRbHQ",
    "name": "La Hiperactina",
    "handle": "@LaHiperactina"
@@ -281,6 +255,36 @@
    "id": "UCaVPhFg-Ax873wvhbNitsrQ",
    "name": "El Robot de Platón",
    "handle": "@ElRobotdePlaton"
+  },
+  {
+   "id": "UCHwtud9tX_26eNKyZVoKfjA",
+   "name": "MateFacil",
+   "handle": "@MateFacilYT"
+  },
+  {
+   "id": "UCUvSUu2LYfSI1l_5ST8xFjg",
+   "name": "Tecnológico de Monterrey",
+   "handle": "@tecdemonterrey"
+  },
+  {
+   "id": "UCwScwtu5zVqc_wHtRx9XvDA",
+   "name": "Daniel Carreón",
+   "handle": "@DanielCarreon"
+  },
+  {
+   "id": "UC24kleObm1QTJPXqwb33zHg",
+   "name": "Bully Magnets - Historia Documental",
+   "handle": "@BullyMagnets"
+  },
+  {
+   "id": "UCekwRRheoqZLmlnibx2gIYw",
+   "name": "Te Lo Explico",
+   "handle": "@TeLoExplico"
+  },
+  {
+   "id": "UC1viRct91s1a3Z5yvk7FJXw",
+   "name": "Diego Ruzzarin",
+   "handle": "@DiegoRuzzarin"
   }
  ],
  "CO": [
@@ -347,14 +351,24 @@
    "handle": "@LeReveilleur"
   },
   {
-   "id": "UCV6uM3y-8TeO7JlCtcEN-Bg",
-   "name": "ScienceClic",
-   "handle": "@scienceclic"
-  },
-  {
    "id": "UCWnfDPdZw6A23UtuBpYBbAg",
    "name": "Dr Nozman",
    "handle": "@drnozman"
+  },
+  {
+   "id": "UCcziTK2NKeWtWQ6kB5tmQ8Q",
+   "name": "e-penser 2.0",
+   "handle": "@epenser1"
+  },
+  {
+   "id": "UCeR8BYZS7IHYjk_9Mh5JgkA",
+   "name": "Scilabus",
+   "handle": "@Scilabus"
+  },
+  {
+   "id": "UCofQxJWd4qkqc7ZgaLkZfcw",
+   "name": "Linguisticae",
+   "handle": "@Linguisticae"
   }
  ],
  "IT": [
@@ -381,11 +395,6 @@
    "handle": "@PhysicsWallah"
   },
   {
-   "id": "UCR_faRupOZjPVB0rAg4sxRQ",
-   "name": "Khan Academy India - Hindi medium",
-   "handle": "@KhanAcademyHindi"
-  },
-  {
    "id": "UCrC8mOqJQpoB7NuIMKIS6rQ",
    "name": "StudyIQ IAS",
    "handle": "@StudyIQEducationLtd"
@@ -396,9 +405,29 @@
    "handle": "@mohittyagi"
   },
   {
-   "id": "UCx1VY57UmjU76Tgq8YwkklA",
-   "name": "Unacademy India",
-   "handle": "@unacademy"
+   "id": "UCBwmMxybNva6P_5VmxjzwqA",
+   "name": "Apna College",
+   "handle": "@ApnaCollegeOfficial"
+  },
+  {
+   "id": "UC3HS6gQ79jjn4xHxogw0HiA",
+   "name": "Magnet Brains",
+   "handle": "@MagnetBrainsEducation"
+  },
+  {
+   "id": "UCzLqOSZPtUKrmSEnlH4LAvw",
+   "name": "Drishti IAS",
+   "handle": "@DrishtiIASvideos"
+  },
+  {
+   "id": "UC-CSyyi47VX1lD9zyeABW3w",
+   "name": "Dhruv Rathee",
+   "handle": "@dhruvrathee"
+  },
+  {
+   "id": "UC1L2JoMpcY6MRLhFd3gg5Xg",
+   "name": "Adda247 Bank Exams",
+   "handle": "@Adda247"
   }
  ],
  "JP": [
@@ -418,9 +447,19 @@
    "handle": "@NKTofficial"
   },
   {
-   "id": "UCzw2KK537iRgsrYnWaEMs8Q",
-   "name": "世界をわかりやすく – Kurzgesagt",
-   "handle": "@kurzgesagt_jp"
+   "id": "UCzDd3Byvt91oyf3ggRlTb3A",
+   "name": "とある男が授業をしてみた",
+   "handle": "@toaruotoko"
+  },
+  {
+   "id": "UCmpkIzF3xFzhPez7gXOyhVg",
+   "name": "ゆる言語学ラジオ",
+   "handle": "@yurugengo"
+  },
+  {
+   "id": "UC8yHePe_RgUBE-waRWy6olw",
+   "name": "PIVOT 公式チャンネル",
+   "handle": "@pivot00"
   }
  ],
  "ID": [
@@ -462,6 +501,31 @@
    "id": "UCIk1-yPCTnFuzfgu4gyfWqw",
    "name": "과학드림 [Science Dream]",
    "handle": "@sciencedream"
+  },
+  {
+   "id": "UCMc4EmuDxnHPc6pgGW-QWvQ",
+   "name": "안될과학 Unrealscience",
+   "handle": "@unrealscience"
+  },
+  {
+   "id": "UCi9Sl8GnFdYoqEVXnojBPJw",
+   "name": "지식한입"
+  },
+  {
+   "id": "UCmgRYMK5d65PbjN8qkjAUBA",
+   "name": "과학쿠키 [Science Cookie]"
+  },
+  {
+   "id": "UC9cCBxBAQW2CzLYeT20q49A",
+   "name": "지식해적단"
+  },
+  {
+   "id": "UC7F6UDq3gykPZHWRhrj_BDw",
+   "name": "사물궁이 잡학지식"
+  },
+  {
+   "id": "UCL44YGs2BXxtM4GZRH-wnrQ",
+   "name": "EBS 지식채널e"
   }
  ],
  "AU": [
@@ -981,11 +1045,6 @@
    "handle": "@osvitoria"
   },
   {
-   "id": "UCeh1dAupre7xBeHoOCqhKbw",
-   "name": "nauka․ua — Новини науки. Українською",
-   "handle": "@naukaua"
-  },
-  {
    "id": "UC7oYVxFtewmNPXjDnWdhoSw",
    "name": "ЗНОХАБ: платформа з підготовки до НМТ",
    "handle": "@znohub"
@@ -1004,6 +1063,18 @@
    "id": "UC9qaIpm6EW70VTiummqu-ig",
    "name": "ONLY SCHOOL | Наставники у підготовці до НМТ",
    "handle": "@onlyschool.online"
+  },
+  {
+   "id": "UCnyIKbTCy_GI1U6B2mqM3qw",
+   "name": "TURBO ZNO: твоя безкоштовна підготовка до НМТ"
+  },
+  {
+   "id": "UCbNaKxi1j-Q5jWZDpJZp56g",
+   "name": "Ukraїner"
+  },
+  {
+   "id": "UCXx3yVx9paWJ-BLZVqQ8CRQ",
+   "name": "Історія Без Міфів"
   }
  ],
  "VN": [

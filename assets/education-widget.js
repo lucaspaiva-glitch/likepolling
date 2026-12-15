@@ -94,7 +94,8 @@
 
   (async () => {
     try {
-      const firsts = await get('education_videos?select=country_code&rank=eq.1');
+      // No empty aisles: a country only gets a tab once it has at least 5 ranked videos.
+      const firsts = await get('education_videos?select=country_code&rank=eq.5');
       const codes = firsts.map((r) => r.country_code);
       if (!codes.length) throw new Error('no data');
       const names = await get(`youtube_active_users?select=country_code,country_name&country_code=in.(${codes.join(',')})`).catch(() => []);

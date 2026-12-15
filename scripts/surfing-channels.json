@@ -2,23 +2,34 @@
   "BR": [
     { "id": "UCN9FHmKG68xOrY0-c79y9ZA", "handle": "@WSLBrasil" },
     { "id": "UCHI6o4RosIufjAxK2BR1QcQ", "handle": "@SurfeTV" },
-    { "id": "UClUtsoeNbrUdE-k431aH98g", "handle": "@CanalWoohoo", "filter": "surf" }
+    { "id": "UClUtsoeNbrUdE-k431aH98g", "handle": "@CanalWoohoo", "filter": "surf" },
+    { "id": "UCTxhxLvHcM0NHpmjJMyh_og", "name": "Surfguru TV" },
+    { "id": "UCBAtiokiAR1D320knY_yXyQ", "name": "Italo Ferreira" },
+    { "id": "UChh_7kvbabIjc7G0GanXwxw", "name": "Filipe Toledo" },
+    { "id": "UCXJf2t8GQvTQocJUT_8RNVg", "name": "Gabriel Medina" }
   ],
   "ES": [
     { "id": "UCQ_y7FynMx86M6pWR2uLRqg", "handle": "@FederacionEspanoladeSurfing" }
   ],
   "GB": [
-    { "id": "UCpdsk3zcqqDnX0VnhgSEc_Q", "handle": "@WavelengthSurfMag" }
+    { "id": "UCpdsk3zcqqDnX0VnhgSEc_Q", "handle": "@WavelengthSurfMag" },
+    { "id": "UCUl1YqkyYdKe9Mfv4U8IJpA", "handle": "@SurfersAgainstSewage" },
+    { "id": "UCe4_9YwF8oCcJKN01RBns8A", "name": "The Wave" }
   ],
   "JP": [
     { "id": "UCOtHosOqPe9d6vLy-8LfHzQ", "handle": "@NobodySurf" },
-    { "id": "UChOqe9cYiEBi0S5ejhLv1fw", "handle": "@surfing_kumebros" }
+    { "id": "UChOqe9cYiEBi0S5ejhLv1fw", "handle": "@surfing_kumebros" },
+    { "id": "UCGjSf8kAWTmpA-C6uLTpS3Q", "name": "波乗り夫婦ちゃんねる" },
+    { "id": "UCxgMln7l84ChI5_RCYb91uQ", "name": "Kanoa Igarashi" },
+    { "id": "UCQgdHZwMNe6PLIE0orKexQA", "name": "pasta surf 【千葉　太東サーフィン波情報】" },
+    { "id": "UC2WSbTL25N9O63WMxEKZiLw", "name": "レトリックサーフ チャンネル" }
   ],
   "PT": [
     { "id": "UCTTgU15QC2cG76Vw498mBTQ", "handle": "@bestproimages" },
     { "id": "UCNSrVVgwaemW1SIr_KJBxNw", "handle": "@ericeirarawsurf" },
     { "id": "UCnDcnuhRMNxsI14ZnwIh6fQ", "handle": "@nicvonrupp1671" },
-    { "id": "UCrL4HtiKWddH-9jkMXgudEA", "handle": "@surfertoday" }
+    { "id": "UCrL4HtiKWddH-9jkMXgudEA", "handle": "@surfertoday" },
+    { "id": "UCDcT07BAyx7NEG4CBJeYPmQ", "name": "Surftotal.com" }
   ],
   "US": [
     { "id": "UChuLeaTGRcfzo0UjL-2qSbQ", "handle": "@wsl" },
@@ -28,6 +39,14 @@
     { "id": "UC4i3-yfVazfuqwoz71T79Sw", "handle": "@Surfline" },
     { "id": "UCo3jL24p7R40vAD0TvZtTTA", "handle": "@sickos", "filter": "surf" },
     { "id": "UCqhnX4jA0A5paNd1v-zEysw", "handle": "@GoPro", "filter": "surf" },
-    { "id": "UCwU_XmppMy9R9k4YJET7R6w", "handle": "@BrettBarley", "filter": "surf" }
+    { "id": "UCwU_XmppMy9R9k4YJET7R6w", "handle": "@BrettBarley", "filter": "surf" },
+    { "id": "UCblfuW_4rakIf2h6aqANefA", "handle": "@RedBull" },
+    { "id": "UCTYHNSWYy4jCSCj1Q1Fq0ew", "handle": "@Billabong" },
+    { "id": "UC--3c8RqSfAqYBdDjIG3UNA", "name": "Red Bull Surfing" }
+  ],
+  "FR": [
+    { "id": "UCwMV2FVARycp5_p665_eyZg", "handle": "@quiksilver" },
+    { "id": "UCQSNL5GqRAWLBuIMB6tIIbg", "handle": "@roxy" },
+    { "id": "UCzmxGGgSDALb59uiMFyt7AQ", "name": "SURFING VIDEOS FRANCE" }
   ]
 }

@@ -72,6 +72,8 @@
     const vasof = mount.querySelector('.fsh-vasof');
     const follow = mount.querySelector('.fsh-follow');
     const SHOWN = 10;
+    // No empty aisles: a country only gets a tab once it has at least MIN_VIDEOS ranked videos.
+    const MIN_VIDEOS = 5;
     const vcache = {};
     let videoCodes = [];
     let token = 0;
@@ -150,7 +152,7 @@
 
     (async () => {
       try {
-        const vfirsts = await get(`${cfg.table}?select=country_code&rank=eq.1`).catch(() => []);
+        const vfirsts = await get(`${cfg.table}?select=country_code&rank=eq.${MIN_VIDEOS}`).catch(() => []);
         videoCodes = vfirsts.map((r) => r.country_code);
         const codes = [...new Set(videoCodes)];
         if (!codes.length) throw new Error('no data');
