@@ -60,20 +60,30 @@ fn read(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
             let mut size = 0;
             for name in workbook.sheet_names() {
                 let sheet = workbook.worksheet_range(&name)?;
+                let styles = workbook.worksheet_style(&name).ok();
+                let (first_row, first_col) = sheet.start().unwrap_or_default();
                 for (index, row) in sheet.rows().enumerate() {
-                    let line = row.iter().map(cell_text).collect::<Vec<_>>().join(" | ");
                     if row.iter().all(calamine::Data::is_empty) {
                         continue;
                     }
+                    let row_index = first_row + index as u32;
+                    let line = row
+                        .iter()
+                        .enumerate()
+                        .map(|(column, value)| {
+                            let format = styles
+                                .as_ref()
+                                .and_then(|styles| {
+                                    styles.get((row_index, first_col + column as u32))
+                                })
+                                .and_then(|style| style.number_format.as_ref());
+                            cell_text(value, format.map(|format| format.format_code.as_str()))
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" | ");
                     size += line.len();
                     ensure!(size as u64 <= MAX_EXPANDED, "Too much worksheet text");
-                    sections.push((
-                        format!(
-                            "{name}, row {}",
-                            sheet.start().map_or(0, |(r, _)| r) as usize + index + 1
-                        ),
-                        line,
-                    ));
+                    sections.push((format!("{name}, row {}", row_index + 1), line));
                 }
             }
             Ok(sections)
@@ -137,7 +147,30 @@ fn read(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
     }
 }
 
-fn cell_text(cell: &calamine::Data) -> String {
+fn time_only_format(code: &str) -> bool {
+    let mut quoted = false;
+    let mut bracketed = false;
+    let mut has_time = false;
+    let mut chars = code.chars();
+    while let Some(c) = chars.next() {
+        match c.to_ascii_lowercase() {
+            '"' if !bracketed => quoted = !quoted,
+            '[' if !quoted => bracketed = true,
+            ']' if !quoted => bracketed = false,
+            _ if quoted || bracketed => {}
+            '\\' | '_' | '*' => {
+                chars.next();
+            }
+            ';' => break,
+            'y' | 'd' => return false,
+            'h' | 's' => has_time = true,
+            _ => {}
+        }
+    }
+    has_time
+}
+
+fn cell_text(cell: &calamine::Data, format: Option<&str>) -> String {
     let calamine::Data::DateTime(value) = cell else {
         return cell.to_string();
     };
@@ -163,7 +196,7 @@ fn cell_text(cell: &calamine::Data) -> String {
     } else {
         format!("{hour:02}:{minute:02}:{second:02}.{millis:03}")
     };
-    if (0.0..1.0).contains(&serial) {
+    if format.map_or_else(|| (0.0..1.0).contains(&serial), time_only_format) {
         time
     } else if (hour, minute, second, millis) == (0, 0, 0, 0) {
         date
@@ -240,14 +273,29 @@ mod tests {
     #[test]
     fn renders_spreadsheet_dates_times_and_durations() {
         use calamine::{Data, ExcelDateTime, ExcelDateTimeType::*};
-        for (serial, kind, expected) in [
-            (45943.0, DateTime, "2025-10-13"),
-            (45943.5, DateTime, "2025-10-13 12:00:00"),
-            (0.5, DateTime, "12:00:00"),
-            (1.5, TimeDelta, "36:00:00.000"),
+        for (serial, kind, format, expected) in [
+            (45943.0, DateTime, None, "2025-10-13"),
+            (
+                45943.5,
+                DateTime,
+                Some("yyyy-mm-dd h:mm"),
+                "2025-10-13 12:00:00",
+            ),
+            (0.5, DateTime, None, "12:00:00"),
+            (
+                45943.5,
+                DateTime,
+                Some(r#"[$-409]h:mm "day shift""#),
+                "12:00:00",
+            ),
+            (45943.0, DateTime, Some("h:mm:ss"), "00:00:00"),
+            (1.5, TimeDelta, Some("[h]:mm:ss"), "36:00:00.000"),
         ] {
             assert_eq!(
-                cell_text(&Data::DateTime(ExcelDateTime::new(serial, kind, false))),
+                cell_text(
+                    &Data::DateTime(ExcelDateTime::new(serial, kind, false)),
+                    format
+                ),
                 expected
             );
         }
