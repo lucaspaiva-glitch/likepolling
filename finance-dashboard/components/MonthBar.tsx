@@ -16,16 +16,23 @@ export default function MonthBar({ month }: { month: SelectedMonthMeta }) {
   // Next.js resets scroll to the top on search-param navigation even with scroll: false,
   // so we save and restore it ourselves across a month switch.
   useEffect(() => {
-    const y = sessionStorage.getItem("vault-month-scroll");
-    if (y) {
-      sessionStorage.removeItem("vault-month-scroll");
-      window.scrollTo(0, parseInt(y, 10));
-    }
+    let y: string | null = null;
+    try {
+      y = sessionStorage.getItem("vault-month-scroll");
+      if (y) sessionStorage.removeItem("vault-month-scroll");
+    } catch {}
+    if (!y) return;
+    const top = parseInt(y, 10);
+    // Restore after the new content paints; Next's own scroll handling runs right after navigation.
+    const id = window.setTimeout(() => window.scrollTo(0, top), 60);
+    return () => window.clearTimeout(id);
   }, [month.selected]);
 
   function go(m: string) {
     if (pending) return;
-    sessionStorage.setItem("vault-month-scroll", String(window.scrollY));
+    try {
+      sessionStorage.setItem("vault-month-scroll", String(window.scrollY));
+    } catch {}
     startTransition(() => {
       router.push(m === month.current ? "/" : `/?month=${encodeURIComponent(m)}`, { scroll: false });
     });
