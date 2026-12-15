@@ -178,7 +178,7 @@ impl Brain {
         Ok(vectors)
     }
 
-    pub fn fits_answer(&self, prompt: &str) -> Result<bool> {
+    pub fn fits_answer(&self, prompt: &str, output_tokens: usize, context: usize) -> Result<bool> {
         let mut cmd = private_command(&self.runtime("llama-tokenize"));
         let output = with_prompt(
             cmd.args(["--stdin", "--ids", "--no-escape", "-m"])
@@ -191,10 +191,15 @@ impl Brain {
         );
         let tokens: Vec<i32> = serde_json::from_slice(&output.stdout)
             .context("I couldn't read your question. Try again.")?;
-        Ok(tokens.len() + 180 + 4 <= 2048)
+        Ok(tokens.len() + output_tokens + 4 <= context)
     }
 
-    pub fn generate_prompt(&self, prompt: &str, max_tokens: &str) -> Result<String> {
+    pub fn generate_prompt(
+        &self,
+        prompt: &str,
+        max_tokens: usize,
+        context: usize,
+    ) -> Result<String> {
         let mut cmd = private_command(&self.runtime("llama-cli"));
         let cmd = cmd
             .args([
@@ -206,9 +211,9 @@ impl Brain {
                 "--temp",
                 "0",
                 "-c",
-                "2048",
+                &context.to_string(),
                 "-n",
-                max_tokens,
+                &max_tokens.to_string(),
             ])
             .arg("-m")
             .arg(self.root.join("qwen.gguf"))

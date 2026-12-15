@@ -28,6 +28,7 @@ struct Local {
 struct Snapshot {
     ready: bool,
     library: Status,
+    message: Option<String>,
 }
 
 type Reply<T> = std::result::Result<T, String>;
@@ -61,6 +62,7 @@ fn snapshot(brain: &Brain, library: &Library) -> Result<Snapshot> {
     Ok(Snapshot {
         ready: brain.ready(),
         library: library.status()?,
+        message: None,
     })
 }
 
@@ -99,32 +101,41 @@ async fn teach(
                 "Use a full https:// or http:// video link."
             );
         }
+        let mut message = None;
         let (kind, title, bytes) = if let Some(path) = path {
             let kind = path
                 .extension()
                 .and_then(|e| e.to_str())
                 .unwrap_or("")
                 .to_ascii_lowercase();
-            ensure!(kind != "opus", "{AUDIO_FORMATS}");
             ensure!(
-                matches!(
-                    kind.as_str(),
-                    "pdf" | "txt" | "md" | "srt" | "vtt" | "wav" | "mp3" | "flac" | "ogg"
-                ),
-                "Choose a text PDF, TXT, MD, SRT, VTT or an audio file (WAV, MP3, FLAC or Ogg Vorbis)."
+                !matches!(kind.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "bmp" | "tif" | "tiff" | "svg"),
+                "I can't read pictures yet. Paste the text or give me a PDF with selectable text."
             );
+            ensure!(
+                !matches!(kind.as_str(), "wma" | "aiff" | "aif" | "mp4" | "webm"),
+                "{AUDIO_FORMATS}"
+            );
+            ensure!(
+                source::supported(&kind) || crate::music::is_audio(&kind) || matches!(kind.as_str(), "als" | "logicx" | "reason" | "zip"),
+                "I can't read that file type yet. Try saving it as a text PDF or pasting its text."
+            );
+            let title = path.file_name().and_then(|n| n.to_str()).unwrap_or("Imported source").to_owned();
+            if kind == "logicx" && fs::symlink_metadata(&path)?.file_type().is_dir() {
+                let details = crate::music::logic_folder(&path)?;
+                message = Some("I learned the Logic project details I could read. Drop an audio export to teach me the recording.".into());
+                ("logic-metadata".to_owned(), title.clone(), format!("Logic project: {title}\n{details}").into_bytes())
+            } else {
             let file = File::open(&path).context("Couldn't open that file.")?;
-            ensure!(file.metadata()?.is_file(), "Choose a local file.");
+            ensure!(file.metadata()?.is_file(), "Choose a local file, or drop a Logic project folder.");
             let mut bytes = Vec::new();
             file.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes)?;
             (
                 kind,
-                path.file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("Imported source")
-                    .to_owned(),
+                title,
                 bytes,
             )
+            }
         } else {
             let title = title
                 .unwrap_or_default()
@@ -145,19 +156,60 @@ async fn teach(
         };
         ensure!(bytes.len() <= MAX_BYTES, "Use a file or notes under 20 MB.");
         library.check_new(&bytes)?;
-        let chunks = if matches!(kind.as_str(), "wav" | "mp3" | "flac" | "ogg") {
-            check_audio_format(&kind, &bytes)?;
-            let work = tempfile::tempdir_in(&brain.root)?;
-            let input = work.path().join(format!("audio.{kind}"));
-            fs::write(&input, &bytes)?;
-            source::parse("vtt", brain.transcribe(&input)?.as_bytes())?
-        } else {
-            source::parse(&kind, &bytes)?
+        let chunks = match kind.as_str() {
+            "als" => project_chunks(&title, &crate::music::ableton(&bytes)?)?,
+            "reason" => {
+                message = Some("I learned the basics of that Reason project. Drop an audio export to teach me more.".into());
+                project_chunks(&title, &crate::music::reason(&bytes))?
+            }
+            "logicx" | "zip" => {
+                message = Some("I learned the Logic project details I could read. Drop an audio export to teach me the recording.".into());
+                project_chunks(&title, &crate::music::logic_zip(&bytes).context("Drop a Logic project folder or a ZIP containing a .logicx project.")?)?
+            }
+            "logic-metadata" => source::chunk([("Project details", std::str::from_utf8(&bytes)?)])?,
+            kind if crate::music::is_audio(kind) => {
+                let tags = crate::music::tags(&bytes);
+                let mut chunks = source::chunk([("Song details", tags.as_str())])?;
+                let supported = matches!(kind, "wav" | "mp3" | "flac" | "ogg") && check_audio_format(kind, &bytes).is_ok();
+                if supported {
+                    let work = tempfile::tempdir_in(&brain.root)?;
+                    let input = work.path().join(format!("audio.{kind}"));
+                    fs::write(&input, &bytes)?;
+                    match brain.transcribe(&input) {
+                        Ok(text) => match source::parse("vtt", text.as_bytes()) {
+                            Ok(transcript) => chunks.extend(transcript),
+                            Err(_) if !text.contains("-->") => {
+                                if chunks.is_empty() {
+                                    chunks = source::chunk([("Song details", format!("Recording: {title}").as_str())])?;
+                                }
+                                message = Some("I learned the song details. I didn't find any words in the recording.".into());
+                            }
+                            Err(error) => return Err(error),
+                        },
+                        Err(_) if !chunks.is_empty() => message = Some("I learned the song details, but couldn't read the recording.".into()),
+                        Err(error) => return Err(error),
+                    }
+                } else {
+                    ensure!(!chunks.is_empty(), "{AUDIO_FORMATS}");
+                    message = Some("I learned the song details. To teach me words from the recording, use WAV, MP3, FLAC or Ogg Vorbis.".into());
+                }
+                chunks
+            }
+            _ => source::parse(&kind, &bytes)?,
         };
         library.add(brain, &title, link, &bytes, &chunks)?;
-        snapshot(brain, library)
+        let mut result = snapshot(brain, library)?;
+        result.message = message;
+        Ok(result)
     })
     .await
+}
+
+fn project_chunks(title: &str, details: &str) -> Result<Vec<source::Chunk>> {
+    source::chunk([(
+        "Project details",
+        format!("Project: {title}\n{details}").as_str(),
+    )])
 }
 
 const AUDIO_FORMATS: &str = "That audio format doesn't work here. Save the recording as WAV, MP3, FLAC or Ogg Vorbis and try again.";
@@ -207,6 +259,120 @@ async fn ask(state: State<'_, Arc<Local>>, question: String) -> Reply<Answer> {
         library.ask(brain, question)
     })
     .await
+}
+
+#[tauri::command]
+async fn draft(state: State<'_, Arc<Local>>, request: String, format: String) -> Reply<Answer> {
+    job(state, move |brain, library| {
+        let request = request.trim();
+        ensure!(
+            !request.is_empty() && request.len() <= 1600,
+            "Enter a short topic for your draft."
+        );
+        ensure!(
+            matches!(format.as_str(), "paper" | "essay" | "letter" | "email"),
+            "Choose a draft type."
+        );
+        library.draft(brain, request, &format)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn read_form(state: State<'_, Arc<Local>>, path: PathBuf) -> Reply<String> {
+    job(state, move |_, _| {
+        let ext = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        ensure!(
+            matches!(ext.as_str(), "pdf" | "docx" | "txt" | "md" | "rtf" | "odt"),
+            "Choose a PDF, Word document or text file."
+        );
+        let file = File::open(&path).context("Couldn't open that form.")?;
+        ensure!(file.metadata()?.is_file(), "Choose a local file.");
+        let mut bytes = Vec::new();
+        file.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes)?;
+        ensure!(bytes.len() <= MAX_BYTES, "Choose a form under 20 MB.");
+        let text = source::document_sections(&ext, &bytes)?
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let candidates = text
+            .lines()
+            .filter(|line| {
+                let trimmed = line.trim();
+                trimmed.ends_with(['?', ':']) || trimmed.contains("___")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        Ok(crate::writing::fields(if candidates.is_empty() {
+            &text
+        } else {
+            &candidates
+        })?
+        .join("\n"))
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct FormAnswer {
+    field: String,
+    answer: Answer,
+}
+
+#[tauri::command]
+async fn fill_form(state: State<'_, Arc<Local>>, fields: String) -> Reply<Vec<FormAnswer>> {
+    job(state, move |brain, library| {
+        ensure!(fields.len() <= 16_000, "Try a shorter set of fields.");
+        crate::writing::fields(&fields)?
+            .into_iter()
+            .map(|field| {
+                let mut answer = library.ask(
+                    brain,
+                    &format!("What is the answer for this form field: {field}"),
+                )?;
+                if answer.text == "I couldn't find that in your sources" {
+                    answer.text = "?".into();
+                }
+                Ok(FormAnswer { field, answer })
+            })
+            .collect()
+    })
+    .await
+}
+
+#[tauri::command]
+async fn save_writing(app: tauri::AppHandle, text: String, format: String) -> Reply<()> {
+    use tauri_plugin_dialog::DialogExt;
+    if text.len() > 250_000 || !matches!(format.as_str(), "txt" | "docx") {
+        return Err("Choose a shorter draft and save it as Word or text.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let dialog = app
+            .dialog()
+            .file()
+            .set_file_name(format!("draft.{format}"))
+            .add_filter("Draft", &[&format]);
+        let Some(path) = dialog.blocking_save_file() else {
+            return Ok(());
+        };
+        let path = path
+            .into_path()
+            .map_err(|_| "Choose a local folder.".to_owned())?;
+        let bytes = if format == "docx" {
+            crate::writing::docx(&text).map_err(|_| "Couldn't create the Word file.".to_owned())?
+        } else {
+            text.into_bytes()
+        };
+        fs::write(path, bytes)
+            .map_err(|_| "Couldn't save the draft. Choose another folder.".to_owned())
+    })
+    .await
+    .map_err(|_| "Couldn't save the draft. Try again.".to_owned())?
 }
 
 fn toggle(app: &tauri::AppHandle) {
@@ -295,7 +461,11 @@ pub fn run() {
             teach,
             delete_source,
             reset_library,
-            ask
+            ask,
+            draft,
+            read_form,
+            fill_form,
+            save_writing
         ])
         .run(tauri::generate_context!())
         .expect("couldn't start Learning Bot");

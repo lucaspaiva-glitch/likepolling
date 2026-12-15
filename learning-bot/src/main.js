@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
 import { defaultName, nameError, parseName } from './pet-name.js';
 import './style.css';
@@ -13,6 +14,8 @@ let snapshot;
 let busy = false;
 let tab = 'ask';
 let pinned = false;
+let drafts = [];
+let reactionTimer;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -39,13 +42,14 @@ function controls() {
   $('download').disabled = busy || !snapshot;
   $('import').disabled = busy || !ready;
   $('save').disabled = busy || !ready || !$('notes').value.trim();
-  document.querySelectorAll('#sources button, #reset, #ask-form button')
+  document.querySelectorAll('#sources button, #reset, #ask-form button, #write-form button, #export-draft button')
     .forEach((node) => { node.disabled = busy || !snapshot; });
 }
 
-async function run(message, action) {
+async function run(message, action, thinking = false) {
   if (busy) return;
   busy = true;
+  $('shell').classList.toggle('thinking', thinking);
   controls();
   notice(message);
   try {
@@ -55,15 +59,18 @@ async function run(message, action) {
     notice(String(error));
   } finally {
     busy = false;
+    $('shell').classList.remove('thinking');
     controls();
   }
 }
 
 function render(data) {
+  const oldLevel = snapshot?.library.level;
   snapshot = data;
   const { level, sources } = data.library;
-  $('shell').dataset.level = level;
-  $('level').textContent = `LEVEL ${level} · ${levels[level - 1].toUpperCase()}`;
+  const look = Math.min(level, levels.length);
+  $('shell').dataset.level = look;
+  $('level').textContent = `LEVEL ${level} · ${levels[look - 1].toUpperCase()}${level > look ? ' ✦' : ''}`;
   $('source-count').textContent = `${sources.length} ${sources.length === 1 ? 'source' : 'sources'} taught`;
   $('brain').hidden = data.ready;
   $('ask-form').hidden = sources.length === 0;
@@ -83,6 +90,7 @@ function render(data) {
         run('Removing source…', async () => {
           render(await invoke('delete_source', { id: source.id }));
           $('chat').replaceChildren();
+          showDrafts([]);
           return 'Source removed.';
         });
       }, 'quiet danger'),
@@ -91,6 +99,23 @@ function render(data) {
     return item;
   }));
   controls();
+  if (oldLevel != null && level > oldLevel) {
+    react('level-up', `I leveled up! I’m Level ${level} now.`);
+  }
+}
+
+function react(effect, text = '') {
+  const pet = $('shell');
+  pet.classList.remove('gulp', 'level-up');
+  void pet.offsetWidth;
+  pet.classList.add(effect);
+  $('pet-reaction').textContent = text;
+  $('pet-reaction').hidden = !text;
+  clearTimeout(reactionTimer);
+  reactionTimer = setTimeout(() => {
+    pet.classList.remove(effect);
+    $('pet-reaction').hidden = true;
+  }, 2600);
 }
 
 function showTab(next) {
@@ -166,33 +191,47 @@ $('teach-form').onsubmit = (event) => {
   run('Reading your notes…', async () => {
     const notes = $('notes').value.trim();
     if (!notes) return 'Paste some notes or pick a file.';
+    react('gulp');
     render(await invoke('teach', { notes, title: $('title').value, link: $('link').value }));
     $('teach-form').reset();
     return 'I’ve learned your notes. Try asking me a question!';
   });
 };
-$('import').onclick = () => run('', async () => {
-  const path = await open({
-    multiple: false,
-    filters: [{ name: 'Files I can read', extensions: ['pdf', 'txt', 'md', 'srt', 'vtt', 'wav', 'mp3', 'flac', 'ogg', 'opus'] }],
-  });
-  if (!path) return;
-  notice('Reading your file. Recordings can take a few minutes…');
-  render(await invoke('teach', { path, link: $('link').value }));
-  $('link').value = '';
-  return 'I’ve learned from that file. Try asking me a question!';
-});
+async function teachFiles(paths) {
+  if (!paths.length) return;
+  react('gulp');
+  const errors = [];
+  const details = [];
+  let taught = 0;
+  for (const [index, path] of paths.entries()) {
+    const name = path.split(/[/\\]/).pop();
+    notice(`Reading ${index + 1} of ${paths.length}: ${name}`);
+    try {
+      const data = await invoke('teach', { path, link: paths.length === 1 ? $('link').value : '' });
+      render(data);
+      if (data.message) details.push(paths.length === 1 ? data.message : `${name}: ${data.message}`);
+      taught++;
+    } catch (error) {
+      errors.push(`${name}: ${error}`);
+    }
+  }
+  if (taught && paths.length === 1) $('link').value = '';
+  return [taught && (paths.length > 1 || !details.length) && `I’ve learned from ${taught} ${taught === 1 ? 'file' : 'files'}.`, ...details, ...errors].filter(Boolean).join('\n');
+}
+
+$('import').onclick = () => run('', async () => teachFiles(await open({ multiple: true }) || []));
 $('reset').onclick = () => {
   if (!confirm('Reset your library? This removes everything you taught the bot. Your original files are not touched.')) return;
   run('Resetting library…', async () => {
     render(await invoke('reset_library'));
     $('chat').replaceChildren();
+    showDrafts([]);
     return 'Library reset.';
   });
 };
 $('ask-form').onsubmit = (event) => {
   event.preventDefault();
-  run('Looking through your sources…', async () => {
+  run(`${petName} is looking through your sources…`, async () => {
     const question = $('question').value.trim();
     if (!question) return 'Enter a question first.';
     const answer = await invoke('ask', { question });
@@ -209,11 +248,93 @@ $('ask-form').onsubmit = (event) => {
     }
     $('chat').prepend(turn);
     $('question').value = '';
-  });
+  }, true);
 };
+
+function showDrafts(next) {
+  drafts = next;
+  $('drafts').hidden = $('export-draft').hidden = !next.length;
+  $('drafts').replaceChildren(...next.map(({ field, answer }, i) => {
+    const item = element('div', null, 'turn');
+    const label = element('label', field || 'Your draft');
+    const input = element('textarea', answer.text);
+    input.id = `draft-${i}`;
+    input.rows = field ? 2 : 8;
+    label.htmlFor = input.id;
+    input.oninput = () => { answer.text = input.value; };
+    item.append(label, input);
+    if (answer.citations.length) {
+      const sources = element('details');
+      sources.append(element('summary', 'Sources'));
+      for (const source of answer.citations) {
+        sources.append(element('p', `[${source.label}] ${source.title} · ${source.location}`), element('p', source.excerpt, 'excerpt'));
+      }
+      item.append(sources);
+    }
+    return item;
+  }));
+}
+
+function draftText() {
+  return drafts.map(({ field, answer }) => [
+    field, answer.text, answer.citations.length ? 'Sources' : '',
+    ...answer.citations.map((source) => `[${source.label}] ${source.title} · ${source.location}${source.link ? ' · ' + source.link : ''}`),
+  ].filter(Boolean).join('\n')).join('\n\n');
+}
+
+$('write-kind').onchange = () => {
+  const form = $('write-kind').value === 'form';
+  $('pick-form').hidden = !form;
+  $('write-label').textContent = form ? 'Fields or questions, one per line' : 'Topic or instructions';
+  showDrafts([]);
+};
+async function readForm(path) {
+  $('write-input').value = await invoke('read_form', { path });
+  return 'Check the fields, then choose Make a draft.';
+}
+$('pick-form').onclick = () => run('', async () => {
+  const path = await open({ multiple: false });
+  if (path) return readForm(path);
+});
+$('write-form').onsubmit = (event) => {
+  event.preventDefault();
+  run(`${petName} is putting together a draft…`, async () => {
+    const request = $('write-input').value.trim();
+    const format = $('write-kind').value;
+    if (!request) return 'Enter a topic or paste your form questions.';
+    showDrafts([]);
+    if (format === 'form') {
+      showDrafts(await invoke('fill_form', { fields: request }));
+      return 'Check and edit the answers before using them. A question mark means I couldn’t find an answer.';
+    }
+    const answer = await invoke('draft', { request, format });
+    if (!answer.citations.length) return 'I couldn’t find information on that topic in your sources. Teach me something about it and try again.';
+    showDrafts([{ answer }]);
+    return 'Your draft is ready to review and edit.';
+  }, true);
+};
+$('copy-draft').onclick = () => run('', async () => {
+  await navigator.clipboard.writeText(draftText());
+  return 'Draft copied.';
+});
+for (const format of ['docx', 'txt']) {
+  $(`save-${format}`).onclick = () => run('', () => invoke('save_writing', { text: draftText(), format }));
+}
 
 await run('Opening your library…', async () => {
   await listen('brain-progress', ({ payload }) => notice(payload));
   await listen('quit-busy', () => notice('Finish the current job before quitting.'));
   render(await invoke('status'));
+});
+await getCurrentWebview().onDragDropEvent(({ payload }) => {
+  $('shell').classList.toggle('receiving-files', payload.type === 'enter' || payload.type === 'over');
+  if (payload.type !== 'drop') return;
+  if (busy) return notice('I’m still working. Drop those files again in a moment.');
+  if (!snapshot?.ready) return notice('Choose Get my brain before adding files.');
+  if (tab === 'write' && $('write-kind').value === 'form') {
+    if (payload.paths.length !== 1) return notice('Drop one form at a time.');
+    return run('Reading the form…', () => readForm(payload.paths[0]));
+  }
+  showTab('teach');
+  run('', () => teachFiles(payload.paths));
 });

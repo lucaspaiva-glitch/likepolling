@@ -11,20 +11,92 @@ pub struct Chunk {
     pub text: String,
 }
 
-pub fn parse(kind: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
+pub fn supported(kind: &str) -> bool {
+    crate::document::supported(kind)
+        || matches!(
+            kind,
+            "pdf"
+                | "txt"
+                | "md"
+                | "markdown"
+                | "csv"
+                | "tsv"
+                | "json"
+                | "jsonl"
+                | "xml"
+                | "yaml"
+                | "yml"
+                | "toml"
+                | "log"
+                | "ini"
+                | "srt"
+                | "vtt"
+                | "rs"
+                | "py"
+                | "js"
+                | "jsx"
+                | "ts"
+                | "tsx"
+                | "css"
+                | "sql"
+                | "sh"
+                | "c"
+                | "h"
+                | "cpp"
+                | "hpp"
+                | "cs"
+                | "java"
+                | "kt"
+                | "go"
+                | "rb"
+                | "php"
+                | "swift"
+                | "lua"
+                | "r"
+                | "ipynb"
+        )
+}
+
+pub fn document_sections(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
     if kind == "pdf" {
         let pages = pdf_extract::extract_text_from_mem_by_pages(bytes)
-            .context("Couldn't read this PDF. Try an unlocked PDF with selectable text.")?;
+            .context("I couldn't read that PDF. Try an unlocked PDF with selectable text.")?;
+        ensure!(
+            pages.iter().any(|page| !page.trim().is_empty()),
+            "I can't read pictures yet. Paste the text or give me a PDF with selectable text."
+        );
+        return Ok(pages
+            .into_iter()
+            .enumerate()
+            .map(|(i, page)| (format!("Page {}", i + 1), page))
+            .collect());
+    }
+    if crate::document::supported(kind) {
+        return crate::document::extract(kind, bytes);
+    }
+    let text = std::str::from_utf8(bytes)
+        .context("Save that file as UTF-8 text or paste its text and try again.")?;
+    Ok(vec![(
+        "Document".into(),
+        text.trim_start_matches('\u{feff}').into(),
+    )])
+}
+
+pub fn parse(kind: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
+    if kind == "pdf" || crate::document::supported(kind) {
+        let sections = document_sections(kind, bytes)?;
         let mut chunks = Vec::new();
-        for (i, page) in pages.iter().enumerate() {
-            let location = format!("Page {}", i + 1);
+        for (location, page) in &sections {
             chunks.extend(chunk([(location.as_str(), page.as_str())])?);
             ensure!(
                 chunks.len() <= MAX_CHUNKS,
-                "That PDF has too much text. Try a few pages at a time."
+                "That document has too much text. Try a smaller section at a time."
             );
         }
-        ensure!(!chunks.is_empty(), "This PDF has no selectable text. For a scanned PDF, paste the notes or try a text PDF.");
+        ensure!(
+            !chunks.is_empty(),
+            "I found no text in that file. Try pasting its text instead."
+        );
         return Ok(chunks);
     }
     let text = std::str::from_utf8(bytes)
@@ -70,7 +142,9 @@ pub fn parse(kind: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
     Ok(chunks)
 }
 
-fn chunk<'a>(segments: impl IntoIterator<Item = (&'a str, &'a str)>) -> Result<Vec<Chunk>> {
+pub(crate) fn chunk<'a>(
+    segments: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Result<Vec<Chunk>> {
     let mut words = Vec::new();
     let mut chunks = Vec::new();
     let mut tokens = 0;
