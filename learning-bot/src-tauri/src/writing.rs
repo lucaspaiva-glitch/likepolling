@@ -46,12 +46,20 @@ pub fn document_fields(text: &str) -> Result<Vec<String>> {
                     .last()
                     .is_none_or(|(last, _)| *last != label_index)
                 {
-                    candidates.push((label_index, label));
+                    candidates.push((label_index, label.to_owned()));
                 }
             }
         } else {
             if line.ends_with(['?', ':']) || line.contains("___") {
-                candidates.push((index, line));
+                let question = previous
+                    .filter(|(i, prior): &(usize, &str)| {
+                        *i + 1 == index
+                            && line.ends_with('?')
+                            && !prior.ends_with(['?', ':', '.', '!'])
+                            && !prior.contains("___")
+                    })
+                    .map_or_else(|| line.to_owned(), |(_, prior)| format!("{prior} {line}"));
+                candidates.push((index, question));
             }
             previous = Some((index, line));
         }
@@ -113,6 +121,15 @@ mod tests {
             )
             .unwrap(),
             ["Name", "Email:", "Which class?", "Notes"]
+        );
+    }
+
+    #[test]
+    fn keeps_the_start_of_a_question_wrapped_onto_a_second_line() {
+        assert_eq!(
+            document_fields("Instructions.\nWhat did you learn\nin class today?\n___\nName:")
+                .unwrap(),
+            ["What did you learn in class today?", "Name:"]
         );
     }
 
