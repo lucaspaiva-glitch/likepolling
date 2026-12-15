@@ -286,7 +286,6 @@ $('write-kind').onchange = () => {
   const form = $('write-kind').value === 'form';
   $('pick-form').hidden = !form;
   $('write-label').textContent = form ? 'Fields or questions, one per line' : 'Topic or instructions';
-  showDrafts([]);
 };
 async function readForm(path) {
   $('write-input').value = await invoke('read_form', { path });
@@ -302,7 +301,6 @@ $('write-form').onsubmit = (event) => {
     const request = $('write-input').value.trim();
     const format = $('write-kind').value;
     if (!request) return 'Enter a topic or paste your form questions.';
-    showDrafts([]);
     if (format === 'form') {
       showDrafts(await invoke('fill_form', { fields: request }));
       return 'Check and edit the answers before using them. A question mark means I couldn’t find an answer.';
