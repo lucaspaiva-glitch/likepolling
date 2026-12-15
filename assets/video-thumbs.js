@@ -264,8 +264,8 @@ a:hover > .lp-rth img { transform: scale(1.04); }
           caption.toggle(pref.cc);
           if (pref.sound) applySound(f, snd); else { paintSound(snd, false); show(); }
         }
-        if (tried && info.playerState === 2 && !blocked && box === el && np?.classList.contains('on')) return stop(); // refused sound while out of view
-        if (tried && info.playerState === 2 && !blocked) { blocked = true; ytSend(f, 'mute'); ytSend(f, 'playVideo'); paintSound(snd, false); }
+        if (!document.hidden && tried && info.playerState === 2 && !blocked && box === el && np?.classList.contains('on')) return stop(); // refused sound while out of view
+        if (!document.hidden && tried && info.playerState === 2 && !blocked) { blocked = true; ytSend(f, 'mute'); ytSend(f, 'playVideo'); paintSound(snd, false); }
         if (tried && !shown && ps === 1 && (blocked || muted === false || Date.now() - tried > 900)) show();
         if (info.playerState === 1 && shown && hold?.contains(f)) {
           f.classList.add('on');
@@ -306,12 +306,12 @@ a:hover > .lp-rth img { transform: scale(1.04); }
   let watch = () => {};
   // Hands the sound to el; it counts as playing with sound until its own button shows it.
   function next(el) { stop(); carried = el; start(el, 0); watch(el); }
+  const loud = () => Boolean(box?.isConnected && (box.querySelector('.lp-snd[aria-pressed="true"]') || (box === carried && pref.sound)));
   if (mouse) {
     // With the sound on, the preview keeps playing after the mouse leaves it and while the page
     // scrolls; once it's out of view a small bar shows it, to jump back to it or mute it. It stops
     // when another thumbnail is hovered (that one takes over with sound), when muted, or when it's
     // hidden (e.g. the sponsor card closed).
-    const loud = () => box?.isConnected && (box.querySelector('.lp-snd[aria-pressed="true"]') || (box === carried && pref.sound));
     let swap = 0, swapEl = null, mx = -1, my = -1;
     const cancelSwap = () => { clearTimeout(swap); swapEl = null; };
     document.addEventListener('mouseover', (e) => {
@@ -371,6 +371,7 @@ a:hover > .lp-rth img { transform: scale(1.04); }
     });
     watch = (el) => { seenIo.disconnect(); seenIo.observe(el); };
     addEventListener('blur', () => { if (!loud()) stop(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && !loud()) stop(); });
     // ‹ › arrows on each sideways row (swipe.css). One click moves one card; a video playing
     // with sound hands it to the card next to it, the same way a swipe does on phones.
     const CARD = '.ytt-card, .ymu-card, .ysh-card, .ysh-list li, .nw-lead, .nw-row';
@@ -431,7 +432,7 @@ a:hover > .lp-rth img { transform: scale(1.04); }
   new MutationObserver(() => { clearTimeout(scanT); scanT = setTimeout(scan, 200); }).observe(document.body, { childList: true, subtree: true });
   scan();
   function pick() {
-    if (document.hidden) return stop();
+    if (document.hidden) { if (!loud()) stop(); return; }
     const mid = innerHeight / 2;
     let best = null, bestD = Infinity;
     for (const el of seen) {
@@ -462,5 +463,15 @@ a:hover > .lp-rth img { transform: scale(1.04); }
   function check() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; pick(); }); }
   addEventListener('scroll', check, { passive: true, capture: true });
   addEventListener('resize', check, { passive: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else check(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (!loud()) stop();
+    } else {
+      if (loud()) {
+        const f = hold?.firstChild || box?.querySelector('.lp-prev');
+        if (f) ytSend(f, 'playVideo');
+      }
+      check();
+    }
+  });
 })();
