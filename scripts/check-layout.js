@@ -44,11 +44,12 @@ function audit() {
   const gap = parseFloat(getComputedStyle(doc).getPropertyValue('--lp-gap')) || (innerWidth <= 560 ? 28 : 36);
   const wrap = document.querySelector('#news-front') && document.querySelector('#news-front').parentElement;
   if (!wrap) return ['homepage sections not found'];
-  const search = wrap.querySelector('.lp-head > .lps-search');
+  const head = wrap.querySelector('.lp-head');
   const news = wrap.querySelector('#news-front');
-  if (search && R(news).height) {
-    const leadGap = Math.round(R(news).top - R(search).bottom);
-    if (Math.abs(leadGap - 20) > 2) out.push(`gap Search -> World News is ${leadGap}px, should be 20px`);
+  if (head && R(news).height) {
+    const leadGap = Math.round(R(news).top - R(head).bottom);
+    const want = innerWidth < 1240 ? 8 : 20;
+    if (Math.abs(leadGap - want) > 2) out.push(`gap header -> World News is ${leadGap}px, should be ${want}px`);
     const rail = document.querySelector('#lp-rail');
     if (rail && R(rail).top > R(news).top + 2) out.push('left rail starts below World News');
   }
