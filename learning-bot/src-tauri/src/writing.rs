@@ -2,6 +2,15 @@ use anyhow::{ensure, Result};
 use std::io::{Cursor, Write};
 use zip::{write::SimpleFileOptions, ZipWriter};
 
+pub fn draft_topic(input: &str) -> Result<&str> {
+    let topic = input.trim();
+    ensure!(
+        !topic.is_empty() && topic.chars().take(1601).count() <= 1600,
+        "Enter a topic of up to 1,600 characters for your draft."
+    );
+    Ok(topic)
+}
+
 pub fn fields(text: &str) -> Result<Vec<String>> {
     ensure!(
         text.chars().take(16_001).count() <= 16_000,
@@ -72,9 +81,18 @@ mod tests {
 
     #[test]
     fn accepts_pasted_forms_longer_than_a_draft_topic() {
-        let text = (0..18).map(|i| format!("{i}: {}", "é".repeat(100)))
-            .collect::<Vec<_>>().join("\n");
+        let text = (0..18)
+            .map(|i| format!("{i}: {}", "é".repeat(100)))
+            .collect::<Vec<_>>()
+            .join("\n");
         assert_eq!(fields(&text).unwrap().len(), 18);
         assert!(fields(&"é".repeat(16_001)).is_err());
+    }
+
+    #[test]
+    fn counts_characters_in_draft_topics() {
+        let topic = "🌟".repeat(1600);
+        assert_eq!(draft_topic(&format!(" {topic} ")).unwrap(), topic);
+        assert!(draft_topic(&format!("{topic}🌟")).is_err());
     }
 }

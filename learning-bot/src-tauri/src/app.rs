@@ -264,11 +264,7 @@ async fn ask(state: State<'_, Arc<Local>>, question: String) -> Reply<Answer> {
 #[tauri::command]
 async fn draft(state: State<'_, Arc<Local>>, request: String, format: String) -> Reply<Answer> {
     job(state, move |brain, library| {
-        let request = request.trim();
-        ensure!(
-            !request.is_empty() && request.len() <= 1600,
-            "Enter a short topic for your draft."
-        );
+        let request = crate::writing::draft_topic(&request)?;
         ensure!(
             matches!(format.as_str(), "paper" | "essay" | "letter" | "email"),
             "Choose a draft type."
