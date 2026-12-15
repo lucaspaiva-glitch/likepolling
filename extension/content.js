@@ -176,20 +176,26 @@
     return null;
   }
 
-  let lastHref = '', timer = null;
+  let lastHref = '', timer = null, resumeState = null;
   function onNavigate() {
     if (location.href === lastHref) return;
     lastHref = location.href;
     clearInterval(timer);
     const kind = CP.pageKind(location.href);
+    if (kind.type === 'other') {
+      resumeState = null;
+      return show(null);
+    }
     const found = detect(kind);
+    if (!found && (state === 'panel' || state === 'full')) resumeState = state;
     show(found);
-    if (found || kind.type === 'other') return;
+    if (found) return;
     let tries = 0;
     timer = setInterval(() => {
       if (location.href !== lastHref) return onNavigate();
       const found = detect(kind);
-      if (found || ++tries > 30) { clearInterval(timer); show(found); }
+      if (found) { clearInterval(timer); show(found); }
+      else if (++tries > 30) { clearInterval(timer); resumeState = null; }
     }, 250);
   }
 
@@ -199,7 +205,8 @@
     dash.setChannel(next);
     if (!next) return;
     if (state === 'panel' || state === 'full') return;
-    setState(settings.showPill ? 'dot' : 'hidden');
+    setState(resumeState || (settings.showPill ? 'dot' : 'hidden'));
+    resumeState = null;
   }
 
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
