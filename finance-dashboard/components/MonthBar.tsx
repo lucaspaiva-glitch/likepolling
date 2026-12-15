@@ -14,6 +14,7 @@ export default function MonthBar({ month }: { month: SelectedMonthMeta }) {
   const newerMonth = idx > 0 ? month.available[idx - 1] : null;
 
   function go(m: string) {
+    if (pending) return;
     startTransition(() => {
       router.push(m === month.current ? "/" : `/?month=${encodeURIComponent(m)}`, { scroll: false });
     });
@@ -27,7 +28,7 @@ export default function MonthBar({ month }: { month: SelectedMonthMeta }) {
       <div className="flex items-center gap-1.5 sm:gap-2" aria-busy={pending}>
         <button
           type="button"
-          disabled={!olderMonth || pending}
+          disabled={!olderMonth}
           onClick={() => olderMonth && go(olderMonth)}
           aria-label="Previous month"
           className={arrowClass}
@@ -43,7 +44,7 @@ export default function MonthBar({ month }: { month: SelectedMonthMeta }) {
         </span>
         <button
           type="button"
-          disabled={!newerMonth || pending}
+          disabled={!newerMonth}
           onClick={() => newerMonth && go(newerMonth)}
           aria-label="Next month"
           className={arrowClass}
@@ -65,7 +66,6 @@ export default function MonthBar({ month }: { month: SelectedMonthMeta }) {
         {month.selected !== month.current && (
           <button
             type="button"
-            disabled={pending}
             onClick={() => go(month.current)}
             className="h-9 rounded-lg border border-sky-200 bg-sky-50/70 px-3 text-xs font-medium text-sky-800 transition-colors hover:bg-sky-100 active:bg-sky-100 disabled:opacity-40"
           >
