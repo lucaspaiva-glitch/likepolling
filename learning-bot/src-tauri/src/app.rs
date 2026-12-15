@@ -1,6 +1,6 @@
 use crate::{
     brain::Brain,
-    library::{Answer, DueCard, Library, Status},
+    library::{Answer, Library, Status},
     source::{self, MAX_BYTES},
 };
 use anyhow::{ensure, Context, Result};
@@ -209,34 +209,6 @@ async fn ask(state: State<'_, Arc<Local>>, question: String) -> Reply<Answer> {
     .await
 }
 
-#[tauri::command]
-async fn make_cards(state: State<'_, Arc<Local>>, id: i64) -> Reply<(usize, Snapshot)> {
-    job(state, move |brain, library| {
-        ensure!(brain.ready(), "Download the brain first.");
-        let count = library.make_cards(brain, id)?;
-        Ok((count, snapshot(brain, library)?))
-    })
-    .await
-}
-
-#[tauri::command]
-async fn next_card(state: State<'_, Arc<Local>>) -> Reply<Option<DueCard>> {
-    job(state, |_, library| library.next_card()).await
-}
-
-#[tauri::command]
-async fn rate_card(
-    state: State<'_, Arc<Local>>,
-    id: i64,
-    rating: u8,
-) -> Reply<(Snapshot, Option<DueCard>)> {
-    job(state, move |brain, library| {
-        library.rate(id, rating)?;
-        Ok((snapshot(brain, library)?, library.next_card()?))
-    })
-    .await
-}
-
 fn toggle(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("pet") else {
         return;
@@ -323,10 +295,7 @@ pub fn run() {
             teach,
             delete_source,
             reset_library,
-            ask,
-            make_cards,
-            next_card,
-            rate_card
+            ask
         ])
         .run(tauri::generate_context!())
         .expect("couldn't start Learning Bot");

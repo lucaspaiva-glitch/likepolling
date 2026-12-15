@@ -196,10 +196,6 @@ impl Brain {
         Ok(tokens.len() + 180 + 4 <= 2048)
     }
 
-    pub fn generate(&self, system: &str, data: &str, max_tokens: &str) -> Result<String> {
-        self.generate_prompt(&prompt(system, data), max_tokens)
-    }
-
     pub fn generate_prompt(&self, prompt: &str, max_tokens: &str) -> Result<String> {
         let mut cmd = private_command(&self.runtime("llama-cli"));
         let cmd = cmd

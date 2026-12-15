@@ -11,9 +11,7 @@ const nameKey = 'learning-bot-name';
 let petName = parseName(localStorage.getItem(nameKey) || '') || defaultName;
 let snapshot;
 let busy = false;
-let tab = 'teach';
 let pinned = false;
-let currentCard;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -39,7 +37,7 @@ function controls() {
   const ready = snapshot?.ready;
   $('download').disabled = busy || !snapshot;
   $('import').disabled = $('save').disabled = busy || !ready;
-  document.querySelectorAll('#sources button, #reset, #ask-form button, #review button')
+  document.querySelectorAll('#sources button, #reset, #ask-form button')
     .forEach((node) => { node.disabled = busy || !snapshot; });
 }
 
@@ -61,11 +59,10 @@ async function run(message, action) {
 
 function render(data) {
   snapshot = data;
-  const { level, sources, due } = data.library;
+  const { level, sources } = data.library;
   $('shell').dataset.level = level;
   $('level').textContent = `LEVEL ${level} · ${levels[level - 1].toUpperCase()}`;
   $('source-count').textContent = `${sources.length} ${sources.length === 1 ? 'source' : 'sources'} taught`;
-  $('due').textContent = `${due} ${due === 1 ? 'card' : 'cards'} due`;
   $('brain').hidden = data.ready;
   $('reset').hidden = sources.length === 0;
   $('empty').hidden = sources.length !== 0;
@@ -73,13 +70,8 @@ function render(data) {
     const item = element('li');
     const actions = element('div', null, 'row');
     actions.append(
-      button('Make cards', () => run('Making cards on this device…', async () => {
-        const [count, data] = await invoke('make_cards', { id: source.id });
-        render(data);
-        return count ? `Added ${count} ${count === 1 ? 'card' : 'cards'}. Open Study to review.` : 'No new cards were added.';
-      })),
       button('Remove', () => {
-        if (!confirm(`Remove “${source.title}” and its cards from this bot?`)) return;
+        if (!confirm(`Remove “${source.title}” from this bot?`)) return;
         run('Removing source…', async () => {
           render(await invoke('delete_source', { id: source.id }));
           $('chat').replaceChildren();
@@ -95,7 +87,6 @@ function render(data) {
 
 function showTab(next) {
   if (busy) return;
-  tab = next;
   document.querySelectorAll('[data-tab]').forEach((node) => {
     if (node.dataset.tab === next) node.setAttribute('aria-current', 'page');
     else node.removeAttribute('aria-current');
@@ -103,35 +94,6 @@ function showTab(next) {
   document.querySelectorAll('.panel').forEach((node) => { node.hidden = node.id !== next; });
   document.querySelector('.workspace').scrollTop = 0;
   notice();
-  if (next === 'study') {
-    run('', async () => { renderCard(await invoke('next_card')); });
-  }
-}
-
-function renderCard(card) {
-  currentCard = card;
-  $('review').replaceChildren();
-  if (!card) {
-    $('review').append(element('p', 'No cards are due. Make cards from a source in Teach, or come back later.', 'card muted'));
-    return;
-  }
-  const wrapper = element('article', null, 'card');
-  wrapper.append(element('p', card.question));
-  const reveal = button('Show answer', () => {
-    reveal.remove();
-    wrapper.append(element('p', card.answer), element('small', `${card.title} · ${card.location}`));
-    const rating = element('div', null, 'row rating');
-    ['Again', 'Hard', 'Good', 'Easy'].forEach((label, i) => rating.append(button(label, () => {
-      run('Scheduling review…', async () => {
-        const [data, next] = await invoke('rate_card', { id: card.id, rating: i + 1 });
-        render(data);
-        renderCard(next);
-      });
-    })));
-    wrapper.append(rating);
-  }, 'primary');
-  wrapper.append(reveal);
-  $('review').append(wrapper);
 }
 
 function setName(name) {
@@ -165,7 +127,6 @@ $('name-form').onsubmit = (event) => {
 if (!localStorage.getItem(nameKey)) nameDialog();
 
 document.querySelectorAll('[data-tab]').forEach((node) => { node.onclick = () => showTab(node.dataset.tab); });
-$('due').onclick = () => showTab('study');
 $('pin').onclick = async () => {
   try {
     await getCurrentWindow().setAlwaysOnTop(!pinned);
@@ -201,11 +162,10 @@ $('import').onclick = () => run('', async () => {
   return 'Source taught.';
 });
 $('reset').onclick = () => {
-  if (!confirm('Reset your library? This removes all sources and cards from the bot. Your original files are not touched.')) return;
+  if (!confirm('Reset your library? This removes everything you taught the bot. Your original files are not touched.')) return;
   run('Resetting library…', async () => {
     render(await invoke('reset_library'));
     $('chat').replaceChildren();
-    renderCard(null);
     return 'Library reset.';
   });
 };
@@ -233,18 +193,3 @@ await run('Opening your library…', async () => {
   await listen('quit-busy', () => notice('Finish the current job before quitting.'));
   render(await invoke('status'));
 });
-setInterval(async () => {
-  if (busy || !snapshot) return;
-  try {
-    const updated = await invoke('status');
-    if (!busy && updated.library.due !== snapshot.library.due) {
-      render(updated);
-      if (tab === 'study' && !currentCard) {
-        const card = await invoke('next_card');
-        if (!busy && tab === 'study' && !currentCard) renderCard(card);
-      }
-    }
-  } catch {
-    // The next refresh will retry if a local job is running.
-  }
-}, 30_000);

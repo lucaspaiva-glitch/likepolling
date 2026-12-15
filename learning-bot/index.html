@@ -35,13 +35,11 @@
       <p class="eyebrow" id="level">LEVEL 1 · BLANK</p>
       <h1 id="pet-name">Mochi</h1>
       <p id="source-count" class="muted">0 sources taught</p>
-      <button id="due" class="badge" type="button">0 cards due</button>
     </div>
   </section>
   <nav aria-label="Learning Bot">
-    <button type="button" data-tab="teach" aria-current="page">Teach</button>
-    <button type="button" data-tab="ask">Ask</button>
-    <button type="button" data-tab="study">Study</button>
+    <button type="button" data-tab="ask" aria-current="page">Ask</button>
+    <button type="button" data-tab="teach">Teach</button>
   </nav>
   <div class="workspace">
     <aside id="brain" class="download">
@@ -49,7 +47,7 @@
       <button id="download" class="primary" type="button">Download brain</button>
     </aside>
     <p id="notice" class="notice" role="status" hidden></p>
-    <section id="teach" class="panel">
+    <section id="teach" class="panel" hidden>
       <h2>Add a source</h2>
       <p class="muted">Notes, PDFs, transcripts, or your own audio.</p>
       <form id="teach-form">
@@ -72,7 +70,7 @@
       <p id="empty" class="muted">Nothing here yet. Start with one class or topic.</p>
       <ul id="sources" class="sources"></ul>
     </section>
-    <section id="ask" class="panel" hidden>
+    <section id="ask" class="panel">
       <h2>Ask your notes</h2>
       <p class="muted">I look in your sources, not on the web.</p>
       <form id="ask-form">
@@ -81,11 +79,6 @@
         <button type="submit" class="primary">Ask bot</button>
       </form>
       <div id="chat" aria-live="polite"></div>
-    </section>
-    <section id="study" class="panel" hidden>
-      <h2>Review cards</h2>
-      <p class="muted">Review just before you're likely to forget.</p>
-      <div id="review"></div>
     </section>
   </div>
 </main>
