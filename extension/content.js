@@ -9,9 +9,14 @@
   let t = CP.translator(lang);
   const request = (path, opt = {}) => chrome.runtime.sendMessage({ type: 'api', path, refresh: !!opt.refresh });
 
-  for (const [family, file, weight] of [['CP Inter', 'inter-var-latin.woff2', '100 900'], ['CP Chakra', 'chakra-petch-bold-latin.woff2', '700']]) {
-    const face = new FontFace(family, `url(${chrome.runtime.getURL('fonts/' + file)})`, { weight, display: 'swap' });
-    face.load().then((ff) => document.fonts.add(ff)).catch(() => {});
+  let fontsLoaded = false;
+  function loadFonts() {
+    if (fontsLoaded) return;
+    fontsLoaded = true;
+    for (const [family, file, weight] of [['CP Inter', 'inter-var-latin.woff2', '100 900'], ['CP Chakra', 'chakra-petch-bold-latin.woff2', '700']]) {
+      const face = new FontFace(family, `url(${chrome.runtime.getURL('fonts/' + file)})`, { weight, display: 'swap' });
+      face.load().then((ff) => document.fonts.add(ff)).catch(() => {});
+    }
   }
 
   const host = document.createElement('div');
@@ -22,7 +27,7 @@
   const wrap = shadow.querySelector('.wrap');
   document.documentElement.appendChild(host);
 
-  let settings = { country: CP.HOME_COUNTRY[lang] || 'US', showPill: true, pos: null };
+  let settings = { showPill: true, pos: null, dotPos: null };
   let state = 'hidden';   // hidden | dot | panel | full
   let ref = null;
 
@@ -37,14 +42,19 @@
   wrap.append(dot, panel);
 
   const dash = CP.Dashboard(panel, {
-    mode: 'hud', lang, country: settings.country, request,
+    mode: 'hud', lang, request,
+    onRender: () => requestAnimationFrame(place),
     onAction: (act, value) => {
-      if (act === 'collapse') { setState('dot'); dot.focus(); }
+      if (act === 'collapse') {
+        settings.dotPos = value;
+        chrome.storage.local.set({ dotPos: value });
+        setState('dot');
+        dot.focus();
+      }
       else if (act === 'full') setState('full');
       else if (act === 'panel') setState('panel');
       else if (act === 'lang') applyLang(value, true);
       else if (act === 'pill') chrome.storage.local.set({ showPill: value });
-      else if (act === 'country') { settings.country = value; chrome.storage.local.set({ country: value }); }
     },
   });
 
@@ -62,16 +72,24 @@
   }
 
   function place() {
+    if (state === 'hidden') return;
     const el = state === 'dot' ? dot : panel.firstElementChild;
     if (state === 'full') { Object.assign(wrap.style, { left: '24px', top: '24px', width: 'calc(100vw - 48px)', height: 'calc(100vh - 48px)' }); return; }
     Object.assign(wrap.style, { width: 'auto', height: 'auto' });
     const w = el?.offsetWidth || 360, h = el?.offsetHeight || 40;
+    if (state === 'dot' && settings.dotPos) {
+      const { x, y } = settings.dotPos;
+      wrap.style.left = Math.max(0, Math.min(x, innerWidth - 1)) - w / 2 + 'px';
+      wrap.style.top = Math.max(0, Math.min(y, innerHeight - 1)) - h / 2 + 'px';
+      return;
+    }
     const p = settings.pos || { x: 16, y: Math.round(innerHeight / 2 - h / 2) };
     wrap.style.left = Math.max(8, Math.min(p.x, innerWidth - w - 8)) + 'px';
     wrap.style.top = Math.max(8, Math.min(p.y, innerHeight - h - 8)) + 'px';
   }
 
   function setState(next) {
+    if (!ref) next = 'hidden';
     state = next;
     const visible = state !== 'hidden';
     wrap.style.display = visible ? 'block' : 'none';
@@ -80,12 +98,14 @@
     // Full view: the panel must fill the window so its list scrolls instead of running off-screen.
     panel.style.height = state === 'full' ? '100%' : '';
     if (state === 'panel' || state === 'full') {
+      loadFonts();
       dash.setFull(state === 'full');
       dash.activate(true);
       if (state === 'panel' && panel.firstElementChild) panel.firstElementChild.style.height = '';
     } else dash.activate(false);
-    requestAnimationFrame(place);
+    place();
   }
+  shadow.querySelector('link').addEventListener('load', place);
 
   let draggedDot = false;
   dot.addEventListener('click', (e) => {
@@ -107,13 +127,17 @@
       moved = true;
       if (onDot) draggedDot = true;
       settings.pos = { x: Math.round(ox + ev.clientX - sx), y: Math.round(oy + ev.clientY - sy) };
+      settings.dotPos = null;
       place();
     };
     const end = () => {
       removeEventListener('pointermove', move, true);
       removeEventListener('pointerup', end, true);
       removeEventListener('pointercancel', end, true);
-      if (moved) { settings.pos = { x: parseFloat(wrap.style.left), y: parseFloat(wrap.style.top) }; chrome.storage.local.set({ pos: settings.pos }); }
+      if (moved) {
+        settings.pos = { x: parseFloat(wrap.style.left), y: parseFloat(wrap.style.top) };
+        chrome.storage.local.set({ pos: settings.pos, dotPos: null });
+      }
     };
     addEventListener('pointermove', move, true);
     addEventListener('pointerup', end, true);
@@ -132,8 +156,7 @@
   addEventListener('resize', () => state !== 'hidden' && place());
 
   // ---------- channel detection (local, structured page data only) ----------
-  function detect() {
-    const kind = CP.pageKind(location.href);
+  function detect(kind) {
     if (kind.type === 'channel') return kind.ref;
     if (kind.type === 'watch') {
       const flexy = document.querySelector('ytd-watch-flexy');
@@ -158,44 +181,49 @@
     if (location.href === lastHref) return;
     lastHref = location.href;
     clearInterval(timer);
-    const kind = CP.pageKind(location.href).type;
-    if (kind === 'other') return show(null);
+    const kind = CP.pageKind(location.href);
+    const found = detect(kind);
+    show(found);
+    if (found || kind.type === 'other') return;
     let tries = 0;
     timer = setInterval(() => {
-      const found = detect();
+      if (location.href !== lastHref) return onNavigate();
+      const found = detect(kind);
       if (found || ++tries > 30) { clearInterval(timer); show(found); }
     }, 250);
   }
 
-  // The dot stays on every YouTube page; without a channel the panel opens on Trending.
-  let autoTab = false;
   function show(next) {
     ref = next;
+    if (!next) setState('hidden');
     dash.setChannel(next);
-    if (!next && dash.state.tab === 'creators') { autoTab = true; dash.setTab('trending'); }
-    else if (next && autoTab) { autoTab = false; dash.setTab('creators'); }
+    if (!next) return;
     if (state === 'panel' || state === 'full') return;
     setState(settings.showPill ? 'dot' : 'hidden');
   }
 
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg?.type === 'getChannel') reply({ ref });
-    if (msg?.type === 'showPanel') { setState('panel'); reply({ ok: true }); }
+    if (msg?.type === 'showPanel') { if (ref) setState('panel'); reply({ ok: !!ref }); }
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.lang?.newValue && changes.lang.newValue !== lang) applyLang(changes.lang.newValue, false);
-    if (changes.showPill) { settings.showPill = changes.showPill.newValue !== false; if (!settings.showPill && state === 'dot') setState('hidden'); else if (settings.showPill && state === 'hidden') setState('dot'); }
+    if (changes.showPill) {
+      settings.showPill = changes.showPill.newValue !== false;
+      dash.setShowPill(settings.showPill);
+      if (!settings.showPill && state === 'dot') setState('hidden');
+      else if (settings.showPill && state === 'hidden' && ref) setState('dot');
+    }
   });
 
-  chrome.storage.local.get(['country', 'showPill', 'pos', 'lang']).then((s) => {
+  chrome.storage.local.get(['showPill', 'pos', 'dotPos', 'lang']).then((s) => {
     settings = { ...settings, ...s, showPill: s.showPill !== false };
-    if (s.country) dash.state.country = s.country;
-    dash.state.showPill = settings.showPill;
+    dash.setShowPill(settings.showPill);
     if (s.lang && s.lang !== lang) applyLang(s.lang, false);
     document.addEventListener('yt-navigate-finish', onNavigate);
+    document.addEventListener('yt-page-data-updated', onNavigate);
     addEventListener('popstate', onNavigate);
-    setInterval(onNavigate, 1000);
     onNavigate();
   });
 })();
