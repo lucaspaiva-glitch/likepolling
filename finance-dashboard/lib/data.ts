@@ -8,29 +8,53 @@ import { BR_FOREIGN_INVESTMENT_RATE, TAX_ACCOUNT_EXTERNAL_ID, irpfFilingYear } f
 import { fmtUsd } from "@/lib/format";
 import { GEMINI_READING_EXTERNAL_ID, emptyGeminiCredit, loadGeminiCredit, type GeminiCredit, type GeminiReading } from "@/lib/gemini-credit";
 import { emptyInsights, loadCompanyInsights, type CompanyInsights } from "@/lib/company-insights";
+import {
+  buildMonthlySummaries,
+  categoryTotalsForMonth,
+  compareCategories,
+  computeDelta,
+  currentMonthKey,
+  isMonthFrozen,
+  listAvailableMonths,
+  monthFullLabel,
+  monthRangeLabel,
+  portfolioForMonth,
+  prevMonthKey,
+  resolveSelectedMonth,
+  type CategoryComparisonPoint,
+  type CategoryItem,
+  type CategoryPoint,
+  type MonthDelta,
+  type MonthlySummaryRow,
+  type PortfolioMonthSlice,
+  type PortfolioPoint,
+} from "@/lib/monthly";
 import type { Account, Transaction } from "@/lib/types";
 
-export interface CategoryItem {
-  date: string;
-  payee: string;
-  amount: number;
-}
+export type {
+  CategoryComparisonPoint,
+  CategoryItem,
+  CategoryPoint,
+  MonthDelta,
+  MonthlySummaryRow,
+  PortfolioMonthSlice,
+  PortfolioPoint,
+};
 
-export interface CategoryPoint {
-  name: string;
-  value: number;
-  count?: number;
-  items?: CategoryItem[];
-}
-
-export interface PortfolioPoint {
-  date: string;
-  Value: number;
+export interface SelectedMonthMeta {
+  selected: string;
+  current: string;
+  frozen: boolean;
+  available: string[];
+  prev: string | null;
+  rangeLabel: string;
+  fullLabel: string;
 }
 
 export interface DashboardData {
   configured: boolean;
   error: string | null;
+  month: SelectedMonthMeta;
   accounts: Account[];
   transactions: Transaction[];
   kpis: {
@@ -47,11 +71,23 @@ export interface DashboardData {
     portfolioStartDate: string | null;
     portfolioChangePct: number | null;
     portfolioChangeExWithdrawalsPct: number | null;
+    monthSpending: number;
+    monthSpendingDelta: MonthDelta;
+    monthPortfolioEnd: number | null;
+    monthPortfolioChange: number | null;
+    monthPortfolioChangePct: number | null;
   };
   allocation: CategoryPoint[];
   portfolioSeries: PortfolioPoint[];
+  portfolioMonth: PortfolioMonthSlice;
   snapshotsReady: boolean;
-  categories: { d30: CategoryPoint[]; d90: CategoryPoint[]; m12: CategoryPoint[] };
+  categories: {
+    current: CategoryComparisonPoint[];
+    total: number;
+    totalDelta: MonthDelta;
+    prevMonth: string | null;
+  };
+  monthlyComparison: MonthlySummaryRow[];
   likePolling: LikePollingSummary;
   geminiCredit: GeminiCredit;
   insights: CompanyInsights;
@@ -64,11 +100,23 @@ function isoDay(d: Date) {
   return d.toISOString().slice(0, 10);
 }
 
+const EMPTY_DELTA: MonthDelta = { previous: null, diff: null, pct: null };
 
 function emptyData(configured: boolean, error: string | null): DashboardData {
+  const todayIso = isoDay(new Date());
+  const cur = currentMonthKey(todayIso);
   return {
     configured,
     error,
+    month: {
+      selected: cur,
+      current: cur,
+      frozen: false,
+      available: [cur],
+      prev: null,
+      rangeLabel: monthRangeLabel(cur, todayIso),
+      fullLabel: monthFullLabel(cur),
+    },
     accounts: [],
     transactions: [],
     kpis: {
@@ -85,14 +133,56 @@ function emptyData(configured: boolean, error: string | null): DashboardData {
       portfolioStartDate: null,
       portfolioChangePct: null,
       portfolioChangeExWithdrawalsPct: null,
+      monthSpending: 0,
+      monthSpendingDelta: EMPTY_DELTA,
+      monthPortfolioEnd: null,
+      monthPortfolioChange: null,
+      monthPortfolioChangePct: null,
     },
     allocation: [],
     portfolioSeries: [],
+    portfolioMonth: {
+      month: cur,
+      startValue: null,
+      startDate: null,
+      endValue: null,
+      endDate: null,
+      change: null,
+      changePct: null,
+      points: [],
+    },
     snapshotsReady: false,
-    categories: { d30: [], d90: [], m12: [] },
-    likePolling: { total: 0, since: null, today: isoDay(new Date()), vendors: [], thisMonth: [], daily: [], revenue: 0, months: [], plan: { basis: "", vendors: [], months: [] }, units: { reports: 0, ads: 0 }, cash: null },
+    categories: { current: [], total: 0, totalDelta: EMPTY_DELTA, prevMonth: null },
+    monthlyComparison: [],
+    likePolling: {
+      total: 0,
+      since: null,
+      today: todayIso,
+      vendors: [],
+      thisMonth: [],
+      daily: [],
+      revenue: 0,
+      months: [],
+      plan: { basis: "", vendors: [], months: [] },
+      units: { reports: 0, ads: 0 },
+      cash: null,
+      monthView: {
+        month: cur,
+        frozen: false,
+        costs: 0,
+        revenue: 0,
+        profit: 0,
+        prevMonth: null,
+        prevCosts: null,
+        prevRevenue: null,
+        prevProfit: null,
+        units: { reports: 0, ads: 0 },
+        vendors: [],
+        daily: [],
+      },
+    },
     geminiCredit: emptyGeminiCredit(),
-    insights: emptyInsights(),
+    insights: emptyInsights(false, null, cur),
     lastUpdated: null,
   };
 }
@@ -181,29 +271,7 @@ function flowOf(t: Transaction, accountType: Map<string, string>, internal: Set<
   return { income: 0, burn: -t.amount };
 }
 
-function categoryTotals(txs: Transaction[], since: string, flows: Map<string, Flow>): CategoryPoint[] {
-  const totals = new Map<string, { value: number; items: CategoryItem[] }>();
-  for (const t of txs) {
-    const f = flows.get(t.id);
-    // Like Polling costs are the business's, shown in its own section rather than your spending.
-    if (!f || f.burn === 0 || t.date < since || t.category === LIKE_POLLING_CATEGORY) continue;
-    const c = t.category || "Uncategorized";
-    const e = totals.get(c) ?? { value: 0, items: [] };
-    e.value += f.burn;
-    e.items.push({ date: t.date, payee: t.payee ?? "", amount: f.burn });
-    totals.set(c, e);
-  }
-  return Array.from(totals, ([name, e]) => ({
-    name,
-    value: Math.round(e.value * 100) / 100,
-    count: e.items.length,
-    items: e.items.sort((a, b) => b.amount - a.amount).slice(0, 5),
-  }))
-    .filter((p) => p.value > 0)
-    .sort((a, b) => b.value - a.value);
-}
-
-export async function getDashboardData(): Promise<DashboardData> {
+export async function getDashboardData(requestedMonth?: string | null): Promise<DashboardData> {
   if (!isSupabaseConfigured()) return emptyData(false, null);
 
   const today = new Date();
@@ -371,8 +439,28 @@ export async function getDashboardData(): Promise<DashboardData> {
   const portfolioChangeExWithdrawalsPct =
     startPoint && startPoint.Value > 0 && netTransfers !== 0 ? (current - startPoint.Value - netTransfers) / startPoint.Value : null;
 
-  const since30 = isoDay(new Date(today.getTime() - 30 * 864e5));
-  const since90 = isoDay(new Date(today.getTime() - 90 * 864e5));
+  const availableMonths = listAvailableMonths(
+    transactions.map((t) => t.date),
+    portfolioSeries.map((p) => p.date),
+    todayIso,
+    12,
+  );
+  const selectedMonth = resolveSelectedMonth(requestedMonth, availableMonths, todayIso);
+  const prevMonthCandidate = prevMonthKey(selectedMonth);
+  const prevMonth = availableMonths.includes(prevMonthCandidate) ? prevMonthCandidate : null;
+  const frozen = isMonthFrozen(selectedMonth, todayIso);
+
+  const curCategoriesRaw = categoryTotalsForMonth(transactions, selectedMonth, flows);
+  const prevCategoriesRaw = prevMonth ? categoryTotalsForMonth(transactions, prevMonth, flows) : null;
+  const curCategories = compareCategories(curCategoriesRaw, prevCategoriesRaw);
+  const monthSpending = Math.round(curCategoriesRaw.reduce((s, c) => s + c.value, 0) * 100) / 100;
+  const prevMonthSpending = prevCategoriesRaw
+    ? Math.round(prevCategoriesRaw.reduce((s, c) => s + c.value, 0) * 100) / 100
+    : null;
+  const monthSpendingDelta = computeDelta(monthSpending, prevMonthSpending);
+  const portfolioMonth = portfolioForMonth(portfolioSeries, selectedMonth);
+  const monthTransactions = transactions.filter((t) => t.date.slice(0, 7) === selectedMonth);
+
   const lastUpdated = accounts.reduce<string | null>((max, a) => (!max || a.updated_at > max ? a.updated_at : max), null);
 
   const [geminiCredit, insights] = await Promise.all([
@@ -382,13 +470,35 @@ export async function getDashboardData(): Promise<DashboardData> {
         .map((t) => ({ date: t.date, amount: -t.amount })),
       geminiReading,
     ),
-    loadCompanyInsights(today),
+    loadCompanyInsights(today, selectedMonth),
   ]);
+
+  const visitorsByMonth = new Map<string, number>(
+    Object.entries(insights.visitorsByMonth).map(([m, v]) => [m, v]),
+  );
+  const monthlyComparison = buildMonthlySummaries({
+    months: availableMonths,
+    todayIso,
+    transactions,
+    flows,
+    portfolioSeries,
+    visitorsByMonth,
+  });
+
   return {
     configured: true,
     error: null,
+    month: {
+      selected: selectedMonth,
+      current: currentMonthKey(todayIso),
+      frozen,
+      available: availableMonths,
+      prev: prevMonth,
+      rangeLabel: monthRangeLabel(selectedMonth, todayIso),
+      fullLabel: monthFullLabel(selectedMonth),
+    },
     accounts: accounts.filter((a) => a.external_id !== "gumroad:sales"),
-    transactions,
+    transactions: monthTransactions,
     kpis: {
       checking,
       cardOwed,
@@ -403,16 +513,27 @@ export async function getDashboardData(): Promise<DashboardData> {
       portfolioStartDate: startPoint?.date ?? null,
       portfolioChangePct,
       portfolioChangeExWithdrawalsPct,
+      monthSpending,
+      monthSpendingDelta,
+      monthPortfolioEnd: portfolioMonth.endValue,
+      monthPortfolioChange: portfolioMonth.change,
+      monthPortfolioChangePct: portfolioMonth.changePct,
     },
     allocation,
     portfolioSeries,
+    portfolioMonth,
     snapshotsReady: snaps.ok,
     categories: {
-      d30: categoryTotals(transactions, since30, flows),
-      d90: categoryTotals(transactions, since90, flows),
-      m12: categoryTotals(transactions, since12, flows),
+      current: curCategories,
+      total: monthSpending,
+      totalDelta: monthSpendingDelta,
+      prevMonth,
     },
-    likePolling: { ...likePollingSummary(transactions, likePollingVendors, todayIso), cash: hasBusinessCash ? businessCash : null },
+    monthlyComparison,
+    likePolling: {
+      ...likePollingSummary(transactions, likePollingVendors, todayIso, selectedMonth),
+      cash: hasBusinessCash ? businessCash : null,
+    },
     geminiCredit,
     insights,
     lastUpdated,

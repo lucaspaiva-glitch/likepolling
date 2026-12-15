@@ -17,7 +17,8 @@ import {
   TextInput,
 } from "@tremor/react";
 import { DEFAULT_CATEGORIES } from "@/lib/categorize";
-import { fmtDate, fmtUsd2 } from "@/lib/format";
+import { fmtDate, fmtUsd2, monthLabel } from "@/lib/format";
+import type { SelectedMonthMeta } from "@/lib/data";
 import type { Account, Transaction } from "@/lib/types";
 
 const PAGE = 150;
@@ -85,7 +86,15 @@ function CategoryCell({ tx, onSaved }: { tx: Transaction; onSaved: (c: string) =
   );
 }
 
-export default function TransactionsTable({ transactions, accounts }: { transactions: Transaction[]; accounts: Account[] }) {
+export default function TransactionsTable({
+  transactions,
+  accounts,
+  month,
+}: {
+  transactions: Transaction[];
+  accounts: Account[];
+  month: SelectedMonthMeta;
+}) {
   const router = useRouter();
   const [rows, setRows] = useState(transactions);
   const [query, setQuery] = useState("");
@@ -125,9 +134,14 @@ export default function TransactionsTable({ transactions, accounts }: { transact
     <Card className="flex h-full flex-col p-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto w-full sm:w-auto">
-          <h3 className="text-sm font-medium text-tremor-content-strong">Transactions</h3>
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-sm font-medium text-tremor-content-strong">Transactions · {monthLabel(month.selected)}</h3>
+            {month.frozen && (
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">Frozen</span>
+            )}
+          </div>
           <p className="text-[11px] text-tremor-content">
-            {filtered.length.toLocaleString()} of {rows.length.toLocaleString()} · net {fmtUsd2(sum)} · click a category to edit
+            {filtered.length.toLocaleString()} of {rows.length.toLocaleString()} in {month.fullLabel} · net {fmtUsd2(sum)} · click a category to edit
           </p>
         </div>
         {dirty && (

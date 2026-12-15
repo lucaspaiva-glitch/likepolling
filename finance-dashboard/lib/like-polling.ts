@@ -72,6 +72,21 @@ export function likePollingPlan(rows: Transaction[], vendorOf: Map<string, strin
   return { basis, vendors, months: [1, 2, 3].map((n) => ({ month: addMonths(today.slice(0, 7), n), total })) };
 }
 
+export interface LikePollingMonthView {
+  month: string;
+  frozen: boolean;
+  costs: number;
+  revenue: number;
+  profit: number;
+  prevMonth: string | null;
+  prevCosts: number | null;
+  prevRevenue: number | null;
+  prevProfit: number | null;
+  units: { reports: number; ads: number };
+  vendors: Array<{ name: string; total: number; prevTotal: number | null }>;
+  daily: Array<{ date: string; spent: number }>;
+}
+
 export interface LikePollingSummary {
   total: number;
   since: string | null;
@@ -84,9 +99,89 @@ export interface LikePollingSummary {
   plan: LikePollingPlan;
   units: { reports: number; ads: number }; // Gumroad sales still standing (refunds are removed at sync)
   cash?: number | null; // Like Polling's PayPal balance, when connected
+  monthView: LikePollingMonthView;
 }
 
-export function likePollingSummary(txs: Transaction[], vendorOf: Map<string, string>, today: string): LikePollingSummary {
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+export function likePollingMonthView(
+  txs: Transaction[],
+  vendorOf: Map<string, string>,
+  month: string,
+  today: string,
+): LikePollingMonthView {
+  const prev = addMonths(month, -1);
+  const costRows = txs.filter((t) => t.category === LIKE_POLLING_CATEGORY);
+  const revRows = txs.filter((t) => t.category === LIKE_POLLING_REVENUE_CATEGORY);
+
+  const curVendors = new Map<string, number>();
+  const prevVendors = new Map<string, number>();
+  const daily = new Map<string, number>();
+  let costs = 0;
+  let prevCosts = 0;
+  let hasPrev = false;
+
+  for (const t of costRows) {
+    const m = t.date.slice(0, 7);
+    const spent = -t.amount;
+    const name = vendorOf.get(t.id) ?? t.payee ?? "Other";
+    if (m === month) {
+      costs += spent;
+      curVendors.set(name, (curVendors.get(name) ?? 0) + spent);
+      daily.set(t.date, (daily.get(t.date) ?? 0) + spent);
+    } else if (m === prev) {
+      hasPrev = true;
+      prevCosts += spent;
+      prevVendors.set(name, (prevVendors.get(name) ?? 0) + spent);
+    }
+  }
+
+  let revenue = 0;
+  let prevRevenue = 0;
+  const units = { reports: 0, ads: 0 };
+  for (const t of revRows) {
+    const m = t.date.slice(0, 7);
+    if (m === month) {
+      revenue += t.amount;
+      if (t.amount > 0 && /^gumroad · /i.test(t.payee ?? "")) {
+        units[/ad spot/i.test(t.payee ?? "") ? "ads" : "reports"]++;
+      }
+    } else if (m === prev) {
+      hasPrev = true;
+      prevRevenue += t.amount;
+    }
+  }
+
+  const vendors = Array.from(curVendors, ([name, total]) => ({
+    name,
+    total: r2(total),
+    prevTotal: hasPrev ? r2(prevVendors.get(name) ?? 0) : null,
+  }))
+    .filter((v) => v.total !== 0)
+    .sort((a, b) => b.total - a.total);
+
+  return {
+    month,
+    frozen: month < today.slice(0, 7),
+    costs: r2(costs),
+    revenue: r2(revenue),
+    profit: r2(revenue - costs),
+    prevMonth: hasPrev ? prev : null,
+    prevCosts: hasPrev ? r2(prevCosts) : null,
+    prevRevenue: hasPrev ? r2(prevRevenue) : null,
+    prevProfit: hasPrev ? r2(prevRevenue - prevCosts) : null,
+    units,
+    vendors,
+    daily: Array.from(daily, ([date, spent]) => ({ date, spent: r2(spent) })).sort((a, b) => a.date.localeCompare(b.date)),
+  };
+}
+
+export function likePollingSummary(
+  txs: Transaction[],
+  vendorOf: Map<string, string>,
+  today: string,
+  selectedMonth?: string,
+): LikePollingSummary {
   const rows = txs.filter((t) => t.category === LIKE_POLLING_CATEGORY).sort((a, b) => a.date.localeCompare(b.date));
   const vendors = new Map<string, number>();
   const thisMonth = new Map<string, number>();
@@ -109,6 +204,7 @@ export function likePollingSummary(txs: Transaction[], vendorOf: Map<string, str
     monthOf(t.date.slice(0, 7)).revenue += t.amount;
   }
   const list = Array.from(vendors, ([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total);
+  const activeMonth = selectedMonth ?? today.slice(0, 7);
   return {
     total: list.reduce((s, v) => s + v.total, 0),
     since: rows[0]?.date ?? null,
@@ -120,5 +216,6 @@ export function likePollingSummary(txs: Transaction[], vendorOf: Map<string, str
     months: Array.from(months, ([month, m]) => ({ month, ...m })).sort((a, b) => b.month.localeCompare(a.month)),
     plan: likePollingPlan(rows, vendorOf, today),
     units,
+    monthView: likePollingMonthView(txs, vendorOf, activeMonth, today),
   };
 }

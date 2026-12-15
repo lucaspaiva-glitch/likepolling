@@ -5,6 +5,8 @@ import CsvDropzone from "@/components/CsvDropzone";
 import KpiStrip from "@/components/KpiStrip";
 import CompanyInsightsCard from "@/components/CompanyInsightsCard";
 import LikePollingCard from "@/components/LikePollingCard";
+import MonthBar from "@/components/MonthBar";
+import MonthlyComparisonCard from "@/components/MonthlyComparisonCard";
 import PlaidConnect from "@/components/PlaidConnect";
 import PortfolioChart from "@/components/PortfolioChart";
 import TransactionsTable from "@/components/TransactionsTable";
@@ -13,8 +15,8 @@ import { getDashboardData } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
-export default async function Page() {
-  const data = await getDashboardData();
+export default async function Page({ searchParams }: { searchParams?: { month?: string } }) {
+  const data = await getDashboardData(searchParams?.month);
 
   return (
     <main className="mx-auto max-w-[1680px] space-y-2 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3">
@@ -28,6 +30,7 @@ export default async function Page() {
         <PlaidConnect />
       </header>
       <VaultNav current="/" />
+      <MonthBar month={data.month} />
 
       {!data.configured && (
         <div className="rounded border border-amber-300 bg-amber-500/10 px-3 py-2 text-xs text-amber-700">
@@ -41,32 +44,43 @@ export default async function Page() {
         </div>
       )}
 
-      <KpiStrip kpis={data.kpis} />
+      <KpiStrip kpis={data.kpis} month={data.month} />
 
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
         <div className="order-3 lg:order-1 lg:col-span-3">
           <AllocationChart data={data.allocation} netWorth={data.kpis.netWorth} />
         </div>
         <div className="order-2 lg:col-span-6">
-          <PortfolioChart data={data.portfolioSeries} ready={data.snapshotsReady} />
+          <PortfolioChart
+            data={data.portfolioSeries}
+            monthSlice={data.portfolioMonth}
+            month={data.month}
+            ready={data.snapshotsReady}
+          />
         </div>
         <div className="order-1 lg:order-3 lg:col-span-3">
           <AccountsTable accounts={data.accounts} />
         </div>
       </div>
 
+      <MonthlyComparisonCard
+        rows={data.monthlyComparison}
+        selectedMonth={data.month.selected}
+        currentMonth={data.month.current}
+      />
+
       {/* Side cards span all three rows on desktop so the left column fills beside them. */}
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:grid-rows-[auto_1fr_auto]">
         <div className="lg:col-span-9 lg:col-start-1 lg:row-start-1">
-          <CategoryBreakdown categories={data.categories} />
+          <CategoryBreakdown categories={data.categories} month={data.month} />
         </div>
         <div className="flex flex-col gap-2 lg:col-span-3 lg:col-start-10 lg:row-span-3 lg:row-start-1">
-          <LikePollingCard data={data.likePolling} gemini={data.geminiCredit} />
+          <LikePollingCard data={data.likePolling} gemini={data.geminiCredit} currentMonth={data.month.current} />
           <CompanyInsightsCard data={data.insights} />
         </div>
         <div className="min-w-0 lg:relative lg:col-span-9 lg:col-start-1 lg:row-start-2 lg:min-h-[680px]">
           <div className="lg:absolute lg:inset-0">
-            <TransactionsTable transactions={data.transactions} accounts={data.accounts} />
+            <TransactionsTable transactions={data.transactions} accounts={data.accounts} month={data.month} />
           </div>
         </div>
         <div className="lg:col-span-9 lg:col-start-1 lg:row-start-3">
