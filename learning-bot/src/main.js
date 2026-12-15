@@ -84,17 +84,29 @@ function render(data) {
   $('sources').replaceChildren(...sources.map((source) => {
     const item = element('li');
     const actions = element('div', null, 'row');
-    actions.append(
-      button('Remove', () => {
-        if (!confirm(`Remove “${source.title}” from this bot?`)) return;
-        run('Removing source…', async () => {
-          render(await invoke('delete_source', { id: source.id }));
-          $('chat').replaceChildren();
-          showDrafts([]);
-          return 'Source removed.';
-        });
-      }, 'quiet danger'),
-    );
+    const remove = button('Remove', () => {
+      remove.hidden = true;
+      confirmation.hidden = false;
+      keep.focus();
+    }, 'quiet danger');
+    const confirmation = element('div');
+    confirmation.hidden = true;
+    const choices = element('div', null, 'row');
+    const keep = button('Keep it', () => {
+      confirmation.hidden = true;
+      remove.hidden = false;
+      remove.focus();
+    });
+    choices.append(button('Yes', () => {
+      run('Removing source…', async () => {
+        render(await invoke('delete_source', { id: source.id }));
+        $('chat').replaceChildren();
+        showDrafts([]);
+        return 'Source removed.';
+      });
+    }, 'danger'), keep);
+    confirmation.append(element('p', `Forget “${source.title}”?`), choices);
+    actions.append(remove, confirmation);
     item.append(element('strong', source.title), actions);
     return item;
   }));
