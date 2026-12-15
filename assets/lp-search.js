@@ -46,7 +46,7 @@
     const open = () => box.classList.add('open');
     input.addEventListener('focus', open);
     box.addEventListener('pointerdown', open);
-    if (document.documentElement.classList.contains('lp-subj')) open();
+    if (document.documentElement.classList.contains('lp-subj')) { box.hidden = false; open(); }
   }
 
   const page = document.getElementById('lps-page');
