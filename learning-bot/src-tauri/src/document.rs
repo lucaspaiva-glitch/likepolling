@@ -61,11 +61,7 @@ fn read(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
             for name in workbook.sheet_names() {
                 let sheet = workbook.worksheet_range(&name)?;
                 for (index, row) in sheet.rows().enumerate() {
-                    let line = row
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(" | ");
+                    let line = row.iter().map(cell_text).collect::<Vec<_>>().join(" | ");
                     if row.iter().all(calamine::Data::is_empty) {
                         continue;
                     }
@@ -141,6 +137,41 @@ fn read(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
     }
 }
 
+fn cell_text(cell: &calamine::Data) -> String {
+    let calamine::Data::DateTime(value) = cell else {
+        return cell.to_string();
+    };
+    let serial = value.as_f64();
+    if !serial.is_finite() {
+        return cell.to_string();
+    }
+    if value.is_duration() {
+        let milliseconds = (serial.abs() * 86_400_000.0).round() as u64;
+        let sign = if serial < 0.0 { "-" } else { "" };
+        return format!(
+            "{sign}{:02}:{:02}:{:02}.{:03}",
+            milliseconds / 3_600_000,
+            milliseconds / 60_000 % 60,
+            milliseconds / 1000 % 60,
+            milliseconds % 1000
+        );
+    }
+    let (year, month, day, hour, minute, second, millis) = value.to_ymd_hms_milli();
+    let date = format!("{year:04}-{month:02}-{day:02}");
+    let time = if millis == 0 {
+        format!("{hour:02}:{minute:02}:{second:02}")
+    } else {
+        format!("{hour:02}:{minute:02}:{second:02}.{millis:03}")
+    };
+    if (0.0..1.0).contains(&serial) {
+        time
+    } else if (hour, minute, second, millis) == (0, 0, 0, 0) {
+        date
+    } else {
+        format!("{date} {time}")
+    }
+}
+
 fn xml_text(kind: &str, bytes: &[u8]) -> Result<String> {
     let mut reader = Reader::from_reader(bytes);
     let mut text = String::new();
@@ -198,6 +229,22 @@ mod tests {
     use super::*;
     use std::io::Write;
     use zip::{write::SimpleFileOptions, ZipWriter};
+
+    #[test]
+    fn renders_spreadsheet_dates_times_and_durations() {
+        use calamine::{Data, ExcelDateTime, ExcelDateTimeType::*};
+        for (serial, kind, expected) in [
+            (45943.0, DateTime, "2025-10-13"),
+            (45943.5, DateTime, "2025-10-13 12:00:00"),
+            (0.5, DateTime, "12:00:00"),
+            (1.5, TimeDelta, "36:00:00.000"),
+        ] {
+            assert_eq!(
+                cell_text(&Data::DateTime(ExcelDateTime::new(serial, kind, false))),
+                expected
+            );
+        }
+    }
 
     #[test]
     fn extracts_office_text_and_slide_numbers_without_markup() {
