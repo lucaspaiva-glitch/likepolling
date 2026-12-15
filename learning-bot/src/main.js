@@ -14,7 +14,7 @@ let snapshot;
 let busy = false;
 let tab = 'ask';
 let pinned = false;
-let drafts = [];
+const draftsByFormat = new Map();
 let reactionTimer;
 
 function element(tag, text, className) {
@@ -103,7 +103,7 @@ function render(data) {
       run('Removing source…', async () => {
         render(await invoke('delete_source', { id: source.id }));
         $('chat').replaceChildren();
-        showDrafts([]);
+        clearDrafts();
         return 'Source removed.';
       });
     }, 'danger'), keep);
@@ -248,7 +248,7 @@ $('reset').onclick = () => {
   run('Resetting library…', async () => {
     render(await invoke('reset_library'));
     $('chat').replaceChildren();
-    showDrafts([]);
+    clearDrafts();
     return 'Library reset.';
   });
 };
@@ -275,7 +275,6 @@ $('ask-form').onsubmit = (event) => {
 };
 
 function showDrafts(next) {
-  drafts = next;
   $('drafts').hidden = $('export-draft').hidden = !next.length;
   $('drafts').replaceChildren(...next.map(({ field, answer }, i) => {
     const item = element('div', null, 'turn');
@@ -298,7 +297,18 @@ function showDrafts(next) {
   }));
 }
 
+function clearDrafts() {
+  draftsByFormat.clear();
+  showDrafts([]);
+}
+
+function saveDrafts(format, drafts) {
+  draftsByFormat.set(format, drafts);
+  showDrafts(drafts);
+}
+
 function draftText() {
+  const drafts = draftsByFormat.get($('write-kind').value) || [];
   return drafts.map(({ field, answer }) => [
     field, answer.text, answer.citations.length ? 'Sources' : '',
     ...answer.citations.map((source) => `[${source.label}] ${source.title} · ${source.location}${source.link ? ' · ' + source.link : ''}`),
@@ -309,7 +319,7 @@ $('write-kind').onchange = () => {
   const form = $('write-kind').value === 'form';
   $('pick-form').hidden = !form;
   $('write-label').textContent = form ? 'Fields or questions, one per line' : 'Topic or instructions';
-  showDrafts([]);
+  showDrafts(draftsByFormat.get($('write-kind').value) || []);
 };
 async function readForm(path) {
   $('write-input').value = await invoke('read_form', { path });
@@ -326,12 +336,12 @@ $('write-form').onsubmit = (event) => {
     const format = $('write-kind').value;
     if (!request) return 'Enter a topic or paste your form questions.';
     if (format === 'form') {
-      showDrafts(await invoke('fill_form', { fields: request }));
+      saveDrafts(format, await invoke('fill_form', { fields: request }));
       return 'Check and edit the answers before using them. A question mark means I couldn’t find an answer.';
     }
     const answer = await invoke('draft', { request, format });
     if (!answer.citations.length) return 'I couldn’t find information on that topic in your sources. Teach me something about it and try again.';
-    showDrafts([{ answer }]);
+    saveDrafts(format, [{ answer }]);
     return 'Your draft is ready to review and edit.';
   }, true);
 };

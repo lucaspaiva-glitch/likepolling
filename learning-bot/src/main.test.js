@@ -83,9 +83,17 @@ test('changing Write mode hides the previous draft and its export buttons', asyn
   get('write-form').onsubmit({ preventDefault() {} });
   await new Promise(setImmediate);
   assert.equal(get('drafts').hidden, false);
+  const paper = get('drafts').children[0].children[1];
+  paper.value = 'Edited paper';
+  paper.oninput();
   get('write-kind').value = 'form';
   get('write-kind').onchange();
   assert.equal(get('drafts').hidden, true);
   assert.equal(get('export-draft').hidden, true);
   assert.equal(get('drafts').children.length, 0);
+  get('write-kind').value = 'paper';
+  get('write-kind').onchange();
+  assert.equal(get('drafts').hidden, false);
+  assert.equal(get('export-draft').hidden, false);
+  assert.equal(get('drafts').children[0].children[1].textContent, 'Edited paper');
 });
