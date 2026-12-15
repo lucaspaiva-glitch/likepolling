@@ -306,7 +306,6 @@ export function buildMonthlySummaries(params: {
 
   for (const month of ordered) {
     const b = raw.get(month);
-    const spending = round2(Math.max(0, b?.spending ?? 0));
     const income = round2(b?.income ?? 0);
     const likePollingCosts = round2(b?.lpCosts ?? 0);
     const likePollingRevenue = round2(b?.lpRevenue ?? 0);
@@ -320,6 +319,7 @@ export function buildMonthlySummaries(params: {
         if (rounded > 0) topCategories[k] = rounded;
       }
     }
+    const spending = round2(Object.values(topCategories).reduce((s, v) => s + v, 0));
 
     const row: MonthlySummaryRow = {
       month,
