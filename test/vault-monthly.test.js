@@ -135,3 +135,32 @@ test('Like Polling monthView isolates selected month and compares to previous mo
   assert.equal(novSummary.monthView.prevMonth, null);
   assert.deepEqual(novSummary.monthView.units, { reports: 0, ads: 0 });
 });
+
+test('buildMonthlySummaries matches categoryTotalsForMonth on refunds and skips MoM deltas across gaps', async () => {
+  const m = await loadMonthly();
+  const txs = [
+    { id: '1', account_id: 'a1', date: '2026-08-10', payee: 'Cafe', amount: -100, category: 'Dining', type: 'debit', pending: false },
+    { id: '2', account_id: 'a1', date: '2026-10-05', payee: 'Cafe', amount: -100, category: 'Dining', type: 'debit', pending: false },
+    { id: '3', account_id: 'a1', date: '2026-10-08', payee: 'Store Refund', amount: 40, category: 'Shopping', type: 'credit', pending: false },
+  ];
+  const flows = new Map([
+    ['1', { income: 0, burn: 100 }],
+    ['2', { income: 0, burn: 100 }],
+    ['3', { income: 0, burn: -40 }],
+  ]);
+  const rows = m.buildMonthlySummaries({
+    months: ['2026-10', '2026-08'],
+    todayIso: '2026-12-15',
+    transactions: txs,
+    flows,
+    portfolioSeries: [],
+  });
+  const oct = rows.find((r) => r.month === '2026-10');
+  const octCats = m.categoryTotalsForMonth(txs, '2026-10', flows);
+  const octCatTotal = octCats.reduce((s, c) => s + c.value, 0);
+  assert.equal(oct.spending, octCatTotal);
+  assert.equal(oct.spending, 100);
+  // 2026-09 is missing, so 2026-10 must not compute a MoM delta against 2026-08
+  assert.equal(oct.spendingDelta.previous, null);
+  assert.equal(oct.spendingDelta.diff, null);
+});
