@@ -145,7 +145,7 @@ test('a paid report is saved as a dated snapshot, once per day', async () => {
   assert.equal(saved[0].row.body.countries[0].through_time.at(-2).top_story.title, 'Restricted headline');
   assert.equal(country.coverage_projection.unit, 'articles');
   assert.deepEqual(country.coverage_projection.history.at(-1), { date: '2026-10-01', value: 42 });
-  assert.deepEqual(country.coverage_projection.forecast[0], { date: '2026-11-01', value: 18, low: 12, high: 24 });
+  assert.deepEqual(country.coverage_projection.forecast[0], { date: '2026-11-01', value: 18, low: 6, high: 30 });
 });
 
 test('Gumroad key: first visit picks countries once, then a signed instance reopens them', async () => {

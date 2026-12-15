@@ -148,13 +148,22 @@
     const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
     const peak = points.reduce((m, p, i) => (p.value > points[m].value ? i : m), 0);
     const grid = [0, max / 2, max].map((v) => `<line x1="${LM}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${LM - 6}" y="${y(v) + 4}" text-anchor="end">${short(v)}</text>`).join('');
-    // Monthly charts: a dashed line and label at each new year, and the last month at the right end.
+    const end = points.length - 1;
+    const tickText = (i, label, anchor, kind = '') => `<text class="chart-date ${kind}" x="${x(i)}" y="${H - 8}" text-anchor="${anchor}">${label}</text>`;
     const years = tick === monthShort ? points.map((p, i) => i).filter((i) => i > 0 && points[i].day.slice(5, 7) === '01') : [];
+    const yearLabels = (gap, endGap, kind) => {
+      let prev = -Infinity;
+      return [0, ...years].filter((i) => {
+        if (x(i) - prev < gap || x(end) - x(i) < endGap) return false;
+        prev = x(i);
+        return true;
+      }).map((i) => tickText(i, points[i].day.slice(0, 4), 'start', kind)).join('');
+    };
     const ticks = years.length
-      ? years.map((i) => `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B + 4}" class="g yr"/>${x(points.length - 1) - x(i) >= 75 ? `<text x="${x(i) + 3}" y="${H - 8}" text-anchor="start">${points[i].day.slice(0, 4)}</text>` : ''}`).join('')
-        + (x(years[0]) - LM >= 36 ? `<text x="${LM + 3}" y="${H - 8}" text-anchor="start">${points[0].day.slice(0, 4)}</text>` : '')
-        + `<text x="${x(points.length - 1)}" y="${H - 8}" text-anchor="end">${tick(points[points.length - 1].day)}</text>`
-      : [0, Math.floor((points.length - 1) / 2), points.length - 1].map((i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}">${tick(points[i].day)}</text>`).join('');
+      ? years.map((i) => `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B + 4}" class="g yr"/>`).join('')
+        + yearLabels(36, 75, 'chart-date-wide') + yearLabels(88, 148, 'chart-date-narrow') + tickText(end, tick(points[end].day), 'end')
+      : [0, Math.floor(end / 2), end].filter((i, k, all) => all.indexOf(i) === k)
+        .map((i) => tickText(i, tick(points[i].day), i === 0 ? 'start' : i === end ? 'end' : 'middle')).join('');
     const px = x(peak), anchor = px > W - 120 ? 'end' : px < LM + 80 ? 'start' : 'middle';
     return `<figure class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(what)}">${grid}${ticks}
       <polygon points="${x(0)},${y(0)} ${line} ${x(points.length - 1)},${y(0)}" class="area"/><polyline points="${line}" class="ln"/>
@@ -252,8 +261,8 @@
   }
 
   const monthName = (m) => utc(`${m}-01`, { month: 'long', year: 'numeric' });
-  const monthShort = (d) => utc(d, { month: 'short', year: 'numeric' });
-  const byMonthChart = (pts, label) => (pts && pts.length > 1 ? `<h3>${label}</h3>${lineChart(pts, label, monthShort)}` : '');
+  const monthShort = (d) => utc(d, { month: 'short', year: '2-digit' });
+  const byMonthChart = (pts, label) => (pts && pts.length > 1 ? `<h3>${esc(label)}</h3>${lineChart(pts, label, monthShort)}` : '');
   const SECTIONS = [
     ['Since your last snapshot', 'What changed compared with the previous saved snapshot of this report.', (c) => (c.since_last
       ? (c.since_last.same ? `<p class="take">${L('No change in the top topics since {date}.', { date: dlong(c.since_last.day) })}</p>`
@@ -267,8 +276,8 @@
     ['Holidays coming up', 'National public holidays in the next months. Good dates to plan campaigns around.', (c) => (c.holidays && c.holidays.length
       ? `<ul class="hol">${c.holidays.slice(0, 4).map((h) => `<li><b>${dshort(h.day)}</b><span>${esc(h.local_name)}${h.name && h.name !== h.local_name ? ` <small>${esc(h.name)}</small>` : ''}</span></li>`).join('')}</ul>`
         + `<p class="take">${L('Next holiday in {c}: {h} on {d}.', { c: esc(name(c.country)), h: `<b>${esc(c.holidays[0].local_name)}</b>`, d: dshort(c.holidays[0].day) }).replace(/\.\.$/, '.')}</p>` : ''), 'holidays'],
-    ['Through time', 'Monthly news coverage from the Like Polling archive.', (c) => (c.through_time && c.through_time.length
-      ? `${byMonthChart(c.news_by_month, L('News share per month, since 2017 (100 = busiest month)'))}${newsOneIn(c.news_by_month, esc(name(c.country))) ? `<p class="take">${newsOneIn(c.news_by_month, esc(name(c.country)))}</p>` : ''}<ul class="hol stack">${c.through_time.slice(-6).reverse().map((m) => `<li><b>${monthName(m.month)}</b><span>${[m.searches?.[0] && L('Top search: {x}', { x: esc(m.searches[0].query) }), m.news_articles && L('News articles: {n}', { n: num(m.news_articles) }), m.top_story && L('Top story: {x}', { x: `<a href="${esc(m.top_story.link)}" target="_blank" rel="noopener">${esc((m.top_story.title_tr && m.top_story.title_tr[LANG_ID() === 'en-GB' ? 'en' : LANG_ID()]) || m.top_story.title)}</a>` })].filter(Boolean).map((x) => `<small>${x}</small>`).join('')}</span></li>`).join('')}</ul>`
+    ['Through time', 'Monthly news coverage from the Like Polling archive. On each chart, 100 marks the busiest month.', (c) => (c.through_time && c.through_time.length
+      ? `${byMonthChart(c.news_by_month, L('How often was {s} in the news?', { s: name(c.country) }))}${newsOneIn(c.news_by_month, esc(name(c.country))) ? `<p class="take">${newsOneIn(c.news_by_month, esc(name(c.country)))}</p>` : ''}<ul class="hol stack">${c.through_time.slice(-6).reverse().map((m) => `<li><b>${monthName(m.month)}</b><span>${[m.searches?.[0] && L('Top search: {x}', { x: esc(m.searches[0].query) }), m.news_articles && L('News articles: {n}', { n: num(m.news_articles) }), m.top_story && L('Top story: {x}', { x: `<a href="${esc(m.top_story.link)}" target="_blank" rel="noopener">${esc((m.top_story.title_tr && m.top_story.title_tr[LANG_ID() === 'en-GB' ? 'en' : LANG_ID()]) || m.top_story.title)}</a>` })].filter(Boolean).map((x) => `<small>${x}</small>`).join('')}</span></li>`).join('')}</ul>`
         + `<p class="take">${L('Like Polling has kept a daily record of {c} since {date}. Every new report adds to it.', { c: esc(name(c.country)), date: dlong(STARTED) })}</p>` : '')],
     ['AI builders', "The most-starred new AI project on GitHub each year from a builder in this country.", (c) => (c.ai_builders
       ? `<ul class="hol aip">${c.ai_builders.by_year.map((y) => { if (!y.top) return `<li class="none"><b>${y.year}</b><span>—</span></li>`; const r = y.top, p = r.plain && (r.plain[LANG_ID() === 'en-GB' ? 'en' : LANG_ID()] || r.plain.en); const d = String((p ? p.d : r.description) || '').replace(/:[a-z0-9_+-]+:/g, '').trim(); return `<li><b>${y.year}</b><span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(p ? p.t : r.full_name.split('/')[1])}</a> <em>★ ${short(r.stars)}</em>${d ? `<small>${esc(d)}</small>` : ''}</span></li>`; }).join('')}</ul>`
@@ -323,7 +332,7 @@
   const delta = (p) => (p == null ? '' : `<em class="${p >= 0 ? 'up' : 'down'}">${p >= 0 ? '▲' : '▼'} ${Math.abs(p)}%</em>`);
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 
-  function yearBars(cs, key, fmt) {
+  function yearBars(cs, key, fmt, title) {
     const years = [...new Set(cs.flatMap((c) => (c.gdp || []).filter((g) => g[key] != null).map((g) => g.year)))].sort();
     if (years.length < 2) return '';
     const W = 320, H = 190, LM = 4, R = 4, T = 20, B = 22;
@@ -331,17 +340,17 @@
     const max = Math.max(0, ...vals), min = Math.min(0, ...vals), span = (max - min) || 1;
     const y = (v) => T + ((H - T - B) * (max - v)) / span;
     const gw = (W - LM - R) / years.length, bw = Math.min(20, (gw - 4) / cs.length);
-    const last = years.length - 1;
+    const last = years.length - 1, labelStep = Math.max(2, Math.ceil(42 / gw));
     const bars = years.map((yr, i) => cs.map((c, k) => {
       const g = (c.gdp || []).find((d) => d.year === yr);
       if (!g || g[key] == null) return '';
       const x = LM + i * gw + (gw - bw * cs.length) / 2 + k * bw;
       return `<rect x="${x.toFixed(1)}" y="${Math.min(y(g[key]), y(0)).toFixed(1)}" width="${(bw - 1.5).toFixed(1)}" height="${Math.max(1, Math.abs(y(g[key]) - y(0))).toFixed(1)}" rx="1.5" fill="${COLORS[k]}"/>`
 ;
-    }).join('') + ((last - i) % 2 === 0 ? `<text x="${(LM + i * gw + gw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${yr}</text>` : '')).join('');
+    }).join('') + ((last - i) % labelStep === 0 ? `<text x="${Math.min(W - 17, Math.max(17, LM + i * gw + gw / 2)).toFixed(1)}" y="${H - 6}" text-anchor="middle">${yr}</text>` : '')).join('');
     const yr = years[last];
     const latest = cs.map((c, k) => { const g = (c.gdp || []).find((d) => d.year === yr); return g && g[key] != null ? `<span><i style="background:${COLORS[k]}"></i>${fmt(g[key])}</span>` : ''; }).join('');
-    return `<figure class="chart ybars"><svg viewBox="0 0 ${W} ${H}" role="img"><line x1="${LM}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" class="g"/>${bars}</svg><figcaption>${yr}: ${latest}</figcaption></figure>`;
+    return `<figure class="chart ybars"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}"><line x1="${LM}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" class="g"/>${bars}</svg><figcaption>${yr}: ${latest}</figcaption></figure>`;
   }
 
   function multiChart(lines) {
@@ -434,15 +443,15 @@
     return i < 0 ? html + `<section class="rsec sources">${foot}</section>` : html.slice(0, i) + foot + html.slice(i);
   };
   function projections(series) {
-    const title = L('12-month news coverage projections');
+    const title = L('The next 12 months');
     const figures = series.map(([label, coverage]) => {
-      const caption = coverage?.unit === 'articles' ? label + ' · ' + L('News articles') : label;
-      const chart = coverage && window.LP_COVERAGE_CHART?.(coverage, caption + ' · ' + title, loc());
+      const caption = L(coverage?.unit === 'articles' ? 'How many news articles might mention {s}?' : 'How much of the news might mention {s}?', { s: label });
+      const chart = coverage && window.LP_COVERAGE_CHART?.(coverage, caption, loc());
       return chart ? '<figure class="svc-chart"><figcaption>' + esc(caption) + '</figcaption><div class="svc-plot">' + chart + '</div></figure>' : '';
     }).filter(Boolean);
     return figures.length ? '<section class="rsec"><h2>' + esc(title) + '</h2><p class="svc-legend"><span><i></i> ' + esc(L('Historical coverage')) + '</span><span><i></i> ' +
-      esc(L('12-month projection band')) + '</span></p><div class="svc-grid svc-signals">' + figures.join('') + '</div><p class="svc-note">' +
-      esc(L('Historical coverage projection, not financial advice.')) + ' <a href="https://www.gdeltproject.org/">The GDELT Project</a></p></section>' : '';
+      esc(L('Estimated range')) + '</span></p><div class="svc-grid svc-signals">' + figures.join('') + '</div><p class="svc-note">' +
+      esc(L('The shaded range uses past forecast errors and aims to cover 8 in 10 future monthly values. Actual coverage can fall outside it.')) + ' <a href="https://www.gdeltproject.org/">The GDELT Project</a></p></section>' : '';
   }
 function productsSec(data, title) {
     const p = data.products;
@@ -459,7 +468,7 @@ function releasesSec(data, title) {
     const t = r.types || {};
     const cards = [kcard(num(r.total), L('Releases'), L('all time')), t.Single ? kcard(num(t.Single), L('Singles'), '') : '', t.Album ? kcard(num(t.Album), L('Albums'), '') : '', t.EP ? kcard(num(t.EP), L('EPs'), '') : ''].join('');
     return `<section class="rsec"><h2>${L('Music releases')}</h2><p class="note">${L('Singles, albums and EPs listed on MusicBrainz, the open music database.')}</p>
-      <div class="kpis">${cards}</div><div class="vs n2"><div><h3>${L('Releases per year')}</h3>${yearBars([{ gdp: r.by_year }], 'releases', num)}</div>
+      <div class="kpis">${cards}</div><div class="vs n2"><div><h3>${L('How many releases came out each year?')}</h3>${yearBars([{ gdp: r.by_year }], 'releases', num, L('How many releases came out each year?'))}</div>
       <div><h3>${L('Latest releases')}</h3><ol class="plain">${(r.latest || []).map((x) => `<li><b>${esc(x.title)}</b> <small class="muted">${esc(L(x.type))} · ${/^\d{4}-\d\d-\d\d$/.test(x.date) ? dlong(x.date) : esc(x.date)}</small></li>`).join('')}</ol></div></div></section>`;
   }
   function renderEntity(data) {
@@ -514,8 +523,8 @@ function releasesSec(data, title) {
     const b = data.business;
     const unit = b && Math.max(...b.years.map((y) => Math.abs(y.revenue || 0))) >= 1e9 ? 1e9 : 1e6;
     const money = (v) => (v / unit).toLocaleString(loc(), { maximumFractionDigits: 1 });
-    const bizHeads = unit === 1e9 ? [L('Sales, US$ billions'), L('Profit, US$ billions')] : [L('Sales, US$ millions'), L('Profit, US$ millions')];
-    const bizNote = b ? `${L('Yearly results {s} reports to the US regulator (SEC). Its business year may end in any month.', { s: s.title })}${b.exchange && b.ticker ? ` ${L('Shares trade on {x} as {t}.', { x: b.exchange, t: b.ticker })}` : ''}` : '';
+    const bizHeads = [L('How much did the company sell?'), L('How much profit did the company make?')];
+    const bizNote = b ? `${L('Yearly results {s} reports to the US regulator (SEC). Its business year may end in any month.', { s: s.title })} ${L(unit === 1e9 ? 'Figures in billions of US dollars.' : 'Figures in millions of US dollars.')}${b.exchange && b.ticker ? ` ${L('Shares trade on {x} as {t}.', { x: b.exchange, t: b.ticker })}` : ''}` : '';
     let bizTake = '';
     if (b) {
       const y0 = b.years[0], y1 = b.years[b.years.length - 1];
@@ -526,12 +535,13 @@ function releasesSec(data, title) {
       bizTake = t.join(' ');
     }
     const bizSec = b ? `<section class="rsec"><h2>${L('How the business is doing')}</h2><p class="note">${esc(bizNote)}</p>
-      <div class="vs n2">${[['revenue', bizHeads[0]], ['profit', bizHeads[1]]].map(([k, h]) => { const c = yearBars([{ gdp: b.years }], k, money); return c ? `<div><h3>${h}</h3>${c}</div>` : ''; }).join('')}</div>
+      <div class="vs n2">${[['revenue', bizHeads[0]], ['profit', bizHeads[1]]].map(([k, h]) => { const c = yearBars([{ gdp: b.years }], k, money, h); return c ? `<div><h3>${esc(h)}</h3>${c}</div>` : ''; }).join('')}</div>
       ${bizTake ? `<p class="take">${esc(bizTake)}</p>` : ''}</section>` : '';
     const tt = data.through_time || [];
     const ttPeak = tt.reduce((m, x) => (!m || x.value > m.value ? x : m), null);
-    const timeSec = tt.length > 1 ? `<section class="rsec"><h2>${L('Through time')}</h2><p class="note">${L('How much of the world\'s news mentioned {s} each month, since 2017 (100 = its busiest month).', { s: esc(s.title) })}</p>
-      ${lineChart(tt, L('News share'), monthShort)}<p class="take">${newsOneIn(tt, esc(s.title)) || L('It was most in the news in {m}.', { m: monthName(ttPeak.day.slice(0, 7)) })}</p></section>` : '';
+    const timeTitle = L('How often was {s} in the news?', { s: s.title });
+    const timeSec = tt.length > 1 ? `<section class="rsec"><h2>${esc(timeTitle)}</h2><p class="note">${L('How much of the world\'s news mentioned {s} each month, since 2017 (100 = its busiest month).', { s: esc(s.title) })}</p>
+      ${lineChart(tt, timeTitle, monthShort)}<p class="take">${newsOneIn(tt, esc(s.title)) || L('It was most in the news in {m}.', { m: monthName(ttPeak.day.slice(0, 7)) })}</p></section>` : '';
     const yt = data.youtube_yearly || [];
     const ytLast = yt.filter((y) => y.year < new Date().getUTCFullYear()).pop();
     const ytSec = yt.length ? `<section class="rsec"><h2>${L('Views per video on YouTube')}</h2><p class="note">${L('Average views per video on the official YouTube channel, by the year each video was posted. Views are counted as of today, so recent years can look lower.')}</p>
@@ -567,10 +577,10 @@ function releasesSec(data, title) {
       const [hi, lo] = pp[0].per_person >= pp[1].per_person ? [0, 1] : [1, 0];
       take.push(L('GDP per person in {a} is {x}× that of {b}.', { a: name(cs[hi].country), x: times(pp[hi].per_person, pp[lo].per_person), b: name(cs[lo].country) }));
     }
-    const charts = [[L('GDP per person, US$'), 'per_person', (v) => num(v)], [L('Growth after inflation'), 'growth_pct', (v) => `${v.toLocaleString(loc())}%`]]
-      .map(([h, k, f]) => { const c = yearBars(cs, k, f); return c ? `<div><h3>${h}</h3>${c}</div>` : ''; }).join('');
+    const charts = [[L('How much does the economy produce per person?'), 'per_person', (v) => 'US$' + num(v)], [L('How fast did the economy grow?'), 'growth_pct', (v) => `${v.toLocaleString(loc())}%`]]
+      .map(([h, k, f]) => { const c = yearBars(cs, k, f, h); return c ? `<div><h3>${esc(h)}</h3>${c}</div>` : ''; }).join('');
     const legend = cs.length > 1 ? `<ul class="legend">${cs.map((c, k) => `<li><i style="background:${COLORS[k]}"></i>${esc(name(c.country))}</li>`).join('')}</ul>` : '';
-    return { take: take.join(' '), html: `<section class="rsec"><h2>${L('The economy')}</h2><p class="note">${L('Yearly figures from the World Bank. The newest year is usually last year.')}</p>
+    return { take: take.join(' '), html: `<section class="rsec"><h2>${L('The economy')}</h2><p class="note">${L('Yearly figures from the World Bank. Output per person is in US dollars. Growth is adjusted for price changes.')}</p>
       <div class="vs n2">${charts}</div>${legend}<p class="take">${esc(take.join(' '))}</p>${partnersOf(cs)}</section>` };
   }
 

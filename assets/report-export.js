@@ -69,8 +69,8 @@
       const yc = (head, k, fmt, scale = 1) => ({ head, kind: 'bar', labels: years.map(String), fmt,
         series: cs.map((c, i) => { const m = new Map((c.gdp || []).map((g) => [g.year, g[k]])); return { name: names[i], values: years.map((y) => (m.get(y) == null ? 0 : Math.round((m.get(y) / scale) * 10) / 10)) }; }) });
       const at = slides.findIndex((sl) => sl.title === L('Ideas to copy'));
-      slides.splice(at >= 0 ? at : slides.length, 0, { type: 'charts', title: L('The economy'), note: L('Yearly figures from the World Bank. The newest year is usually last year.'),
-        charts: [yc(L('GDP per person, US$'), 'per_person'), yc(L('Growth after inflation'), 'growth_pct', 'pct1')], take: x.econTake || '' });
+      slides.splice(at >= 0 ? at : slides.length, 0, { type: 'charts', title: L('The economy'), note: L('Yearly figures from the World Bank. Output per person is in US dollars. Growth is adjusted for price changes.'),
+        charts: [yc(L('How much does the economy produce per person?'), 'per_person'), yc(L('How fast did the economy grow?'), 'growth_pct', 'pct1')], take: x.econTake || '' });
     }
     slides.push({ type: 'text', title: L('How to read the numbers'), terms: x.glossary, foot: x.sources });
     return { slides, title: names.join(' vs '), file: `${cs.map((c) => c.country.toLowerCase()).join('-')}-report` };
@@ -93,7 +93,7 @@
       take: L('{s} has {n} products listed on Open Food Facts, most of them sold in {c}.', { s: title, n: `${num(pr.products)}${pr.more ? '+' : ''}`, c: name(pr.countries[0].code) }) });
     const r = data.releases;
     if (r && r.by_year.length) slides.push({ type: 'charts', title: L('Music releases'), note: L('Singles, albums and EPs listed on MusicBrainz, the open music database.'),
-      charts: [{ head: L('Releases per year'), kind: 'bar', labels: r.by_year.map((y) => String(y.year)), series: [{ name: L('Releases'), values: r.by_year.map((y) => y.releases) }] }],
+      charts: [{ head: L('How many releases came out each year?'), kind: 'bar', labels: r.by_year.map((y) => String(y.year)), series: [{ name: L('Releases'), values: r.by_year.map((y) => y.releases) }] }],
       take: L('Latest: {t} ({d}).', { t: r.latest[0].title, d: r.latest[0].date }) });
   }
 

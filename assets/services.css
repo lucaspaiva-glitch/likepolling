@@ -10,6 +10,7 @@
 .svc-chart svg { display: block; width: 100%; margin-top: 6px; overflow: visible; }
 .svc-plot { color: #59545a; }
 .svc-plot text { font: 10px Inter, system-ui, sans-serif; fill: #59545a; }
+.svc-plot .svc-date { font-size: 12px; }
 .svc-gridline { stroke: #e7e2e2; fill: none; }
 .svc-history-line, .svc-forecast-line, .svc-macro-BR, .svc-macro-PT { fill: none; stroke: #9b0010; stroke-width: 1.8; stroke-linejoin: round; }
 .svc-forecast-line { stroke-dasharray: 3 2; }

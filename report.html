@@ -50,6 +50,7 @@
     .kviz .kcols i.hi { background: #b0000e; }
     .chart { margin: 0; }
     .chart svg { width: 100%; height: auto; display: block; font: 11px Inter, system-ui, sans-serif; fill: #6b6b6b; }
+    .chart-date-narrow { display: none; }
     .chart .g { stroke: #ececec; }
     .chart .yr { stroke: #cfcfcf; stroke-dasharray: 3 3; }
     .hol { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
@@ -182,6 +183,10 @@
     @media (max-width: 600px) { .rhead, .rsec { padding: 34px 18px 40px; border-radius: 14px; } .rsec::before, .rsec::after { left: 18px; } .rhead h1 { font-size: 32px; } .rsec h2 { font-size: 22px; } }
     @media screen and (max-width: 600px) {
       html.embed main { padding-left: 0; padding-right: 0; }
+      .chart-date { font-size: 23px; }
+      .chart-date-narrow { display: inline; }
+      .chart-date-wide { display: none; }
+      .ybars svg text { font-size: 13px; }
       #report { overflow-wrap: break-word; }
       .ehead { flex-direction: column; align-items: flex-start; }
       .ehead > div, .col, .tight { min-width: 0; max-width: 100%; }

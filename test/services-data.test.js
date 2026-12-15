@@ -27,13 +27,28 @@ function setup({ missing = false } = {}) {
   };
 }
 
-test('the seasonal baseline projects 12 calendar months and keeps min/max bounds', () => {
+test('the seasonal forecast projects 12 months with bounds from past seasonal errors', () => {
   const history = historyOf(rows.slice(0, 36).reverse());
   const forecast = projection(history);
   assert.equal(forecast.length, 12);
-  assert.deepEqual(forecast[0], { date: '2026-01-01', value: 5, low: 2, high: 8 });
+  assert.deepEqual(forecast[0], { date: '2026-01-01', value: 5, low: 0.5, high: 9.5 });
   assert.equal(forecast.at(-1).date, '2026-12-01');
   assert.deepEqual(projection(history.filter((p) => p.date !== '2025-02-01')), []);
+});
+
+test('the band works with two seasons and respects the units of the series', () => {
+  const series = (values) => values.flatMap((value, year) => Array.from({ length: 12 }, (_, month) =>
+    ({ date: monthDate((2023 + year) * 12 + month), value })));
+  assert.deepEqual(projection(series([70, 100]))[0], { date: '2025-01-01', value: 85, low: 55, high: 100 });
+  assert.deepEqual(projection(series([70, 120]), { max: Infinity })[0], { date: '2025-01-01', value: 95, low: 45, high: 145 });
+  assert.deepEqual(projection(series([0, 0, 0]))[0], { date: '2026-01-01', value: 0, low: 0, high: 0 });
+});
+
+test('a single past spike does not set the band width', () => {
+  const history = Array.from({ length: 24 }, (_, i) => ({
+    date: monthDate(2023 * 12 + i), value: i < 12 ? 10 : i === 12 ? 50 : 12,
+  }));
+  assert.deepEqual(projection(history)[0], { date: '2025-01-01', value: 30, low: 28, high: 32 });
 });
 
 test('services preview uses complete months, with seasonal coverage and annual WDI series', async () => {
