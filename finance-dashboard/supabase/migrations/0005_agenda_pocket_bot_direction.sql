@@ -72,6 +72,13 @@ where not exists (
   select 1 from public.agenda_items
   where agenda_items.label = items.label
     and agenda_items.done_at is null
+)
+and (
+  items.recurring
+  or not exists (
+    select 1 from public.agenda_items
+    where agenda_items.label = items.label
+  )
 );
 
 -- If an earlier migration had already renamed an open recurring row to one of
