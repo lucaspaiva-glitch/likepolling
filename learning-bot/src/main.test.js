@@ -12,6 +12,7 @@ function node(tag, textContent = '') {
   return {
     tag, textContent, hidden: false, children: [], dataset: {}, value: '',
     classList: { add() {}, remove() {}, toggle() {} },
+    style: { setProperty() {} },
     setAttribute() {}, scrollIntoView() {}, focus() {},
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; },
@@ -222,4 +223,24 @@ test('a native orb drag does not start voice', async () => {
   await orb.onclick({ detail: 1 });
   assert.equal(drags, 1);
   assert.equal(voiceStarts, 0);
+});
+
+test('the expanded window stays in the work area when neither side fits', async () => {
+  let position = { x: 224, y: 80 };
+  let finish;
+  const layout = new Promise((resolve) => { finish = resolve; });
+  const get = await mount({
+    currentMonitor: async () => ({ scaleFactor: 1, workArea: { position: { x: 0, y: 0 }, size: { width: 640, height: 480 } } }),
+    PhysicalPosition: class { constructor(x, y) { Object.assign(this, { x, y }); } },
+    LogicalSize: class { constructor(width, height) { Object.assign(this, { width, height }); } },
+    getCurrentWindow: () => ({
+      innerPosition: async () => position,
+      async setPosition(next) { position = next; },
+      async setSize(size) { finish({ ...position, ...size }); },
+    }),
+  });
+  get('orb').onpointerenter();
+  const { x, y, width, height } = await layout;
+  assert.ok(x >= 0 && x + width <= 640);
+  assert.ok(y >= 0 && y + height <= 480);
 });

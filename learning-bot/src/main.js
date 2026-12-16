@@ -115,10 +115,15 @@ function fitWindow() {
     const scale = monitor?.scaleFactor ?? 1;
     const anchor = { x: position.x + offset.x, y: position.y + offset.y };
     const area = monitor?.workArea;
-    const left = expanded && area && anchor.x + width * scale > area.position.x + area.size.width
-      && anchor.x - (width - 192) * scale >= area.position.x;
+    const right = area ? area.position.x + area.size.width : 0;
+    const left = expanded && area && anchor.x + width * scale > right
+      && anchor.x + 192 * scale - right > area.position.x - anchor.x;
+    const preferredX = anchor.x - (left ? (width - 192) * scale : 0);
+    const x = expanded && area
+      ? Math.max(area.position.x, Math.min(preferredX, right - width * scale))
+      : preferredX;
     const next = {
-      x: left ? Math.round((width - 192) * scale) : 0,
+      x: Math.round(anchor.x - x),
       y: expanded && area ? Math.round(Math.max(0, Math.min(anchor.y - area.position.y,
         anchor.y + height * scale - area.position.y - area.size.height))) : 0,
     };
