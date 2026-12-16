@@ -14,6 +14,8 @@ const shell = $('shell');
 const orb = $('orb');
 const menu = $('menu');
 const answer = $('answer');
+const orbWindowSize = 176;
+const panelWidth = 310;
 const idle = 'Tap to talk · Drop files to teach me';
 const nameKey = 'learning-bot-name';
 const introKey = 'pocket-bot-introduced';
@@ -109,16 +111,16 @@ function fitWindow() {
   windowLayout = windowLayout.then(async () => {
     const window = getCurrentWindow();
     const expanded = !menu.hidden || !answer.hidden;
-    const width = expanded ? 502 : 192;
-    const height = expanded ? 424 : 192;
+    const width = expanded ? orbWindowSize + panelWidth : orbWindowSize;
+    const height = expanded ? 424 : orbWindowSize;
     const [position, monitor] = await Promise.all([window.innerPosition(), currentMonitor()]);
     const scale = monitor?.scaleFactor ?? 1;
     const anchor = { x: position.x + offset.x, y: position.y + offset.y };
     const area = monitor?.workArea;
     const right = area ? area.position.x + area.size.width : 0;
     const left = expanded && area && anchor.x + width * scale > right
-      && anchor.x + 192 * scale - right > area.position.x - anchor.x;
-    const preferredX = anchor.x - (left ? (width - 192) * scale : 0);
+      && anchor.x + orbWindowSize * scale - right > area.position.x - anchor.x;
+    const preferredX = anchor.x - (left ? panelWidth * scale : 0);
     const x = expanded && area
       ? Math.max(area.position.x, Math.min(preferredX, right - width * scale))
       : preferredX;

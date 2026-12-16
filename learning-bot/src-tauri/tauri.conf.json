@@ -13,8 +13,8 @@
     "windows": [{
       "label": "pet",
       "title": "Like Polling + Pocket Bot",
-      "width": 192,
-      "height": 192,
+      "width": 176,
+      "height": 176,
       "resizable": false,
       "dragDropEnabled": true,
       "transparent": true,

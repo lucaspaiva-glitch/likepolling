@@ -249,11 +249,13 @@ test('moving the pointer away does not hide the menu while the question input ha
   assert.equal(menu.hidden, true);
 });
 
-test('the expanded window stays in the work area when neither side fits', async () => {
+test('the expanded window stays in the work area when neither side fits and shrinks when the menu closes', async () => {
   let position = { x: 224, y: 80 };
   let finish;
-  const layout = new Promise((resolve) => { finish = resolve; });
+  let layout = new Promise((resolve) => { finish = resolve; });
+  let close;
   const get = await mount({
+    setTimeout(callback) { close = callback; return 1; },
     currentMonitor: async () => ({ scaleFactor: 1, workArea: { position: { x: 0, y: 0 }, size: { width: 640, height: 480 } } }),
     PhysicalPosition: class { constructor(x, y) { Object.assign(this, { x, y }); } },
     LogicalSize: class { constructor(width, height) { Object.assign(this, { width, height }); } },
@@ -267,4 +269,8 @@ test('the expanded window stays in the work area when neither side fits', async 
   const { x, y, width, height } = await layout;
   assert.ok(x >= 0 && x + width <= 640);
   assert.ok(y >= 0 && y + height <= 480);
+  layout = new Promise((resolve) => { finish = resolve; });
+  get('orb').onpointerleave();
+  close();
+  assert.deepEqual(await layout, { x: 224, y: 80, width: 176, height: 176 });
 });

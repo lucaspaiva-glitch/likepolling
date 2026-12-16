@@ -8,13 +8,13 @@ button,select,input{border:1px solid #783344;border-radius:9px;background:#2b101
 button:hover,select:hover{border-color:#ef849a}
 button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:3px}
 button:disabled{opacity:.5;cursor:default}
-#shell{--orb-top:0px;display:grid;grid-template-columns:192px 310px;align-items:start;pointer-events:none}
-#shell.panels-left{grid-template-columns:310px 192px}
+#shell{--orb-top:0px;display:grid;grid-template-columns:176px 310px;align-items:start;pointer-events:none}
+#shell.panels-left{grid-template-columns:310px 176px}
 .stage{margin-top:var(--orb-top)}
 .panels-left .stage{grid-column:2;grid-row:1}
 .panels-left .panels{grid-column:1;grid-row:1}
 .icon{line-height:1;width:37px;height:30px;padding:0;display:inline-grid;place-items:center;font-size:21px;background:#2d111c;border-color:#673142}
-.orb-space{position:relative;display:grid;place-items:center;height:192px;isolation:isolate}
+.orb-space{position:relative;display:grid;place-items:center;height:176px;isolation:isolate}
 #orb{width:140px;aspect-ratio:1;position:relative;border-radius:50%;border:1px solid #ae415b;padding:0;overflow:hidden;background:radial-gradient(circle at 31% 18%,#a82f4c,#60162e 47%,#230b17 81%,#10060d 100%);box-shadow:inset -11px -13px 22px #08030acc,inset 2px 2px 8px #f66a8590,0 0 18px #a5144b66,0 9px 16px #0007;animation:float 4s ease-in-out infinite;z-index:2;pointer-events:auto;touch-action:none}
 #orb:hover{border-color:#f495a8}
 .hull,.trench,.eye{display:block;position:absolute}
