@@ -11,6 +11,7 @@ where label in (
   'Week 2, project 2 — security and Shorts',
   'Every 1st and 15th, check paid reports',
   'Every year, prepare the tax pack',
+  'Jan–Apr 1: prepare the tax pack',
   'Every Monday, send the weekly report',
   'Dec 16–20: Like Polling + Pocket Bot focus',
   'From Dec 21: security and Shorts',
