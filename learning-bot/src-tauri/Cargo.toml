@@ -25,3 +25,6 @@ plist = "1"
 quick-xml = "0.42"
 rtf-parser = { version = "0.5", default-features = false }
 zip = { version = "9.1", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi"] }

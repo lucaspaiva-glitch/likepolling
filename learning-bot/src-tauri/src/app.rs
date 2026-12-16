@@ -392,6 +392,47 @@ fn toggle(app: &tauri::AppHandle) {
     }
 }
 
+#[tauri::command]
+fn shape_orb_window(
+    window: tauri::WebviewWindow,
+    orb: [i32; 4],
+    panels: Vec<[i32; 4]>,
+) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Graphics::Gdi::{
+            CombineRgn, CreateEllipticRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn, RGN_OR,
+        };
+        let handle = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        let scale = window.scale_factor().map_err(|e| e.to_string())?;
+        let physical = move |px: i32| (f64::from(px) * scale).round() as i32;
+        window
+            .run_on_main_thread(move || unsafe {
+                let [left, top, right, bottom] = orb.map(physical);
+                let region = CreateEllipticRgn(left, top, right, bottom);
+                if region.is_null() {
+                    return;
+                }
+                for panel in panels {
+                    let [left, top, right, bottom] = panel.map(physical);
+                    let diameter = physical(38);
+                    let shape = CreateRoundRectRgn(left, top, right, bottom, diameter, diameter);
+                    if !shape.is_null() {
+                        CombineRgn(region, region, shape, RGN_OR);
+                        DeleteObject(shape);
+                    }
+                }
+                if SetWindowRgn(handle as _, region, 1) == 0 {
+                    DeleteObject(region);
+                }
+            })
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    let _ = (window, orb, panels);
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -465,6 +506,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            shape_orb_window,
             status,
             picker_directory,
             crate::voice::prepare_voice,

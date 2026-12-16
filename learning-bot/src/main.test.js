@@ -11,7 +11,7 @@ const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8')
 function node(tag, textContent = '') {
   return {
     tag, textContent, hidden: false, children: [], dataset: {}, value: '',
-    classList: { add() {}, remove() {}, toggle() {} },
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     style: { setProperty() {} },
     setAttribute() {}, scrollIntoView() {}, focus() {}, matches: () => false, contains: () => false,
     append(...children) { this.children.push(...children); },
@@ -285,4 +285,28 @@ test('the window stacks the menu without moving the orb when neither side fits, 
   get('orb').onpointerleave();
   close();
   assert.deepEqual(await layout, { x: 224, y: 80, width: 176, height: 176 });
+});
+
+test('the native hit region leaves idle margins and menu gaps outside the interactive window', async () => {
+  const regions = [];
+  let frame;
+  let resized;
+  const get = await mount({
+    ResizeObserver: class { constructor(callback) { resized = callback; } observe() {} },
+    requestAnimationFrame(callback) { frame = callback; },
+    cancelAnimationFrame() {},
+    invoke: async (command, args) => {
+      if (command === 'shape_orb_window') regions.push(args);
+      return data;
+    },
+  });
+  get('orb').getBoundingClientRect = () => ({ left: 18, top: 18, right: 158, bottom: 158 });
+  get('shell').dataset.state = 'idle';
+  get('menu').getBoundingClientRect = () => ({ left: 188, top: 12, right: 474, bottom: 310 });
+  frame();
+  assert.equal(JSON.stringify(regions[0]), '{"orb":[18,18,158,158],"panels":[]}');
+  get('orb').onpointerenter();
+  resized();
+  frame();
+  assert.equal(JSON.stringify(regions[1]), '{"orb":[18,18,158,158],"panels":[[188,12,474,310]]}');
 });

@@ -29,6 +29,7 @@ let dragStart;
 let dragged = false;
 let windowLayout = Promise.resolve();
 let offset = { x: 0, y: 0 };
+let syncWindowShape = () => {};
 let introduced = false;
 const drops = [];
 
@@ -54,6 +55,7 @@ function setState(state) {
   const active = ['listening', 'speaking', 'starting'].includes(state);
   $('orb').setAttribute('aria-pressed', active);
   $('orb').setAttribute('aria-label', active ? 'Stop voice' : 'Tap to talk');
+  syncWindowShape();
 }
 
 const speech = voice(invoke, setState, (level) => shell.style.setProperty('--meter', level));
@@ -165,6 +167,7 @@ function fitWindow() {
       offset = next;
     }
     await window.setSize(new LogicalSize(width, height));
+    syncWindowShape();
   }).catch(() => {});
 }
 
@@ -271,8 +274,12 @@ function react() {
   shell.classList.remove('gulp');
   void shell.offsetWidth;
   shell.classList.add('gulp');
+  syncWindowShape();
   clearTimeout(reactionTimer);
-  reactionTimer = setTimeout(() => shell.classList.remove('gulp'), 950);
+  reactionTimer = setTimeout(() => {
+    shell.classList.remove('gulp');
+    syncWindowShape();
+  }, 950);
   gulp();
 }
 
@@ -433,9 +440,30 @@ orb.onclick = async (event) => {
 mountSections($('section-picker'), $('section-content'), invoke, isTauri());
 
 if (isTauri()) {
+  if (typeof ResizeObserver !== 'undefined') {
+    let frame;
+    syncWindowShape = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const bounds = (element) => {
+          const { left, top, right, bottom } = element.getBoundingClientRect();
+          return [Math.floor(left), Math.floor(top), Math.ceil(right), Math.ceil(bottom)];
+        };
+        const effect = shell.classList.contains('receiving') || shell.classList.contains('gulp') || shell.dataset.state !== 'idle';
+        invoke('shape_orb_window', {
+          orb: bounds(effect ? orb.parentElement : orb),
+          panels: [menu, answer].filter(panel => !panel.hidden).map(bounds),
+        }).catch(() => {});
+      });
+    };
+    const observer = new ResizeObserver(syncWindowShape);
+    [menu, answer].forEach(panel => observer.observe(panel));
+    syncWindowShape();
+  }
   try {
     await getCurrentWebview().onDragDropEvent(({ payload }) => {
       shell.classList.toggle('receiving', payload.type === 'enter' || payload.type === 'over');
+      syncWindowShape();
       if (payload.type === 'drop') enqueue(payload.paths);
     });
   } catch {

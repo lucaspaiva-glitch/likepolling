@@ -15,6 +15,7 @@ fn main() {
         "live_section",
         "open_link",
         "open_sample",
+        "shape_orb_window",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))
         .expect("couldn’t build Pocket Bot capabilities");
