@@ -23,13 +23,18 @@ const data = { ready: true, library: { level: 2, sources: [{ id: 7, title: 'Biol
 async function mount(overrides = {}) {
   const nodes = new Map();
   const get = (id) => {
-    if (!nodes.has(id)) nodes.set(id, node(id));
+    if (!nodes.has(id)) {
+      const element = node(id);
+      element.hidden = ['menu', 'answer'].includes(id);
+      nodes.set(id, element);
+    }
     return nodes.get(id);
   };
   await runInNewContext(`(async () => { ${source} })()`, {
     defaultName, nameError, parseName, describeBot, introduction, TextEncoder,
     localStorage: { getItem: (key) => key === 'pocket-bot-introduced' ? 'yes' : defaultName },
     isTauri: () => true, voice: () => ({ stop() {} }), mountSections: () => {},
+    clearTimeout, setTimeout,
     document: { getElementById: get, createElement: node, querySelectorAll: () => [] },
     listen: async () => {}, getCurrentWebview: () => ({ onDragDropEvent: async () => {} }),
     invoke: async () => data,
@@ -69,10 +74,8 @@ test('pin is suspended during a file chooser and restored after it fails', async
     invoke: async (command) => command === 'picker_directory' ? 'C:\\Users\\Lucas\\Desktop' : data,
     open: async ({ defaultPath }) => { calls.push(defaultPath); throw new Error('Could not open'); },
   });
-  await get('pin').onclick();
   await get('import').onclick();
-  assert.deepEqual(calls, [true, false, 'C:\\Users\\Lucas\\Desktop', true]);
-  assert.equal(get('pin').textContent, 'Pinned');
+  assert.deepEqual(calls, [false, 'C:\\Users\\Lucas\\Desktop', true]);
 });
 
 test('native file drop reads every path and gives one spoken summary', async () => {
@@ -102,6 +105,8 @@ test('native file drop reads every path and gives one spoken summary', async () 
   assert.match(spoken[0], /unlocked copy with selectable text/);
   assert.match(spoken[0], /What do you wanna know about these files\?$/);
   assert.equal(get('notice').textContent, spoken[0]);
+  assert.equal(get('answer-text').textContent, spoken[0]);
+  assert.equal(get('answer').hidden, false);
 });
 
 test('first launch shows and speaks the named bot’s onboarding only once', async () => {
@@ -115,12 +120,13 @@ test('first launch shows and speaks the named bot’s onboarding only once', asy
     invoke: async () => ({ ready: false, library: { level: 1, sources: [] } }),
   };
   const get = await mount(options);
-  assert.equal(get('bubble').hidden, false);
+  assert.equal(get('answer').hidden, false);
+  assert.equal(get('menu').hidden, true);
   const intro = get('answer-text').textContent;
   assert.deepEqual(spoken, [intro]);
   assert.match(intro, /Lara, your Like Polling \+ Pocket Bot/);
   assert.match(intro, /learn only from files you give me, answer with citations, and open Like Polling sections/);
-  assert.match(intro, /1\. Drop files on me\.\n2\. Tap me to talk\. Tap again to stop\.\n3\. Open the bubble to type or pick a section\./);
+  assert.match(intro, /1\. Drop files on me\.\n2\. Tap me to talk\. Tap again to stop\.\n3\. Hover over me to type or pick a section\./);
   const reopened = await mount(options);
   assert.equal(spoken.length, 1);
   await reopened('orb').onclick();
@@ -175,4 +181,45 @@ test('native window hide cancels a recording without submitting a question', asy
   onHide();
   await recording;
   assert.deepEqual(calls, ['status']);
+});
+
+test('hover opens only controls and crossing to the menu cancels its close delay', async () => {
+  let close;
+  let voiceStarts = 0;
+  const get = await mount({
+    setTimeout(callback) { close = callback; return 1; },
+    clearTimeout() { close = undefined; },
+    voice: () => ({ stop() {}, async listen() { voiceStarts++; } }),
+  });
+  const orb = get('orb');
+  const menu = get('menu');
+  assert.equal(menu.hidden, true);
+  orb.onpointerenter();
+  assert.equal(menu.hidden, false);
+  assert.equal(get('answer').hidden, true);
+  orb.onpointerleave();
+  assert.equal(typeof close, 'function');
+  menu.onpointerenter();
+  assert.equal(close, undefined);
+  await orb.onclick();
+  assert.equal(voiceStarts, 1);
+  menu.onpointerleave();
+  close();
+  assert.equal(menu.hidden, true);
+});
+
+test('a native orb drag does not start voice', async () => {
+  let drags = 0;
+  let voiceStarts = 0;
+  const get = await mount({
+    getCurrentWindow: () => ({ async startDragging() { drags++; } }),
+    voice: () => ({ stop() {}, async listen() { voiceStarts++; } }),
+  });
+  const orb = get('orb');
+  orb.setPointerCapture = orb.releasePointerCapture = () => {};
+  orb.onpointerdown({ button: 0, screenX: 12, screenY: 12 });
+  orb.onpointermove({ buttons: 1, screenX: 21, screenY: 12 });
+  await orb.onclick({ detail: 1 });
+  assert.equal(drags, 1);
+  assert.equal(voiceStarts, 0);
 });

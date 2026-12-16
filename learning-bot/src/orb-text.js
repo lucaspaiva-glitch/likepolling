@@ -7,7 +7,7 @@ export function introduction(name) {
     '',
     '1. Drop files on me.',
     '2. Tap me to talk. Tap again to stop.',
-    '3. Open the bubble to type or pick a section.',
+    '3. Hover over me to type or pick a section.',
   ].join('\n');
 }
 

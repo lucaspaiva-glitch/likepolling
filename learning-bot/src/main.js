@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
+import { currentMonitor, getCurrentWindow, LogicalSize, PhysicalPosition } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
 import { defaultName, nameError, parseName } from './pet-name.js';
@@ -11,14 +11,22 @@ import './style.css';
 
 const $ = (id) => document.getElementById(id);
 const shell = $('shell');
+const orb = $('orb');
+const menu = $('menu');
+const answer = $('answer');
 const idle = 'Tap to talk · Drop files to teach me';
 const nameKey = 'learning-bot-name';
 const introKey = 'pocket-bot-introduced';
 let petName = parseName(localStorage.getItem(nameKey) || '') || defaultName;
 let snapshot;
 let busy = false;
-let pinned = false;
+let pinned = true;
 let reactionTimer;
+let menuTimer;
+let dragStart;
+let dragged = false;
+let windowLayout = Promise.resolve();
+let offset = { x: 0, y: 0 };
 let introduced = false;
 const drops = [];
 
@@ -68,7 +76,7 @@ function render(data) {
     });
     confirmation.append(element('p', `Forget “${source.title}”?`), button('Yes', () => run(async () => {
       render(await invoke('delete_source', { id: source.id }));
-      $('answer').hidden = true;
+      showPanel(answer, false);
       notice('Source removed.');
     })), keep);
     item.append(element('strong', source.title), remove, confirmation);
@@ -96,17 +104,89 @@ function setName(name) {
   $('name').value = petName;
 }
 
-function toggleBubble(open) {
-  $('bubble').hidden = !open;
-  $('bubble-toggle').setAttribute('aria-expanded', open);
-  if (isTauri()) {
-    getCurrentWindow().setSize(new LogicalSize(open ? 642 : 355, 405)).catch(() => {});
-  }
+function fitWindow() {
+  if (!isTauri()) return;
+  windowLayout = windowLayout.then(async () => {
+    const window = getCurrentWindow();
+    const expanded = !menu.hidden || !answer.hidden;
+    const width = expanded ? 502 : 192;
+    const height = expanded ? 424 : 192;
+    const [position, monitor] = await Promise.all([window.innerPosition(), currentMonitor()]);
+    const scale = monitor?.scaleFactor ?? 1;
+    const anchor = { x: position.x + offset.x, y: position.y + offset.y };
+    const area = monitor?.workArea;
+    const left = expanded && area && anchor.x + width * scale > area.position.x + area.size.width
+      && anchor.x - (width - 192) * scale >= area.position.x;
+    const next = {
+      x: left ? Math.round((width - 192) * scale) : 0,
+      y: expanded && area ? Math.round(Math.max(0, Math.min(anchor.y - area.position.y,
+        anchor.y + height * scale - area.position.y - area.size.height))) : 0,
+    };
+    shell.classList.toggle('panels-left', !!left);
+    shell.classList.toggle('panels-bottom', next.y > 0);
+    shell.style.setProperty('--orb-top', `${next.y / scale}px`);
+    if (next.x !== offset.x || next.y !== offset.y) {
+      await window.setPosition(new PhysicalPosition(anchor.x - next.x, anchor.y - next.y));
+      offset = next;
+    }
+    await window.setSize(new LogicalSize(width, height));
+  }).catch(() => {});
+}
+
+function showPanel(panel, open) {
+  if (panel.hidden === !open) return;
+  panel.hidden = !open;
+  if (panel === menu) orb.setAttribute('aria-expanded', open);
+  fitWindow();
+}
+
+function cancelMenuClose() {
+  clearTimeout(menuTimer);
+}
+
+function scheduleMenuClose() {
+  cancelMenuClose();
+  if (!menu.hidden) menuTimer = setTimeout(() => showPanel(menu, false), 220);
 }
 
 setName(petName);
-$('bubble-toggle').onclick = () => toggleBubble($('bubble').hidden);
-$('close-bubble').onclick = () => toggleBubble(false);
+orb.onpointerenter = () => {
+  cancelMenuClose();
+  if (!dragStart) showPanel(menu, true);
+};
+orb.onpointerleave = menu.onpointerleave = scheduleMenuClose;
+menu.onpointerenter = cancelMenuClose;
+menu.onfocusin = cancelMenuClose;
+orb.onkeydown = (event) => {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    cancelMenuClose();
+    showPanel(menu, true);
+    $('question').focus();
+  }
+};
+menu.onkeydown = (event) => {
+  if (event.key === 'Escape') {
+    showPanel(menu, false);
+    orb.focus();
+  }
+};
+orb.onpointerdown = (event) => {
+  if (event.button !== 0 || !isTauri()) return;
+  dragged = false;
+  dragStart = { x: event.screenX, y: event.screenY };
+  orb.setPointerCapture(event.pointerId);
+};
+orb.onpointerup = orb.onpointercancel = () => { dragStart = undefined; };
+orb.onpointermove = (event) => {
+  if (!dragStart || !event.buttons || Math.hypot(event.screenX - dragStart.x, event.screenY - dragStart.y) < 5) return;
+  dragStart = undefined;
+  dragged = true;
+  showPanel(menu, false);
+  orb.releasePointerCapture(event.pointerId);
+  getCurrentWindow().startDragging().catch(() => {});
+};
+$('close-bubble').onclick = () => showPanel(answer, false);
 $('name').oninput = () => { $('name-error').hidden = true; };
 $('name-form').onsubmit = (event) => {
   event.preventDefault();
@@ -127,6 +207,7 @@ $('pin').onclick = () => run(async () => {
 });
 $('hide').onclick = () => {
   speech.stop();
+  showPanel(menu, false);
   if (isTauri()) getCurrentWindow().hide().catch(() => {});
 };
 
@@ -171,6 +252,7 @@ function drainDrops() {
       }
       const summary = dropSummary(results);
       notice(summary);
+      showReply(summary);
       await say(summary);
     });
   }
@@ -210,8 +292,7 @@ function showReply(text, citations = []) {
     if (citation.link) details.append(element('p', citation.link));
     return details;
   }));
-  $('answer').hidden = false;
-  toggleBubble(true);
+  showPanel(answer, true);
 }
 
 async function introduce(aloud) {
@@ -244,6 +325,7 @@ function ask(question, aloud) {
     if (!snapshot?.library.sources.length) {
       const message = 'Drop a file first, then ask me about it.';
       notice(message);
+      showReply(message);
       if (aloud) await say(message);
       return;
     }
@@ -276,7 +358,11 @@ $('copy').onclick = async () => {
     notice('Select the answer text to copy it.');
   }
 };
-$('orb').onclick = async () => {
+orb.onclick = async (event) => {
+  if (dragged && event?.detail) {
+    dragged = false;
+    return;
+  }
   if (speech.active) {
     speech.finishOrStop();
     notice();
@@ -294,7 +380,7 @@ $('orb').onclick = async () => {
     else if ($('notice').textContent.startsWith('Listening')) notice('I didn’t catch that. Tap to try again.');
   } catch {
     notice('Voice isn’t ready right now. You can type quietly.');
-    toggleBubble(true);
+    showPanel(menu, true);
     $('question').focus();
   }
 };
@@ -311,7 +397,10 @@ if (isTauri()) {
     notice('Drag and drop isn’t available. Use + to pick files.');
   }
   await run(async () => {
-    await listen('pocket-hide', () => speech.stop());
+    await listen('pocket-hide', () => {
+      speech.stop();
+      showPanel(menu, false);
+    });
     render(await invoke('status'));
     await listen('brain-progress', ({ payload }) => notice(payload));
     await listen('quit-busy', () => notice('Let me finish this job before quitting.'));
