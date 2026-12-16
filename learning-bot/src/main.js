@@ -197,6 +197,11 @@ menu.onfocusin = cancelMenuClose;
 menu.onfocusout = (event) => {
   if (!menu.contains(event.relatedTarget) && !menu.matches(':hover') && !orb.matches(':hover')) scheduleMenuClose();
 };
+function dismissMenuOnBlur() {
+  cancelMenuClose();
+  showPanel(menu, false);
+}
+window.addEventListener('blur', dismissMenuOnBlur);
 orb.onkeydown = (event) => {
   if (event.key === 'ArrowDown') {
     event.preventDefault();

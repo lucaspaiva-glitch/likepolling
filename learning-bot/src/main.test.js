@@ -36,6 +36,7 @@ async function mount({ document: documentOverrides, ...overrides } = {}) {
     localStorage: { getItem: (key) => key === 'pocket-bot-introduced' ? 'yes' : defaultName },
     isTauri: () => true, voice: () => ({ stop() {} }), mountSections: () => {},
     clearTimeout, setTimeout,
+    window: { addEventListener() {} },
     document: Object.defineProperties(
       { getElementById: get, createElement: node, querySelectorAll: () => [] },
       Object.getOwnPropertyDescriptors(documentOverrides ?? {}),
@@ -231,8 +232,10 @@ test('a native orb drag does not start voice', async () => {
 test('moving the pointer away does not hide the menu while the question input has focus', async () => {
   let close;
   let focused;
+  let blur;
   const get = await mount({
     document: { get activeElement() { return focused; } },
+    window: { addEventListener(type, callback) { if (type === 'blur') blur = callback; } },
     setTimeout(callback) { close = callback; return 1; },
     clearTimeout() { close = undefined; },
   });
@@ -246,6 +249,10 @@ test('moving the pointer away does not hide the menu while the question input ha
   focused = get('orb');
   menu.onfocusout({ relatedTarget: focused });
   close();
+  assert.equal(menu.hidden, true);
+  get('orb').onpointerenter();
+  focused = get('question');
+  blur();
   assert.equal(menu.hidden, true);
 });
 
