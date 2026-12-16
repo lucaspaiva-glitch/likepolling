@@ -202,3 +202,279 @@ test('a hidden YouTube pause neither mutes nor removes the preview', () => {
     assert.deepEqual(player.messages, []);
   }
 });
+
+function multiTrackRig(mouse) {
+  function makeNode(tag = 'div') {
+    const attrs = new Map(), classes = new Set(), listeners = new Map(), children = [];
+    const el = {
+      tagName: tag.toUpperCase(),
+      dataset: {},
+      style: {},
+      textContent: '',
+      innerHTML: '',
+      isConnected: true,
+      parentElement: null,
+      parentNode: null,
+      children,
+      get firstChild() { return children[0] || null; },
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        contains: (c) => classes.has(c),
+        toggle: (c, force) => {
+          const on = force == null ? !classes.has(c) : Boolean(force);
+          if (on) classes.add(c); else classes.delete(c);
+          return on;
+        },
+      },
+      get className() { return [...classes].join(' '); },
+      set className(v) { classes.clear(); String(v).split(/\s+/).filter(Boolean).forEach((c) => classes.add(c)); },
+      getAttribute: (name) => attrs.get(name),
+      setAttribute: (name, value) => attrs.set(name, String(value)),
+      addEventListener: (event, listener) => listeners.set(event, listener),
+      dispatch: (event, data) => listeners.get(event)?.(data),
+      append(...nodes) { for (const n of nodes) { children.push(n); n.parentNode = n.parentElement = el; } },
+      appendChild(n) { children.push(n); n.parentNode = n.parentElement = el; return n; },
+      contains(n) { return n === el || children.includes(n); },
+      remove() { this.isConnected = false; },
+      scrollIntoView() {},
+      getBoundingClientRect: () => ({ left: 10, top: 100, right: 210, bottom: 220, width: 200, height: 120 }),
+      getClientRects: () => [1],
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+    };
+    return el;
+  }
+
+  const commands = [], timers = [], frames = [], iframes = [];
+  const winEvents = new Map(), docEvents = new Map();
+  const body = makeNode('body');
+  const head = makeNode('head');
+  const section = makeNode('section');
+  section.tagName = 'SECTION';
+
+  function makeTrack(id, title, inViewport = true) {
+    const card = makeNode('a');
+    const titleEl = makeNode('span');
+    titleEl.className = 'ymu-ctt';
+    titleEl.textContent = title;
+    const thumb = makeNode('span');
+    thumb.className = 'ymu-cth';
+    thumb.parentElement = card;
+    const img = { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, after(...nodes) { nodes.forEach((n) => { thumb.children.push(n); n.parentNode = thumb; }); } };
+    card.querySelector = (sel) => sel.includes('ymu-ctt') ? titleEl : null;
+    thumb.closest = (sel) => sel === 'section' ? section : sel.includes('a') ? card : null;
+    thumb.getBoundingClientRect = () => inViewport
+      ? { left: 10, top: 100, right: 310, bottom: 300, width: 300, height: 200 }
+      : { left: 10, top: -400, right: 310, bottom: -200, width: 300, height: 200 };
+    thumb.setInView = (v) => { inViewport = v; };
+    thumb.querySelector = (sel) => {
+      if (sel === 'img') return img;
+      if (sel === '.lp-prev') return thumb.children.find((c) => c.tagName === 'IFRAME' && c.isConnected) || null;
+      if (sel === '.lp-snd[aria-pressed="true"]') {
+        const pvc = thumb.children.find((c) => c.classList.contains('lp-pvc') && c.isConnected);
+        const snd = pvc?.children?.[0];
+        return snd?.getAttribute('aria-pressed') === 'true' ? snd : null;
+      }
+      return null;
+    };
+    thumb.querySelectorAll = () => thumb.children.filter((c) => c.isConnected);
+    return thumb;
+  }
+
+  const tracks = [
+    makeTrack('track000001', 'First Song Title'),
+    makeTrack('track000002', 'Second Song Title'),
+    makeTrack('track000003', 'Third Song Title'),
+  ];
+  section.querySelectorAll = () => tracks;
+
+  let npNode = null;
+  let holdNode = null;
+  let spanCount = 0;
+
+  const document = {
+    hidden: false,
+    body,
+    head,
+    createElement(tag) {
+      const n = makeNode(tag);
+      if (tag === 'iframe') {
+        n.contentWindow = {
+          postMessage(raw) {
+            const msg = JSON.parse(raw);
+            if (msg.func) commands.push({ iframe: n, func: msg.func, args: msg.args || [] });
+          },
+        };
+        iframes.push(n);
+      }
+      if (tag === 'span') {
+        spanCount++;
+        const prevSet = Object.getOwnPropertyDescriptor(n, 'innerHTML');
+        Object.defineProperty(n, 'innerHTML', {
+          get() { return prevSet?.get ? prevSet.get.call(this) : this._html || ''; },
+          set(v) {
+            this._html = v;
+            if (String(v).includes('lp-snd')) {
+              const snd = makeNode('button'); snd.className = 'lp-snd';
+              const cc = makeNode('button'); cc.className = 'lp-cc';
+              n.children.length = 0; n.children.push(snd, cc);
+            }
+          },
+        });
+      }
+      if (tag === 'div') {
+        const slot = makeNode('span'); slot.className = 'lp-np-slot';
+        slot.getBoundingClientRect = () => ({ left: 10, top: 790, right: 66, bottom: 822, width: 56, height: 32 });
+        const slotImg = makeNode('img');
+        const titleEl = makeNode('span'); titleEl.className = 'lp-np-title';
+        const prevBtn = makeNode('button'); prevBtn.className = 'lp-np-prev';
+        const playBtn = makeNode('button'); playBtn.className = 'lp-np-play';
+        const nextBtn = makeNode('button'); nextBtn.className = 'lp-np-next';
+        const sndBtn = makeNode('button'); sndBtn.className = 'lp-np-snd';
+        n.querySelector = (sel) => {
+          if (sel === '.lp-np-slot') return slot;
+          if (sel === '.lp-np-slot img' || sel === 'img') return slotImg;
+          if (sel === '.lp-np-title') return titleEl;
+          if (sel === '.lp-np-prev') return prevBtn;
+          if (sel === '.lp-np-play') return playBtn;
+          if (sel === '.lp-np-next') return nextBtn;
+          if (sel === '.lp-np-snd') return sndBtn;
+          return null;
+        };
+        n._parts = { slot, slotImg, titleEl, prevBtn, playBtn, nextBtn, sndBtn };
+        npNode = n;
+      }
+      return n;
+    },
+    querySelectorAll: () => [],
+    addEventListener: (event, listener) => docEvents.set(event, listener),
+  };
+  const origAppend = body.appendChild.bind(body);
+  body.appendChild = (n) => {
+    if (n.classList.contains('lp-hold')) holdNode = n;
+    return origAppend(n);
+  };
+
+  class IntersectionObserver {
+    observe() {}
+    disconnect() {}
+  }
+  const window = { IntersectionObserver };
+  vm.runInNewContext(asset('video-thumbs.js'), {
+    window, document, IntersectionObserver,
+    innerWidth: mouse ? 1350 : 390,
+    innerHeight: mouse ? 900 : 844,
+    navigator: {},
+    location: { origin: 'https://www.likepolling.com' },
+    getComputedStyle: () => ({ left: '0px', top: '0px', width: '100%', height: '100%', borderRadius: '8px', overflowX: 'visible' }),
+    MutationObserver: class { observe() {} },
+    matchMedia: (q) => ({ matches: mouse && q.includes('hover: hover') }),
+    addEventListener: (e, fn) => winEvents.set(e, fn),
+    removeEventListener: (e) => winEvents.delete(e),
+    setTimeout: (fn) => (timers.push(fn), timers.length),
+    clearTimeout() {},
+    setInterval() { return 1; },
+    clearInterval() {},
+    requestAnimationFrame: (fn) => (frames.push(fn), frames.length),
+  });
+
+  const notify = (iframe, info) => winEvents.get('message')({ source: iframe.contentWindow, data: JSON.stringify({ info }) });
+  const clickBar = (btn) => npNode.dispatch('click', {
+    preventDefault() {},
+    stopPropagation() {},
+    target: { closest: (sel) => sel === 'button' ? btn : null },
+  });
+
+  return {
+    window, document, body, section, tracks, iframes, commands,
+    get np() { return npNode; },
+    get hold() { return holdNode; },
+    notify, clickBar,
+    hover(target) { docEvents.get('mouseover')?.({ target: { closest: () => target } }); },
+    scroll() { winEvents.get('scroll')?.(); while (frames.length) frames.shift()(); },
+  };
+}
+
+test('desktop hover lock ignores stray thumbnail hovers while unmuted and supports bar controls', () => {
+  const rig = multiTrackRig(true);
+  assert.equal(rig.window.lpPlaySection(rig.section), true);
+  assert.equal(rig.iframes.length, 1);
+  assert.equal(rig.np.classList.contains('on'), true);
+  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
+
+  // Hovering another thumbnail while unmuted must NOT hijack playback.
+  rig.hover(rig.tracks[1]);
+  assert.equal(rig.iframes.length, 1);
+  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
+
+  // Pause / Resume buttons send pauseVideo / playVideo and keep the player alive on state 2.
+  rig.commands.length = 0;
+  rig.clickBar(rig.np._parts.playBtn);
+  assert.equal(rig.np.classList.contains('paused'), true);
+  assert.equal(rig.commands.at(-1).func, 'pauseVideo');
+  rig.notify(rig.iframes[0], { playerState: 2 });
+  assert.equal(rig.iframes[0].isConnected, true);
+
+  rig.clickBar(rig.np._parts.playBtn);
+  assert.equal(rig.np.classList.contains('paused'), false);
+  assert.equal(rig.commands.at(-1).func, 'playVideo');
+
+  // Next / Prev buttons intentionally advance and go back in ranking order.
+  rig.clickBar(rig.np._parts.nextBtn);
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  rig.clickBar(rig.np._parts.prevBtn);
+  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
+});
+
+test('touch mini player keeps single visible iframe across scroll and auto-advances via loadVideoById', () => {
+  const rig = multiTrackRig(false);
+  assert.equal(rig.window.lpPlaySection(rig.section), true);
+  assert.equal(rig.iframes.length, 1);
+  const firstIframe = rig.iframes[0];
+  assert.equal(rig.np.classList.contains('lp-np-touch'), true);
+  assert.equal(rig.np.classList.contains('on'), true);
+  assert.equal(rig.body.classList.contains('lp-np-pad'), true);
+  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
+
+  // Scroll away to World News: same iframe stays connected and docks visibly into the mini bar slot.
+  rig.tracks.forEach((t) => t.setInView(false));
+  rig.scroll();
+  assert.equal(rig.iframes.length, 1);
+  assert.equal(firstIframe.isConnected, true);
+  assert.equal(rig.hold.classList.contains('docked'), true);
+  assert.equal(rig.hold.style.width, '56px');
+  assert.equal(rig.hold.style.height, '32px');
+
+  // Song #1 finishes while unmuted: auto-advances to track #2 via loadVideoById on the SAME iframe.
+  rig.commands.length = 0;
+  rig.notify(firstIframe, { playerState: 1, muted: false });
+  rig.notify(firstIframe, { playerState: 0 });
+  assert.equal(rig.iframes.length, 1, 'must reuse single iframe without recreating');
+  assert.equal(firstIframe.isConnected, true);
+  assert.ok(rig.commands.some((c) => c.iframe === firstIframe && c.func === 'loadVideoById' && c.args[0] === 'track000002'));
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+
+  // Next button skips to track #3 on the same iframe.
+  rig.commands.length = 0;
+  rig.clickBar(rig.np._parts.nextBtn);
+  assert.equal(rig.iframes.length, 1);
+  assert.ok(rig.commands.some((c) => c.iframe === firstIframe && c.func === 'loadVideoById' && c.args[0] === 'track000003'));
+  assert.equal(rig.np._parts.titleEl.textContent, 'Third Song Title');
+
+  // Mute stops playback and clears bottom padding.
+  rig.clickBar(rig.np._parts.sndBtn);
+  assert.equal(rig.np.classList.contains('on'), false);
+  assert.equal(rig.body.classList.contains('lp-np-pad'), false);
+});
+
+test('Music Index widget renders a localized Play button wired to lpPlaySection', () => {
+  const widget = asset('music-chart-widget.js');
+  const i18n = asset('i18n.js');
+  assert.match(widget, /class="ymu-play"[^>]*>.*<span>Play<\/span><\/button>/);
+  assert.match(widget, /window\.lpPlaySection\?\.\(mount\)/);
+  assert.match(i18n, /"Play":\s*\[/);
+  assert.match(i18n, /"Pause":\s*\[/);
+  assert.match(i18n, /"Resume":\s*\[/);
+});
