@@ -13,7 +13,7 @@ function node(tag, textContent = '') {
     tag, textContent, hidden: false, children: [], dataset: {}, value: '',
     classList: { add() {}, remove() {}, toggle() {} },
     style: { setProperty() {} },
-    setAttribute() {}, scrollIntoView() {}, focus() {},
+    setAttribute() {}, scrollIntoView() {}, focus() {}, matches: () => false, contains: () => false,
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; },
   };
@@ -21,7 +21,7 @@ function node(tag, textContent = '') {
 
 const data = { ready: true, library: { level: 2, sources: [{ id: 7, title: 'Biology' }] } };
 
-async function mount(overrides = {}) {
+async function mount({ document: documentOverrides, ...overrides } = {}) {
   const nodes = new Map();
   const get = (id) => {
     if (!nodes.has(id)) {
@@ -36,7 +36,10 @@ async function mount(overrides = {}) {
     localStorage: { getItem: (key) => key === 'pocket-bot-introduced' ? 'yes' : defaultName },
     isTauri: () => true, voice: () => ({ stop() {} }), mountSections: () => {},
     clearTimeout, setTimeout,
-    document: { getElementById: get, createElement: node, querySelectorAll: () => [] },
+    document: Object.defineProperties(
+      { getElementById: get, createElement: node, querySelectorAll: () => [] },
+      Object.getOwnPropertyDescriptors(documentOverrides ?? {}),
+    ),
     listen: async () => {}, getCurrentWebview: () => ({ onDragDropEvent: async () => {} }),
     invoke: async () => data,
     ...overrides,
@@ -223,6 +226,27 @@ test('a native orb drag does not start voice', async () => {
   await orb.onclick({ detail: 1 });
   assert.equal(drags, 1);
   assert.equal(voiceStarts, 0);
+});
+
+test('moving the pointer away does not hide the menu while the question input has focus', async () => {
+  let close;
+  let focused;
+  const get = await mount({
+    document: { get activeElement() { return focused; } },
+    setTimeout(callback) { close = callback; return 1; },
+    clearTimeout() { close = undefined; },
+  });
+  const menu = get('menu');
+  menu.contains = (element) => element === get('question');
+  get('orb').onpointerenter();
+  focused = get('question');
+  menu.onpointerleave();
+  close();
+  assert.equal(menu.hidden, false);
+  focused = get('orb');
+  menu.onfocusout({ relatedTarget: focused });
+  close();
+  assert.equal(menu.hidden, true);
 });
 
 test('the expanded window stays in the work area when neither side fits', async () => {

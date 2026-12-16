@@ -151,7 +151,9 @@ function cancelMenuClose() {
 
 function scheduleMenuClose() {
   cancelMenuClose();
-  if (!menu.hidden) menuTimer = setTimeout(() => showPanel(menu, false), 220);
+  if (!menu.hidden) menuTimer = setTimeout(() => {
+    if (!menu.contains(document.activeElement)) showPanel(menu, false);
+  }, 220);
 }
 
 setName(petName);
@@ -162,6 +164,9 @@ orb.onpointerenter = () => {
 orb.onpointerleave = menu.onpointerleave = scheduleMenuClose;
 menu.onpointerenter = cancelMenuClose;
 menu.onfocusin = cancelMenuClose;
+menu.onfocusout = (event) => {
+  if (!menu.contains(event.relatedTarget) && !menu.matches(':hover') && !orb.matches(':hover')) scheduleMenuClose();
+};
 orb.onkeydown = (event) => {
   if (event.key === 'ArrowDown') {
     event.preventDefault();
