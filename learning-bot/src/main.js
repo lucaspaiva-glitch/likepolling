@@ -111,27 +111,55 @@ function fitWindow() {
   windowLayout = windowLayout.then(async () => {
     const window = getCurrentWindow();
     const expanded = !menu.hidden || !answer.hidden;
-    const width = expanded ? orbWindowSize + panelWidth : orbWindowSize;
-    const height = expanded ? 424 : orbWindowSize;
     const [position, monitor] = await Promise.all([window.innerPosition(), currentMonitor()]);
     const scale = monitor?.scaleFactor ?? 1;
     const anchor = { x: position.x + offset.x, y: position.y + offset.y };
     const area = monitor?.workArea;
-    const right = area ? area.position.x + area.size.width : 0;
-    const left = expanded && area && anchor.x + width * scale > right
-      && anchor.x + orbWindowSize * scale - right > area.position.x - anchor.x;
-    const preferredX = anchor.x - (left ? panelWidth * scale : 0);
-    const x = expanded && area
-      ? Math.max(area.position.x, Math.min(preferredX, right - width * scale))
-      : preferredX;
+    let width = expanded ? orbWindowSize + panelWidth : orbWindowSize;
+    let height = expanded ? 424 : orbWindowSize;
+    let x = anchor.x;
+    let y = anchor.y;
+    let panelX = orbWindowSize;
+    let panelY = 0;
+    let menuWidth = panelWidth;
+    let panelHeight = height;
+    if (expanded && area) {
+      const { x: minX, y: minY } = area.position;
+      const right = minX + area.size.width;
+      const bottom = minY + area.size.height;
+      const orbPixels = Math.round(orbWindowSize * scale);
+      const panelPixels = Math.round(panelWidth * scale);
+      if (anchor.x + width * scale <= right || anchor.x - panelPixels >= minX) {
+        if (anchor.x + width * scale > right) {
+          x -= panelPixels;
+          panelX = 0;
+        }
+        height = Math.min(height, Math.floor(area.size.height / scale));
+        panelHeight = height;
+        y = Math.max(minY, Math.min(anchor.y, bottom - Math.ceil(height * scale)));
+      } else {
+        const above = anchor.y - minY;
+        const below = bottom - anchor.y - orbPixels;
+        const useAbove = below < 424 * scale && above > below;
+        panelHeight = Math.max(0, Math.min(424, Math.floor((useAbove ? above : below) / scale)));
+        menuWidth = Math.min(panelWidth, Math.floor(area.size.width / scale));
+        width = Math.max(orbWindowSize, menuWidth);
+        height = orbWindowSize + panelHeight;
+        x = Math.max(minX, Math.min(anchor.x, right - Math.ceil(width * scale)));
+        panelX = 0;
+        panelY = useAbove ? 0 : orbWindowSize;
+        if (useAbove) y -= Math.round(panelHeight * scale);
+      }
+    }
     const next = {
       x: Math.round(anchor.x - x),
-      y: expanded && area ? Math.round(Math.max(0, Math.min(anchor.y - area.position.y,
-        anchor.y + height * scale - area.position.y - area.size.height))) : 0,
+      y: Math.round(anchor.y - y),
     };
-    shell.classList.toggle('panels-left', !!left);
-    shell.classList.toggle('panels-bottom', next.y > 0);
-    shell.style.setProperty('--orb-top', `${next.y / scale}px`);
+    shell.classList.toggle('panels-bottom', panelY === 0 && next.y / scale > 0 && height === panelHeight);
+    for (const [key, value] of Object.entries({
+      'orb-left': next.x / scale, 'orb-top': next.y / scale,
+      'panel-left': panelX, 'panel-top': panelY, 'panel-width': menuWidth, 'panel-height': panelHeight,
+    })) shell.style.setProperty(`--${key}`, `${value}px`);
     if (next.x !== offset.x || next.y !== offset.y) {
       await window.setPosition(new PhysicalPosition(anchor.x - next.x, anchor.y - next.y));
       offset = next;

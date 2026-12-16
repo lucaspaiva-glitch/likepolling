@@ -8,11 +8,8 @@ button,select,input{border:1px solid #783344;border-radius:9px;background:#2b101
 button:hover,select:hover{border-color:#ef849a}
 button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:3px}
 button:disabled{opacity:.5;cursor:default}
-#shell{--orb-top:0px;display:grid;grid-template-columns:176px 310px;align-items:start;pointer-events:none}
-#shell.panels-left{grid-template-columns:310px 176px}
-.stage{margin-top:var(--orb-top)}
-.panels-left .stage{grid-column:2;grid-row:1}
-.panels-left .panels{grid-column:1;grid-row:1}
+#shell{position:relative;pointer-events:none}
+.stage{position:absolute;left:var(--orb-left,0px);top:var(--orb-top,0px);width:176px}
 .icon{line-height:1;width:37px;height:30px;padding:0;display:inline-grid;place-items:center;font-size:21px;background:#2d111c;border-color:#673142}
 .orb-space{position:relative;display:grid;place-items:center;height:176px;isolation:isolate}
 #orb{width:140px;aspect-ratio:1;position:relative;border-radius:50%;border:1px solid #ae415b;padding:0;overflow:hidden;background:radial-gradient(circle at 31% 18%,#a82f4c,#60162e 47%,#230b17 81%,#10060d 100%);box-shadow:inset -11px -13px 22px #08030acc,inset 2px 2px 8px #f66a8590,0 0 18px #a5144b66,0 9px 16px #0007;animation:float 4s ease-in-out infinite;z-index:2;pointer-events:auto;touch-action:none}
@@ -32,7 +29,7 @@ button:disabled{opacity:.5;cursor:default}
 #level{font-size:9px;letter-spacing:.08em;border:1px solid #8b3854;border-radius:20px;color:#ffe5ed;background:#3b1425;padding:4px 7px;white-space:nowrap}
 #notice{max-height:5.6em;overflow:auto;margin:0 0 12px;color:#f3c9d3;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
 .tools{display:flex;gap:8px;justify-content:center}
-.panels{display:flex;flex-direction:column;gap:8px;padding:12px;height:424px}
+.panels{position:absolute;left:var(--panel-left,176px);top:var(--panel-top,0px);display:flex;flex-direction:column;gap:8px;padding:12px;width:var(--panel-width,310px);height:var(--panel-height,424px)}
 .panels-bottom .panels{justify-content:end}
 .panels:not(:has(.glass:not([hidden]))){display:none}
 .glass{min-width:0;background:linear-gradient(135deg,#351821bd,#160d15cf 72%);backdrop-filter:blur(16px) saturate(.9);border:1px solid #ac5267;border-radius:19px;padding:14px;overflow:auto;box-shadow:0 8px 19px #0008,inset 0 1px #ffffff19;overflow-wrap:anywhere;font-size:13px;pointer-events:auto}

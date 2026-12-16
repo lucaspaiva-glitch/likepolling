@@ -249,7 +249,7 @@ test('moving the pointer away does not hide the menu while the question input ha
   assert.equal(menu.hidden, true);
 });
 
-test('the expanded window stays in the work area when neither side fits and shrinks when the menu closes', async () => {
+test('the window stacks the menu without moving the orb when neither side fits, then shrinks', async () => {
   let position = { x: 224, y: 80 };
   let finish;
   let layout = new Promise((resolve) => { finish = resolve; });
@@ -265,10 +265,15 @@ test('the expanded window stays in the work area when neither side fits and shri
       async setSize(size) { finish({ ...position, ...size }); },
     }),
   });
+  const styles = {};
+  get('shell').style.setProperty = (key, value) => { styles[key] = parseFloat(value); };
   get('orb').onpointerenter();
   const { x, y, width, height } = await layout;
   assert.ok(x >= 0 && x + width <= 640);
   assert.ok(y >= 0 && y + height <= 480);
+  assert.equal(x + styles['--orb-left'], 224);
+  assert.equal(y + styles['--orb-top'], 80);
+  assert.equal(styles['--panel-top'], 176);
   layout = new Promise((resolve) => { finish = resolve; });
   get('orb').onpointerleave();
   close();
