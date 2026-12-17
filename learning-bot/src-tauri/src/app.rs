@@ -28,6 +28,7 @@ struct Local {
 #[derive(Serialize)]
 struct Snapshot {
     ready: bool,
+    runtimes_bundled: bool,
     local_brain: bool,
     library: Status,
     message: Option<String>,
@@ -74,6 +75,7 @@ async fn job<T: Send + 'static>(
 fn snapshot(brain: &Brain, library: &Library) -> Result<Snapshot> {
     Ok(Snapshot {
         ready: brain.ready(),
+        runtimes_bundled: brain.has_runtimes(),
         local_brain: true,
         library: library.status()?,
         message: None,

@@ -47,7 +47,7 @@ impl Brain {
             .join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
     }
 
-    fn has_runtimes(&self) -> bool {
+    pub fn has_runtimes(&self) -> bool {
         [
             "llama-cli",
             "llama-embedding",

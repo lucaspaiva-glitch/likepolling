@@ -227,7 +227,7 @@ function renderSnapshot(snap) {
   const fileCount = lib.sources?.length ?? 0;
   $('level').textContent = `PROTOTYPE 4 · ${plural(fileCount, 'file').toUpperCase()}`;
   $('source-count-badge').textContent = fileCount ? `(${fileCount})` : '';
-  $('download').hidden = !!snap.ready;
+  $('download').hidden = !!snap.ready || !snap.runtimes_bundled;
 
   // Render folder tree (Stage 2)
   folderTreeEl.textContent = '';
