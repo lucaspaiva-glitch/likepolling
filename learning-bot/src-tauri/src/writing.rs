@@ -514,13 +514,15 @@ mod tests {
 
     #[test]
     fn preserves_decimal_figures_in_generated_bullets() {
-        let citations = vec![Citation {
-            label: "1".into(),
-            title: "macro.txt".into(),
-            location: "Line 1".into(),
-            excerpt: "Brazil GDP grew 2.29% in 2025. Target margin is 14.5% in Q4.".into(),
-        }];
-        let out = build_output("Brazil Macro", "txt", citations).unwrap();
+        let mut library = Library::open(std::path::Path::new(":memory:")).unwrap();
+        let brain = Brain {
+            root: "unavailable".into(),
+            runtimes: "unavailable".into(),
+        };
+        let body = b"Brazil GDP grew 2.29% in 2025. Target margin is 14.5% in Q4.";
+        let chunks = crate::source::parse("txt", body).unwrap();
+        library.add(&brain, "macro.txt", None, body, &chunks).unwrap();
+        let out = build_output(&library, &brain, "Brazil Macro", "txt").unwrap();
         let text = String::from_utf8(out.bytes).unwrap();
         assert!(text.contains("Brazil GDP grew 2.29% in 2025."), "{text}");
         assert!(text.contains("Target margin is 14.5% in Q4."), "{text}");
