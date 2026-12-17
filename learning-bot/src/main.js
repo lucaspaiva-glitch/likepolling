@@ -302,7 +302,7 @@ function renderAnswer(ans) {
     const card = document.createElement('div');
     card.className = 'cite-card';
     const title = document.createElement('strong');
-    title.textContent = `[${c.index ?? c.number ?? 1}] ${c.title} · ${c.location}`;
+    title.textContent = `[${c.label ?? c.index ?? c.number ?? 1}] ${c.title} · ${c.location}`;
     const excerpt = document.createElement('span');
     excerpt.textContent = c.excerpt;
     card.append(title, excerpt);
