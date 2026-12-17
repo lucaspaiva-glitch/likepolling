@@ -740,6 +740,9 @@ async function boot() {
   } catch {
     // ignore
   }
+  document.querySelector('details.settings')?.addEventListener('toggle', () => {
+    requestAnimationFrame(() => syncWindowShape());
+  });
   await syncWindowShape();
 }
 
