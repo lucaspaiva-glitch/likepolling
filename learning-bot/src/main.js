@@ -256,10 +256,11 @@ function renderSnapshot(snap) {
   }
 
   // Undo button visibility (Stage 3)
-  undoDiskBtn.hidden = !lib.latest_export;
-  if (lib.latest_export) {
-    undoDiskBtn.dataset.exportId = String(lib.latest_export.id);
-    undoDiskBtn.textContent = `Undo export (${lib.latest_export.file_count})`;
+  const lastExport = lib.last_export || lib.latest_export;
+  undoDiskBtn.hidden = !lastExport;
+  if (lastExport) {
+    undoDiskBtn.dataset.exportId = String(lastExport.id);
+    undoDiskBtn.textContent = `Undo export (${lastExport.file_count})`;
   }
 
   // Source list in settings
