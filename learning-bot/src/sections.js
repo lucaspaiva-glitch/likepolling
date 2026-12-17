@@ -260,6 +260,16 @@ export function mountSections({ picker, content, invoke, onResize, onNotice }) {
     const records = extractRecordArray(payload);
     if (records && records.length) {
       addKpi(kpis, 'Records', String(records.length));
+      if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+        let added = 0;
+        for (const [k, v] of Object.entries(payload)) {
+          if (added >= 2) break;
+          if (v !== null && v !== undefined && typeof v !== 'object' && String(v).trim()) {
+            addKpi(kpis, k.replace(/_/g, ' '), typeof v === 'number' ? fmtNum(v) : String(v).slice(0, 28));
+            added += 1;
+          }
+        }
+      }
       const rows = records.slice(0, 15).map((item) => {
         if (!item || typeof item !== 'object') return [String(item ?? '—'), '—', '—'];
         const primary = item.title || item.name || item.headline || item.country || item.label || item.topic;
