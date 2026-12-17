@@ -116,8 +116,12 @@ fn validate_target_root(target_dir: &Path) -> Result<PathBuf> {
     Ok(target_dir.to_path_buf())
 }
 
-fn resolve_collision(path: &Path, reserved: &HashSet<PathBuf>) -> (PathBuf, bool) {
-    if !path.exists() && !reserved.contains(path) {
+fn path_key(path: &Path) -> String {
+    path.to_string_lossy().to_ascii_lowercase()
+}
+
+fn resolve_collision(path: &Path, reserved: &HashSet<String>) -> (PathBuf, bool) {
+    if !path.exists() && !reserved.contains(&path_key(path)) {
         return (path.to_path_buf(), false);
     }
     let parent = path.parent().unwrap_or_else(|| Path::new(""));
@@ -132,7 +136,7 @@ fn resolve_collision(path: &Path, reserved: &HashSet<PathBuf>) -> (PathBuf, bool
             _ => format!("{stem} ({n})"),
         };
         let candidate = parent.join(candidate_name);
-        if !candidate.exists() && !reserved.contains(&candidate) {
+        if !candidate.exists() && !reserved.contains(&path_key(&candidate)) {
             return (candidate, true);
         }
     }
@@ -189,7 +193,7 @@ pub fn preview_plan(
         let file_name = sanitize_segment(&source.title);
         let raw_dest = dir.join(file_name);
         let (dest, collision_renamed) = resolve_collision(&raw_dest, &reserved);
-        reserved.insert(dest.clone());
+        reserved.insert(path_key(&dest));
         let final_name = dest
             .file_name()
             .and_then(|n| n.to_str())
@@ -398,5 +402,38 @@ mod tests {
         let undo = undo_export(&mut library, Some(result.export_id)).unwrap();
         assert_eq!(undo.removed_files, 2);
         assert!(!target.exists());
+    }
+
+    #[test]
+    fn case_variant_filenames_do_not_overwrite_each_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("CaseSafe");
+        let mut library = Library::open(Path::new(":memory:")).unwrap();
+        let brain = Brain {
+            root: "unavailable".into(),
+            runtimes: "unavailable".into(),
+        };
+        let c1 = crate::source::parse("txt", b"First version").unwrap();
+        library
+            .add(&brain, "Report.txt", None, b"First version", &c1)
+            .unwrap();
+        let c2 = crate::source::parse("txt", b"Second version").unwrap();
+        library
+            .add(&brain, "report.txt", None, b"Second version", &c2)
+            .unwrap();
+
+        let result = apply_plan(&mut library, &target, None).unwrap();
+        assert_eq!(result.written_count, 2);
+        assert_ne!(
+            result.paths[0].to_ascii_lowercase(),
+            result.paths[1].to_ascii_lowercase()
+        );
+        let contents: Vec<String> = result
+            .paths
+            .iter()
+            .map(|p| fs::read_to_string(p).unwrap())
+            .collect();
+        assert!(contents.contains(&"First version".to_owned()));
+        assert!(contents.contains(&"Second version".to_owned()));
     }
 }
