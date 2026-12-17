@@ -356,18 +356,29 @@ fn split_sentences(text: &str) -> Vec<&str> {
         } else if matches!(b, b'.' | b'!' | b'?') {
             let prev_digit = i > 0 && bytes[i - 1].is_ascii_digit();
             let next_digit = i + 1 < bytes.len() && bytes[i + 1].is_ascii_digit();
+            let mut end_idx = i + 1;
+            while end_idx < bytes.len() && matches!(bytes[end_idx], b'"' | b'\'' | b')' | b']') {
+                end_idx += 1;
+            }
             !(b == b'.' && prev_digit && next_digit)
-                && (i + 1 == bytes.len() || bytes[i + 1].is_ascii_whitespace())
+                && (end_idx == bytes.len() || bytes[end_idx].is_ascii_whitespace())
         } else {
             false
         };
         if is_break {
-            let end = if b == b'\n' { i } else { i + 1 };
+            let mut end = if b == b'\n' { i } else { i + 1 };
+            if b != b'\n' {
+                while end < bytes.len() && matches!(bytes[end], b'"' | b'\'' | b')' | b']') {
+                    end += 1;
+                }
+            }
             let seg = text[start..end].trim();
             if !seg.is_empty() {
                 out.push(seg);
             }
-            start = i + 1;
+            start = if b == b'\n' { i + 1 } else { end };
+            i = start;
+            continue;
         }
         i += 1;
     }
