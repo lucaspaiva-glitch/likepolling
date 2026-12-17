@@ -1,6 +1,28 @@
+use crate::{
+    brain::Brain,
+    library::{Citation, Library},
+};
 use anyhow::{ensure, Result};
+use serde::Serialize;
 use std::io::{Cursor, Write};
 use zip::{write::SimpleFileOptions, ZipWriter};
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Slide {
+    pub title: String,
+    pub bullets: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct BuiltOutput {
+    pub title: String,
+    pub format: String,
+    pub slide_count: usize,
+    pub preview: String,
+    pub citations: Vec<Citation>,
+    #[serde(skip)]
+    pub bytes: Vec<u8>,
+}
 
 pub fn draft_topic(input: &str) -> Result<&str> {
     let topic = input.trim();
@@ -77,6 +99,14 @@ pub fn document_fields(text: &str) -> Result<Vec<String>> {
     }
 }
 
+fn xml_clean(text: &str) -> String {
+    let cleaned: String = text
+        .chars()
+        .filter(|&c| c == '\t' || (!c.is_control() && c != '\u{fffe}' && c != '\u{ffff}'))
+        .collect();
+    quick_xml::escape::escape(&cleaned).into_owned()
+}
+
 pub fn docx(text: &str) -> Result<Vec<u8>> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, body) in [
@@ -95,18 +125,284 @@ pub fn docx(text: &str) -> Result<Vec<u8>> {
     zip.start_file("word/document.xml", SimpleFileOptions::default())?;
     zip.write_all(br#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#)?;
     for line in text.split('\n') {
-        let cleaned: String = line
-            .chars()
-            .filter(|&c| c == '\t' || !c.is_control() && c != '\u{fffe}' && c != '\u{ffff}')
-            .collect();
         write!(
             zip,
             r#"<w:p><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#,
-            quick_xml::escape::escape(&cleaned)
+            xml_clean(line)
         )?;
     }
     zip.write_all(b"</w:body></w:document>")?;
     Ok(zip.finish()?.into_inner())
+}
+
+pub fn docx_structured(title: &str, subtitle: &str, slides: &[Slide]) -> Result<Vec<u8>> {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, body) in [
+        (
+            "[Content_Types].xml",
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#,
+        ),
+        (
+            "_rels/.rels",
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#,
+        ),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default())?;
+        zip.write_all(body.as_bytes())?;
+    }
+    zip.start_file("word/document.xml", SimpleFileOptions::default())?;
+    zip.write_all(br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#)?;
+    write!(
+        zip,
+        r#"<w:p><w:pPr><w:spacing w:after="120"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="7F000A"/><w:sz w:val="44"/></w:rPr><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#,
+        xml_clean(title)
+    )?;
+    write!(
+        zip,
+        r#"<w:p><w:pPr><w:spacing w:after="240"/></w:pPr><w:r><w:rPr><w:color w:val="555555"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#,
+        xml_clean(subtitle)
+    )?;
+    for section in slides {
+        write!(
+            zip,
+            r#"<w:p><w:pPr><w:spacing w:before="200" w:after="80"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="B0000E"/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#,
+            xml_clean(&section.title)
+        )?;
+        for bullet in &section.bullets {
+            write!(
+                zip,
+                r#"<w:p><w:pPr><w:spacing w:after="80"/><w:ind w:left="360"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">• {}</w:t></w:r></w:p>"#,
+                xml_clean(bullet)
+            )?;
+        }
+    }
+    zip.write_all(b"</w:body></w:document>")?;
+    Ok(zip.finish()?.into_inner())
+}
+
+pub fn pptx(title: &str, subtitle: &str, slides: &[Slide]) -> Result<Vec<u8>> {
+    ensure!(!slides.is_empty(), "Add at least one slide.");
+    let total_slides = slides.len() + 1; // Cover slide + content slides
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+
+    // [Content_Types].xml
+    let mut ct = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>"#,
+    );
+    for i in 1..=total_slides {
+        ct.push_str(&format!(
+            r#"<Override PartName="/ppt/slides/slide{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>"#
+        ));
+    }
+    ct.push_str("</Types>");
+    zip.start_file("[Content_Types].xml", SimpleFileOptions::default())?;
+    zip.write_all(ct.as_bytes())?;
+
+    // _rels/.rels
+    zip.start_file("_rels/.rels", SimpleFileOptions::default())?;
+    zip.write_all(
+        br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/></Relationships>"#,
+    )?;
+
+    // ppt/presentation.xml
+    let mut pres = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>"#,
+    );
+    for i in 1..=total_slides {
+        let sld_id = 255 + i;
+        let rid = i + 1;
+        pres.push_str(&format!(r#"<p:sldId id="{sld_id}" r:id="rId{rid}"/>"#));
+    }
+    pres.push_str(r#"</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>"#);
+    zip.start_file("ppt/presentation.xml", SimpleFileOptions::default())?;
+    zip.write_all(pres.as_bytes())?;
+
+    // ppt/_rels/presentation.xml.rels
+    let mut pres_rels = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>"#,
+    );
+    for i in 1..=total_slides {
+        let rid = i + 1;
+        pres_rels.push_str(&format!(
+            r#"<Relationship Id="rId{rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide{i}.xml"/>"#
+        ));
+    }
+    pres_rels.push_str("</Relationships>");
+    zip.start_file("ppt/_rels/presentation.xml.rels", SimpleFileOptions::default())?;
+    zip.write_all(pres_rels.as_bytes())?;
+
+    // Theme, Master, Layout
+    zip.start_file("ppt/theme/theme1.xml", SimpleFileOptions::default())?;
+    zip.write_all(
+        br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="PocketBot"><a:themeElements><a:clrScheme name="PocketBot"><a:dk1><a:srgbClr val="1A1115"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="7F000A"/></a:dk2><a:lt2><a:srgbClr val="FAF5F6"/></a:lt2><a:accent1><a:srgbClr val="B0000E"/></a:accent1><a:accent2><a:srgbClr val="7F000A"/></a:accent2><a:accent3><a:srgbClr val="444444"/></a:accent3><a:accent4><a:srgbClr val="888888"/></a:accent4><a:accent5><a:srgbClr val="D94B5C"/></a:accent5><a:accent6><a:srgbClr val="2B1019"/></a:accent6><a:hlink><a:srgbClr val="B0000E"/></a:hlink><a:folHlink><a:srgbClr val="7F000A"/></a:folHlink></a:clrScheme><a:fontScheme name="PocketBot"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="PocketBot"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"#,
+    )?;
+
+    zip.start_file("ppt/slideMasters/slideMaster1.xml", SimpleFileOptions::default())?;
+    zip.write_all(
+        br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>"#,
+    )?;
+
+    zip.start_file("ppt/slideMasters/_rels/slideMaster1.xml.rels", SimpleFileOptions::default())?;
+    zip.write_all(
+        br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>"#,
+    )?;
+
+    zip.start_file("ppt/slideLayouts/slideLayout1.xml", SimpleFileOptions::default())?;
+    zip.write_all(
+        br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld></p:sldLayout>"#,
+    )?;
+
+    zip.start_file("ppt/slideLayouts/_rels/slideLayout1.xml.rels", SimpleFileOptions::default())?;
+    zip.write_all(
+        br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>"#,
+    )?;
+
+    let slide_rel = br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>"#;
+
+    // Slide 1: Cover slide (Dark red background #7F000A, white title & subtitle)
+    let cover_xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="7F000A"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="2100000"/><a:ext cx="10363200" cy="1800000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="4400" b="1"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>{}</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Subtitle"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="4050000"/><a:ext cx="10363200" cy="900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2000"><a:solidFill><a:srgbClr val="FFD6DC"/></a:solidFill></a:rPr><a:t>{}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#,
+        xml_clean(title),
+        xml_clean(subtitle)
+    );
+    zip.start_file("ppt/slides/slide1.xml", SimpleFileOptions::default())?;
+    zip.write_all(cover_xml.as_bytes())?;
+    zip.start_file("ppt/slides/_rels/slide1.xml.rels", SimpleFileOptions::default())?;
+    zip.write_all(slide_rel)?;
+
+    // Slides 2..N: Content slides (Clean white background, dark red accent bar, bold title, bullet list)
+    for (idx, slide) in slides.iter().enumerate() {
+        let num = idx + 2;
+        let mut bullets_xml = String::new();
+        for bullet in &slide.bullets {
+            bullets_xml.push_str(&format!(
+                r#"<a:p><a:pPr marL="285750" indent="-285750"><a:spcBef><a:spcPts val="1000"/></a:spcBef><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US" sz="1800"><a:solidFill><a:srgbClr val="222222"/></a:solidFill></a:rPr><a:t>{}</a:t></a:r></a:p>"#,
+                xml_clean(bullet)
+            ));
+        }
+        let slide_xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="AccentBar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="150000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="B0000E"/></a:solidFill></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="SlideTitle"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="762000" y="420000"/><a:ext cx="10668000" cy="800000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2800" b="1"><a:solidFill><a:srgbClr val="7F000A"/></a:solidFill></a:rPr><a:t>{}</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id="4" name="Body"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="762000" y="1350000"/><a:ext cx="10668000" cy="4800000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>{}</p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id="5" name="Footer"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="762000" y="6300000"/><a:ext cx="10668000" cy="360000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100"><a:solidFill><a:srgbClr val="777777"/></a:solidFill></a:rPr><a:t>Like Polling + Pocket Bot · Slide {} of {}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#,
+            xml_clean(&slide.title),
+            bullets_xml,
+            num,
+            total_slides
+        );
+        zip.start_file(
+            format!("ppt/slides/slide{num}.xml"),
+            SimpleFileOptions::default(),
+        )?;
+        zip.write_all(slide_xml.as_bytes())?;
+        zip.start_file(
+            format!("ppt/slides/_rels/slide{num}.xml.rels"),
+            SimpleFileOptions::default(),
+        )?;
+        zip.write_all(slide_rel)?;
+    }
+
+    Ok(zip.finish()?.into_inner())
+}
+
+pub fn build_output(
+    library: &Library,
+    _brain: &Brain,
+    topic: &str,
+    format: &str,
+) -> Result<BuiltOutput> {
+    let topic = draft_topic(topic)?;
+    ensure!(
+        matches!(format, "txt" | "docx" | "pptx"),
+        "Choose Text (.txt), Word (.docx), or PowerPoint (.pptx)."
+    );
+    let citations = library.retrieve_for_output(topic, 6)?;
+    ensure!(
+        !citations.is_empty(),
+        "Drop at least one file first before creating an output."
+    );
+
+    let subtitle = format!(
+        "Generated locally by Like Polling + Pocket Bot · Based on {} source {}",
+        citations.len(),
+        if citations.len() == 1 {
+            "passage"
+        } else {
+            "passages"
+        }
+    );
+
+    let mut slides: Vec<Slide> = Vec::new();
+    let overview_bullets: Vec<String> = citations
+        .iter()
+        .take(5)
+        .map(|c| {
+            let clean = c.excerpt.split_whitespace().collect::<Vec<_>>().join(" ");
+            let snippet: String = clean.chars().take(150).collect();
+            format!("{} ({}) [{}]", snippet.trim_end(), c.title, c.label)
+        })
+        .collect();
+    slides.push(Slide {
+        title: "Key Takeaways".into(),
+        bullets: overview_bullets,
+    });
+
+    for c in &citations {
+        let points: Vec<String> = c
+            .excerpt
+            .split(['\n', '.'])
+            .map(str::trim)
+            .filter(|s| s.len() >= 12)
+            .take(5)
+            .map(|s| {
+                let clipped: String = s.chars().take(170).collect();
+                format!("{} [{}]", clipped.trim_end(), c.label)
+            })
+            .collect();
+        let bullets = if points.is_empty() {
+            vec![format!("{} [{}]", c.excerpt.chars().take(170).collect::<String>(), c.label)]
+        } else {
+            points
+        };
+        slides.push(Slide {
+            title: format!("{} · {}", c.title, c.location),
+            bullets,
+        });
+    }
+
+    slides.push(Slide {
+        title: "Sources & Citations".into(),
+        bullets: citations
+            .iter()
+            .map(|c| format!("[{}] {} — {}", c.label, c.title, c.location))
+            .collect(),
+    });
+
+    let plain_text = {
+        let mut out = format!("{topic}\n{subtitle}\n\n");
+        for s in &slides {
+            out.push_str(&format!("## {}\n", s.title));
+            for b in &s.bullets {
+                out.push_str(&format!("- {b}\n"));
+            }
+            out.push('\n');
+        }
+        out
+    };
+
+    let bytes = match format {
+        "txt" => plain_text.as_bytes().to_vec(),
+        "docx" => docx_structured(topic, &subtitle, &slides)?,
+        "pptx" => pptx(topic, &subtitle, &slides)?,
+        _ => unreachable!(),
+    };
+
+    let preview: String = plain_text.chars().take(360).collect();
+    Ok(BuiltOutput {
+        title: topic.to_owned(),
+        format: format.to_owned(),
+        slide_count: slides.len() + 1,
+        preview,
+        citations,
+        bytes,
+    })
 }
 
 #[cfg(test)]
@@ -142,6 +438,28 @@ mod tests {
             fields("Name: ____\n\nWhat do you do?").unwrap(),
             ["Name:", "What do you do?"]
         );
+    }
+
+    #[test]
+    fn exports_valid_pptx_readable_back_by_document_extractor() {
+        let slides = vec![
+            Slide {
+                title: "Key Findings".into(),
+                bullets: vec![
+                    "Brazil GDP grew 2.29% in 2025 [1]".into(),
+                    "Portugal GDP grew 1.86% in 2025 [2]".into(),
+                ],
+            },
+            Slide {
+                title: "Sources".into(),
+                bullets: vec!["[1] World Bank WDI".into()],
+            },
+        ];
+        let bytes = pptx("Like Polling Brief", "Generated by Pocket Bot", &slides).unwrap();
+        let extracted = crate::document::extract("pptx", &bytes).unwrap();
+        assert_eq!(extracted.len(), 3);
+        assert!(extracted[0].1.contains("Like Polling Brief"));
+        assert!(extracted[1].1.contains("Brazil GDP grew 2.29%"));
     }
 
     #[test]

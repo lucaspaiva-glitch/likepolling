@@ -5,6 +5,7 @@ mod brain;
 mod document;
 mod library;
 mod music;
+mod organizer;
 mod sections;
 mod source;
 mod voice;

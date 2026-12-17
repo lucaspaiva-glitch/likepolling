@@ -1,6 +1,11 @@
 use anyhow::{ensure, Context, Result};
 use flate2::read::GzDecoder;
-use lofty::{config::ParseOptions, file::TaggedFileExt, probe::Probe, tag::ItemKey};
+use lofty::{
+    config::ParseOptions,
+    file::{AudioFile, TaggedFileExt},
+    probe::Probe,
+    tag::ItemKey,
+};
 use quick_xml::{events::Event, Reader};
 use std::{
     fs,
@@ -15,13 +20,13 @@ const MAX_PLISTS: usize = 16;
 pub fn is_audio(kind: &str) -> bool {
     matches!(
         kind,
-        "wav" | "mp3" | "flac" | "ogg" | "opus" | "m4a" | "aac"
+        "wav" | "mp3" | "flac" | "ogg" | "opus" | "m4a" | "aac" | "aiff" | "aif"
     )
 }
 
 pub fn tags(bytes: &[u8]) -> String {
     let mut options = ParseOptions::new();
-    options.read_properties(false);
+    options.read_properties(true);
     options.read_cover_art(false);
     let Some(file) = Probe::new(Cursor::new(bytes))
         .guess_file_type()
@@ -30,7 +35,7 @@ pub fn tags(bytes: &[u8]) -> String {
     else {
         return String::new();
     };
-    [
+    let mut lines: Vec<String> = [
         ("Title", &[ItemKey::TrackTitle][..]),
         ("Artist", &[ItemKey::TrackArtist, ItemKey::AlbumArtist]),
         ("Album", &[ItemKey::AlbumTitle]),
@@ -47,8 +52,27 @@ pub fn tags(bytes: &[u8]) -> String {
         })?;
         Some(format!("{label}: {}", value.trim()))
     })
-    .collect::<Vec<_>>()
-    .join("\n")
+    .collect();
+    let props = file.properties();
+    let secs = props.duration().as_secs();
+    if secs > 0 {
+        lines.push(format!("Duration: {}:{:02}", secs / 60, secs % 60));
+    }
+    if let Some(rate) = props.sample_rate() {
+        lines.push(format!("Sample rate: {rate} Hz"));
+    }
+    if let Some(bitrate) = props.audio_bitrate() {
+        lines.push(format!("Bitrate: {bitrate} kbps"));
+    }
+    if let Some(channels) = props.channels() {
+        let ch = match channels {
+            1 => "Mono".to_owned(),
+            2 => "Stereo".to_owned(),
+            n => format!("{n} channels"),
+        };
+        lines.push(format!("Channels: {ch}"));
+    }
+    lines.join("\n")
 }
 
 pub fn ableton(bytes: &[u8]) -> Result<String> {
@@ -320,7 +344,9 @@ mod tests {
         let mut wav = b"RIFF".to_vec();
         wav.extend((chunks.len() as u32).to_le_bytes());
         wav.extend(chunks);
-        assert_eq!(tags(&wav), "Title: My Song");
+        let info = tags(&wav);
+        assert!(info.contains("Title: My Song"), "{info}");
+        assert!(info.contains("Sample rate: 8000 Hz"), "{info}");
     }
 
     #[test]

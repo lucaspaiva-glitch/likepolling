@@ -3,7 +3,7 @@ name: Pocket Bot Windows installer
 on:
   push:
     branches:
-      - 'devin/*-pocket-bot-orb'
+      - 'devin/*-pocket-bot*'
     paths:
       - learning-bot/**
       - .github/workflows/learning-bot-windows.yml
@@ -19,7 +19,7 @@ permissions:
 jobs:
   installer:
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: learning-bot
@@ -32,100 +32,19 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: learning-bot/package-lock.json
-      - uses: actions/checkout@v4
-        with:
-          repository: ggml-org/llama.cpp
-          ref: cdedb70a998cea7052560fe0b0615a839443564d # b6368
-          path: llama-source
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: ggml-org/whisper.cpp
-          ref: 2eeeba56e9edd762b4b38467bab96c2517163158 # v1.8.3
-          path: whisper-source
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: k2-fsa/sherpa-onnx
-          ref: e0ab4a8beb10477d25ef48e518a537995c38c698 # v1.12.31
-          path: sherpa-source
-          persist-credentials: false
-      - name: Build private CPU-only llama.cpp tools
-        run: |
-          git -C ../llama-source apply ../learning-bot/llama-stdin.patch
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $manifest = (Resolve-Path utf8.manifest).Path
-          cmake -S ../llama-source -B ../llama-build -A x64 "-DCMAKE_EXE_LINKER_FLAGS=/MANIFESTINPUT:`"$manifest`"" -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_SSE42=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_BMI2=OFF -DGGML_OPENMP=OFF
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build ../llama-build --config Release --target llama-cli llama-embedding llama-tokenize --parallel 4
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory src-tauri/runtimes | Out-Null
-          Copy-Item ../llama-build/bin/Release/llama-cli.exe, ../llama-build/bin/Release/llama-embedding.exe, ../llama-build/bin/Release/llama-tokenize.exe src-tauri/runtimes/
-          Copy-Item ../llama-source/LICENSE src-tauri/runtimes/llama-license.txt
-      - name: Build private CPU-only Whisper tool
-        run: |
-          $manifest = (Resolve-Path utf8.manifest).Path
-          cmake -S ../whisper-source -B ../whisper-build -A x64 "-DCMAKE_EXE_LINKER_FLAGS=/MANIFESTINPUT:`"$manifest`"" -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_SSE42=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_BMI2=OFF -DGGML_OPENMP=OFF -DWHISPER_FFMPEG=OFF
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build ../whisper-build --config Release --target whisper-cli --parallel 4
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item ../whisper-build/bin/Release/whisper-cli.exe src-tauri/runtimes/
-          Copy-Item ../whisper-source/LICENSE src-tauri/runtimes/whisper-license.txt
-      - name: Build offline voice tools without sherpa TTS or eSpeak
-        run: |
-          $voice = (Resolve-Path voice/embed.cmake).Path.Replace('\', '/')
-          cmake -S ../sherpa-source -B ../sherpa-build -A x64 "-DCMAKE_PROJECT_INCLUDE=$voice" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DSHERPA_ONNX_ENABLE_TTS=OFF -DSHERPA_ONNX_ENABLE_SPEAKER_DIARIZATION=OFF -DSHERPA_ONNX_ENABLE_PORTAUDIO=OFF -DSHERPA_ONNX_ENABLE_WEBSOCKET=OFF -DSHERPA_ONNX_ENABLE_BINARY=OFF -DSHERPA_ONNX_BUILD_C_API_EXAMPLES=OFF -DSHERPA_ONNX_USE_STATIC_CRT=ON
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build ../sherpa-build --config Release --target pocket-voice --parallel 4
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $exe = Get-ChildItem ../sherpa-build -Recurse -Filter pocket-voice.exe | Select-Object -First 1
-          if (!$exe) { throw 'pocket-voice.exe not found' }
-          Copy-Item $exe.FullName src-tauri/runtimes/
-          Copy-Item ../sherpa-source/LICENSE src-tauri/runtimes/sherpa-license.txt
-          Copy-Item voice/model-notices.txt src-tauri/runtimes/voice-models.txt
-          Invoke-WebRequest https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/LICENSE -OutFile src-tauri/runtimes/onnxruntime-license.txt
-          Invoke-WebRequest https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/ThirdPartyNotices.txt -OutFile src-tauri/runtimes/onnxruntime-third-party.txt
-          Invoke-WebRequest https://raw.githubusercontent.com/nlohmann/json/v3.12.0/LICENSE.MIT -OutFile src-tauri/runtimes/json-license.txt
-          Invoke-WebRequest https://raw.githubusercontent.com/snakers4/silero-vad/84768cefdf5a3852400e9d8237f7315d14b64a08/LICENSE -OutFile src-tauri/runtimes/silero-license.txt
-          $notices = 'src-tauri/runtimes/THIRD-PARTY-LICENSES.txt'
-          Copy-Item voice/third-party-notices.txt $notices
-          $deps = '../sherpa-build/_deps'
-          $licenses = [ordered]@{
-            'KissFFT' = @('kissfft-src/COPYING', 'kissfft-src/LICENSES/BSD-3-Clause')
-            'Eigen' = @('eigen-src/COPYING.MPL2', 'eigen-src/COPYING.BSD')
-            'kaldi-native-fbank' = @('kaldi_native_fbank-src/LICENSE')
-            'kaldi-decoder' = @('kaldi_decoder-src/LICENSE')
-            'kaldifst' = @('kaldifst-src/LICENSE')
-            'OpenFst' = @('openfst-src/COPYING')
-            'simple-sentencepiece' = @('simple-sentencepiece-src/LICENSE')
-          }
-          foreach ($component in $licenses.Keys) {
-            Add-Content -Encoding utf8 $notices "`n--- $component ---"
-            foreach ($file in $licenses[$component]) {
-              Get-Content -Raw -Encoding utf8 "$deps/$file" | Add-Content -Encoding utf8 $notices
-            }
-          }
-      - name: Verify native tools do not require a Visual C++ redistributable
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $dumpbin = & $vswhere -latest -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
-          if (!$dumpbin) { throw 'dumpbin.exe not found' }
-          Get-ChildItem src-tauri/runtimes/*.exe | ForEach-Object {
-            $dependencies = & $dumpbin /dependents $_.FullName
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            $dependencies
-            if ($dependencies -match '\b(?:msvcp14\w*|vcruntime14\w*|vcomp14\w*|concrt14\w*)\.dll\b') {
-              throw "External Visual C++ runtime dependency in $_"
-            }
-          }
       - run: npm ci
       - run: npm test
       - name: Build the NSIS installer
         run: npm run tauri -- build --ci --bundles nsis
+      - name: Name Prototype 4 installer
+        run: |
+          $src = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if (!$src) { throw 'NSIS installer not found' }
+          Copy-Item $src.FullName src-tauri/target/release/bundle/nsis/Like-Polling-Pocket-Bot-Prototype-4-x64-setup.exe -Force
       - name: Run Rust tests
         run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml
       - uses: actions/upload-artifact@v4
         with:
-          name: Pocket-Bot-Windows-x64
-          path: learning-bot/src-tauri/target/release/bundle/nsis/*.exe
+          name: Like-Polling-Pocket-Bot-Prototype-4-x64
+          path: learning-bot/src-tauri/target/release/bundle/nsis/Like-Polling-Pocket-Bot-Prototype-4-x64-setup.exe
           if-no-files-found: error

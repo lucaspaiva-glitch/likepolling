@@ -2,8 +2,15 @@ fn main() {
     let commands = tauri_build::AppManifest::new().commands(&[
         "status",
         "picker_directory",
+        "default_export_directory",
         "download_brain",
         "teach",
+        "organize_library",
+        "move_source",
+        "preview_disk_plan",
+        "apply_disk_plan",
+        "undo_disk_export",
+        "create_output",
         "delete_source",
         "ask",
         "prepare_voice",
@@ -14,6 +21,7 @@ fn main() {
         "open_section",
         "live_section",
         "open_link",
+        "open_folder",
         "open_sample",
         "shape_orb_window",
     ]);

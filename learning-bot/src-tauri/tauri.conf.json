@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Like Polling + Pocket Bot",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "identifier": "com.likepolling.learningbot",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -32,10 +32,13 @@
           "core:window:allow-start-dragging", "core:window:allow-set-always-on-top",
           "core:window:allow-hide", "core:window:allow-set-size", "core:window:allow-set-position",
           "core:window:allow-inner-position", "core:window:allow-current-monitor", "dialog:allow-open",
-          "allow-status", "allow-picker-directory", "allow-download-brain", "allow-teach",
-          "allow-delete-source", "allow-ask", "allow-prepare-voice", "allow-start-voice",
-          "allow-voice-samples", "allow-stop-voice", "allow-speak-voice", "allow-open-section",
-          "allow-live-section", "allow-open-link", "allow-open-sample", "allow-shape-orb-window"
+          "allow-status", "allow-picker-directory", "allow-default-export-directory",
+          "allow-download-brain", "allow-teach", "allow-organize-library", "allow-move-source",
+          "allow-preview-disk-plan", "allow-apply-disk-plan", "allow-undo-disk-export",
+          "allow-create-output", "allow-delete-source", "allow-ask",
+          "allow-prepare-voice", "allow-start-voice", "allow-voice-samples", "allow-stop-voice",
+          "allow-speak-voice", "allow-open-section", "allow-live-section", "allow-open-link",
+          "allow-open-folder", "allow-open-sample", "allow-shape-orb-window"
         ]
       }]
     }

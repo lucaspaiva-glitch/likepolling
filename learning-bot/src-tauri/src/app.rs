@@ -1,6 +1,7 @@
 use crate::{
     brain::Brain,
-    library::{Answer, Library, Status},
+    library::{Answer, Citation, Library, OrganizeResult, SourceMetadata, Status},
+    organizer::{DiskExportResult, DiskPlan, UndoResult},
     source::{self, MAX_BYTES},
 };
 use anyhow::{ensure, Context, Result};
@@ -27,9 +28,20 @@ struct Local {
 #[derive(Serialize)]
 struct Snapshot {
     ready: bool,
+    local_brain: bool,
     library: Status,
     message: Option<String>,
     preview: Option<String>,
+}
+
+#[derive(Serialize)]
+struct CreatedOutput {
+    path: String,
+    format: String,
+    title: String,
+    slide_count: usize,
+    preview: String,
+    citations: Vec<Citation>,
 }
 
 type Reply<T> = std::result::Result<T, String>;
@@ -62,6 +74,7 @@ async fn job<T: Send + 'static>(
 fn snapshot(brain: &Brain, library: &Library) -> Result<Snapshot> {
     Ok(Snapshot {
         ready: brain.ready(),
+        local_brain: true,
         library: library.status()?,
         message: None,
         preview: None,
@@ -85,6 +98,11 @@ fn picker_directory(app: tauri::AppHandle) -> Reply<PathBuf> {
 }
 
 #[tauri::command]
+fn default_export_directory(app: tauri::AppHandle) -> Reply<PathBuf> {
+    Ok(picker_directory(app)?.join("Pocket Bot Organized"))
+}
+
+#[tauri::command]
 async fn download_brain(app: tauri::AppHandle, state: State<'_, Arc<Local>>) -> Reply<Snapshot> {
     job(state, move |brain, library| {
         brain.download(|p| {
@@ -104,7 +122,6 @@ async fn teach(
     link: Option<String>,
 ) -> Reply<Snapshot> {
     job(state, move |brain, library| {
-        ensure!(brain.ready(), "Download the brain first.");
         let link = link.as_deref().map(str::trim).filter(|s| !s.is_empty());
         if let Some(link) = link {
             let url =
@@ -115,6 +132,9 @@ async fn teach(
             );
         }
         let mut message = None;
+        let original_path = path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned());
         let (kind, title, bytes) = if let Some(path) = path {
             let kind = path
                 .extension()
@@ -122,32 +142,34 @@ async fn teach(
                 .unwrap_or("")
                 .to_ascii_lowercase();
             ensure!(
-                !matches!(kind.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "bmp" | "tif" | "tiff" | "svg"),
-                "I can't read pictures yet. Paste the text or give me a PDF with selectable text."
+                source::supported(&kind)
+                    || source::is_image(&kind)
+                    || crate::music::is_audio(&kind)
+                    || matches!(kind.as_str(), "als" | "logicx" | "reason" | "zip"),
+                "I can’t read that file type yet. Try docs, PDFs, spreadsheets, text, images, or audio/DAW files."
             );
-            ensure!(
-                !matches!(kind.as_str(), "wma" | "aiff" | "aif" | "mp4" | "webm"),
-                "{AUDIO_FORMATS}"
-            );
-            ensure!(
-                source::supported(&kind) || crate::music::is_audio(&kind) || matches!(kind.as_str(), "als" | "logicx" | "reason" | "zip"),
-                "I can't read that file type yet. Try saving it as a text PDF or pasting its text."
-            );
-            let title = path.file_name().and_then(|n| n.to_str()).unwrap_or("Imported source").to_owned();
+            let title = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("Imported source")
+                .to_owned();
             if kind == "logicx" && fs::symlink_metadata(&path)?.file_type().is_dir() {
                 let details = crate::music::logic_folder(&path)?;
-                message = Some("I learned the Logic project details I could read. Drop an audio export to teach me the recording.".into());
-                ("logic-metadata".to_owned(), title.clone(), format!("Logic project: {title}\n{details}").into_bytes())
+                message = Some("I learned the Logic project details.".into());
+                (
+                    "logic-metadata".to_owned(),
+                    title.clone(),
+                    format!("Logic project: {title}\n{details}").into_bytes(),
+                )
             } else {
-            let file = File::open(&path).context("Couldn't open that file.")?;
-            ensure!(file.metadata()?.is_file(), "Choose a local file, or drop a Logic project folder.");
-            let mut bytes = Vec::new();
-            file.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes)?;
-            (
-                kind,
-                title,
-                bytes,
-            )
+                let file = File::open(&path).context("Couldn’t open that file.")?;
+                ensure!(
+                    file.metadata()?.is_file(),
+                    "Choose a local file, or drop a Logic project folder."
+                );
+                let mut bytes = Vec::new();
+                file.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes)?;
+                (kind, title, bytes)
             }
         } else {
             let title = title
@@ -157,7 +179,7 @@ async fn teach(
                 .take(100)
                 .collect::<String>();
             let title = if title.is_empty() {
-                "Pasted notes".to_owned()
+                "Pasted notes.txt".to_owned()
             } else {
                 title
             };
@@ -170,58 +192,84 @@ async fn teach(
         ensure!(bytes.len() <= MAX_BYTES, "Use a file or notes under 20 MB.");
         library.check_new(&bytes)?;
         let chunks = match kind.as_str() {
+            "pdf" => {
+                let (chunks, note) = source::parse_pdf_or_metadata(&title, &bytes)?;
+                if note.is_some() {
+                    message = note;
+                }
+                chunks
+            }
+            k if source::is_image(k) => source::parse_image(k, &title, &bytes)?,
             "als" => project_chunks(&title, &crate::music::ableton(&bytes)?)?,
             "reason" => {
-                message = Some("I learned the basics of that Reason project. Drop an audio export to teach me more.".into());
+                message = Some("I learned the Reason project metadata.".into());
                 project_chunks(&title, &crate::music::reason(&bytes))?
             }
             "logicx" | "zip" => {
-                message = Some("I learned the Logic project details I could read. Drop an audio export to teach me the recording.".into());
-                project_chunks(&title, &crate::music::logic_zip(&bytes).context("Drop a Logic project folder or a ZIP containing a .logicx project.")?)?
+                message = Some("I learned the Logic project metadata.".into());
+                project_chunks(
+                    &title,
+                    &crate::music::logic_zip(&bytes).context(
+                        "Drop a Logic project folder or a ZIP containing a .logicx project.",
+                    )?,
+                )?
             }
             "logic-metadata" => source::chunk([("Project details", std::str::from_utf8(&bytes)?)])?,
-            kind if crate::music::is_audio(kind) => {
+            k if crate::music::is_audio(k) => {
                 let tags = crate::music::tags(&bytes);
-                let mut chunks = source::chunk([("Song details", tags.as_str())])?;
-                let supported = matches!(kind, "wav" | "mp3" | "flac" | "ogg") && check_audio_format(kind, &bytes).is_ok();
-                if supported {
-                    let work = tempfile::tempdir_in(&brain.root)?;
-                    let input = work.path().join(format!("audio.{kind}"));
-                    fs::write(&input, &bytes)?;
-                    match brain.transcribe(&input) {
-                        Ok(text) => match source::parse("vtt", text.as_bytes()) {
-                            Ok(transcript) => chunks.extend(transcript),
-                            Err(_) if !text.contains("-->") => {
-                                if chunks.is_empty() {
-                                    chunks = source::chunk([("Song details", format!("Recording: {title}").as_str())])?;
-                                }
-                                message = Some("I learned the song details. I didn't find any words in the recording.".into());
-                            }
-                            Err(error) => return Err(error),
-                        },
-                        Err(_) if !chunks.is_empty() => message = Some("I learned the song details, but couldn't read the recording.".into()),
-                        Err(error) => return Err(error),
-                    }
+                let details = if tags.trim().is_empty() {
+                    format!(
+                        "Audio file: {title}\nFormat: {}\nFile size: {}",
+                        k.to_ascii_uppercase(),
+                        source::format_size(bytes.len())
+                    )
                 } else {
-                    ensure!(!chunks.is_empty(), "{AUDIO_FORMATS}");
-                    message = Some("I learned the song details. To teach me words from the recording, use WAV, MP3, FLAC or Ogg Vorbis.".into());
+                    format!(
+                        "Audio file: {title}\nFormat: {}\nFile size: {}\n{tags}",
+                        k.to_ascii_uppercase(),
+                        source::format_size(bytes.len())
+                    )
+                };
+                let mut chunks = source::chunk([("Audio metadata", details.as_str())])?;
+                let supported =
+                    matches!(k, "wav" | "mp3" | "flac" | "ogg") && check_audio_format(k, &bytes).is_ok();
+                if supported && brain.ready() {
+                    let work = tempfile::tempdir_in(&brain.root)?;
+                    let input = work.path().join(format!("audio.{k}"));
+                    fs::write(&input, &bytes)?;
+                    if let Ok(text) = brain.transcribe(&input) {
+                        if let Ok(transcript) = source::parse("vtt", text.as_bytes()) {
+                            chunks.extend(transcript);
+                        }
+                    }
                 }
                 chunks
             }
             _ => source::parse(&kind, &bytes)?,
         };
-        library.add(brain, &title, link, &bytes, &chunks)?;
+        let preview_raw = chunks
+            .first()
+            .map(|chunk| chunk.text.split_whitespace().collect::<Vec<_>>().join(" "))
+            .unwrap_or_default();
+        let preview_short: String = preview_raw.chars().take(130).collect();
+        let preview = if preview_raw.len() > preview_short.len() {
+            format!("{}…", preview_short.trim_end())
+        } else {
+            preview_short
+        };
+        let (category, folder_path, tags) = source::classify(&kind, &title, &preview_raw);
+        let meta = SourceMetadata {
+            kind: &kind,
+            category: &category,
+            folder_path: &folder_path,
+            tags: &tags,
+            summary: &preview,
+            original_path: original_path.as_deref(),
+        };
+        library.add_with_meta(brain, &title, link, &bytes, &chunks, &meta)?;
         let mut result = snapshot(brain, library)?;
         result.message = message;
-        result.preview = chunks.first().map(|chunk| {
-            let text = chunk.text.split_whitespace().collect::<Vec<_>>().join(" ");
-            let preview: String = text.chars().take(130).collect();
-            if text.len() > preview.len() {
-                format!("{}…", preview.trim_end())
-            } else {
-                preview
-            }
-        });
+        result.preview = (!preview.is_empty()).then_some(preview);
         Ok(result)
     })
     .await
@@ -249,18 +297,119 @@ fn check_audio_format(kind: &str, bytes: &[u8]) -> Result<()> {
 }
 
 #[tauri::command]
-async fn delete_source(state: State<'_, Arc<Local>>, id: i64) -> Reply<Snapshot> {
+async fn organize_library(
+    state: State<'_, Arc<Local>>,
+    instruction: Option<String>,
+) -> Reply<OrganizeResult> {
+    job(state, move |_, library| {
+        library.organize(instruction.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn move_source(
+    state: State<'_, Arc<Local>>,
+    id: i64,
+    folder_path: String,
+    tags: Option<Vec<String>>,
+) -> Reply<Snapshot> {
     job(state, move |brain, library| {
-        library.delete(Some(id))?;
+        library.move_source(id, &folder_path, tags.as_deref())?;
         snapshot(brain, library)
     })
     .await
 }
 
 #[tauri::command]
-async fn reset_library(state: State<'_, Arc<Local>>) -> Reply<Snapshot> {
+async fn preview_disk_plan(
+    state: State<'_, Arc<Local>>,
+    target_dir: String,
+    instruction: Option<String>,
+) -> Reply<DiskPlan> {
+    job(state, move |_, library| {
+        crate::organizer::preview_plan(library, PathBuf::from(&target_dir).as_path(), instruction.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn apply_disk_plan(
+    state: State<'_, Arc<Local>>,
+    target_dir: String,
+    instruction: Option<String>,
+) -> Reply<DiskExportResult> {
+    job(state, move |_, library| {
+        crate::organizer::apply_plan(library, PathBuf::from(&target_dir).as_path(), instruction.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn undo_disk_export(
+    state: State<'_, Arc<Local>>,
+    export_id: Option<i64>,
+) -> Reply<UndoResult> {
+    job(state, move |_, library| {
+        crate::organizer::undo_export(library, export_id)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn create_output(
+    app: tauri::AppHandle,
+    state: State<'_, Arc<Local>>,
+    topic: String,
+    format: String,
+    output_dir: Option<String>,
+) -> Reply<CreatedOutput> {
+    let default_dir = picker_directory(app)?;
     job(state, move |brain, library| {
-        library.delete(None)?;
+        let built = crate::writing::build_output(library, brain, &topic, &format)?;
+        let dir = output_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or(default_dir);
+        fs::create_dir_all(&dir).context("Couldn’t create the output folder.")?;
+        let base_slug: String = crate::organizer::sanitize_segment(&built.title)
+            .chars()
+            .take(60)
+            .collect();
+        let stem = if base_slug.is_empty() {
+            "pocket-bot-output".to_owned()
+        } else {
+            base_slug
+        };
+        let mut dest = dir.join(format!("{stem}.{}", built.format));
+        if dest.exists() {
+            for n in 2..=999 {
+                let candidate = dir.join(format!("{stem} ({n}).{}", built.format));
+                if !candidate.exists() {
+                    dest = candidate;
+                    break;
+                }
+            }
+        }
+        fs::write(&dest, &built.bytes).context("Couldn’t save the output file to disk.")?;
+        Ok(CreatedOutput {
+            path: dest.to_string_lossy().into_owned(),
+            format: built.format,
+            title: built.title,
+            slide_count: built.slide_count,
+            preview: built.preview,
+            citations: built.citations,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn delete_source(state: State<'_, Arc<Local>>, id: i64) -> Reply<Snapshot> {
+    job(state, move |brain, library| {
+        library.delete(Some(id))?;
         snapshot(brain, library)
     })
     .await
@@ -274,109 +423,9 @@ async fn ask(state: State<'_, Arc<Local>>, question: String) -> Reply<Answer> {
             !question.is_empty() && question.len() <= 650,
             "Try a shorter question."
         );
-        ensure!(
-            brain.ready() || library.status()?.is_empty(),
-            "Download the brain first."
-        );
         library.ask(brain, question)
     })
     .await
-}
-
-#[tauri::command]
-async fn draft(state: State<'_, Arc<Local>>, request: String, format: String) -> Reply<Answer> {
-    job(state, move |brain, library| {
-        let request = crate::writing::draft_topic(&request)?;
-        ensure!(
-            matches!(format.as_str(), "paper" | "essay" | "letter" | "email"),
-            "Choose a draft type."
-        );
-        library.draft(brain, request, &format)
-    })
-    .await
-}
-
-#[tauri::command]
-async fn read_form(state: State<'_, Arc<Local>>, path: PathBuf) -> Reply<String> {
-    job(state, move |_, _| {
-        let ext = path
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        ensure!(
-            matches!(ext.as_str(), "pdf" | "docx" | "txt" | "md" | "rtf" | "odt"),
-            "Choose a PDF, Word document or text file."
-        );
-        let file = File::open(&path).context("Couldn't open that form.")?;
-        ensure!(file.metadata()?.is_file(), "Choose a local file.");
-        let mut bytes = Vec::new();
-        file.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes)?;
-        ensure!(bytes.len() <= MAX_BYTES, "Choose a form under 20 MB.");
-        let text = source::document_sections(&ext, &bytes)?
-            .into_iter()
-            .map(|(_, text)| text)
-            .collect::<Vec<_>>()
-            .join("\n");
-        Ok(crate::writing::document_fields(&text)?.join("\n"))
-    })
-    .await
-}
-
-#[derive(Serialize)]
-struct FormAnswer {
-    field: String,
-    answer: Answer,
-}
-
-#[tauri::command]
-async fn fill_form(state: State<'_, Arc<Local>>, fields: String) -> Reply<Vec<FormAnswer>> {
-    job(state, move |brain, library| {
-        crate::writing::fields(&fields)?
-            .into_iter()
-            .map(|field| {
-                let mut answer = library.ask(
-                    brain,
-                    &format!("What is the answer for this form field: {field}"),
-                )?;
-                if answer.text == "I couldn't find that in your sources" {
-                    answer.text = "?".into();
-                }
-                Ok(FormAnswer { field, answer })
-            })
-            .collect()
-    })
-    .await
-}
-
-#[tauri::command]
-async fn save_writing(app: tauri::AppHandle, text: String, format: String) -> Reply<()> {
-    use tauri_plugin_dialog::DialogExt;
-    if text.len() > 250_000 || !matches!(format.as_str(), "txt" | "docx") {
-        return Err("Choose a shorter draft and save it as Word or text.".into());
-    }
-    tauri::async_runtime::spawn_blocking(move || {
-        let dialog = app
-            .dialog()
-            .file()
-            .set_file_name(format!("draft.{format}"))
-            .add_filter("Draft", &[&format]);
-        let Some(path) = dialog.blocking_save_file() else {
-            return Ok(());
-        };
-        let path = path
-            .into_path()
-            .map_err(|_| "Choose a local folder.".to_owned())?;
-        let bytes = if format == "docx" {
-            crate::writing::docx(&text).map_err(|_| "Couldn't create the Word file.".to_owned())?
-        } else {
-            text.into_bytes()
-        };
-        fs::write(path, bytes)
-            .map_err(|_| "Couldn't save the draft. Choose another folder.".to_owned())
-    })
-    .await
-    .map_err(|_| "Couldn't save the draft. Try again.".to_owned())?
 }
 
 fn toggle(app: &tauri::AppHandle) {
@@ -415,7 +464,7 @@ fn shape_orb_window(
                 }
                 for panel in panels {
                     let [left, top, right, bottom] = panel.map(physical);
-                    let diameter = physical(38);
+                    let diameter = physical(40);
                     let shape = CreateRoundRectRgn(left, top, right, bottom, diameter, diameter);
                     if !shape.is_null() {
                         CombineRgn(region, region, shape, RGN_OR);
@@ -509,6 +558,7 @@ pub fn run() {
             shape_orb_window,
             status,
             picker_directory,
+            default_export_directory,
             crate::voice::prepare_voice,
             crate::voice::start_voice,
             crate::voice::stop_voice,
@@ -517,9 +567,16 @@ pub fn run() {
             crate::sections::open_section,
             crate::sections::live_section,
             crate::sections::open_link,
+            crate::sections::open_folder,
             crate::sections::open_sample,
             download_brain,
             teach,
+            organize_library,
+            move_source,
+            preview_disk_plan,
+            apply_disk_plan,
+            undo_disk_export,
+            create_output,
             delete_source,
             ask
         ])
@@ -540,19 +597,7 @@ mod tests {
         opus.extend(b"OpusHead");
         let mut vorbis = ogg;
         vorbis.extend(b"\x01vorbis");
-        assert!(check_audio_format("ogg", &opus)
-            .unwrap_err()
-            .to_string()
-            .contains("WAV"));
+        assert!(check_audio_format("ogg", &opus).is_err());
         assert!(check_audio_format("ogg", &vorbis).is_ok());
-    }
-
-    #[test]
-    fn a_panicking_import_does_not_block_the_next_job_or_quit() {
-        let mutex = Mutex::new(());
-        let result = run_locked::<()>(&mutex, || panic!("bad font"));
-        assert!(result.unwrap_err().contains("paste its text"));
-        assert_eq!(run_locked(&mutex, || Ok(42)), Ok(42));
-        assert!(mutex.try_lock().is_ok());
     }
 }

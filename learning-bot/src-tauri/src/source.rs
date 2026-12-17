@@ -11,6 +11,202 @@ pub struct Chunk {
     pub text: String,
 }
 
+pub fn is_image(kind: &str) -> bool {
+    matches!(
+        kind,
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff" | "svg" | "heic"
+    )
+}
+
+pub fn format_size(bytes: usize) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if bytes < 1024 * 1024 {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    }
+}
+
+fn image_dimensions(kind: &str, bytes: &[u8]) -> Option<(u32, u32)> {
+    match kind {
+        "png" if bytes.len() >= 24 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" => {
+            let w = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
+            let h = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
+            Some((w, h))
+        }
+        "gif" if bytes.len() >= 10 && (&bytes[0..6] == b"GIF87a" || &bytes[0..6] == b"GIF89a") => {
+            let w = u16::from_le_bytes(bytes[6..8].try_into().ok()?) as u32;
+            let h = u16::from_le_bytes(bytes[8..10].try_into().ok()?) as u32;
+            Some((w, h))
+        }
+        "bmp" if bytes.len() >= 26 && &bytes[0..2] == b"BM" => {
+            let w = i32::from_le_bytes(bytes[18..22].try_into().ok()?).unsigned_abs();
+            let h = i32::from_le_bytes(bytes[22..26].try_into().ok()?).unsigned_abs();
+            Some((w, h))
+        }
+        "webp" if bytes.len() >= 30 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" => {
+            match &bytes[12..16] {
+                b"VP8X" if bytes.len() >= 30 => {
+                    let w = 1 + u32::from_le_bytes([bytes[24], bytes[25], bytes[26], 0]);
+                    let h = 1 + u32::from_le_bytes([bytes[27], bytes[28], bytes[29], 0]);
+                    Some((w, h))
+                }
+                b"VP8 " if bytes.len() >= 30 => {
+                    let w = u16::from_le_bytes(bytes[26..28].try_into().ok()?) as u32 & 0x3fff;
+                    let h = u16::from_le_bytes(bytes[28..30].try_into().ok()?) as u32 & 0x3fff;
+                    Some((w, h))
+                }
+                b"VP8L" if bytes.len() >= 25 => {
+                    let bits = u32::from_le_bytes(bytes[21..25].try_into().ok()?);
+                    let w = (bits & 0x3fff) + 1;
+                    let h = ((bits >> 14) & 0x3fff) + 1;
+                    Some((w, h))
+                }
+                _ => None,
+            }
+        }
+        "jpg" | "jpeg" if bytes.len() >= 4 && bytes[0] == 0xff && bytes[1] == 0xd8 => {
+            let mut i = 2;
+            while i + 8 < bytes.len() {
+                if bytes[i] != 0xff {
+                    i += 1;
+                    continue;
+                }
+                while i < bytes.len() && bytes[i] == 0xff {
+                    i += 1;
+                }
+                if i >= bytes.len() {
+                    break;
+                }
+                let marker = bytes[i];
+                i += 1;
+                if matches!(marker, 0xd8 | 0xd9 | 0x01 | 0xd0..=0xd7) {
+                    continue;
+                }
+                if i + 2 > bytes.len() {
+                    break;
+                }
+                let seg_len = u16::from_be_bytes([bytes[i], bytes[i + 1]]) as usize;
+                if seg_len < 2 || i + seg_len > bytes.len() {
+                    break;
+                }
+                if matches!(marker, 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf)
+                    && seg_len >= 7
+                {
+                    let h = u16::from_be_bytes([bytes[i + 3], bytes[i + 4]]) as u32;
+                    let w = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]) as u32;
+                    return Some((w, h));
+                }
+                i += seg_len;
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+pub fn parse_image(kind: &str, title: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
+    let mut lines = vec![
+        format!("Image file: {title}"),
+        format!("Format: {}", kind.to_ascii_uppercase()),
+        format!("File size: {}", format_size(bytes.len())),
+    ];
+    if let Some((w, h)) = image_dimensions(kind, bytes) {
+        let orientation = if w > h {
+            "Landscape"
+        } else if h > w {
+            "Portrait"
+        } else {
+            "Square"
+        };
+        lines.push(format!("Dimensions: {w} x {h} px ({orientation})"));
+    }
+    if kind == "svg" {
+        if let Ok(svg) = std::str::from_utf8(bytes) {
+            let text = html2text::from_read(svg.as_bytes(), 120).unwrap_or_default();
+            let clean = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !clean.is_empty() {
+                lines.push(format!("SVG text: {}", clean.chars().take(600).collect::<String>()));
+            }
+        }
+    }
+    let stem = title
+        .rsplit_once('.')
+        .map(|(s, _)| s)
+        .unwrap_or(title)
+        .replace(['_', '-'], " ");
+    if !stem.trim().is_empty() {
+        lines.push(format!("Keywords: {}", stem.trim()));
+    }
+    chunk([("Image metadata", lines.join("\n").as_str())])
+}
+
+pub fn parse_pdf_or_metadata(title: &str, bytes: &[u8]) -> Result<(Vec<Chunk>, Option<String>)> {
+    if let Ok(chunks) = parse("pdf", bytes) {
+        return Ok((chunks, None));
+    }
+    let page_hint = bytes
+        .windows(10)
+        .filter(|w| w == b"/Type /Pag" || w == b"/Type/Page")
+        .count()
+        .max(1);
+    let summary = format!(
+        "PDF document: {title}\nPages (approx): {page_hint}\nFile size: {}\nNote: Scanned or image-only PDF with no selectable text.",
+        format_size(bytes.len())
+    );
+    let chunks = chunk([("PDF metadata", summary.as_str())])?;
+    Ok((
+        chunks,
+        Some("I saved that PDF’s file details, though it had no selectable text.".into()),
+    ))
+}
+
+pub fn classify(kind: &str, title: &str, text: &str) -> (String, String, Vec<String>) {
+    let (category, folder) = match kind {
+        "pdf" => ("PDFs", "Documents/PDFs"),
+        "docx" | "odt" | "rtf" | "epub" => ("Documents", "Documents/Word & Docs"),
+        "pptx" => ("Presentations", "Presentations"),
+        "xls" | "xlsx" | "xlsb" | "ods" | "csv" | "tsv" => ("Spreadsheets", "Spreadsheets & Data"),
+        k if is_image(k) => ("Images", "Images"),
+        k if crate::music::is_audio(k) => ("Audio & DAW", "Audio & DAW/Audio"),
+        "als" | "logicx" | "logic-metadata" | "reason" => ("Audio & DAW", "Audio & DAW/Projects"),
+        "json" | "jsonl" | "xml" | "yaml" | "yml" | "toml" | "sql" => ("Data & Code", "Data & Code"),
+        "rs" | "py" | "js" | "jsx" | "ts" | "tsx" | "css" | "sh" | "c" | "h" | "cpp" | "hpp"
+        | "cs" | "java" | "kt" | "go" | "rb" | "php" | "swift" | "lua" | "r" | "ipynb" => {
+            ("Data & Code", "Data & Code")
+        }
+        _ => ("Notes & Text", "Notes & Text"),
+    };
+    let mut tags = Vec::new();
+    if !kind.is_empty() {
+        tags.push(kind.to_ascii_lowercase());
+    }
+    let stem = title.rsplit_once('.').map(|(s, _)| s).unwrap_or(title);
+    for word in stem
+        .split(|c: char| !c.is_alphanumeric())
+        .chain(text.split(|c: char| !c.is_alphanumeric()).take(40))
+    {
+        let w = word.to_ascii_lowercase();
+        if w.len() >= 4
+            && !matches!(
+                w.as_str(),
+                "this" | "that" | "with" | "from" | "have" | "were" | "been" | "will" | "your"
+                    | "about" | "into" | "more" | "some" | "they" | "them" | "their" | "what"
+                    | "when" | "where" | "which" | "file" | "document" | "page" | "size" | "format"
+                    | "metadata" | "keywords" | "image" | "text" | "notes" | "sample"
+            )
+            && !tags.contains(&w)
+        {
+            tags.push(w);
+            if tags.len() >= 5 {
+                break;
+            }
+        }
+    }
+    (category.to_owned(), folder.to_owned(), tags)
+}
+
 pub fn supported(kind: &str) -> bool {
     crate::document::supported(kind)
         || matches!(
