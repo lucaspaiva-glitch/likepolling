@@ -105,6 +105,7 @@ function setBusy(on, label) {
 
 async function syncWindowShape() {
   const showPanel = menuOpen || dropOpen;
+  shell.dataset.open = showPanel ? 'true' : 'false';
   const targetW = showPanel ? ORB_BOX + PANEL_W + PANEL_GAP : ORB_BOX;
   let targetH = ORB_BOX;
   if (showPanel) {

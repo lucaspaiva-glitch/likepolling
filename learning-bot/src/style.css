@@ -82,8 +82,8 @@ button,input,select{font:inherit;color:inherit}
 
 /* Frosted glass panel stack */
 .panels{position:absolute;left:184px;top:12px;width:430px;display:flex;flex-direction:column;gap:10px;pointer-events:none}
-#shell[data-side="left"] .stage{margin-left:438px}
-#shell[data-side="left"] .panels{left:8px}
+#shell[data-side="left"][data-open="true"] .stage{margin-left:438px}
+#shell[data-side="left"][data-open="true"] .panels{left:8px}
 
 .glass{
   pointer-events:auto;
