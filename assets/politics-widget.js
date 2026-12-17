@@ -1,5 +1,5 @@
 // "Trending politicians" side tab: per country, the 5 politicians named in the most World News headlines over the
-// last 7 days (public.politics_trending, saved daily by scripts/politics-routine.js). A name opens its search page.
+// last 7 days (public.politics_trending, saved daily by scripts/politics-routine.js). Plain live ranking, no links.
 (() => {
   const body = document.getElementById('pol-pop-body');
   const tab = document.getElementById('pol-tab');
@@ -18,7 +18,7 @@
       let cc = window.LP_CC ? window.LP_CC(list) : list[0];
       const paint = () => {
         body.innerHTML = `<div class="lp-pol-sw"><button type="button" data-d="-1" aria-label="Previous country">‹</button><b><img src="/assets/flags/${cc.toLowerCase()}.svg" alt="" width="18" height="13"><span>${esc(region(cc))}</span></b><button type="button" data-d="1" aria-label="Next country">›</button></div>
-          <ol class="lp-pol-list" data-no-i18n>${by[cc].map((p) => `<li><a href="/s?find=${encodeURIComponent(p.wiki_title || p.name)}"><em>${p.rank}</em><span><b>${esc(p.name)}</b></span><i>${p.headlines}</i></a></li>`).join('')}</ol>
+          <ol class="lp-pol-list" data-no-i18n>${by[cc].map((p) => `<li><em>${p.rank}</em><span><b>${esc(p.name)}</b></span><i>${p.headlines}</i></li>`).join('')}</ol>
           <p class="lp-pol-note">Named in the most top news headlines, last 7 days. The number is how many headlines.</p>`;
       };
       body.addEventListener('click', (e) => {
