@@ -344,11 +344,44 @@ pub fn build_output(
         bullets: overview_bullets,
     });
 
+fn split_sentences(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let bytes = text.as_bytes();
+    let mut start = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let is_break = if b == b'\n' {
+            true
+        } else if matches!(b, b'.' | b'!' | b'?') {
+            let prev_digit = i > 0 && bytes[i - 1].is_ascii_digit();
+            let next_digit = i + 1 < bytes.len() && bytes[i + 1].is_ascii_digit();
+            !(b == b'.' && prev_digit && next_digit)
+                && (i + 1 == bytes.len() || bytes[i + 1].is_ascii_whitespace())
+        } else {
+            false
+        };
+        if is_break {
+            let end = if b == b'\n' { i } else { i + 1 };
+            let seg = text[start..end].trim();
+            if !seg.is_empty() {
+                out.push(seg);
+            }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    if start < text.len() {
+        let seg = text[start..].trim();
+        if !seg.is_empty() {
+            out.push(seg);
+        }
+    }
+    out
+}
     for c in &citations {
-        let points: Vec<String> = c
-            .excerpt
-            .split(['\n', '.'])
-            .map(str::trim)
+        let points: Vec<String> = split_sentences(&c.excerpt)
+            .into_iter()
             .filter(|s| s.len() >= 12)
             .take(5)
             .map(|s| {
@@ -477,5 +510,19 @@ mod tests {
         let topic = "🌟".repeat(1600);
         assert_eq!(draft_topic(&format!(" {topic} ")).unwrap(), topic);
         assert!(draft_topic(&format!("{topic}🌟")).is_err());
+    }
+
+    #[test]
+    fn preserves_decimal_figures_in_generated_bullets() {
+        let citations = vec![Citation {
+            label: "1".into(),
+            title: "macro.txt".into(),
+            location: "Line 1".into(),
+            excerpt: "Brazil GDP grew 2.29% in 2025. Target margin is 14.5% in Q4.".into(),
+        }];
+        let out = build_output("Brazil Macro", "txt", citations).unwrap();
+        let text = String::from_utf8(out.bytes).unwrap();
+        assert!(text.contains("Brazil GDP grew 2.29% in 2025."), "{text}");
+        assert!(text.contains("Target margin is 14.5% in Q4."), "{text}");
     }
 }
