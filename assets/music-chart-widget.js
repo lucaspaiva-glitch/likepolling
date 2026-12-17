@@ -44,6 +44,7 @@
     <div class="ymu-head">
       <h2 class="ymu-title">Music Index</h2>
       <span class="ymu-sym">YT·MUSIC</span>
+      <button type="button" class="ymu-play" aria-label="Play" disabled><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span>Play</span></button>
       <span class="ymu-spacer"></span>
       <select class="ymu-select" aria-label="Country"></select>
       <span class="ymu-asof"></span>
@@ -53,6 +54,10 @@
   const select = mount.querySelector('.ymu-select');
   const body = mount.querySelector('.ymu-body');
   const asof = mount.querySelector('.ymu-asof');
+  const playBtn = mount.querySelector('.ymu-play');
+  playBtn.addEventListener('click', () => {
+    window.lpPlaySection?.(mount);
+  });
 
   // A click opens the whole chart as a YouTube quick playlist (no login), starting at the clicked video.
   const plist = (id, ids) => { const i = Math.max(0, ids.indexOf(id)); return `https://www.youtube.com/watch_videos?video_ids=${ids.slice(i).concat(ids.slice(0, i)).slice(0, 50).map(encodeURIComponent).join(',')}`; };
@@ -80,6 +85,7 @@
         </tbody>
       </table>` : ''}`;
     asof.textContent = `As of ${new Date(rows[0].fetched_at).toISOString().slice(11, 16)} UTC`;
+    playBtn.disabled = !rows.length;
   }
 
   (async () => {

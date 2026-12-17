@@ -4,6 +4,7 @@
 // scrolling, and a tap opens the video. Only one preview plays at a time.
 (function () {
   const SEL = '.ytt-cth, .ymu-cth, .ysh-cth, .ci-th, .lp-rth, .gaming-thumb';
+  const TITLE_SEL = '.ymu-ctt, .ymu-vt, .ytt-ctt, .ytt-vt, .ysh-ctt, .ysh-vt, .gaming-title, .ci-vt';
 
   window.lpVph = (views, publishedAt, asOf) => {
     const h = (Date.parse(asOf || Date.now()) - Date.parse(publishedAt)) / 3600000;
@@ -65,7 +66,8 @@
 /* Rendered 4x larger and scaled down, so YouTube's own buttons shrink; 10% overscan hides its title bar and logo. */
 .lp-prev { position: absolute; left: -10%; top: -10%; z-index: 1; width: 480%; height: 480%; transform: scale(.25); transform-origin: 0 0; border: 0; background: #000; pointer-events: none; opacity: 0; transition: opacity .25s; }
 .lp-prev.on { opacity: 1; }
-.lp-hold { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; }
+.lp-hold { position: fixed; z-index: 1; overflow: hidden; pointer-events: none; }
+.lp-hold.docked { z-index: 60; border-radius: 5px; }
 /* Give YouTube the card's aspect ratio so its captions wrap within the visible player. */
 .lp-prev.cc { left: 0; top: 0; width: 200%; height: 200%; transform: scale(.5); }
 :has(> .lp-pvc .lp-cc[aria-pressed="true"]) > :is(.ytt-cvw, .ymu-cvw, .ysh-cvw) { top: 28px; bottom: auto; }
@@ -89,18 +91,33 @@ a:hover > .lp-rth img { transform: scale(1.04); }
 .lp-rth .lp-pvc { left: 0; top: auto; bottom: 0; flex-direction: row; gap: 6px; padding: 4px; }
 .lp-rth .lp-pvc button { width: 30px; height: 30px; font-size: 10px; }
 @media (max-width: 560px) { .lp-rth-s { width: 50px; } }
-/* Desktop: the video playing with sound, while it's scrolled out of view. */
-.lp-np { position: fixed; left: 44px; bottom: 16px; z-index: 58; display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 5px; border: 1px solid rgba(255,42,60,.45); border-radius: 9px; background: rgba(20,0,4,.92); box-shadow: 0 8px 24px -8px rgba(60,0,6,.5); opacity: 0; transform: translateY(8px); visibility: hidden; transition: opacity .2s, transform .2s, visibility 0s .2s; }
-.lp-np.on { opacity: 1; transform: none; visibility: visible; transition: opacity .2s, transform .2s; }
-.lp-np img { display: block; width: 72px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 5px; cursor: pointer; }
-.lp-np i { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+/* Floating / bottom mini player bar for active unmuted playback on desktop and touch. */
+.lp-np { position: fixed; left: 44px; bottom: 16px; z-index: 58; display: flex; align-items: center; gap: 10px; max-width: min(460px, calc(100vw - 88px)); padding: 6px 10px 6px 6px; box-sizing: border-box; border: 1px solid rgba(255,42,60,.45); border-radius: 10px; background: rgba(20,0,4,.94); color: #fff; box-shadow: 0 8px 24px -8px rgba(60,0,6,.5); opacity: 0; transform: translateY(8px); visibility: hidden; pointer-events: none; transition: opacity .2s, transform .2s, visibility 0s .2s; }
+.lp-np.on { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition: opacity .2s, transform .2s; }
+.lp-np-slot { position: relative; flex: none; display: block; width: 64px; height: 36px; overflow: hidden; border-radius: 5px; background: #000; cursor: pointer; }
+.lp-np-slot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lp-np-meta { flex: 1; min-width: 0; max-width: 210px; display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.lp-np-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12.5px/1.25 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #fff; }
+.lp-np i { flex: none; display: flex; align-items: flex-end; gap: 2px; height: 12px; }
 .lp-np i b { width: 3px; height: 100%; border-radius: 1px; background: #ff2a3c; transform-origin: bottom; animation: lp-eq .9s ease-in-out infinite alternate; }
 .lp-np i b:nth-child(2) { animation-delay: -.3s; } .lp-np i b:nth-child(3) { animation-delay: -.6s; }
+.lp-np.paused i b { animation-play-state: paused; opacity: .45; }
 @keyframes lp-eq { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .lp-np i b { animation: none; } }
-.lp-np button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid rgba(255,42,60,.8); border-radius: 50%; background: #b0000e; color: #fff; cursor: pointer; }
-.lp-np button:hover { background: #7f000a; }
-.lp-np svg { width: 13px; height: 13px; }`;
+.lp-np-ctl { flex: none; display: flex; align-items: center; gap: 5px; }
+.lp-np button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid rgba(255,255,255,.22); border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; cursor: pointer; }
+.lp-np button:hover { background: rgba(255,255,255,.24); }
+.lp-np button:disabled { opacity: .35; cursor: default; }
+.lp-np button.lp-np-snd { border-color: rgba(255,42,60,.8); background: #b0000e; }
+.lp-np button.lp-np-snd:hover { background: #7f000a; }
+.lp-np svg { width: 14px; height: 14px; }
+.lp-np.lp-np-touch { left: 0; right: 0; bottom: 0; max-width: none; gap: 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; background: rgba(20,0,4,.96); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.lp-np.lp-np-touch .lp-np-slot { width: 56px; height: 32px; }
+.lp-np.lp-np-touch .lp-np-meta { max-width: none; gap: 6px; }
+.lp-np.lp-np-touch .lp-np-title { font-size: 13px; }
+.lp-np.lp-np-touch .lp-np-ctl { gap: 6px; }
+.lp-np.lp-np-touch button { width: 32px; height: 32px; }
+body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }`;
   document.head.appendChild(css);
 
   const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -108,25 +125,69 @@ a:hover > .lp-rth img { transform: scale(1.04); }
   const DELAY = 250;
   const ICON_MUTED = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M16 9l5 6m0-6l-5 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>';
   const ICON_SOUND = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M15.5 8.5a5 5 0 010 7M18 6a8.5 8.5 0 010 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
+  const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
+  const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+  const ICON_PREV = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>';
+  const ICON_NEXT = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>';
   // Remembered while the page is open, so the next preview starts the same way.
   const pref = { sound: false, cc: false };
   let box = null, timer = 0, warmed = false, unwatch = null, dog = 0, carried = null;
-  let captions = null;
+  let captions = null, paused = false, activeFrame = null, activeSnd = null;
+  let trackDur = 0, trackLastT = -1, trackEnded = false;
   const ROWS = '.ytt-cards, .ymu-cards, .nw-shorts .nw-feed.ysh, .nw-front.nw-ranked .nw-feed-wrap';
-  // Touch screens, sideways rows: the preview sits in a box on the row, laid over the card, so the
-  // same player moves to the next card when swiped. Phones only allow sound in a player the visitor
-  // turned on themselves, so a new player would start muted again.
+  // Touch screens: the preview sits in a single fixed box on document.body so the same iframe
+  // moves across cards and into the bottom mini bar without reparenting or losing audio unlock.
   let hold = null;
-  function fit(el, f) {
-    const row = hold.parentNode, d = document.createElement('span');
-    d.className = f.className.replace(/\bon\b/, '');
-    el.querySelector('img').after(d);
-    const cs = getComputedStyle(d), r = el.getBoundingClientRect(), rr = row.getBoundingClientRect();
-    Object.assign(f.style, { left: cs.left, top: cs.top, width: cs.width, height: cs.height });
-    d.remove();
-    Object.assign(hold.style, { left: `${r.left - rr.left - row.clientLeft + row.scrollLeft}px`, top: `${r.top - rr.top - row.clientTop + row.scrollTop}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: getComputedStyle(el).borderRadius });
+  const idOf = (el) => (el?.querySelector?.('img')?.src.match(/\/vi\/([A-Za-z0-9_-]{11})\//) || [])[1];
+  const titleOf = (el) => {
+    const card = el?.closest?.('a, li, tr, article') || el?.parentElement;
+    const node = card?.querySelector?.(TITLE_SEL);
+    return (node?.textContent || card?.getAttribute?.('title') || card?.getAttribute?.('aria-label') || el?.querySelector?.('img')?.alt || '').trim();
+  };
+  function inView(el) {
+    if (!el?.isConnected || !el.getBoundingClientRect) return false;
+    const r = el.getBoundingClientRect();
+    return r.width >= 40 && r.height >= 40 && r.bottom > 40 && r.top < innerHeight - 72 && r.right > 0 && r.left < innerWidth;
   }
-  const idOf = (el) => (el.querySelector('img')?.src.match(/\/vi\/([A-Za-z0-9_-]{11})\//) || [])[1];
+  function fit(el, f) {
+    if (!hold || !el?.getBoundingClientRect) return;
+    hold.classList.remove('docked');
+    const d = document.createElement('span');
+    d.className = f.className.replace(/\bon\b/, '');
+    el.querySelector('img')?.after(d);
+    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(d) : null;
+    const r = el.getBoundingClientRect();
+    if (cs) Object.assign(f.style, { left: cs.left, top: cs.top, width: cs.width, height: cs.height, transform: '' });
+    d.remove();
+    const row = el.closest?.(ROWS);
+    let clipPath = '';
+    if (row?.getBoundingClientRect) {
+      const rr = row.getBoundingClientRect();
+      const ct = Math.max(0, rr.top - r.top);
+      const cr = Math.max(0, r.right - rr.right);
+      const cb = Math.max(0, r.bottom - rr.bottom);
+      const cl = Math.max(0, rr.left - r.left);
+      if (ct || cr || cb || cl) clipPath = `inset(${ct}px ${cr}px ${cb}px ${cl}px)`;
+    }
+    const br = typeof getComputedStyle === 'function' ? getComputedStyle(el).borderRadius : '';
+    Object.assign(hold.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: br, clipPath });
+  }
+  function positionHold() {
+    const f = hold?.firstChild;
+    if (!hold || !f || !box) return;
+    if (!mouse && loud() && np?.classList.contains('on') && !inView(box)) {
+      const slot = np.querySelector('.lp-np-slot');
+      const sr = slot?.getBoundingClientRect?.();
+      hold.classList.add('docked');
+      if (sr && sr.width > 0) {
+        Object.assign(hold.style, { left: `${sr.left}px`, top: `${sr.top}px`, width: `${sr.width}px`, height: `${sr.height}px`, borderRadius: '5px', clipPath: '' });
+      }
+      Object.assign(f.style, { left: '0px', top: '0px', width: '100%', height: '100%', transform: 'none' });
+      f.classList.add('on');
+    } else {
+      fit(box, f);
+    }
+  }
   function warm() {
     if (warmed) return;
     warmed = true;
@@ -135,6 +196,9 @@ a:hover > .lp-rth img { transform: scale(1.04); }
       l.rel = 'preconnect'; l.href = h; l.crossOrigin = '';
       document.head.appendChild(l);
     }
+  }
+  function currentFrame() {
+    return hold?.firstChild || activeFrame || box?.querySelector?.('.lp-prev') || null;
   }
   function stop() {
     clearTimeout(timer);
@@ -145,10 +209,80 @@ a:hover > .lp-rth img { transform: scale(1.04); }
     if (hold) { hold.remove(); hold = null; }
     box = null;
     carried = null;
-    if (np) np.classList.remove('on');
+    paused = false;
+    activeFrame = null;
+    activeSnd = null;
+    trackDur = 0;
+    trackLastT = -1;
+    trackEnded = false;
+    if (np) np.classList.remove('on', 'paused');
+    document.body?.classList?.remove('lp-np-pad');
   }
   let np = null;
+  function bar() {
+    if (np) return np;
+    np = document.createElement('div');
+    np.className = mouse ? 'lp-np' : 'lp-np lp-np-touch';
+    np.setAttribute('role', 'region');
+    np.setAttribute('aria-label', 'Now playing');
+    np.innerHTML = `<span class="lp-np-slot" title="Back to the video"><img alt=""></span><span class="lp-np-meta" title="Back to the video"><i aria-hidden="true"><b></b><b></b><b></b></i><span class="lp-np-title" data-no-i18n></span></span><span class="lp-np-ctl"><button type="button" class="lp-np-prev" aria-label="Previous video" title="Previous video">${ICON_PREV}</button><button type="button" class="lp-np-play" aria-label="Pause" title="Pause">${ICON_PAUSE}</button><button type="button" class="lp-np-next" aria-label="Next video" title="Next video">${ICON_NEXT}</button><button type="button" class="lp-np-snd" aria-pressed="true" aria-label="Mute" title="Mute">${ICON_SOUND}</button></span>`;
+    np.addEventListener('click', (e) => {
+      if (!box) return;
+      const b = e.target.closest('button');
+      if (b) {
+        e.preventDefault(); e.stopPropagation();
+        if (b.classList.contains('lp-np-prev')) stepTrack(-1);
+        else if (b.classList.contains('lp-np-next')) stepTrack(1);
+        else if (b.classList.contains('lp-np-play')) togglePause();
+        else if (b.classList.contains('lp-np-snd')) {
+          const f = currentFrame();
+          pref.sound = false;
+          paused = false;
+          if (f) ytSend(f, 'mute');
+          stop();
+        }
+        return;
+      }
+      box.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    });
+    document.body.appendChild(np);
+    return np;
+  }
+  function syncBar(forceShow = false) {
+    if (!box || (!loud() && !forceShow)) {
+      if (np) np.classList.remove('on', 'paused');
+      document.body?.classList?.remove('lp-np-pad');
+      return;
+    }
+    const b = bar();
+    const img = b.querySelector('.lp-np-slot img') || b.querySelector('img');
+    if (img) img.src = box.querySelector('img')?.src || '';
+    const titleEl = b.querySelector('.lp-np-title');
+    if (titleEl) titleEl.textContent = titleOf(box) || 'Playing';
+    const playBtn = b.querySelector('.lp-np-play');
+    if (playBtn) {
+      playBtn.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
+      playBtn.title = playBtn.ariaLabel = paused ? 'Resume' : 'Pause';
+      playBtn.setAttribute('aria-pressed', String(paused));
+    }
+    const hasSiblings = Boolean(stepOf(box, 1));
+    const prevBtn = b.querySelector('.lp-np-prev');
+    const nextBtn = b.querySelector('.lp-np-next');
+    if (prevBtn) prevBtn.disabled = !hasSiblings;
+    if (nextBtn) nextBtn.disabled = !hasSiblings;
+    b.classList.toggle('paused', paused);
+    b.classList.add('on');
+    if (!mouse) document.body?.classList?.add('lp-np-pad');
+  }
+  function togglePause() {
+    const f = currentFrame();
+    if (!f || !box) return;
+    paused = !paused;
+    ytSend(f, paused ? 'pauseVideo' : 'playVideo');
+    syncBar(true);
+  }
   function paintSound(b, on) {
+    if (!b) return;
     if (b.getAttribute('aria-pressed') === String(on)) return;
     b.innerHTML = on ? ICON_SOUND : ICON_MUTED;
     b.setAttribute('aria-pressed', String(on));
@@ -157,6 +291,13 @@ a:hover > .lp-rth img { transform: scale(1.04); }
   function applySound(f, b) {
     if (pref.sound) { ytSend(f, 'unMute'); ytSend(f, 'setVolume', [100]); } else ytSend(f, 'mute');
     paintSound(b, pref.sound);
+    if (pref.sound) {
+      syncBar(true);
+      positionHold();
+    } else if (np?.classList.contains('on')) {
+      syncBar(false);
+      positionHold();
+    }
   }
   function previewCaptions(f, button) {
     let enabled = false, portrait = false, retries = [], fontSize;
@@ -195,7 +336,7 @@ a:hover > .lp-rth img { transform: scale(1.04); }
       toggle(on) {
         enabled = on;
         f.classList.toggle('cc', on);
-        if (hold?.contains(f)) fit(box, f);
+        if (hold?.contains?.(f)) positionHold();
         button.setAttribute('aria-pressed', String(on));
         button.title = button.ariaLabel = on ? 'Subtitles off' : 'Subtitles on';
         if (on) refresh();
@@ -203,71 +344,93 @@ a:hover > .lp-rth img { transform: scale(1.04); }
       },
     };
   }
-  function start(el, wait = DELAY) {
+  function start(el, wait = DELAY, immediate = false) {
     const id = idOf(el);
     if (!id) return;
     box = el;
     warm();
-    timer = setTimeout(() => {
+    const mount = () => {
       if (box !== el) return;
       const f = document.createElement('iframe');
       f.className = 'lp-prev';
       f.tabIndex = -1;
       f.setAttribute('aria-hidden', 'true');
       f.allow = 'autoplay; encrypted-media';
-      f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&controls=0&playsinline=1&loop=1&playlist=${id}&rel=0&iv_load_policy=3&disablekb=1&cc_load_policy=${pref.cc ? 1 : 0}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+      const startUnmuted = Boolean(immediate && pref.sound);
+      const loopParam = mouse ? `&loop=1&playlist=${id}` : '';
+      f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=${startUnmuted ? 0 : 1}&controls=0&playsinline=1${loopParam}&rel=0&iv_load_policy=3&disablekb=1&cc_load_policy=${pref.cc ? 1 : 0}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+      activeFrame = f;
       const veil = document.createElement('span');
       veil.className = 'lp-veil';
       const ctl = document.createElement('span');
       ctl.className = 'lp-pvc';
       ctl.innerHTML = '<button type="button" class="lp-snd"></button><button type="button" class="lp-cc">CC</button>';
       const [snd, cc] = ctl.children;
+      activeSnd = snd;
       const caption = captions = previewCaptions(f, cc);
       ctl.addEventListener('click', (e) => {
         e.preventDefault(); e.stopPropagation();
         const b = e.target.closest('button');
-        if (b === snd) { pref.sound = snd.getAttribute('aria-pressed') !== 'true'; applySound(f, snd); }
+        if (b === snd) {
+          pref.sound = snd.getAttribute('aria-pressed') !== 'true';
+          paused = false;
+          applySound(f, snd);
+        }
         if (b === cc) { pref.cc = !pref.cc; caption.toggle(pref.cc); }
       });
       // With sound on, the preview stays hidden until the unmuted video is really playing. A browser
       // that refuses sound without a tap (phones, mostly) pauses the video instead: it then restarts
       // muted, and the sound button shows off until the visitor taps it.
-      let shown = false, tried = 0, blocked = false, ended = false, ps = -1, muted = true, dur = 0, lastT = -1, lastAt = Date.now(), kicks = 0;
+      let shown = false, tried = 0, blocked = false, ps = -1, muted = !startUnmuted, lastAt = Date.now(), kicks = 0;
+      trackDur = 0; trackLastT = -1; trackEnded = false;
       const show = () => { shown = true; f.classList.add('on'); veil.classList.add('on'); ctl.classList.add('on'); };
       // Desktop: a preview that stops moving (YouTube paused it, often when refusing the sound) is
       // restarted, then restarted muted; if it's still stuck it's removed so no frozen frame stays up.
       if (mouse) dog = setInterval(() => {
-        if (!f.isConnected || !el.getClientRects().length) { if (box === el) stop(); return; } // removed, or hidden (sponsor card closed)
-        if (document.hidden || !shown || Date.now() - lastAt < 2500) { if (document.hidden) lastAt = Date.now(); return; }
+        if (!f.isConnected || !box?.getClientRects().length) { if (box) stop(); return; } // removed, or hidden (sponsor card closed)
+        if (document.hidden || paused || !shown || Date.now() - lastAt < 2500) { if (document.hidden || paused) lastAt = Date.now(); return; }
         lastAt = Date.now();
         if (++kicks === 1) ytSend(f, 'playVideo');
         else if (kicks === 2 && np?.classList.contains('on')) stop();
         else if (kicks === 2) { ytSend(f, 'mute'); ytSend(f, 'playVideo'); paintSound(snd, false); }
-        else if (box === el) stop();
+        else if (box) stop();
       }, 1000);
       unwatch = ytWatch(f, (info) => {
         caption.update(info);
-        if (typeof info.duration === 'number' && info.duration > 0) dur = info.duration;
-        // Desktop, sound on: when the video ends the next one in the section plays, in ranking order.
-        if (mouse && !ended && box === el && pref.sound && muted === false && shown &&
-            (info.playerState === 0 || (dur && lastT > dur - 1.5 && info.currentTime < 1))) {
-          const nx = nextOf(el);
-          if (nx) { ended = true; return next(nx); }
+        if (typeof info.duration === 'number' && info.duration > 0) trackDur = info.duration;
+        // Sound on (desktop and touch): when the video ends the next one in the section plays in ranking order.
+        if (!trackEnded && !paused && box && pref.sound && muted === false && shown &&
+            (info.playerState === 0 || (trackDur && trackLastT > trackDur - 1.5 && info.currentTime < 1))) {
+          const nx = stepOf(box, 1);
+          if (nx) {
+            trackEnded = true;
+            if (!mouse && hold?.firstChild === f) return switchTrack(nx);
+            return next(nx);
+          }
         }
-        if (typeof info.currentTime === 'number' && info.currentTime !== lastT) { lastT = info.currentTime; lastAt = Date.now(); kicks = 0; }
+        if (typeof info.currentTime === 'number' && info.currentTime !== trackLastT) { trackLastT = info.currentTime; lastAt = Date.now(); kicks = 0; }
         // YouTube sends only what changed, so the latest state and mute are kept here.
         if (typeof info.playerState === 'number') ps = info.playerState;
-        if (typeof info.muted === 'boolean') { muted = info.muted; paintSound(snd, !muted); }
+        if (typeof info.muted === 'boolean') {
+          muted = info.muted;
+          paintSound(snd, !muted);
+          if (!muted && pref.sound) { syncBar(true); positionHold(); }
+        }
         if (info.playerState === 2 && f.dataset.pass) return ytSend(f, 'playVideo'); // a pause while the next video loads isn't a refusal of sound
         if (!tried && (ps === 1 || info.currentTime > 0)) {
           tried = Date.now();
           caption.toggle(pref.cc);
           if (pref.sound) applySound(f, snd); else { paintSound(snd, false); show(); }
         }
-        if (tried && info.playerState === 2 && !blocked && box === el && np?.classList.contains('on')) return stop(); // refused sound while out of view
-        if (tried && info.playerState === 2 && !blocked) { blocked = true; ytSend(f, 'mute'); ytSend(f, 'playVideo'); paintSound(snd, false); }
+        if (!document.hidden && !paused && tried && info.playerState === 2 && !blocked && box && np?.classList.contains('on') && mouse) return stop(); // refused sound while out of view
+        if (!document.hidden && !paused && tried && info.playerState === 2 && !blocked) {
+          blocked = true;
+          ytSend(f, 'mute');
+          ytSend(f, 'playVideo');
+          paintSound(snd, false);
+        }
         if (tried && !shown && ps === 1 && (blocked || muted === false || Date.now() - tried > 900)) show();
-        if (info.playerState === 1 && shown && hold?.contains(f)) {
+        if (info.playerState === 1 && shown && hold?.firstChild === f) {
           f.classList.add('on');
           if (f.dataset.pass) {
             if (pref.sound && muted) applySound(f, snd);
@@ -275,102 +438,117 @@ a:hover > .lp-rth img { transform: scale(1.04); }
             delete f.dataset.pass;
           }
         }
-        if (info.playerState === 0 && hold?.contains(f)) { ytSend(f, 'seekTo', [0, true]); ytSend(f, 'playVideo'); }
+        if (info.playerState === 0 && hold?.firstChild === f && !pref.sound) { ytSend(f, 'seekTo', [0, true]); ytSend(f, 'playVideo'); }
         if (shown && info.currentTime >= CONTROLS_GONE) veil.classList.remove('on');
       });
-      const row = !mouse && el.closest(ROWS);
-      if (row && getComputedStyle(row).overflowX === 'auto') {
-        if (getComputedStyle(row).position === 'static') row.style.position = 'relative';
+      if (!mouse) {
         hold = document.createElement('span');
         hold.className = 'lp-hold';
-        f.src = f.src.replace(`&loop=1&playlist=${id}`, ''); // it loops itself, as it plays other videos later
-        hold.append(f);
-        row.append(hold);
-        fit(el, f);
-        el.querySelector('img').after(veil, ctl);
-      } else el.querySelector('img').after(f, veil, ctl);
-    }, wait);
+        hold.append?.(f);
+        document.body.appendChild(hold);
+        el.querySelector('img')?.after(veil, ctl);
+        if (startUnmuted) { paintSound(snd, true); show(); syncBar(true); }
+        positionHold();
+      } else {
+        el.querySelector('img')?.after(f, veil, ctl);
+        if (startUnmuted) { paintSound(snd, true); show(); syncBar(true); }
+      }
+    };
+    if (immediate) mount();
+    else timer = setTimeout(mount, wait);
   }
-  // The thumbnail after el in its section (wrapping to the first), skipping hidden ones.
-  function nextOf(el) {
-    const sec = el.closest('section');
-    if (!sec) return null;
-    const list = [...sec.querySelectorAll(SEL)].filter((x) => x.getClientRects().length && idOf(x));
+  function sectionList(el) {
+    const sec = el?.closest?.('section') || (el?.tagName === 'SECTION' ? el : null);
+    if (!sec) return [];
+    return [...sec.querySelectorAll(SEL)].filter((x) => x.getClientRects().length && idOf(x));
+  }
+  // The thumbnail after/before el in its section (wrapping around), skipping hidden ones.
+  function stepOf(el, dir = 1) {
+    const list = sectionList(el);
     const i = list.indexOf(el);
-    return i >= 0 && list.length > 1 ? list[(i + 1) % list.length] : null;
+    return i >= 0 && list.length > 1 ? list[(i + dir + list.length) % list.length] : null;
+  }
+  function switchTrack(nx) {
+    const f = hold?.firstChild;
+    const id = idOf(nx);
+    if (!f || !id) return;
+    if (box && box !== nx) {
+      box.querySelectorAll('.lp-veil, .lp-pvc').forEach((n) => nx.querySelector('img')?.after(n));
+    }
+    box = nx;
+    carried = nx;
+    paused = false;
+    trackDur = 0;
+    trackLastT = -1;
+    trackEnded = false;
+    f.dataset.pass = '1';
+    ytSend(f, 'loadVideoById', [id]);
+    if (pref.sound) {
+      ytSend(f, 'unMute');
+      ytSend(f, 'setVolume', [100]);
+      paintSound(activeSnd, true);
+    }
+    syncBar(true);
+    positionHold();
+  }
+  function stepTrack(dir) {
+    if (!box) return;
+    const nx = stepOf(box, dir);
+    if (!nx) return;
+    paused = false;
+    if (!mouse && hold?.firstChild) switchTrack(nx);
+    else next(nx, true);
   }
   addEventListener('resize', () => {
-    if (hold && box) fit(box, hold.firstChild);
+    if (hold && box) positionHold();
     captions?.size();
   }, { passive: true });
   let watch = () => {};
   // Hands the sound to el; it counts as playing with sound until its own button shows it.
-  function next(el) { stop(); carried = el; start(el, 0); watch(el); }
+  function next(el, immediate = false) { stop(); carried = el; start(el, 0, immediate); watch(el); }
+  const loud = () => Boolean(box?.isConnected && (box.querySelector('.lp-snd[aria-pressed="true"]') || (box === carried && pref.sound)));
+  // Public entry point for section Play buttons (e.g. Music Index): starts track #1 with sound.
+  window.lpPlaySection = (sectionEl) => {
+    const list = sectionList(sectionEl);
+    const first = list[0];
+    if (!first) return false;
+    pref.sound = true;
+    paused = false;
+    if (!mouse && hold?.firstChild && hold.firstChild.isConnected) {
+      switchTrack(first);
+      ytSend(hold.firstChild, 'playVideo');
+    } else {
+      next(first, true);
+    }
+    syncBar(true);
+    if (!mouse) positionHold();
+    return true;
+  };
   if (mouse) {
     // With the sound on, the preview keeps playing after the mouse leaves it and while the page
-    // scrolls; once it's out of view a small bar shows it, to jump back to it or mute it. It stops
-    // when another thumbnail is hovered (that one takes over with sound), when muted, or when it's
-    // hidden (e.g. the sponsor card closed).
-    const loud = () => box?.isConnected && (box.querySelector('.lp-snd[aria-pressed="true"]') || (box === carried && pref.sound));
-    let swap = 0, swapEl = null, mx = -1, my = -1;
-    const cancelSwap = () => { clearTimeout(swap); swapEl = null; };
+    // scrolls; hover lock stops stray mouse hovers over other thumbnails from hijacking playback.
+    // Switching happens intentionally via .lp-np controls, section Play button, or row arrows.
     document.addEventListener('mouseover', (e) => {
       if (loud()) return;
-      cancelSwap();
       const el = e.target.closest?.(SEL);
       if (el === box) return;
       stop();
       if (el) { start(el); watch(el); }
     });
-    // Only a real mouse move hands the sound to another video: content scrolling under a
-    // resting mouse doesn't.
-    document.addEventListener('mousemove', (e) => {
-      const moved = e.clientX !== mx || e.clientY !== my;
-      mx = e.clientX; my = e.clientY;
-      if (!moved || !loud()) return;
-      const el = e.target.closest?.(SEL);
-      if (el === swapEl) return;
-      cancelSwap();
-      if (!el || el === box || el.closest('.lp-np')) return;
-      swapEl = el;
-      swap = setTimeout(() => { swapEl = null; next(el); }, DELAY);
-    }, { passive: true });
     document.addEventListener('mouseout', (e) => {
       if (!box || box.contains(e.relatedTarget)) return;
       if (!loud()) stop();
     });
-    function bar() {
-      if (np) return np;
-      np = document.createElement('div');
-      np.className = 'lp-np';
-      np.innerHTML = `<img alt=""><i aria-hidden="true"><b></b><b></b><b></b></i><button type="button" class="lp-np-snd" aria-pressed="true">${ICON_SOUND}</button>`;
-      np.querySelector('img').title = 'Back to the video';
-      np.querySelector('button').title = 'Mute';
-      np.querySelector('button').ariaLabel = 'Mute';
-      np.addEventListener('click', (e) => {
-        if (!box) return;
-        if (e.target.closest('button')) {
-          const f = box.querySelector('.lp-prev');
-          pref.sound = false;
-          if (f) ytSend(f, 'mute');
-          stop();
-        } else box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      });
-      document.body.appendChild(np);
-      return np;
-    }
     const seenIo = new IntersectionObserver((es) => {
       for (const e of es) {
         if (e.target !== box) continue;
-        if (e.isIntersecting) { np?.classList.remove('on'); continue; }
-        if (!loud() || !box.getClientRects().length) { stop(); continue; }
-        const b = bar();
-        b.querySelector('img').src = box.querySelector('img')?.src || '';
-        b.classList.add('on');
+        if (!e.isIntersecting && (!loud() || !box.getClientRects().length)) { stop(); continue; }
+        if (loud()) syncBar(true);
       }
     });
     watch = (el) => { seenIo.disconnect(); seenIo.observe(el); };
     addEventListener('blur', () => { if (!loud()) stop(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && !loud()) stop(); });
     // ‹ › arrows on each sideways row (swipe.css). One click moves one card; a video playing
     // with sound hands it to the card next to it, the same way a swipe does on phones.
     const CARD = '.ytt-card, .ymu-card, .ysh-card, .ysh-list li, .nw-lead, .nw-row';
@@ -391,7 +569,7 @@ a:hover > .lp-rth img { transform: scale(1.04); }
       if (!loud() || !row.contains(box)) return;
       const list = [...row.querySelectorAll(SEL)].filter((n) => n.getClientRects().length && idOf(n));
       const to = list[list.indexOf(box) + dir];
-      if (to) next(to);
+      if (to) next(to, true);
     }
     function bind() {
       for (const [row, nav] of rows) if (!row.isConnected) { nav.remove(); rows.delete(row); }
@@ -416,9 +594,8 @@ a:hover > .lp-rth img { transform: scale(1.04); }
     return;
   }
   // Touch screens: while scrolling, the thumbnail on (or nearest) the middle line of the screen
-  // plays muted inside itself; it stops the moment another one becomes nearer that line, so the
-  // switch happens at one clear point. A tap still opens the video. Skipped with reduced motion
-  // or Data Saver.
+  // plays muted inside itself; once unmuted, audio stays alive in the fixed bottom mini bar while
+  // scrolling other sections, reusing the same visible iframe via loadVideoById().
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData || !('IntersectionObserver' in window)) return;
   const seen = new Set();
   const io = new IntersectionObserver((entries) => {
@@ -431,7 +608,30 @@ a:hover > .lp-rth img { transform: scale(1.04); }
   new MutationObserver(() => { clearTimeout(scanT); scanT = setTimeout(scan, 200); }).observe(document.body, { childList: true, subtree: true });
   scan();
   function pick() {
-    if (document.hidden) return stop();
+    if (document.hidden) { if (!loud()) stop(); return; }
+    if (loud() && box?.isConnected) {
+      // Unmuted playback stays active across vertical scrolling; only horizontal swiping
+      // inside the active card's own row switches tracks in place.
+      const activeRow = box.closest?.(ROWS);
+      if (activeRow && inView(activeRow)) {
+        const mid = innerHeight / 2;
+        let best = null, bestD = Infinity;
+        for (const el of seen) {
+          if (!el.isConnected || el.closest?.(ROWS) !== activeRow) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 40 || r.right <= 0 || r.left >= innerWidth || r.bottom <= 0 || r.top >= innerHeight) continue;
+          const d = (r.top > mid ? r.top - mid : r.bottom < mid ? mid - r.bottom : 0) + Math.abs((r.left + r.right - innerWidth) / 2) / 1000;
+          if (d < bestD) { best = el; bestD = d; }
+        }
+        if (best && best !== box && hold?.firstChild && idOf(best)) {
+          switchTrack(best);
+          return;
+        }
+      }
+      syncBar(true);
+      positionHold();
+      return;
+    }
     const mid = innerHeight / 2;
     let best = null, bestD = Infinity;
     for (const el of seen) {
@@ -443,18 +643,7 @@ a:hover > .lp-rth img { transform: scale(1.04); }
       const d = (r.top > mid ? r.top - mid : r.bottom < mid ? mid - r.bottom : 0) + Math.abs((r.left + r.right - innerWidth) / 2) / 1000;
       if (d < bestD) { best = el; bestD = d; }
     }
-    if (best === box) return;
-    // Sound on: the playing preview moves to the swiped-to card in the same row and keeps its sound.
-    const f = hold?.firstChild;
-    if (best && f && pref.sound && hold.parentNode === best.closest(ROWS) && idOf(best)) {
-      box.querySelectorAll('.lp-veil, .lp-pvc').forEach((n) => best.querySelector('img').after(n));
-      box = best;
-      fit(best, f);
-      f.classList.remove('on'); // the picture shows until the next video is really playing
-      f.dataset.pass = '1';
-      ytSend(f, 'loadVideoById', [idOf(best)]);
-      return;
-    }
+    if (best === box) { positionHold(); return; }
     stop();
     if (best) start(best); // starts after DELAY, so videos flicked past quickly never load
   }
@@ -462,5 +651,15 @@ a:hover > .lp-rth img { transform: scale(1.04); }
   function check() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; pick(); }); }
   addEventListener('scroll', check, { passive: true, capture: true });
   addEventListener('resize', check, { passive: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else check(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (!loud()) stop();
+    } else {
+      if (loud() && !paused) {
+        const f = currentFrame();
+        if (f) ytSend(f, 'playVideo');
+      }
+      check();
+    }
+  });
 })();
