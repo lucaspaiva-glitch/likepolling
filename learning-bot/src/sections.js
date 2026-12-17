@@ -240,25 +240,53 @@ export function mountSections({ picker, content, invoke, onResize, onNotice }) {
     addKpi(kpis, 'Fields', String(topKeys.length));
     card.appendChild(kpis);
 
-    const rows = [];
-    if (Array.isArray(payload)) {
-      for (const item of payload.slice(0, 12)) {
-        if (item && typeof item === 'object') {
-          const vals = Object.entries(item)
-            .filter(([, v]) => typeof v !== 'object' || v === null)
-            .slice(0, 3);
-          rows.push([
-            String(vals[0]?.[1] ?? '—'),
-            String(vals[1]?.[1] ?? '—'),
-            String(vals[2]?.[1] ?? '—'),
-          ]);
+    const extractRecordArray = (obj) => {
+      if (Array.isArray(obj)) return obj;
+      if (!obj || typeof obj !== 'object') return null;
+      const preferred = ['videos', 'articles', 'items', 'games', 'countries', 'topics', 'records', 'channels', 'rows', 'data'];
+      for (const key of preferred) {
+        if (Array.isArray(obj[key]) && obj[key].length && typeof obj[key][0] === 'object') {
+          return obj[key];
         }
       }
-      if (rows.length) {
-        card.appendChild(buildTable(['Item', 'Metric', 'Detail'], rows));
-        return;
+      for (const val of Object.values(obj)) {
+        if (Array.isArray(val) && val.length && typeof val[0] === 'object') {
+          return val;
+        }
       }
-    } else if (payload && typeof payload === 'object') {
+      return null;
+    };
+
+    const records = extractRecordArray(payload);
+    if (records && records.length) {
+      addKpi(kpis, 'Records', String(records.length));
+      const rows = records.slice(0, 15).map((item) => {
+        if (!item || typeof item !== 'object') return [String(item ?? '—'), '—', '—'];
+        const primary = item.title || item.name || item.headline || item.country || item.label || item.topic;
+        const secondary = item.channel || item.channelTitle || item.source || item.publisher || item.category || item.country || item.code;
+        const metric = item.views ?? item.viewCount ?? item.count ?? item.score ?? item.value ?? item.publishedAt ?? item.date;
+        if (primary !== undefined || secondary !== undefined || metric !== undefined) {
+          return [
+            String(primary ?? '—').slice(0, 64),
+            String(secondary ?? '—').slice(0, 32),
+            typeof metric === 'number' ? fmtNum(metric) : String(metric ?? '—').slice(0, 24),
+          ];
+        }
+        const vals = Object.entries(item)
+          .filter(([, v]) => typeof v !== 'object' || v === null)
+          .slice(0, 3);
+        return [
+          String(vals[0]?.[1] ?? '—').slice(0, 64),
+          String(vals[1]?.[1] ?? '—').slice(0, 32),
+          String(vals[2]?.[1] ?? '—').slice(0, 24),
+        ];
+      });
+      card.appendChild(buildTable(['Title / Item', 'Source / Group', 'Value / Date'], rows));
+      return;
+    }
+
+    const rows = [];
+    if (payload && typeof payload === 'object') {
       for (const [k, v] of Object.entries(payload)) {
         if (Array.isArray(v)) {
           rows.push([k, `${v.length} records`, sampleArray(v)]);
