@@ -356,6 +356,15 @@ impl Library {
         let paths = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
             .collect::<rusqlite::Result<HashMap<_, _>>>()?;
         let sessions: Vec<_> = sources.iter().filter(|s| is_session(&s.kind)).collect();
+        let mut stem_counts: HashMap<String, usize> = HashMap::new();
+        for session in &sessions {
+            let stem = Path::new(&session.title)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy();
+            let key = crate::organizer::sanitize_segment(&stem).to_ascii_lowercase();
+            *stem_counts.entry(key).or_insert(0) += 1;
+        }
         for audio in sources.iter().filter(|s| is_audio(&s.kind) || is_loop(&s.kind)) {
             if !matches!(folders.get(&audio.id).map(String::as_str),
                 Some("Audio/WAV & Stems" | "Audio/Loops & REX" | "Audio/Exports")) {
@@ -387,7 +396,24 @@ impl Library {
                 ) else { continue };
                 let group = if folder == "Audio/DAW Sessions" {
                     let stem = Path::new(&session.title).file_stem().unwrap_or_default().to_string_lossy();
-                    format!("{folder}/{}", crate::organizer::sanitize_segment(&stem))
+                    let safe_stem = crate::organizer::sanitize_segment(&stem);
+                    let duplicate = stem_counts
+                        .get(&safe_stem.to_ascii_lowercase())
+                        .copied()
+                        .unwrap_or(0)
+                        > 1;
+                    if duplicate {
+                        let parent_label = project_dir
+                            .file_name()
+                            .map(|n| crate::organizer::sanitize_segment(&n.to_string_lossy()))
+                            .filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case(&safe_stem));
+                        match parent_label {
+                            Some(parent) => format!("{folder}/{parent} - {safe_stem}"),
+                            None => format!("{folder}/{safe_stem} ({})", session.id),
+                        }
+                    } else {
+                        format!("{folder}/{safe_stem}")
+                    }
                 } else {
                     folder
                 };
