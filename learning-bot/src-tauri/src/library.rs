@@ -499,10 +499,15 @@ impl Library {
 
         if lower.contains("by extension") || lower.contains("by format") {
             for s in &sources {
-                let ext = if s.kind.is_empty() {
+                let raw_ext = Path::new(&s.title)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .filter(|e| !e.is_empty())
+                    .unwrap_or(&s.kind);
+                let ext = if raw_ext.is_empty() {
                     "Other".to_owned()
                 } else {
-                    s.kind.to_ascii_uppercase()
+                    raw_ext.to_ascii_uppercase()
                 };
                 assignments.push((s.id, s.category.clone(), format!("By Format/{ext}")));
             }
