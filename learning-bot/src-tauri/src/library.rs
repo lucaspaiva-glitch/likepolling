@@ -1270,7 +1270,15 @@ fn matching_audio_metadata<'a>(text: &'a str, query_terms: &'a HashSet<String>) 
     text.lines().filter(|line| {
         line.split_once(": ").is_some_and(|(key, _)| {
             let terms = tokenize(key);
-            !terms.is_empty() && terms.iter().all(|term| query_terms.contains(term))
+            if !terms.is_empty() && terms.iter().all(|term| query_terms.contains(term)) {
+                return true;
+            }
+            match key.trim().to_ascii_lowercase().as_str() {
+                "bitrate" => query_terms.contains("bit") && query_terms.contains("rate"),
+                "sample rate" => query_terms.contains("samplerate"),
+                "duration" => query_terms.contains("length"),
+                _ => false,
+            }
         })
     })
 }
