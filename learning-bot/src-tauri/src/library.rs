@@ -1330,7 +1330,7 @@ fn extract_relevant_sentences(text: &str, query_terms: &HashSet<String>, max_sen
     let strongest = ranked[0].1;
     let chosen: Vec<&String> = ranked
         .into_iter()
-        .filter(|(_, rank, _)| strongest == 0.0 || *rank > 0.0)
+        .filter(|(_, rank, _)| strongest == 0.0 || *rank == strongest)
         .take(max_sentences)
         .map(|(_, _, s)| s)
         .collect();
