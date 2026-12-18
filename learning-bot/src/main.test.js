@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dropSummary, followUp } from './orb-text.js';
+import { exportPathLabel, formatExportSize } from './export-preview.js';
 
 const mainSource = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 const htmlSource = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -36,4 +37,14 @@ test('frontend wires all 6 text-first Prototype 4 stages with zero OpenAI brandi
   assert.ok(htmlSource.includes('value="txt"'));
   assert.ok(htmlSource.includes('data-tab="live"'));
   assert.ok(cssSource.includes('pointer-events:none'));
+});
+
+test('export preview displays the actual collision-safe filename and readable total sizes', () => {
+  assert.equal(exportPathLabel({
+    folder: 'Audio/WAV & Stems', dest_name: 'studio-loop (2).wav', collision_renamed: true,
+  }), 'Audio/WAV & Stems/studio-loop (2).wav (collision-safe)');
+  assert.equal(formatExportSize(0), '0 KB');
+  assert.equal(formatExportSize(1536), '1.5 KB');
+  assert.equal(formatExportSize(2 * 1024 ** 2), '2 MB');
+  assert.equal(formatExportSize(3 * 1024 ** 3), '3 GB');
 });

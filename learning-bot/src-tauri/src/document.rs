@@ -20,6 +20,8 @@ pub fn supported(kind: &str) -> bool {
             | "xlsx"
             | "xlsb"
             | "ods"
+            | "csv"
+            | "tsv"
             | "rtf"
             | "html"
             | "htm"
@@ -54,6 +56,34 @@ fn read(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
         "html" | "htm" | "xhtml" => {
             Ok(vec![("Document".into(), html2text::from_read(bytes, 100)?)])
         }
+        "csv" | "tsv" => {
+            let mut reader = csv::ReaderBuilder::new()
+                .has_headers(false)
+                .delimiter(if kind == "tsv" { b'\t' } else { b',' })
+                .flexible(true)
+                .from_reader(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes));
+            let mut records = reader.records();
+            let Some(first) = records.next().transpose()? else { return Ok(vec![]) };
+            let records = std::iter::once(Ok(first.clone())).chain(records);
+            let mut sections = Vec::new();
+            let has_headers = first.iter().any(|cell| !cell.trim().is_empty())
+                && first.iter().all(|cell| !cell.trim().chars().next().is_some_and(|c| c.is_ascii_digit()));
+            let headers = if has_headers { first.iter().map(str::to_owned).collect() } else { Vec::new() };
+            let mut size = 0;
+            for row in records.skip(usize::from(has_headers)) {
+                let row = row?;
+                let line = format_table_row(&headers, row.iter());
+                if !line.is_empty() {
+                    size += line.len();
+                    ensure!(size as u64 <= MAX_EXPANDED, "Too much spreadsheet text");
+                    sections.push((format!("Row {}", row.position().map_or(1, |pos| pos.line())), line));
+                }
+            }
+            if sections.is_empty() && has_headers {
+                sections.push(("Row 1".into(), format_table_row(&[], first.iter())));
+            }
+            Ok(sections)
+        }
         "xls" | "xlsx" | "xlsb" | "ods" => {
             if kind != "xls" {
                 checked_archive(bytes)?;
@@ -65,12 +95,14 @@ fn read(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
                 let sheet = workbook.worksheet_range(&name)?;
                 let styles = workbook.worksheet_style(&name).ok();
                 let (first_row, first_col) = sheet.start().unwrap_or_default();
+                let mut headers = Vec::new();
+                let mut first_nonempty = true;
                 for (index, row) in sheet.rows().enumerate() {
                     if row.iter().all(calamine::Data::is_empty) {
                         continue;
                     }
                     let row_index = first_row + index as u32;
-                    let line = row
+                    let values = row
                         .iter()
                         .enumerate()
                         .map(|(column, value)| {
@@ -82,8 +114,15 @@ fn read(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
                                 .and_then(|style| style.number_format.as_ref());
                             cell_text(value, format.map(|format| format.format_code.as_str()))
                         })
-                        .collect::<Vec<_>>()
-                        .join(" | ");
+                        .collect::<Vec<_>>();
+                    let may_have_headers = std::mem::take(&mut first_nonempty) && sheet.height() > index + 1;
+                    if may_have_headers
+                        && row.iter().all(|value| value.is_empty() || matches!(value, calamine::Data::String(_)))
+                    {
+                        headers = values;
+                        continue;
+                    }
+                    let line = format_table_row(&headers, values.iter().map(String::as_str));
                     size += line.len();
                     ensure!(size as u64 <= MAX_EXPANDED, "Too much worksheet text");
                     sections.push((format!("{name}, row {}", row_index + 1), line));
@@ -139,6 +178,19 @@ fn read(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
         }
         _ => bail!("Unsupported document"),
     }
+}
+
+fn format_table_row<'a>(headers: &[String], row: impl IntoIterator<Item = &'a str>) -> String {
+    row.into_iter().enumerate().filter_map(|(col, value)| {
+        let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
+        if value.is_empty() {
+            return None;
+        }
+        let label = headers.get(col).map(|name| name.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| format!("Column {}", col + 1));
+        Some(format!("{label}: {value}"))
+    }).collect::<Vec<_>>().join(" · ")
 }
 
 fn archive_part(

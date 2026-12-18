@@ -302,13 +302,29 @@ pub fn pptx(title: &str, subtitle: &str, slides: &[Slide]) -> Result<Vec<u8>> {
     Ok(zip.finish()?.into_inner())
 }
 
+pub(crate) fn readable_lines(text: &str) -> Vec<String> {
+    text.lines().filter_map(|line| {
+        let line = line.trim();
+        let stripped = line.trim_start_matches('#');
+        let line = if stripped.len() != line.len() && stripped.starts_with(char::is_whitespace) {
+            stripped.trim().trim_end_matches('#').trim_end()
+        } else {
+            line
+        };
+        let line = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).unwrap_or(line);
+        (!line.is_empty()).then(|| line.to_owned())
+    }).collect()
+}
+
 pub fn build_output(
     library: &Library,
     _brain: &Brain,
     topic: &str,
     format: &str,
 ) -> Result<BuiltOutput> {
-    let topic = draft_topic(topic)?;
+    let topic = readable_lines(draft_topic(topic)?).join(" ");
+    let topic = topic.as_str();
+    ensure!(!topic.is_empty(), "Enter a topic for your draft.");
     ensure!(
         matches!(format, "txt" | "docx" | "pptx"),
         "Choose Text (.txt), Word (.docx), or PowerPoint (.pptx)."
@@ -334,7 +350,7 @@ pub fn build_output(
         .iter()
         .take(5)
         .map(|c| {
-            let clean = c.excerpt.split_whitespace().collect::<Vec<_>>().join(" ");
+            let clean = readable_lines(&c.excerpt).into_iter().next().unwrap_or_default();
             let snippet: String = clean.chars().take(150).collect();
             format!("{} ({}) [{}]", snippet.trim_end(), c.title, c.label)
         })
@@ -391,9 +407,9 @@ fn split_sentences(text: &str) -> Vec<&str> {
     out
 }
     for c in &citations {
-        let points: Vec<String> = split_sentences(&c.excerpt)
-            .into_iter()
-            .filter(|s| s.len() >= 12)
+        let clean = readable_lines(&c.excerpt);
+        let points: Vec<String> = clean.iter()
+            .flat_map(|line| if line.contains(" · ") { vec![line.as_str()] } else { split_sentences(line) })
             .take(5)
             .map(|s| {
                 let clipped: String = s.chars().take(170).collect();
@@ -401,7 +417,7 @@ fn split_sentences(text: &str) -> Vec<&str> {
             })
             .collect();
         let bullets = if points.is_empty() {
-            vec![format!("{} [{}]", c.excerpt.chars().take(170).collect::<String>(), c.label)]
+            vec![format!("See {} [{}]", c.title, c.label)]
         } else {
             points
         };
@@ -422,9 +438,9 @@ fn split_sentences(text: &str) -> Vec<&str> {
     let plain_text = {
         let mut out = format!("{topic}\n{subtitle}\n\n");
         for s in &slides {
-            out.push_str(&format!("## {}\n", s.title));
+            out.push_str(&format!("{}\n", s.title));
             for b in &s.bullets {
-                out.push_str(&format!("- {b}\n"));
+                out.push_str(&format!("• {b}\n"));
             }
             out.push('\n');
         }
@@ -452,6 +468,34 @@ fn split_sentences(text: &str) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ask_and_create_present_csv_rows_and_hide_markdown_headings() {
+        let brain = Brain { root: "unavailable".into(), runtimes: "unavailable".into() };
+        let mut library = Library::open(std::path::Path::new(":memory:")).unwrap();
+        let data = b"Country,Annual growth,Note\nBrazil,2.1%,\"Strong, steady\"\nChile,1.7%,Stable\n";
+        let chunks = crate::source::parse("csv", data).unwrap();
+        library.add(&brain, "growth.csv", None, data, &chunks).unwrap();
+        let answer = library.ask(&brain, "What was Brazil's annual growth?").unwrap();
+        assert!(answer.text.contains("Country: Brazil · Annual growth: 2.1% · Note: Strong, steady"), "{}", answer.text);
+        assert!(!answer.text.contains("Chile"));
+        assert!(!answer.citations[0].excerpt.contains("Country,Annual growth,Note"));
+        let notes = b"## Annual growth outlook\nBrazil was the focus.";
+        library.add(&brain, "notes.md", None, notes, &crate::source::parse("md", notes).unwrap()).unwrap();
+        for format in ["pptx", "docx", "txt"] {
+            let output = build_output(&library, &brain, "## Brazil annual growth", format).unwrap();
+            let contents = if format == "txt" {
+                String::from_utf8(output.bytes).unwrap()
+            } else {
+                crate::document::extract(format, &output.bytes).unwrap().into_iter()
+                    .map(|(_, text)| text).collect::<Vec<_>>().join("\n")
+            };
+            assert!(!contents.contains("##"), "{contents}");
+            assert!(!output.preview.contains("##"), "{}", output.preview);
+            assert!(contents.contains("Country: Brazil · Annual growth: 2.1%"), "{contents}");
+            assert!(output.preview.contains("Country: Brazil · Annual growth: 2.1%"), "{}", output.preview);
+        }
+    }
 
     #[test]
     fn recognizes_labels_above_underscore_blanks() {

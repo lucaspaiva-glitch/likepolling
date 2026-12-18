@@ -13,6 +13,7 @@ pub struct DiskPlanItem {
     pub source_id: i64,
     pub title: String,
     pub folder: String,
+    pub dest_name: String,
     pub dest_path: String,
     pub size_bytes: usize,
     pub collision_renamed: bool,
@@ -29,6 +30,7 @@ pub struct DiskPlanFolder {
 pub struct DiskPlan {
     pub target_root: String,
     pub total_files: usize,
+    pub total_size_bytes: usize,
     pub folders: Vec<DiskPlanFolder>,
     pub items: Vec<DiskPlanItem>,
 }
@@ -38,6 +40,7 @@ pub struct DiskExportResult {
     pub export_id: i64,
     pub target_root: String,
     pub written_count: usize,
+    pub verified_count: usize,
     pub folders_created: usize,
     pub paths: Vec<String>,
 }
@@ -159,10 +162,7 @@ pub fn preview_plan(
             .map(|(id, _, folder)| (id, folder))
             .collect()
     } else {
-        sources
-            .iter()
-            .map(|s| (s.id, s.folder_path.clone()))
-            .collect()
+        library.current_folders_for_export()?
     };
 
     let mut reserved = HashSet::new();
@@ -202,11 +202,12 @@ pub fn preview_plan(
         by_folder
             .entry(display_folder.clone())
             .or_default()
-            .push(final_name);
+            .push(final_name.clone());
         items.push(DiskPlanItem {
             source_id: source.id,
             title: source.title.clone(),
             folder: display_folder,
+            dest_name: final_name,
             dest_path: dest.to_string_lossy().into_owned(),
             size_bytes: source.size_bytes,
             collision_renamed,
@@ -225,6 +226,7 @@ pub fn preview_plan(
     Ok(DiskPlan {
         target_root: target_root.to_string_lossy().into_owned(),
         total_files: items.len(),
+        total_size_bytes: items.iter().map(|item| item.size_bytes).sum(),
         folders,
         items,
     })
@@ -253,48 +255,78 @@ fn ensure_dir_tracked(dir: &Path, created_dirs: &mut Vec<PathBuf>) -> Result<()>
     Ok(())
 }
 
+pub fn write_verified(path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+
+    let mut output = fs::OpenOptions::new().write(true).create_new(true).open(path)
+        .with_context(|| format!("Couldn't create {}", path.display()))?;
+    let written = output.write_all(bytes);
+    drop(output);
+    let verified = written
+        .context("Couldn't finish writing the file.")
+        .and_then(|()| {
+            ensure!(fs::read(path)? == bytes, "The saved file did not match the original.");
+            Ok(())
+        });
+    if verified.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    verified.with_context(|| format!("Couldn't verify {} on disk", path.display()))
+}
+
 pub fn apply_plan(
     library: &mut Library,
     target_dir: &Path,
     instruction: Option<&str>,
 ) -> Result<DiskExportResult> {
+    let plan = preview_plan(library, target_dir, instruction)?;
     if instruction.is_some_and(|s| !s.trim().is_empty()) {
         library.organize(instruction)?;
     }
-    let plan = preview_plan(library, target_dir, None)?;
     let mut created_dirs: Vec<PathBuf> = Vec::new();
     let mut written_paths: Vec<String> = Vec::new();
 
-    for item in &plan.items {
-        let dest = PathBuf::from(&item.dest_path);
-        if let Some(parent) = dest.parent() {
-            ensure_dir_tracked(parent, &mut created_dirs)?;
+    let exported = (|| -> Result<i64> {
+        for item in &plan.items {
+            let dest = PathBuf::from(&item.dest_path);
+            if let Some(parent) = dest.parent() {
+                ensure_dir_tracked(parent, &mut created_dirs)?;
+            }
+            let bytes = library.source_bytes(item.source_id)?;
+            write_verified(&dest, &bytes)?;
+            written_paths.push(item.dest_path.clone());
         }
-        let bytes = library.source_bytes(item.source_id)?;
-        fs::write(&dest, &bytes)
-            .with_context(|| format!("Couldn't write {}", dest.display()))?;
-        written_paths.push(item.dest_path.clone());
-    }
 
-    let dirs_strings: Vec<String> = created_dirs
-        .iter()
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect();
-    library.0.execute(
-        "INSERT INTO disk_exports (target_root, files_json, dirs_json, undone) VALUES (?1, ?2, ?3, 0)",
-        params![
-            plan.target_root,
-            serde_json::to_string(&written_paths)?,
-            serde_json::to_string(&dirs_strings)?,
-        ],
-    )?;
-    let export_id = library.0.last_insert_rowid();
+        let dirs_strings: Vec<String> = created_dirs
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        library.0.execute(
+            "INSERT INTO disk_exports (target_root, files_json, dirs_json, undone) VALUES (?1, ?2, ?3, 0)",
+            params![
+                plan.target_root,
+                serde_json::to_string(&written_paths)?,
+                serde_json::to_string(&dirs_strings)?,
+            ],
+        )?;
+        Ok(library.0.last_insert_rowid())
+    })();
+    if exported.is_err() {
+        for path in &written_paths {
+            let _ = fs::remove_file(path);
+        }
+        for path in created_dirs.iter().rev() {
+            let _ = fs::remove_dir(path);
+        }
+    }
+    let export_id = exported?;
 
     Ok(DiskExportResult {
         export_id,
         target_root: plan.target_root,
         written_count: written_paths.len(),
-        folders_created: dirs_strings.len(),
+        verified_count: written_paths.len(),
+        folders_created: created_dirs.len(),
         paths: written_paths,
     })
 }
@@ -391,10 +423,12 @@ mod tests {
 
         let plan = preview_plan(&library, &target, None).unwrap();
         assert_eq!(plan.total_files, 2);
+        assert_eq!(plan.total_size_bytes, 24 + "Quarterly report notes".len());
         assert!(!target.exists());
 
         let result = apply_plan(&mut library, &target, None).unwrap();
         assert_eq!(result.written_count, 2);
+        assert_eq!(result.verified_count, 2);
         for p in &result.paths {
             assert!(Path::new(p).is_file(), "expected file at {p}");
         }
@@ -435,5 +469,57 @@ mod tests {
             .collect();
         assert!(contents.contains(&"First version".to_owned()));
         assert!(contents.contains(&"Second version".to_owned()));
+    }
+
+    #[test]
+    fn preview_names_the_exact_collision_safe_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("Audio").join("WAV & Stems");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("studio-loop.wav"), b"existing").unwrap();
+        let mut library = Library::open(Path::new(":memory:")).unwrap();
+        let brain = Brain { root: "unavailable".into(), runtimes: "unavailable".into() };
+        let chunks = crate::source::parse("txt", b"Audio fixture").unwrap();
+        library.add(&brain, "studio-loop.wav", None, b"audio", &chunks).unwrap();
+        let plan = preview_plan(&library, dir.path(), None).unwrap();
+        let item = &plan.items[0];
+        assert_eq!(item.folder, "Audio/WAV & Stems");
+        assert_eq!(item.dest_name, "studio-loop (2).wav");
+        assert_eq!(item.dest_path, target.join(&item.dest_name).to_string_lossy());
+        assert!(item.collision_renamed);
+        assert_eq!(plan.total_size_bytes, 5);
+    }
+
+    #[test]
+    fn matched_session_and_companion_audio_share_a_project_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut library = Library::open(Path::new(":memory:")).unwrap();
+        let brain = Brain { root: "unavailable".into(), runtimes: "unavailable".into() };
+        for (kind, title, relative) in [
+            ("rpp", "Studio.rpp", "Music/Studio.rpp"),
+            ("wav", "Drums.wav", "Music/Audio Files/Drums.wav"),
+            ("wav", "Unrelated.wav", "Downloads/Unrelated.wav"),
+        ] {
+            let (category, folder_path, tags) = crate::source::classify(kind, title, "");
+            let path = dir.path().join(relative);
+            let meta = crate::library::SourceMetadata {
+                kind,
+                category: &category,
+                folder_path: &folder_path,
+                tags: &tags,
+                summary: "",
+                original_path: path.to_str(),
+            };
+            let chunks = crate::source::parse("txt", title.as_bytes()).unwrap();
+            library.add_with_meta(&brain, title, None, title.as_bytes(), &chunks, &meta).unwrap();
+        }
+        let plan = preview_plan(&library, dir.path(), Some("default")).unwrap();
+        for item in plan.items {
+            assert_eq!(item.folder, match item.title.as_str() {
+                "Unrelated.wav" => "Audio/WAV & Stems",
+                "Drums.wav" => "Audio/DAW Sessions/Studio/Audio Files",
+                _ => "Audio/DAW Sessions/Studio",
+            });
+        }
     }
 }

@@ -130,16 +130,16 @@ export function mountSections({ picker, content, invoke, onResize, onNotice }) {
     const bt = data.backtest;
     const mae = bt?.mean_abs_error ?? bt?.mae;
     const inBandPct = bt?.inside_band_pct ?? bt?.in_band_pct;
-    addKpi(kpis, 'Subject', data.subject || data.country || '—');
+    addKpi(kpis, 'Country', data.country || data.subject || '—');
     addKpi(kpis, 'History Months', String(data.history_months ?? 0));
     addKpi(
       kpis,
-      '12m Backtest MAE',
+      'Avg 12m Error',
       bt && mae != null ? `${fmtNum(mae)} (${bt.months_tested}m)` : 'Needs 24m+ history',
     );
     addKpi(
       kpis,
-      'In Empirical Band',
+      '12m Accuracy Band',
       bt && inBandPct != null ? `${Number(inBandPct).toFixed(0)}%` : '—',
     );
     card.appendChild(kpis);

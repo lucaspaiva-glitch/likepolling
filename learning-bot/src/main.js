@@ -4,7 +4,8 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window';
 import { open as pickFiles } from '@tauri-apps/plugin-dialog';
-import { dropSummary, followUp } from './orb-text.js';
+import { dropSummary } from './orb-text.js';
+import { exportPathLabel, formatExportSize } from './export-preview.js';
 import { defaultName, nameError, parseName } from './pet-name.js';
 import { mountSections } from './sections.js';
 
@@ -34,8 +35,11 @@ const ORB_BOX = 176;
 const PANEL_W = 438;
 const PANEL_GAP = 14;
 const MAX_H = 700;
+const SCREEN_GAP = 12;
+const ORB_INSET = 26;
+const CORNER_CONTROL_CLEARANCE = 54;
 
-let state = { ready: false, local_brain: true, library: { sources: [], folders: [], chunks: 0, level: 1, latest_export: null } };
+let state = { library: { sources: [], folders: [], last_export: null } };
 let busy = false;
 let menuOpen = false;
 let dropOpen = false;
@@ -44,9 +48,13 @@ let orbAnchor = null;
 let dragStart = null;
 let dragMoved = false;
 let audioCtx = null;
+let muted = false;
+let shownPlan = null;
+let shapeQueue = Promise.resolve();
 
 // Funny Web Audio drop boing + sparkle chime (no external audio files needed)
 export function playDropSound() {
+  if (muted) return;
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
@@ -63,7 +71,7 @@ export function playDropSound() {
     osc.frequency.exponentialRampToValueAtTime(360, now + 0.2);
     osc.frequency.exponentialRampToValueAtTime(720, now + 0.3);
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(0.18, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.035, now + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
     osc.connect(gain).connect(audioCtx.destination);
     osc.start(now);
@@ -76,7 +84,7 @@ export function playDropSound() {
     chime.frequency.setValueAtTime(1046.5, now + 0.16);
     chime.frequency.exponentialRampToValueAtTime(1567.98, now + 0.36);
     cg.gain.setValueAtTime(0.001, now + 0.16);
-    cg.gain.exponentialRampToValueAtTime(0.1, now + 0.2);
+    cg.gain.exponentialRampToValueAtTime(0.022, now + 0.2);
     cg.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
     chime.connect(cg).connect(audioCtx.destination);
     chime.start(now + 0.16);
@@ -103,37 +111,45 @@ function setBusy(on, label) {
   if (label) setNotice(label);
 }
 
-async function syncWindowShape() {
+function workBounds(mon) {
+  const scale = mon?.scaleFactor || 1;
+  const area = mon?.workArea || mon;
+  const x = (area?.position.x ?? 0) / scale;
+  const y = (area?.position.y ?? 0) / scale;
+  return { x, y, right: x + (area?.size.width ?? 1280) / scale, bottom: y + (area?.size.height ?? 800) / scale, scale };
+}
+
+function syncWindowShape() {
+  shapeQueue = shapeQueue.then(updateWindowShape);
+  return shapeQueue;
+}
+
+async function updateWindowShape() {
   const showPanel = menuOpen || dropOpen;
   shell.dataset.open = showPanel ? 'true' : 'false';
   const targetW = showPanel ? ORB_BOX + PANEL_W + PANEL_GAP : ORB_BOX;
-  let targetH = ORB_BOX;
-  if (showPanel) {
-    const panels = $('panels');
-    const h = Math.ceil(panels.getBoundingClientRect().height + 28);
-    targetH = Math.min(MAX_H, Math.max(ORB_BOX, h));
-  }
   try {
-    const mon = await currentMonitor();
-    const scale = mon?.scaleFactor || 1;
-    const screenW = mon ? mon.size.width / scale : 1280;
-    const screenH = mon ? mon.size.height / scale : 800;
+    const { x, y, right, bottom, scale } = workBounds(await currentMonitor());
+    const maxH = Math.min(MAX_H, bottom - y - SCREEN_GAP * 2);
+    const panels = $('panels');
+    panels.style.setProperty('--panel-height', `${maxH - 24}px`);
 
     if (!showPanel && orbAnchor) {
       await appWindow.setSize(new LogicalSize(ORB_BOX, ORB_BOX));
       await appWindow.setPosition(new LogicalPosition(Math.round(orbAnchor.x), Math.round(orbAnchor.y)));
     } else if (showPanel) {
+      const targetH = Math.max(ORB_BOX, Math.ceil(panels.getBoundingClientRect().height + 24));
       if (!orbAnchor) {
         const pos = await appWindow.innerPosition();
         orbAnchor = { x: pos.x / scale, y: pos.y / scale };
       }
       const desiredX = side === 'left' ? orbAnchor.x - (PANEL_W + PANEL_GAP) : orbAnchor.x;
-      const clampedX = Math.max(12, Math.min(desiredX, screenW - targetW - 12));
-      const clampedY = Math.max(12, Math.min(orbAnchor.y, screenH - targetH - 52));
+      const clampedX = Math.max(x + SCREEN_GAP, Math.min(desiredX, right - targetW - SCREEN_GAP));
+      const clampedY = Math.max(y + SCREEN_GAP, Math.min(orbAnchor.y, bottom - targetH - SCREEN_GAP));
       await appWindow.setPosition(new LogicalPosition(Math.round(clampedX), Math.round(clampedY)));
       await appWindow.setSize(new LogicalSize(targetW, targetH));
     } else {
-      await appWindow.setSize(new LogicalSize(targetW, targetH));
+      await appWindow.setSize(new LogicalSize(targetW, ORB_BOX));
     }
 
     await new Promise((r) => requestAnimationFrame(r));
@@ -166,17 +182,14 @@ async function syncWindowShape() {
 
 async function chooseSide() {
   try {
-    const mon = await currentMonitor();
-    const scale = mon?.scaleFactor || 1;
+    const { scale, right } = workBounds(await currentMonitor());
     if (!orbAnchor) {
       const pos = await appWindow.innerPosition();
       orbAnchor = { x: pos.x / scale, y: pos.y / scale };
     }
-    if (mon) {
-      const rightSpace = mon.size.width / scale - (orbAnchor.x + ORB_BOX);
-      side = rightSpace < PANEL_W + 40 ? 'left' : 'right';
-      shell.dataset.side = side;
-    }
+    const rightSpace = right - (orbAnchor.x + ORB_BOX);
+    side = rightSpace < PANEL_W + 40 ? 'left' : 'right';
+    shell.dataset.side = side;
   } catch {
     // ignore
   }
@@ -191,7 +204,8 @@ async function setMenuOpen(open) {
   requestAnimationFrame(() => syncWindowShape());
 }
 
-function showDropBubble(title, text) {
+async function showDropBubble(title, text) {
+  if (!menuOpen && !dropOpen) await chooseSide();
   dropOpen = true;
   dropTitle.textContent = title;
   dropText.textContent = text;
@@ -223,9 +237,9 @@ function switchTab(tabId) {
 
 function renderSnapshot(snap) {
   state = snap;
-  const lib = snap.library || { sources: [], folders: [], chunks: 0, level: 1, latest_export: null };
+  const lib = snap.library;
   const fileCount = lib.sources?.length ?? 0;
-  $('level').textContent = `PROTOTYPE 4 · ${plural(fileCount, 'file').toUpperCase()}`;
+  $('level').textContent = plural(fileCount, 'file');
   $('source-count-badge').textContent = fileCount ? `(${fileCount})` : '';
   $('download').hidden = !!snap.ready || !snap.runtimes_bundled;
 
@@ -256,11 +270,12 @@ function renderSnapshot(snap) {
   }
 
   // Undo button visibility (Stage 3)
-  const lastExport = lib.last_export || lib.latest_export;
+  const lastExport = lib.last_export;
   undoDiskBtn.hidden = !lastExport;
   if (lastExport) {
     undoDiskBtn.dataset.exportId = String(lastExport.id);
-    undoDiskBtn.textContent = `Undo export (${lastExport.file_count})`;
+  } else {
+    delete undoDiskBtn.dataset.exportId;
   }
 
   // Source list in settings
@@ -272,7 +287,7 @@ function renderSnapshot(snap) {
     const title = document.createElement('span');
     title.textContent = s.title;
     const sub = document.createElement('small');
-    sub.textContent = `${s.folder_path || s.category || 'General'} · ${s.chunks} chunks`;
+    sub.textContent = s.folder_path || s.category || 'General';
     meta.append(title, sub);
     const del = document.createElement('button');
     del.type = 'button';
@@ -322,7 +337,7 @@ async function ingestPaths(paths) {
     try {
       const snap = await invoke('teach', { path: p });
       renderSnapshot(snap);
-      results.push({ name, read: true, preview: snap.preview || '' });
+      results.push({ name, read: true, preview: snap.preview || '', audio: !!snap.message && snap.preview === snap.message });
     } catch (err) {
       results.push({ name, read: false, preview: '' });
       errors.push(`${name}: ${typeof err === 'string' ? err : err?.message || err}`);
@@ -334,7 +349,7 @@ async function ingestPaths(paths) {
     playDropSound();
     triggerSparkle();
     const summary = dropSummary(results);
-    setNotice(`${plural(learned.length, 'file')} added. ${followUp}`);
+    setNotice(`${plural(learned.length, 'file')} added.`);
     showDropBubble(`Added ${plural(learned.length, 'file')}`, summary);
   }
   if (errors.length) {
@@ -439,7 +454,7 @@ async function runAsk(q) {
     renderAnswer(ans);
     setNotice(
       ans.citations?.length
-        ? `Answered with ${plural(ans.citations.length, 'citation')}`
+        ? `Answered from ${plural(new Set(ans.citations.map((c) => c.title)).size, 'source')}`
         : 'Checked your local library',
     );
   } catch (err) {
@@ -471,12 +486,12 @@ $('copy').addEventListener('click', async () => {
 // Stage 2: SQLite Organizer
 async function runOrganize(instruction) {
   if (busy) return;
-  setBusy(true, 'Organizing files in local brain…');
+  setBusy(true, 'Organizing your files…');
   try {
     const res = await invoke('organize_library', { instruction: instruction || null });
     const snap = await invoke('status');
     renderSnapshot(snap);
-    setNotice(res.note || `Organized into ${plural(res.folders.length, 'folder')}`);
+    setNotice(res.summary);
   } catch (err) {
     setNotice(String(err));
   } finally {
@@ -495,6 +510,13 @@ for (const btn of document.querySelectorAll('.org-preset')) {
   });
 }
 
+function exportPlanKey() {
+  return JSON.stringify([
+    exportDirInput.value.trim(), $('org-instruction').value.trim(),
+    state.library.sources.map(({ id, folder_path }) => [id, folder_path]),
+  ]);
+}
+
 // Stage 3: Safe Windows Computer Organizer (Preview + Write + Undo)
 $('pick-export-dir').addEventListener('click', async () => {
   try {
@@ -506,12 +528,15 @@ $('pick-export-dir').addEventListener('click', async () => {
 });
 
 $('preview-disk').addEventListener('click', async () => {
+  if (busy) return;
   const targetDir = exportDirInput.value.trim();
   if (!targetDir) {
     setNotice('Choose a destination folder first.');
     return;
   }
   setBusy(true, 'Building safe folder preview…');
+  shownPlan = null;
+  const key = exportPlanKey();
   try {
     const plan = await invoke('preview_disk_plan', {
       targetDir,
@@ -520,18 +545,19 @@ $('preview-disk').addEventListener('click', async () => {
     diskPreviewEl.hidden = false;
     diskPreviewEl.textContent = '';
     const head = document.createElement('strong');
-    head.textContent = `Preview: ${plural(plan.total_files, 'file')} → ${plural(plan.folders.length, 'folder')} in ${plan.target_root || targetDir}`;
+    head.textContent = `Preview: ${plural(plan.total_files, 'file')} (${formatExportSize(plan.total_size_bytes)}) → ${plural(plan.folders.length, 'folder')}`;
     const note = document.createElement('p');
     note.className = 'method-note';
-    note.textContent = plan.note;
+    note.textContent = plan.target_root;
     const ul = document.createElement('ul');
     ul.className = 'plan-list';
     for (const it of plan.items) {
       const li = document.createElement('li');
-      li.textContent = `${it.folder}\\${it.file_name || it.planned_name || it.source_title}${it.collision_renamed ? ' (collision safe)' : ''}`;
+      li.textContent = exportPathLabel(it);
       ul.appendChild(li);
     }
     diskPreviewEl.append(head, note, ul);
+    shownPlan = key;
     setNotice(`Preview ready: ${plural(plan.total_files, 'file')}. Originals stay untouched.`);
   } catch (err) {
     setNotice(String(err));
@@ -542,25 +568,30 @@ $('preview-disk').addEventListener('click', async () => {
 });
 
 $('apply-disk').addEventListener('click', async () => {
+  if (busy) return;
   const targetDir = exportDirInput.value.trim();
   if (!targetDir) {
     setNotice('Choose a destination folder first.');
     return;
   }
+  if (shownPlan !== exportPlanKey()) {
+    setNotice('Preview this export to check the files and total size before copying.');
+    return;
+  }
+  shownPlan = null;
   setBusy(true, 'Writing organized folders to your PC…');
   try {
     const res = await invoke('apply_disk_plan', {
       targetDir,
       instruction: $('org-instruction').value.trim() || null,
     });
-    const snap = await invoke('status');
-    renderSnapshot(snap);
-    const written = res.files_copied ?? res.files_written ?? 0;
-    const destRoot = res.target_root || res.target_dir || targetDir;
+    undoDiskBtn.dataset.exportId = String(res.export_id);
+    undoDiskBtn.hidden = false;
+    const destRoot = res.target_root;
     diskPreviewEl.hidden = false;
     diskPreviewEl.textContent = '';
     const head = document.createElement('strong');
-    head.textContent = `Exported ${plural(written, 'file')} into ${plural(res.folders_created, 'folder')}`;
+    head.textContent = `Exported ${plural(res.written_count, 'file')} · ${plural(res.verified_count, 'file')} verified on disk`;
     const pathP = document.createElement('p');
     pathP.className = 'method-note';
     pathP.textContent = destRoot;
@@ -570,7 +601,9 @@ $('apply-disk').addEventListener('click', async () => {
     openBtn.textContent = 'Open folder in Explorer';
     openBtn.addEventListener('click', () => invoke('open_folder', { path: destRoot }));
     diskPreviewEl.append(head, pathP, openBtn);
-    setNotice(`Saved ${plural(written, 'file')} to disk. You can undo anytime.`);
+    setNotice(`${plural(res.verified_count, 'file')} verified on disk. Originals were not changed.`);
+    const snap = await invoke('status');
+    renderSnapshot(snap);
   } catch (err) {
     setNotice(String(err));
   } finally {
@@ -580,6 +613,7 @@ $('apply-disk').addEventListener('click', async () => {
 });
 
 undoDiskBtn.addEventListener('click', async () => {
+  if (busy) return;
   const id = Number(undoDiskBtn.dataset.exportId || 0) || null;
   setBusy(true, 'Undoing last folder export…');
   try {
@@ -590,9 +624,10 @@ undoDiskBtn.addEventListener('click', async () => {
     diskPreviewEl.textContent = '';
     const p = document.createElement('p');
     p.className = 'method-note';
-    p.textContent = `Undo complete: removed ${plural(res.files_removed, 'copied file')} and ${plural(res.folders_removed, 'empty folder')}. Originals were never touched.`;
+    shownPlan = null;
+    p.textContent = `Undo complete: removed ${plural(res.removed_files, 'copied file')} and ${plural(res.removed_dirs, 'empty folder')}. Originals were never touched.`;
     diskPreviewEl.appendChild(p);
-    setNotice(`Undid export (${plural(res.files_removed, 'file')} removed)`);
+    setNotice(`Undid export (${plural(res.removed_files, 'file')} removed)`);
   } catch (err) {
     setNotice(String(err));
   } finally {
@@ -624,13 +659,14 @@ $('create-form').addEventListener('submit', async (e) => {
     createResultEl.hidden = false;
     createResultEl.textContent = '';
     const head = document.createElement('strong');
-    head.textContent = `Saved ${res.format.toUpperCase()}: ${res.title}${res.slide_count ? ` (${res.slide_count} slides)` : ''}`;
+    const saved = res.format === 'pptx' ? 'Saved presentation' : 'Saved document';
+    const slides = res.format === 'pptx' && res.slide_count ? ` (${plural(res.slide_count, 'slide')})` : '';
+    head.textContent = `${saved}: ${res.title}${slides}`;
     const pathP = document.createElement('p');
     pathP.className = 'method-note';
     pathP.textContent = res.path;
     const prevP = document.createElement('p');
-    prevP.style.margin = '6px 0';
-    prevP.style.fontSize = '12px';
+    prevP.className = 'create-preview';
     prevP.textContent = res.preview;
     const openBtn = document.createElement('button');
     openBtn.type = 'button';
@@ -638,8 +674,11 @@ $('create-form').addEventListener('submit', async (e) => {
     openBtn.textContent = 'Open output folder';
     const folderPath = res.path.replace(/[\\/][^\\/]+$/, '');
     openBtn.addEventListener('click', () => invoke('open_folder', { path: folderPath }));
-    createResultEl.append(head, pathP, prevP, openBtn);
-    setNotice(`Created ${res.format.toUpperCase()} directly on disk`);
+    const verified = document.createElement('p');
+    verified.className = 'method-note';
+    verified.textContent = `${plural(res.verified_count, 'file')} verified on disk`;
+    createResultEl.append(head, verified, pathP, prevP, openBtn);
+    setNotice(`${saved} · ${verified.textContent}`);
   } catch (err) {
     setNotice(String(err));
   } finally {
@@ -681,15 +720,36 @@ $('name-form').addEventListener('submit', (e) => {
 
 $('download').addEventListener('click', async () => {
   if (busy) return;
-  setBusy(true, 'Downloading optional offline GGUF model…');
+  setBusy(true, 'Downloading optional offline assistant…');
   try {
     const snap = await invoke('download_brain');
     renderSnapshot(snap);
-    setNotice('Optional GGUF model ready');
+    setNotice('Offline assistant ready');
   } catch (err) {
     setNotice(String(err));
   } finally {
     setBusy(false);
+  }
+});
+
+const soundButton = $('drop-sound');
+try {
+  muted = localStorage.getItem('pocket-bot-drop-muted') === 'true';
+} catch {
+  // Storage can be unavailable in a restricted browser.
+}
+function renderSoundSetting() {
+  soundButton.textContent = `Drop chime: ${muted ? 'Muted' : 'Sound'}`;
+  soundButton.setAttribute('aria-pressed', String(!muted));
+}
+renderSoundSetting();
+soundButton.addEventListener('click', () => {
+  muted = !muted;
+  renderSoundSetting();
+  try {
+    localStorage.setItem('pocket-bot-drop-muted', String(muted));
+  } catch {
+    // The toggle still applies for this session.
   }
 });
 
@@ -711,7 +771,6 @@ async function boot() {
   try {
     await getCurrentWebview().onDragDropEvent(({ payload }) => {
       shell.classList.toggle('receiving', payload.type === 'enter' || payload.type === 'over');
-      syncWindowShape();
       if (payload.type === 'drop' && payload.paths?.length) {
         ingestPaths(payload.paths);
       }
@@ -732,10 +791,13 @@ async function boot() {
   try {
     const mon = await currentMonitor();
     if (mon) {
-      const scale = mon.scaleFactor || 1;
-      const x = Math.max(24, Math.round(mon.size.width / scale - ORB_BOX - 44));
-      const y = Math.max(24, Math.round(mon.size.height / scale - ORB_BOX - 72));
-      await appWindow.setPosition(new LogicalPosition(x, y));
+      const { x, y, right, bottom } = workBounds(mon);
+      const offset = ORB_BOX + 24 - ORB_INSET;
+      orbAnchor = {
+        x: Math.max(x, Math.round(right - offset)),
+        y: Math.max(y, Math.round(bottom - offset - CORNER_CONTROL_CLEARANCE)),
+      };
+      await appWindow.setPosition(new LogicalPosition(orbAnchor.x, orbAnchor.y));
     }
   } catch {
     // ignore

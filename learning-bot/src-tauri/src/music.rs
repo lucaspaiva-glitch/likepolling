@@ -24,6 +24,14 @@ pub fn is_audio(kind: &str) -> bool {
     )
 }
 
+pub fn is_session(kind: &str) -> bool {
+    matches!(kind, "reason" | "als" | "flp" | "ptx" | "rpp" | "logicx" | "logic-metadata")
+}
+
+pub fn is_loop(kind: &str) -> bool {
+    matches!(kind, "rx2" | "rex")
+}
+
 pub fn tags(bytes: &[u8]) -> String {
     let mut options = ParseOptions::new();
     options.read_properties(true);
@@ -42,6 +50,7 @@ pub fn tags(bytes: &[u8]) -> String {
         ("Year", &[ItemKey::Year, ItemKey::RecordingDate]),
         ("Genre", &[ItemKey::Genre]),
         ("Lyrics", &[ItemKey::Lyrics, ItemKey::UnsyncLyrics]),
+        ("BPM", &[ItemKey::Bpm, ItemKey::IntegerBpm]),
     ]
     .iter()
     .filter_map(|(label, keys)| {
@@ -54,25 +63,52 @@ pub fn tags(bytes: &[u8]) -> String {
     })
     .collect();
     let props = file.properties();
-    let secs = props.duration().as_secs();
-    if secs > 0 {
-        lines.push(format!("Duration: {}:{:02}", secs / 60, secs % 60));
+    let duration = props.duration().as_secs_f64();
+    if duration > 0.0 {
+        lines.push(format!("Duration: {duration:.2} seconds"));
     }
     if let Some(rate) = props.sample_rate() {
         lines.push(format!("Sample rate: {rate} Hz"));
+    }
+    if let Some(depth) = props.bit_depth() {
+        lines.push(format!("Bit depth: {depth}-bit"));
     }
     if let Some(bitrate) = props.audio_bitrate() {
         lines.push(format!("Bitrate: {bitrate} kbps"));
     }
     if let Some(channels) = props.channels() {
         let ch = match channels {
-            1 => "Mono".to_owned(),
-            2 => "Stereo".to_owned(),
+            1 => "1 (mono)".to_owned(),
+            2 => "2 (stereo)".to_owned(),
             n => format!("{n} channels"),
         };
         lines.push(format!("Channels: {ch}"));
     }
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod metadata_tests {
+    use super::*;
+
+    #[test]
+    fn reads_pcm_properties_and_id3_tempo_from_wav() {
+        let mut body = b"WAVEfmt \x10\0\0\0\x01\0\x02\0".to_vec();
+        body.extend(48_000u32.to_le_bytes());
+        body.extend(288_000u32.to_le_bytes());
+        body.extend([6, 0, 24, 0]);
+        body.extend(b"id3 \x18\0\0\0ID3\x03\0\0\0\0\0\x0eTBPM\0\0\0\x04\0\0\x00128");
+        body.extend(b"data");
+        body.extend(144_000u32.to_le_bytes());
+        body.resize(body.len() + 144_000, 0);
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((body.len() as u32).to_le_bytes());
+        wav.extend(body);
+        let metadata = tags(&wav);
+        for expected in ["Sample rate: 48000 Hz", "Bit depth: 24-bit", "Channels: 2 (stereo)", "Duration: 0.50 seconds", "BPM: 128"] {
+            assert!(metadata.contains(expected), "missing {expected} in {metadata}");
+        }
+    }
 }
 
 pub fn ableton(bytes: &[u8]) -> Result<String> {

@@ -169,8 +169,10 @@ pub fn classify(kind: &str, title: &str, text: &str) -> (String, String, Vec<Str
         "pptx" => ("Presentations", "Presentations"),
         "xls" | "xlsx" | "xlsb" | "ods" | "csv" | "tsv" => ("Spreadsheets", "Spreadsheets & Data"),
         k if is_image(k) => ("Images", "Images"),
-        k if crate::music::is_audio(k) => ("Audio & DAW", "Audio & DAW/Audio"),
-        "als" | "logicx" | "logic-metadata" | "reason" => ("Audio & DAW", "Audio & DAW/Projects"),
+        k if crate::music::is_session(k) => ("Audio", "Audio/DAW Sessions"),
+        k if crate::music::is_loop(k) => ("Audio", "Audio/Loops & REX"),
+        "wav" | "aif" | "aiff" => ("Audio", "Audio/WAV & Stems"),
+        k if crate::music::is_audio(k) => ("Audio", "Audio/Exports"),
         "json" | "jsonl" | "xml" | "yaml" | "yml" | "toml" | "sql" => ("Data & Code", "Data & Code"),
         "rs" | "py" | "js" | "jsx" | "ts" | "tsx" | "css" | "sh" | "c" | "h" | "cpp" | "hpp"
         | "cs" | "java" | "kt" | "go" | "rb" | "php" | "swift" | "lua" | "r" | "ipynb" => {
@@ -215,8 +217,6 @@ pub fn supported(kind: &str) -> bool {
                 | "txt"
                 | "md"
                 | "markdown"
-                | "csv"
-                | "tsv"
                 | "json"
                 | "jsonl"
                 | "xml"
@@ -281,6 +281,11 @@ pub fn document_sections(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String
 pub fn parse(kind: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
     if kind == "pdf" || crate::document::supported(kind) {
         let sections = document_sections(kind, bytes)?;
+        if matches!(kind, "csv" | "tsv" | "xls" | "xlsx" | "xlsb" | "ods") {
+            let chunks = chunk(sections.iter().map(|(location, text)| (location.as_str(), text.as_str())))?;
+            ensure!(!chunks.is_empty(), "I found no data in that spreadsheet.");
+            return Ok(chunks);
+        }
         let mut chunks = Vec::new();
         for (location, page) in &sections {
             chunks.extend(chunk([(location.as_str(), page.as_str())])?);
@@ -393,23 +398,43 @@ fn split_word(mut word: &str) -> impl Iterator<Item = &str> {
 fn render(words: &[(&str, &str, usize)]) -> Chunk {
     let first = words[0].0;
     let last = words.last().unwrap().0;
+    let mut text = String::new();
+    let mut previous = None;
+    for &(location, word, _) in words {
+        if let Some(previous) = previous {
+            text.push(if previous == location { ' ' } else { '\n' });
+        }
+        text.push_str(word);
+        previous = Some(location);
+    }
     Chunk {
         location: if first == last {
             first.to_owned()
         } else {
             format!("{first} – {last}")
         },
-        text: words
-            .iter()
-            .map(|(_, word, _)| *word)
-            .collect::<Vec<_>>()
-            .join(" "),
+        text,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classifies_audio_and_daw_into_distinct_buckets() {
+        for (kind, bucket) in [
+            ("wav", "WAV & Stems"), ("aiff", "WAV & Stems"),
+            ("reason", "DAW Sessions"), ("als", "DAW Sessions"),
+            ("flp", "DAW Sessions"), ("ptx", "DAW Sessions"), ("rpp", "DAW Sessions"),
+            ("rx2", "Loops & REX"), ("rex", "Loops & REX"),
+            ("mp3", "Exports"), ("m4a", "Exports"),
+        ] {
+            let (category, folder, _) = classify(kind, &format!("fixture.{kind}"), "");
+            assert_eq!(category, "Audio");
+            assert_eq!(folder, format!("Audio/{bucket}"));
+        }
+    }
 
     #[test]
     fn chunks_overlap_and_retains_locations() {

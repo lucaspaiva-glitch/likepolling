@@ -28,8 +28,10 @@ export function dropSummary(results) {
     ).join(', ');
     const more = learned.length > 3 ? ` and ${learned.length - 3} more` : '';
     parts.push(`I read ${names}${more}.`);
-    const preview = learned.find((file) => file.preview)?.preview;
+    const audio = learned.filter((file) => file.audio);
+    const preview = learned.find((file) => !file.audio && file.preview)?.preview;
     if (preview) parts.push(`Here’s a little of what I found: ${preview}`);
+    for (const file of audio) parts.push(`\n\n${file.name}\n${file.preview}\n`);
   }
   if (learned.length !== results.length) {
     parts.push('I couldn’t read some of that. Try an unlocked copy with selectable text.');

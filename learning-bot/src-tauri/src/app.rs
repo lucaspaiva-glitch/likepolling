@@ -41,6 +41,7 @@ struct CreatedOutput {
     format: String,
     title: String,
     slide_count: usize,
+    verified_count: usize,
     preview: String,
     citations: Vec<Citation>,
 }
@@ -147,7 +148,9 @@ async fn teach(
                 source::supported(&kind)
                     || source::is_image(&kind)
                     || crate::music::is_audio(&kind)
-                    || matches!(kind.as_str(), "als" | "logicx" | "reason" | "zip"),
+                    || crate::music::is_session(&kind)
+                    || crate::music::is_loop(&kind)
+                    || kind == "zip",
                 "I can’t read that file type yet. Try docs, PDFs, spreadsheets, text, images, or audio/DAW files."
             );
             let title = path
@@ -217,8 +220,19 @@ async fn teach(
                 )?
             }
             "logic-metadata" => source::chunk([("Project details", std::str::from_utf8(&bytes)?)])?,
+            "flp" | "ptx" | "rpp" => project_chunks(
+                &title,
+                &format!("Format: {}\nFile size: {}", kind.to_ascii_uppercase(), source::format_size(bytes.len())),
+            )?,
+            k if crate::music::is_loop(k) => {
+                let details = format!("Audio loop: {title}\nFormat: {}\nFile size: {}", k.to_ascii_uppercase(), source::format_size(bytes.len()));
+                source::chunk([("Loop details", details.as_str())])?
+            }
             k if crate::music::is_audio(k) => {
                 let tags = crate::music::tags(&bytes);
+                if !tags.is_empty() {
+                    message = Some(tags.clone());
+                }
                 let details = if tags.trim().is_empty() {
                     format!(
                         "Audio file: {title}\nFormat: {}\nFile size: {}",
@@ -232,7 +246,10 @@ async fn teach(
                         source::format_size(bytes.len())
                     )
                 };
-                let mut chunks = source::chunk([("Audio metadata", details.as_str())])?;
+                let mut chunks = source::parse("txt", details.as_bytes())?;
+                for chunk in &mut chunks {
+                    chunk.location = "Audio metadata".into();
+                }
                 let supported =
                     matches!(k, "wav" | "mp3" | "flac" | "ogg") && check_audio_format(k, &bytes).is_ok();
                 if supported && brain.ready() {
@@ -259,9 +276,10 @@ async fn teach(
         } else {
             preview_short
         };
-        let (category, folder_path, tags) = source::classify(&kind, &title, &preview_raw);
+        let classified_kind = if kind == "zip" { "logicx" } else { &kind };
+        let (category, folder_path, tags) = source::classify(classified_kind, &title, &preview_raw);
         let meta = SourceMetadata {
-            kind: &kind,
+            kind: classified_kind,
             category: &category,
             folder_path: &folder_path,
             tags: &tags,
@@ -271,7 +289,11 @@ async fn teach(
         library.add_with_meta(brain, &title, link, &bytes, &chunks, &meta)?;
         let mut result = snapshot(brain, library)?;
         result.message = message;
-        result.preview = (!preview.is_empty()).then_some(preview);
+        result.preview = if crate::music::is_audio(&kind) {
+            result.message.clone().or_else(|| (!preview.is_empty()).then_some(preview))
+        } else {
+            (!preview.is_empty()).then_some(preview)
+        };
         Ok(result)
     })
     .await
@@ -395,12 +417,13 @@ async fn create_output(
                 }
             }
         }
-        fs::write(&dest, &built.bytes).context("Couldn’t save the output file to disk.")?;
+        crate::organizer::write_verified(&dest, &built.bytes)?;
         Ok(CreatedOutput {
             path: dest.to_string_lossy().into_owned(),
             format: built.format,
             title: built.title,
             slide_count: built.slide_count,
+            verified_count: 1,
             preview: built.preview,
             citations: built.citations,
         })

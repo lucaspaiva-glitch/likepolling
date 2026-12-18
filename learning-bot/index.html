@@ -25,7 +25,7 @@
         <div class="bubble-heading">
           <div class="identity">
             <strong id="pet-name">Pocket Bot</strong>
-            <span id="level">PROTOTYPE 4 · 0 FILES</span>
+            <span id="level">0 files</span>
           </div>
           <div class="heading-actions">
             <button id="pin" class="icon-pill" aria-pressed="true" title="Keep orb on top">Pinned</button>
@@ -51,7 +51,7 @@
         <section id="tab-ask" class="tab-panel" role="tabpanel">
           <form id="ask-form">
             <label for="question" class="sr-only">Ask about your files</label>
-            <input id="question" placeholder="What do you wanna know about these files?" maxlength="650" required>
+            <input id="question" placeholder="Ask about your files" maxlength="650" required>
             <button type="submit" aria-label="Ask">Ask</button>
           </form>
           <div class="quick-chips">
@@ -60,7 +60,7 @@
           </div>
           <div id="inline-answer" class="inline-answer" hidden>
             <div class="answer-head">
-              <strong>Local Brain Answer</strong>
+              <strong>Answer</strong>
               <button id="copy" type="button" class="mini-btn">Copy</button>
             </div>
             <p id="answer-text"></p>
@@ -114,7 +114,7 @@
               <input id="output-dir" placeholder="Save folder (defaults to Desktop)">
               <button id="pick-output-dir" type="button" class="ghost-sm">Folder</button>
             </div>
-            <button type="submit" class="primary-full" id="create-submit">Create &amp; save to disk</button>
+            <button type="submit" class="primary-full" id="create-submit">Create &amp; Save</button>
           </form>
           <div id="create-result" class="create-result" hidden></div>
         </section>
@@ -122,7 +122,7 @@
         <!-- STAGE 6: LIVE LIKE POLLING BRAIN -->
         <section id="tab-live" class="tab-panel" role="tabpanel" hidden>
           <div class="live-controls">
-            <label for="section-picker">Live Like Polling Brain (structured JSON)</label>
+            <label for="section-picker">Live Country &amp; Trend Data</label>
             <select id="section-picker"></select>
           </div>
           <div id="section-content"></div>
@@ -137,10 +137,11 @@
             <p id="name-error" role="status" hidden></p>
           </form>
           <div class="tools">
-            <button id="download" type="button" hidden>Download optional GGUF model</button>
+            <button id="drop-sound" type="button" class="mini-btn" aria-pressed="true">Drop chime: Sound</button>
+            <button id="download" type="button" hidden>Download optional offline assistant</button>
           </div>
           <ul id="sources"></ul>
-          <small>Local SQLite brain · Voice paused in Prototype 4 · Originals untouched</small>
+          <small>Originals stay untouched · Version 4</small>
         </details>
       </aside>
 

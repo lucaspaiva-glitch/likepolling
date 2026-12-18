@@ -4,7 +4,7 @@
   --muted:#b4a8ad;
   --accent:#ff4d63;
   --accent-deep:#9e0e25;
-  --glass:rgba(14,13,18,.88);
+  --glass:rgba(20,22,26,.95);
   --glass-soft:rgba(255,255,255,.055);
   --border:rgba(255,255,255,.13);
   --border-strong:rgba(255,95,116,.38);
@@ -81,27 +81,27 @@ button,input,select{font:inherit;color:inherit}
 .sparkles i:nth-child(6){--x:38px;--y:62px}
 
 /* Frosted glass panel stack */
-.panels{position:absolute;left:184px;top:12px;width:430px;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+.panels{position:absolute;left:184px;top:12px;width:430px;max-height:var(--panel-height,660px);display:flex;flex-direction:column;gap:10px;pointer-events:none}
 #shell[data-side="left"][data-open="true"] .stage{margin-left:438px}
 #shell[data-side="left"][data-open="true"] .panels{left:8px}
 
 .glass{
   pointer-events:auto;
   background:var(--glass);
-  backdrop-filter:blur(26px) saturate(150%);
-  -webkit-backdrop-filter:blur(26px) saturate(150%);
-  border:1px solid var(--border);
+  border:1px solid #646872;
   border-radius:20px;
   padding:14px 15px;
   box-shadow:0 22px 54px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12);
 }
 .glass[hidden]{display:none}
-#menu{max-height:660px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+.panels > .glass{min-height:0;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}
+#answer{flex-shrink:0;max-height:var(--panel-height,660px)}
+#menu:not([hidden]) + #answer{max-height:calc(var(--panel-height,660px) * .36)}
 
 .bubble-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .identity{display:flex;flex-direction:column;gap:1px;min-width:0}
 .identity strong{font-size:14px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#level{font-size:10px;font-weight:600;letter-spacing:.08em;color:#ff8a99;text-transform:uppercase}
+#level{font-size:11px;font-weight:600;color:#ff9ca9}
 .heading-actions{display:flex;align-items:center;gap:6px}
 
 .icon,.icon-pill{
@@ -184,6 +184,7 @@ select option{background:#15141c;color:#f5f2f3}
 }
 .answer-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:12px;color:#ff9ba9}
 #answer-text,#drop-text{margin:0;white-space:pre-wrap;font-size:12.5px;line-height:1.48;color:#f6f1f3}
+.create-preview{margin:6px 0;white-space:pre-wrap;font-size:12px}
 #citations{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .cite-card{
   padding:6px 8px;border-radius:9px;background:rgba(255,77,99,.08);

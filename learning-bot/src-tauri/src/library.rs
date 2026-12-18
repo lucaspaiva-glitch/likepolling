@@ -336,6 +336,72 @@ impl Library {
         Ok(())
     }
 
+    pub fn current_folders_for_export(&self) -> Result<HashMap<i64, String>> {
+        let sources = self.list_sources()?;
+        let mut folders: HashMap<_, _> = sources.iter().map(|s| {
+            let folder = if matches!(s.folder_path.as_str(), "Audio & DAW/Audio" | "Audio & DAW/Projects") {
+                crate::source::classify(&s.kind, &s.title, &s.summary).1
+            } else {
+                s.folder_path.clone()
+            };
+            (s.id, folder)
+        }).collect();
+        self.group_companion_audio(&sources, &mut folders)?;
+        Ok(folders)
+    }
+
+    fn group_companion_audio(&self, sources: &[Source], folders: &mut HashMap<i64, String>) -> Result<()> {
+        use crate::music::{is_audio, is_loop, is_session};
+        let mut stmt = self.0.prepare("SELECT id, original_path FROM sources WHERE original_path IS NOT NULL")?;
+        let paths = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+            .collect::<rusqlite::Result<HashMap<_, _>>>()?;
+        let sessions: Vec<_> = sources.iter().filter(|s| is_session(&s.kind)).collect();
+        for audio in sources.iter().filter(|s| is_audio(&s.kind) || is_loop(&s.kind)) {
+            if !matches!(folders.get(&audio.id).map(String::as_str),
+                Some("Audio/WAV & Stems" | "Audio/Loops & REX" | "Audio/Exports")) {
+                continue;
+            }
+            let Some(path) = paths.get(&audio.id).map(Path::new) else { continue };
+            let mut matching = sessions.iter().filter(|session| {
+                let Some(project) = paths.get(&session.id).map(Path::new) else { return false };
+                let Some(parent) = project.parent() else { return false };
+                let nested_audio = path.strip_prefix(parent).ok().and_then(|p| p.parent())
+                    .and_then(|p| p.components().next())
+                    .is_some_and(|c| {
+                        let name = c.as_os_str().to_string_lossy().to_ascii_lowercase();
+                        matches!(name.as_str(), "audio" | "audio files" | "stems" | "samples" | "loops" | "media" | "exports" | "rendered")
+                            || project.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(c.as_os_str()))
+                    });
+                let same_stem = path.parent() == Some(parent)
+                    && path.file_stem().zip(project.file_stem())
+                        .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
+                let in_named_project_folder = path.parent() == Some(parent)
+                    && parent.file_name().zip(project.file_stem())
+                        .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
+                nested_audio || same_stem || in_named_project_folder
+            });
+            if let Some(session) = matching.next().filter(|_| matching.next().is_none()) {
+                let (Some(folder), Some(project_dir)) = (
+                    folders.get(&session.id).cloned(),
+                    paths.get(&session.id).and_then(|project| Path::new(project).parent()),
+                ) else { continue };
+                let group = if folder == "Audio/DAW Sessions" {
+                    let stem = Path::new(&session.title).file_stem().unwrap_or_default().to_string_lossy();
+                    format!("{folder}/{}", crate::organizer::sanitize_segment(&stem))
+                } else {
+                    folder
+                };
+                let relative_dir = path.parent().and_then(|dir| dir.strip_prefix(project_dir).ok());
+                let companion_folder = relative_dir.filter(|dir| !dir.as_os_str().is_empty())
+                    .map(|dir| format!("{group}/{}", dir.to_string_lossy().replace('\\', "/")))
+                    .unwrap_or_else(|| group.clone());
+                folders.insert(session.id, group);
+                folders.insert(audio.id, companion_folder);
+            }
+        }
+        Ok(())
+    }
+
     pub fn compute_organization(&self, instruction: Option<&str>) -> Result<Vec<(i64, String, String)>> {
         let sources = self.list_sources()?;
         let mut chunk_text_by_source: HashMap<i64, String> = HashMap::new();
@@ -442,6 +508,13 @@ impl Library {
         for s in &sources {
             let (cat, default_folder, _) = crate::source::classify(&s.kind, &s.title, &s.summary);
             assignments.push((s.id, cat, normalize_folder(&default_folder)));
+        }
+        let mut grouped = assignments.iter().map(|(id, _, folder)| (*id, folder.clone())).collect();
+        self.group_companion_audio(&sources, &mut grouped)?;
+        for (id, _, folder) in &mut assignments {
+            if let Some(group) = grouped.remove(id) {
+                *folder = group;
+            }
         }
         Ok(assignments)
     }
@@ -800,7 +873,7 @@ impl Library {
             return Ok(empty());
         }
         Ok(Answer {
-            text: answer,
+            text: crate::writing::readable_lines(&answer).join("\n"),
             citations,
         })
     }
@@ -1143,6 +1216,14 @@ fn score_bm25<'a>(rows: &'a [ChunkRow], query: &str) -> Vec<(f64, &'a ChunkRow)>
             if row.text.to_ascii_lowercase().contains(&q_lower) && q_lower.len() >= 4 {
                 score += 1.5;
             }
+            if row.location == "Audio metadata" && row.text.lines().any(|line| {
+                line.split_once(": ").is_some_and(|(key, _)| {
+                    let terms = tokenize(key);
+                    !terms.is_empty() && terms.iter().all(|term| unique_q.contains(term))
+                })
+            }) {
+                score += 0.5;
+            }
             if unique_q.len() >= 2 && matched_terms >= 2 {
                 score *= 1.0 + 0.15 * (matched_terms as f64 / unique_q.len() as f64);
             }
@@ -1155,8 +1236,8 @@ fn score_bm25<'a>(rows: &'a [ChunkRow], query: &str) -> Vec<(f64, &'a ChunkRow)>
 }
 
 fn extract_relevant_sentences(text: &str, query_terms: &HashSet<String>, max_sentences: usize) -> String {
-    let raw_units: Vec<String> = text
-        .split('\n')
+    let raw_units: Vec<String> = crate::writing::readable_lines(text)
+        .into_iter()
         .flat_map(|line| {
             let trimmed = line.trim();
             if trimmed.len() <= 220 {
@@ -1167,7 +1248,7 @@ fn extract_relevant_sentences(text: &str, query_terms: &HashSet<String>, max_sen
         })
         .filter(|s| !s.is_empty())
         .collect();
-    if raw_units.is_empty() {
+        if raw_units.is_empty() {
         return String::new();
     }
     let mut ranked: Vec<(usize, f64, &String)> = raw_units
@@ -1193,17 +1274,18 @@ fn extract_relevant_sentences(text: &str, query_terms: &HashSet<String>, max_sen
         })
         .collect();
     ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    let mut chosen: Vec<(usize, &String)> = ranked
+    let strongest = ranked[0].1;
+    let chosen: Vec<&String> = ranked
         .into_iter()
+        .filter(|(_, rank, _)| strongest == 0.0 || *rank == strongest)
         .take(max_sentences)
-        .map(|(idx, _, s)| (idx, s))
+        .map(|(_, _, s)| s)
         .collect();
-    chosen.sort_by_key(|(idx, _)| *idx);
     let joined = chosen
         .into_iter()
-        .map(|(_, s)| s.as_str())
+        .map(String::as_str)
         .collect::<Vec<_>>()
-        .join(" ");
+        .join("\n");
     let clipped: String = joined.chars().take(360).collect();
     if joined.len() > clipped.len() {
         format!("{}…", clipped.trim_end())
