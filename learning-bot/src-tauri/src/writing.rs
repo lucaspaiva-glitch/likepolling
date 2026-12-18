@@ -406,10 +406,10 @@ fn split_sentences(text: &str) -> Vec<&str> {
     }
     out
 }
-    let topic_terms: Vec<String> = topic
+    let topic_terms: std::collections::HashSet<String> = topic
         .to_ascii_lowercase()
         .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.len() >= 2)
+        .filter(|w| w.len() >= 2 && !matches!(*w, "in" | "of" | "to" | "on" | "at" | "by" | "or" | "an" | "is" | "as" | "the" | "and" | "for"))
         .map(str::to_owned)
         .collect();
     for c in &citations {
@@ -425,10 +425,15 @@ fn split_sentences(text: &str) -> Vec<&str> {
             })
             .enumerate()
             .map(|(idx, s)| {
-                let lower = s.to_ascii_lowercase();
+                let words: std::collections::HashSet<String> = s
+                    .to_ascii_lowercase()
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|w| w.len() >= 2)
+                    .map(str::to_owned)
+                    .collect();
                 let hits = topic_terms
                     .iter()
-                    .filter(|term| lower.contains(term.as_str()))
+                    .filter(|term| words.contains(term.as_str()))
                     .count();
                 (idx, hits, s)
             })
