@@ -1281,7 +1281,6 @@ fn matching_audio_metadata<'a>(text: &'a str, query_terms: &'a HashSet<String>) 
             match key.trim().to_ascii_lowercase().as_str() {
                 "bitrate" => query_terms.contains("bit") && query_terms.contains("rate"),
                 "sample rate" => query_terms.contains("samplerate"),
-                "duration" => query_terms.contains("length"),
                 _ => false,
             }
         })
