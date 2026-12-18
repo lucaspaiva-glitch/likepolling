@@ -767,7 +767,16 @@ impl Library {
         let mut parts = Vec::new();
         for (idx, (_, row)) in top.iter().enumerate() {
             let label = idx + 1;
-            let best = extract_relevant_sentences(&row.text, &query_terms, 2);
+            let metadata = if row.location == "Audio metadata" {
+                matching_audio_metadata(&row.text, &query_terms).collect::<Vec<_>>().join("\n")
+            } else {
+                String::new()
+            };
+            let best = if metadata.is_empty() {
+                extract_relevant_sentences(&row.text, &query_terms, 2)
+            } else {
+                metadata
+            };
             if !best.is_empty() {
                 parts.push(format!("{best} [{label}]"));
                 citations.push(Citation {
@@ -1157,6 +1166,7 @@ fn score_bm25<'a>(rows: &'a [ChunkRow], query: &str) -> Vec<(f64, &'a ChunkRow)>
             .cloned()
             .collect()
     };
+    let query_terms = unique_q.iter().cloned().collect();
     let n = rows.len() as f64;
     let doc_tokens: Vec<Vec<String>> = rows
         .iter()
@@ -1216,12 +1226,7 @@ fn score_bm25<'a>(rows: &'a [ChunkRow], query: &str) -> Vec<(f64, &'a ChunkRow)>
             if row.text.to_ascii_lowercase().contains(&q_lower) && q_lower.len() >= 4 {
                 score += 1.5;
             }
-            if row.location == "Audio metadata" && row.text.lines().any(|line| {
-                line.split_once(": ").is_some_and(|(key, _)| {
-                    let terms = tokenize(key);
-                    !terms.is_empty() && terms.iter().all(|term| unique_q.contains(term))
-                })
-            }) {
+            if row.location == "Audio metadata" && matching_audio_metadata(&row.text, &query_terms).next().is_some() {
                 score += 0.5;
             }
             if unique_q.len() >= 2 && matched_terms >= 2 {
@@ -1233,6 +1238,15 @@ fn score_bm25<'a>(rows: &'a [ChunkRow], query: &str) -> Vec<(f64, &'a ChunkRow)>
         .collect();
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
     scored
+}
+
+fn matching_audio_metadata<'a>(text: &'a str, query_terms: &'a HashSet<String>) -> impl Iterator<Item = &'a str> {
+    text.lines().filter(|line| {
+        line.split_once(": ").is_some_and(|(key, _)| {
+            let terms = tokenize(key);
+            !terms.is_empty() && terms.iter().all(|term| query_terms.contains(term))
+        })
+    })
 }
 
 fn extract_relevant_sentences(text: &str, query_terms: &HashSet<String>, max_sentences: usize) -> String {
@@ -1453,6 +1467,21 @@ mod tests {
         let miss = library.ask(&brain, "Who won the 1998 basketball finals?").unwrap();
         assert_eq!(miss.text, REFUSAL);
         assert!(miss.citations.is_empty());
+    }
+
+    #[test]
+    fn answers_all_requested_audio_metadata_fields() {
+        let mut library = Library::open(Path::new(":memory:")).unwrap();
+        let brain = Brain { root: "unavailable".into(), runtimes: "unavailable".into() };
+        let details = "Audio file: studio-loop.wav\nDuration: 0.50 seconds\nSample rate: 48000 Hz\nBit depth: 24-bit\nChannels: 2 (stereo)\nBPM: 128";
+        let mut chunks = crate::source::parse("txt", details.as_bytes()).unwrap();
+        chunks[0].location = "Audio metadata".into();
+        library.add(&brain, "studio-loop.wav", None, details.as_bytes(), &chunks).unwrap();
+        let answer = library.ask(&brain, "What is the sample rate, bit depth, channels, duration and BPM of studio-loop.wav?").unwrap();
+        for field in details.lines().skip(1) {
+            assert!(answer.text.contains(field), "missing {field} in {}", answer.text);
+        }
+        assert_eq!(answer.citations[0].title, "studio-loop.wav");
     }
 
     #[test]
