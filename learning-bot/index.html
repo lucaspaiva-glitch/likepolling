@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Like Polling + Pocket Bot</title>
+</head>
+<body>
+  <main id="shell" data-state="idle">
+    <section class="stage" aria-label="Like Polling + Pocket Bot">
+      <div class="orb-space">
+        <div class="orbit" aria-hidden="true"></div>
+        <div class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <button id="orb" aria-label="Tap to talk" aria-pressed="false" aria-expanded="false" aria-controls="menu" aria-keyshortcuts="ArrowDown">
+          <span class="hull"></span><span class="trench"></span><span class="eye"></span>
+        </button>
+      </div>
+    </section>
+    <div class="panels" id="panels">
+    <aside id="menu" class="glass" hidden aria-label="Pocket controls">
+      <div class="bubble-heading">
+        <div class="identity"><strong id="pet-name"></strong><span id="level">LEVEL 1</span></div>
+        <button id="hide" class="icon" aria-label="Hide to tray" title="Hide to tray">−</button>
+      </div>
+      <p id="notice" role="status">Tap to talk · Drop files to teach me</p>
+      <form id="ask-form">
+        <label for="question" class="sr-only">Ask quietly</label>
+        <input id="question" placeholder="Ask quietly…" maxlength="1000" required>
+        <button aria-label="Send question">↵</button>
+      </form>
+      <button id="import" class="add-files">+ Add files</button>
+      <label for="section-picker">Explore Like Polling</label>
+      <select id="section-picker"><option value="">Choose a section</option></select>
+      <div id="section-content"></div>
+      <details class="settings">
+        <summary>My bot</summary>
+        <form id="name-form">
+          <label for="name">Bot name</label>
+          <input id="name" required autocomplete="off">
+          <button>Save</button>
+          <p id="name-error" role="status" hidden></p>
+        </form>
+        <div class="tools"><button id="pin" aria-pressed="true">Pinned</button><button id="download" hidden>Get offline brain</button></div>
+        <ul id="sources"></ul>
+        <small>€5 once · yours forever · your files stay here</small>
+      </details>
+    </aside>
+    <aside id="answer" class="glass" hidden aria-label="Pocket Bot reply">
+      <div class="bubble-heading"><strong>In your pocket</strong><button id="close-bubble" class="icon" aria-label="Dismiss reply">×</button></div>
+      <p id="answer-text"></p>
+      <div id="citations"></div>
+      <button id="copy">Copy answer</button>
+    </aside>
+    </div>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
