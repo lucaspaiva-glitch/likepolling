@@ -1,0 +1,16 @@
+Like Polling + Pocket Bot — third-party notices for bundled native runtimes
+
+llama.cpp and ggml — MIT; see llama-license.txt.
+Whisper.cpp and ggml — MIT; see whisper-license.txt.
+sherpa-onnx — Apache-2.0; see sherpa-license.txt.
+ONNX Runtime — MIT; see onnxruntime-license.txt and onnxruntime-third-party.txt.
+nlohmann/json — MIT; see json-license.txt.
+Silero VAD — MIT; see silero-license.txt. Downloaded model notices, including
+the Apache-2.0 Zipformer, Kokoro and Misaki models, are in voice-models.txt.
+
+Statically linked sherpa-onnx dependencies:
+KissFFT — BSD-3-Clause.
+Eigen — MPL-2.0 and permissively licensed portions; built with EIGEN_MPL2_ONLY.
+Corresponding Eigen source: https://gitlab.com/libeigen/eigen/-/tree/3.4.1
+kaldi-native-fbank, kaldi-decoder, kaldifst, OpenFst and
+simple-sentencepiece — Apache-2.0; their upstream notices follow.

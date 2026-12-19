@@ -1,0 +1,12 @@
+Pocket Bot voice models (downloaded by the desktop app)
+
+Silero VAD — Silero Team, MIT: https://github.com/snakers4/silero-vad
+Streaming Zipformer English (20M) — sherpa-onnx authors, Apache-2.0:
+https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17
+Kokoro-82M and af_heart voice — hexgrad, Apache-2.0; ONNX export:
+https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX
+Misaki English word lists and English G2P — hexgrad, PeterReid, and nekwo, Apache-2.0:
+https://huggingface.co/nekwo/misaki-en-us-g2p-onnx
+
+Apache-2.0 license: https://www.apache.org/licenses/LICENSE-2.0
+Pocket Bot builds sherpa-onnx with its TTS and eSpeak code disabled.
