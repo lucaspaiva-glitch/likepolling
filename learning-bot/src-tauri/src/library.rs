@@ -238,6 +238,7 @@ impl Library {
     }
 
     pub fn drop_unindexed_image_duplicate(&mut self, bytes: &[u8]) -> Result<bool> {
+        use rusqlite::OptionalExtension;
         let hash = Sha256::digest(bytes);
         let existing_id: Option<i64> = self
             .0
