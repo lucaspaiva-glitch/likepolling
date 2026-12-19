@@ -3,7 +3,8 @@ import { getServerSupabase, isSupabaseConfigured } from "@/lib/db/server";
 import { isLiability, MERRILL_SWEEP, refineCategory } from "@/lib/categorize";
 import { internalTransferIds } from "@/lib/transfers";
 import { vacationIds } from "@/lib/vacation";
-import { LIKE_POLLING_CATEGORY, LIKE_POLLING_REVENUE_CATEGORY, likePollingRevenueSource, likePollingSummary, likePollingVendor, type LikePollingSummary } from "@/lib/like-polling";
+import { CANCELED, LIKE_POLLING_CATEGORY, LIKE_POLLING_REVENUE_CATEGORY, likePollingRevenueSource, likePollingSummary, likePollingVendor, type LikePollingSummary } from "@/lib/like-polling";
+import { evaluateCfoFlags, latestMerrillUpdate, type CfoFlagReport } from "@/lib/cfo-flags";
 import { BR_FOREIGN_INVESTMENT_RATE, TAX_ACCOUNT_EXTERNAL_ID, irpfFilingYear } from "@/lib/br-tax";
 import { fmtUsd } from "@/lib/format";
 import { GEMINI_READING_EXTERNAL_ID, emptyGeminiCredit, loadGeminiCredit, type GeminiCredit, type GeminiReading } from "@/lib/gemini-credit";
@@ -90,6 +91,7 @@ export interface DashboardData {
   monthlyComparison: MonthlySummaryRow[];
   likePolling: LikePollingSummary;
   geminiCredit: GeminiCredit;
+  cfoFlags: CfoFlagReport | null;
   insights: CompanyInsights;
   lastUpdated: string | null;
 }
@@ -182,12 +184,13 @@ function emptyData(configured: boolean, error: string | null): DashboardData {
       },
     },
     geminiCredit: emptyGeminiCredit(),
+    cfoFlags: null,
     insights: emptyInsights(false, null, cur),
     lastUpdated: null,
   };
 }
 
-type LoadedTransaction = Transaction & { external_id: string | null; channel: string | null; descriptor: string | null; locked: boolean | null };
+type LoadedTransaction = Transaction & { external_id: string | null; channel: string | null; descriptor: string | null; locked: boolean | null; authorized_at: string | null; posted_at: string | null };
 
 // Plaid sometimes posts a charge under a new pending id, leaving the old pending row behind.
 // Drop a pending row when a posted one on the same account, same amount, 1 day before to 7 days after exists.
@@ -215,7 +218,7 @@ async function loadTransactions(since: string): Promise<LoadedTransaction[]> {
     const { data, error } = await db
       .from("transactions")
       .select(
-        "id, account_id, date, payee, amount, category, type, external_id, pending:raw_data->pending, channel:raw_data->>payment_channel, descriptor:raw_data->>name, locked:raw_data->category_locked",
+        "id, account_id, date, payee, amount, category, type, external_id, pending:raw_data->pending, channel:raw_data->>payment_channel, descriptor:raw_data->>name, locked:raw_data->category_locked, authorized_at:raw_data->>authorized_datetime, posted_at:raw_data->>datetime",
       )
       .gte("date", since)
       .order("date", { ascending: false })
@@ -280,6 +283,9 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
 
   let accounts: Account[];
   let transactions: Transaction[];
+  const transactionTimes = new Map<string, string>();
+  let bofaSync: string | null = null;
+  let merrillUpdate: string | null = null;
   let statementIds = new Set<string>();
   const likePollingVendors = new Map<string, string>();
   let geminiReading: GeminiReading | null = null;
@@ -287,11 +293,30 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
   let businessIds = new Set<string>();
   try {
     const [accRes, txs] = await Promise.all([
-      getServerSupabase().from("accounts").select("id, name, type, institution, balance, currency, updated_at, external_id").order("balance", { ascending: false }),
+      getServerSupabase().from("accounts")
+        .select("id, name, type, institution, balance, currency, updated_at, external_id, plaid_items(updated_at, cursor), latest_csv:transactions(created_at)")
+        .like("latest_csv.external_id", "csv:%")
+        .order("created_at", { ascending: false, referencedTable: "latest_csv" })
+        .limit(1, { referencedTable: "latest_csv" })
+        .order("balance", { ascending: false }),
       loadTransactions(since12),
     ]);
     if (accRes.error) throw new Error(accRes.error.message);
-    accounts = ((accRes.data ?? []) as Account[]).map((a) => ({ ...a, balance: Number(a.balance) }));
+    const accountRows = (accRes.data ?? []) as unknown as Array<Account & {
+      plaid_items: { updated_at: string; cursor: string | null } | null;
+      latest_csv: { created_at: string }[];
+    }>;
+    accounts = accountRows.map(({ plaid_items: item, latest_csv: imports, ...a }) => {
+      const institution = a.institution ?? "";
+      const syncedAt = item?.cursor ? item.updated_at : null;
+      if (/bank of america|\bbofa\b/i.test(institution) && syncedAt && (!bofaSync || Date.parse(syncedAt) < Date.parse(bofaSync))) {
+        bofaSync = syncedAt;
+      }
+      if (/merrill/i.test(institution)) {
+        merrillUpdate = latestMerrillUpdate(merrillUpdate, a.updated_at, syncedAt, imports?.[0]?.created_at);
+      }
+      return { ...a, balance: Number(a.balance) };
+    });
     // Not money you hold: only feeds the Gemini credit box.
     const reading = accounts.find((a) => a.external_id === GEMINI_READING_EXTERNAL_ID);
     if (reading) geminiReading = { eur: reading.balance, at: reading.updated_at };
@@ -303,6 +328,8 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
     // Totals copied from a brokerage statement for the period before the CSV history (external_id "stmt:...").
     statementIds = new Set(txs.filter((t) => t.external_id?.startsWith("stmt:")).map((t) => t.id));
     transactions = txs.map((lt) => {
+      const at = [lt.authorized_at, lt.posted_at].find((value) => value?.slice(0, 10) === lt.date);
+      if (at) transactionTimes.set(lt.id, at);
       const t: Transaction = { id: lt.id, account_id: lt.account_id, date: lt.date, payee: lt.payee, amount: lt.amount, category: lt.category, type: lt.type, pending: lt.pending };
       const vendor = likePollingVendor(lt.payee, lt.descriptor);
       if (vendor) likePollingVendors.set(t.id, vendor);
@@ -485,6 +512,40 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
     visitorsByMonth,
   });
 
+  const moneyToSpend = checking - cardOwed - estimatedTaxes;
+  const historyStarts = new Map<string, string>();
+  for (const t of transactions) {
+    if (!t.account_id || t.pending || t.date > todayIso || statementIds.has(t.id)) continue;
+    const oldest = historyStarts.get(t.account_id);
+    if (!oldest || t.date < oldest) historyStarts.set(t.account_id, t.date);
+  }
+  const cfoFlags = evaluateCfoFlags({
+    now: today,
+    selectedMonth,
+    historyStarts,
+    transactions: transactions.flatMap((t) => {
+      const flow = flows.get(t.id);
+      if (!flow || t.category === "Transfer" || statementIds.has(t.id)) return [];
+      const vendor = likePollingVendors.get(t.id);
+      const business = t.category === LIKE_POLLING_CATEGORY;
+      const spend = business ? -t.amount : flow.burn;
+      if (!spend) return [];
+      return [{
+        id: t.id, accountId: t.account_id, date: t.date, at: transactionTimes.get(t.id), payee: t.payee, vendor,
+        scope: business ? "business" : "personal",
+        bucket: business ? vendor ?? t.payee ?? "Other" : t.category || "Uncategorized",
+        spend, pending: t.pending,
+      }];
+    }),
+    canceled: CANCELED,
+    moneyToSpend: accounts.some((a) => a.type === "cash" && !businessIds.has(a.id)) ? moneyToSpend : null,
+    cardOwed: creditIds.size ? cardOwed : null,
+    geminiEur: geminiCredit.leftEur,
+    geminiOut: geminiCredit.outOfCredit,
+    bofaSync,
+    merrillUpdate,
+  });
+
   return {
     configured: true,
     error: null,
@@ -504,7 +565,7 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
       cardOwed,
       cardPending,
       estimatedTaxes,
-      moneyToSpend: checking - cardOwed - estimatedTaxes,
+      moneyToSpend,
       cardSpentSincePayment,
       lastCardPayment,
       netWorth: assets - liabilities + estimatedTaxes,
@@ -535,6 +596,7 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
       cash: hasBusinessCash ? businessCash : null,
     },
     geminiCredit,
+    cfoFlags,
     insights,
     lastUpdated,
   };

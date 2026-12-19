@@ -1,6 +1,7 @@
 import AccountsTable from "@/components/AccountsTable";
 import AllocationChart from "@/components/AllocationChart";
 import CategoryBreakdown from "@/components/CategoryBreakdown";
+import CfoFlagsCard from "@/components/CfoFlagsCard";
 import CsvDropzone from "@/components/CsvDropzone";
 import KpiStrip from "@/components/KpiStrip";
 import CompanyInsightsCard from "@/components/CompanyInsightsCard";
@@ -45,6 +46,7 @@ export default async function Page({ searchParams }: { searchParams?: { month?: 
       )}
 
       <KpiStrip kpis={data.kpis} month={data.month} />
+      <CfoFlagsCard report={data.cfoFlags} monthLabel={data.month.fullLabel} isCurrent={!data.month.frozen} />
 
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
         <div className="order-3 lg:order-1 lg:col-span-3">
