@@ -127,6 +127,19 @@ test("cash, card, Gemini, BofA and Merrill thresholds are strict; missing data i
   assert.deepEqual(evaluateCfoFlags(input({ geminiEur: null, geminiOut: true })).flags, [{ kind: "gemini-out" }]);
 });
 
+test("a new Merrill activity import keeps the update fresh without changing the balance", async () => {
+  const { evaluateCfoFlags, latestMerrillUpdate } = await load();
+  const oldBalance = "2026-11-01T12:00:00Z";
+  const importTime = "2026-12-18T08:00:00-05:00";
+  const stale = (merrillUpdate) => evaluateCfoFlags(input({ merrillUpdate })).flags
+    .some((f) => f.kind === "stale" && f.check === "merrill");
+  assert.ok(stale(latestMerrillUpdate(oldBalance)));
+  assert.equal(latestMerrillUpdate(oldBalance, importTime, "2026-12-18T12:00:00Z"), importTime);
+  assert.ok(!stale(latestMerrillUpdate(oldBalance, importTime)));
+  assert.equal(latestMerrillUpdate("2026-12-20T12:00:00Z", importTime), "2026-12-20T12:00:00Z");
+  assert.equal(latestMerrillUpdate(null, undefined, "unknown"), null);
+});
+
 test("a recent CSV account cannot borrow another account's spending baseline", async () => {
   const { evaluateCfoFlags } = await load();
   const recent = { accountId: "recent-csv", payee: "Merchant" };

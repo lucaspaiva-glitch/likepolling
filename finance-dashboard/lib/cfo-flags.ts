@@ -64,6 +64,22 @@ function gap(a: FlagTransaction, b: FlagTransaction) {
     : Math.abs(Date.parse(b.date) - Date.parse(a.date));
 }
 
+export function latestMerrillUpdate(
+  ...timestamps: Array<string | null | undefined>
+): string | null {
+  let latest: string | null = null;
+  let latestTime = -Infinity;
+  for (const timestamp of timestamps) {
+    if (!timestamp) continue;
+    const time = Date.parse(timestamp);
+    if (Number.isFinite(time) && time > latestTime) {
+      latest = timestamp;
+      latestTime = time;
+    }
+  }
+  return latest;
+}
+
 export function evaluateCfoFlags(input: Input): CfoFlagReport {
   const today = input.now.toISOString().slice(0, 10);
   const month = input.selectedMonth;

@@ -4,7 +4,7 @@ import { isLiability, MERRILL_SWEEP, refineCategory } from "@/lib/categorize";
 import { internalTransferIds } from "@/lib/transfers";
 import { vacationIds } from "@/lib/vacation";
 import { CANCELED, LIKE_POLLING_CATEGORY, LIKE_POLLING_REVENUE_CATEGORY, likePollingRevenueSource, likePollingSummary, likePollingVendor, type LikePollingSummary } from "@/lib/like-polling";
-import { evaluateCfoFlags, type CfoFlagReport } from "@/lib/cfo-flags";
+import { evaluateCfoFlags, latestMerrillUpdate, type CfoFlagReport } from "@/lib/cfo-flags";
 import { BR_FOREIGN_INVESTMENT_RATE, TAX_ACCOUNT_EXTERNAL_ID, irpfFilingYear } from "@/lib/br-tax";
 import { fmtUsd } from "@/lib/format";
 import { GEMINI_READING_EXTERNAL_ID, emptyGeminiCredit, loadGeminiCredit, type GeminiCredit, type GeminiReading } from "@/lib/gemini-credit";
@@ -293,22 +293,27 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
   let businessIds = new Set<string>();
   try {
     const [accRes, txs] = await Promise.all([
-      getServerSupabase().from("accounts").select("id, name, type, institution, balance, currency, updated_at, external_id, plaid_items(updated_at, cursor)").order("balance", { ascending: false }),
+      getServerSupabase().from("accounts")
+        .select("id, name, type, institution, balance, currency, updated_at, external_id, plaid_items(updated_at, cursor), latest_csv:transactions(created_at)")
+        .like("latest_csv.external_id", "csv:%")
+        .order("created_at", { ascending: false, referencedTable: "latest_csv" })
+        .limit(1, { referencedTable: "latest_csv" })
+        .order("balance", { ascending: false }),
       loadTransactions(since12),
     ]);
     if (accRes.error) throw new Error(accRes.error.message);
     const accountRows = (accRes.data ?? []) as unknown as Array<Account & {
       plaid_items: { updated_at: string; cursor: string | null } | null;
+      latest_csv: { created_at: string }[];
     }>;
-    accounts = accountRows.map(({ plaid_items: item, ...a }) => {
+    accounts = accountRows.map(({ plaid_items: item, latest_csv: imports, ...a }) => {
       const institution = a.institution ?? "";
       const syncedAt = item?.cursor ? item.updated_at : null;
       if (/bank of america|\bbofa\b/i.test(institution) && syncedAt && (!bofaSync || Date.parse(syncedAt) < Date.parse(bofaSync))) {
         bofaSync = syncedAt;
       }
       if (/merrill/i.test(institution)) {
-        const updated = item ? syncedAt : a.updated_at;
-        if (updated && (!merrillUpdate || Date.parse(updated) > Date.parse(merrillUpdate))) merrillUpdate = updated;
+        merrillUpdate = latestMerrillUpdate(merrillUpdate, a.updated_at, syncedAt, imports?.[0]?.created_at);
       }
       return { ...a, balance: Number(a.balance) };
     });
