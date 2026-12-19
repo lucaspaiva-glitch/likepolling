@@ -425,9 +425,8 @@ fn load_decision_rankings(mode: &str, first: &str, second: &str) -> Result<Value
                 "education-subjects" => ("education_subjects", "subject", "example_news_source", ""),
                 _ => return Err("Choose a ranking to start.".into()),
             };
-            let country = if mode == "fashion" && first == "PT" { "GB" } else { &first };
-            let endpoint = format!("{table}?select=rank,{name},{detail}&country_code=eq.{country}{filter}&order=rank.asc&limit=3");
-            chart_rankings(&endpoint, name, detail, country, true, (country != first).then_some("The Fashion chart uses the United Kingdom here; pick a country to change it."))
+            let endpoint = format!("{table}?select=rank,{name},{detail}&country_code=eq.{first}{filter}&order=rank.asc&limit=3");
+            chart_rankings(&endpoint, name, detail, &first, true, None)
         }
     }
 }
