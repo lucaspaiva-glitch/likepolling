@@ -56,7 +56,10 @@ export function rankingCards(mode, data) {
 
 export function rankingSnapshot(mode, { items, summary, country, note }) {
   const category = DECISIONS.find(([id]) => id === mode)?.[1] || 'Rankings';
-  const title = `Like Polling: ${category}${country ? ` — ${country}` : ''}`;
+  const suffix = mode === 'compare' && items.length === 2
+    ? `${items[0].name} vs ${items[1].name}`
+    : country;
+  const title = `Like Polling: ${category}${suffix ? ` — ${suffix}` : ''}`;
   const rows = items.map(({ rank, name, takeaway }) => `#${rank} ${name} — ${takeaway}`);
   return { mode, title, items, summary, text: [title, summary, ...rows, note, 'Source: Like Polling'].filter(Boolean).join('\n') };
 }
