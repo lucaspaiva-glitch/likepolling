@@ -122,24 +122,24 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
       repeats.set(key, group);
     }
 
-    const key = JSON.stringify([t.accountId, t.scope, payee]);
-    const prior = history.get(key) ?? [];
+    const prior = history.get(payee) ?? [];
     if (inMonth) {
       const cutoff = threeMonthsBefore(t.date);
       const historyReady = historyStart !== undefined && historyStart <= cutoff;
       if (!historyReady) missingHistory = true;
-      const amounts = prior.filter((p) => p.date >= cutoff && p.date < t.date)
+      const recent = prior.filter((p) => p.date >= cutoff && p.date < t.date);
+      const amounts = recent.filter((p) => p.accountId === t.accountId && p.scope === t.scope)
         .map((p) => cents(p.spend)).sort((a, b) => a - b);
       const n = amounts.length;
       const usual = n ? (amounts[Math.floor((n - 1) / 2)] + amounts[Math.floor(n / 2)]) / 2 : null;
       const large = cost > 30_000;
-      const newPayee = !!payee && cost > 5_000 && n === 0 && historyReady;
+      const newPayee = !!payee && cost > 5_000 && recent.length === 0 && historyReady;
       const median = historyReady && usual !== null && cost > usual * 2.5 ? usual / 100 : null;
       if (large || newPayee || median !== null) flags.push({ kind: "unusual", charge: t, large, newPayee, median });
     }
     if (payee && t.date >= baselineStart) {
       prior.push(t);
-      history.set(key, prior);
+      history.set(payee, prior);
     }
   }
 

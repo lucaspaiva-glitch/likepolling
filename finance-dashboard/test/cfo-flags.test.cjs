@@ -111,6 +111,24 @@ test("flags charges above $300, new payees above $50, or over 2.5× the payee me
   assert.deepEqual(partial.unknown, ["spending history"]);
 });
 
+test("payees seen on another account in the prior three months are not new", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { flags, unknown } = evaluateCfoFlags(input({
+    historyStarts: new Map([["main", "2026-08-01"], ["other", "2026-10-08"], ["archive", "2026-09-04"]]),
+    transactions: [
+      row("other-account", "2026-10-08", 10, { accountId: "other", payee: "Known Merchant" }),
+      row("same-payee", "2026-12-05", 75, { payee: "  known   merchant " }),
+      row("out-of-window", "2026-09-04", 10, { accountId: "archive", payee: "Old Merchant" }),
+      row("new-again", "2026-12-05", 75, { payee: "Old Merchant" }),
+      row("short-history", "2026-12-05", 75, { accountId: "other" }),
+    ],
+  }));
+  assert.deepEqual(flags.filter((f) => f.kind === "unusual").map((f) => [f.charge.id, f.newPayee, f.median]), [
+    ["new-again", true, null],
+  ]);
+  assert.deepEqual(unknown, ["spending history"]);
+});
+
 test("cash, card, Gemini, BofA and Merrill thresholds are strict; missing data is not a breach", async () => {
   const { evaluateCfoFlags } = await load();
   assert.deepEqual(evaluateCfoFlags(input()), { flags: [], unknown: [] });
