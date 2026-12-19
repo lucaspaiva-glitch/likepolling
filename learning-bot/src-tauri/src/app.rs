@@ -265,6 +265,9 @@ async fn teach(
             )
         };
         ensure!(bytes.len() <= MAX_BYTES, "Use a file or notes under 20 MB.");
+        if source::is_image(&kind) {
+            let _ = library.drop_unindexed_image_duplicate(&bytes)?;
+        }
         library.check_new(&bytes)?;
         let chunks = match kind.as_str() {
             "pdf" => {

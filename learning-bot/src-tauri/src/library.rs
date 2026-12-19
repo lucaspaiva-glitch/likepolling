@@ -237,6 +237,31 @@ impl Library {
         Ok(())
     }
 
+    pub fn drop_unindexed_image_duplicate(&mut self, bytes: &[u8]) -> Result<bool> {
+        let hash = Sha256::digest(bytes);
+        let existing_id: Option<i64> = self
+            .0
+            .query_row(
+                "SELECT id FROM sources WHERE hash=?1",
+                [hash.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(id) = existing_id else {
+            return Ok(false);
+        };
+        let has_ocr: bool = self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM chunks WHERE source_id=?1 AND location='Image text')",
+            [id],
+            |r| r.get(0),
+        )?;
+        if has_ocr {
+            return Ok(false);
+        }
+        self.delete(id)?;
+        Ok(true)
+    }
+
     pub fn add(
         &mut self,
         brain: &Brain,
