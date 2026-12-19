@@ -625,6 +625,14 @@ impl Library {
     pub fn ask(&self, brain: &Brain, question: &str) -> Result<Answer> {
         let q = question.trim();
         let lower = q.to_ascii_lowercase();
+        if lower.contains("screenshot")
+            && (is_overview_question(&lower) || lower.starts_with("what are in") || lower.starts_with("what is in")
+                || lower.starts_with("what's in") || lower.starts_with("what do"))
+        {
+            if let Some(answer) = self.screenshot_answer()? {
+                return Ok(answer);
+            }
+        }
         if is_overview_question(&lower) {
             return self.overview_answer();
         }
@@ -771,16 +779,48 @@ impl Library {
         })
     }
 
+    fn screenshot_answer(&self) -> Result<Option<Answer>> {
+        let sources = self.list_sources()?;
+        let rows = self.all_chunks()?;
+        let citations: Vec<_> = sources.iter()
+            .filter(|source| crate::source::is_screenshot(&source.kind, &source.title))
+            .filter_map(|source| rows.iter().find(|row| row.source_id == source.id))
+            .enumerate().map(|(index, row)| Citation {
+                label: index + 1,
+                title: row.title.clone(),
+                link: row.link.clone(),
+                location: row.location.clone(),
+                excerpt: row.text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(360).collect(),
+            }).collect();
+        if citations.is_empty() {
+            return Ok(None);
+        }
+        let details = citations.iter()
+            .map(|c| format!("• {} — {} [{}]", c.title, c.excerpt, c.label))
+            .collect::<Vec<_>>().join("\n");
+        Ok(Some(Answer { text: format!("Here’s what I found in your screenshots:\n{details}"), citations }))
+    }
+
     fn ask_local_bm25(&self, question: &str) -> Result<Answer> {
+        self.answer_from_rows(question, &self.all_chunks()?)
+    }
+
+    pub fn ask_file_evidence(&self, question: &str) -> Result<Answer> {
+        let rows = self.all_chunks()?.into_iter()
+            .filter(|row| !row.title.starts_with("Like Polling: "))
+            .collect::<Vec<_>>();
+        self.answer_from_rows(question, &rows)
+    }
+
+    fn answer_from_rows(&self, question: &str, rows: &[ChunkRow]) -> Result<Answer> {
         let empty = || Answer {
             text: REFUSAL.into(),
             citations: vec![],
         };
-        let rows = self.all_chunks()?;
         if rows.is_empty() {
             return Ok(empty());
         }
-        let scored = score_bm25(&rows, question);
+        let scored = score_bm25(rows, question);
         let top: Vec<(f64, &ChunkRow)> = scored
             .into_iter()
             .filter(|(score, _)| *score >= MIN_BM25_SCORE)
@@ -1092,6 +1132,9 @@ fn cluster_by_topic(
     let mut doc_freq: HashMap<String, usize> = HashMap::new();
     let mut per_source_terms: HashMap<i64, HashMap<String, usize>> = HashMap::new();
     for s in sources {
+        if crate::source::is_screenshot(&s.kind, &s.title) {
+            continue;
+        }
         let combined = format!(
             "{} {} {}",
             s.title,
@@ -1100,7 +1143,7 @@ fn cluster_by_topic(
         );
         let mut counts: HashMap<String, usize> = HashMap::new();
         for tok in tokenize(&combined) {
-            if tok.len() >= 4 {
+            if tok.len() >= 4 && tok.chars().any(char::is_alphabetic) {
                 *counts.entry(tok).or_insert(0) += 1;
             }
         }
@@ -1112,6 +1155,10 @@ fn cluster_by_topic(
     let total = sources.len().max(1) as f64;
     let mut out = HashMap::new();
     for s in sources {
+        if crate::source::is_screenshot(&s.kind, &s.title) {
+            out.insert(s.id, "Images/Screenshots".into());
+            continue;
+        }
         let best = per_source_terms.get(&s.id).and_then(|counts| {
             counts
                 .iter()
@@ -1414,6 +1461,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn screenshots_keep_one_folder_and_answer_with_indexed_text() {
+        let mut library = Library::open(Path::new(":memory:")).unwrap();
+        let brain = Brain { root: "unavailable".into(), runtimes: "unavailable".into() };
+        for (name, text) in [
+            ("Screenshot 2026-12-05 194458.png", "Travel budget: 42000 dollars"),
+            ("Screenshot 2026-12-05 194036.png", "Book the Rio venue"),
+            ("185800.png", "Image (1000x280 PNG) — no readable text detected"),
+            ("194458.txt", "194458 194458 194036 unrelated report"),
+        ] {
+            let chunks = crate::source::chunk([("Details", text)]).unwrap();
+            library.add(&brain, name, None, text.as_bytes(), &chunks).unwrap();
+        }
+        for mode in ["by topic", "logical folders", "default"] {
+            let plan = library.compute_organization(Some(mode)).unwrap();
+            assert_eq!(plan.iter().filter(|(_, _, path)| path == "Images/Screenshots").count(), 3);
+            assert!(!plan.iter().any(|(_, _, path)| path.contains("194458") || path.contains("194036")));
+        }
+        let answer = library.ask(&brain, "what are in the screenshots?").unwrap();
+        assert_eq!(answer.citations.len(), 3);
+        assert!(answer.text.contains("Travel budget: 42000 dollars"));
+        assert!(answer.text.contains("Book the Rio venue"));
+        assert!(answer.text.contains("no readable text detected"));
+        assert!(!answer.text.contains("unrelated report"));
+    }
+
+    #[test]
     fn preserves_legacy_cards_when_opening_the_library() {
         let file = tempfile::NamedTempFile::new().unwrap();
         let db = Connection::open(file.path()).unwrap();
@@ -1529,7 +1602,7 @@ mod tests {
         };
         let c1 = crate::source::parse("txt", b"Q4 Brazil revenue report: 42000 USD.").unwrap();
         library.add(&brain, "brazil-report.txt", None, b"Q4 Brazil revenue report: 42000 USD.", &c1).unwrap();
-        let c2 = crate::source::parse_image("png", "cover.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x04\x00\x00\x00\x02\x00").unwrap();
+        let c2 = crate::source::parse_image("png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x04\x00\x00\x00\x02\x00").unwrap();
         library.add(&brain, "cover.png", None, b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x04\x00\x00\x00\x02\x00", &c2).unwrap();
 
         let org = library.organize(Some("put brazil in Research/Brazil and images in Media/Art")).unwrap();

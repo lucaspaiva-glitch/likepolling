@@ -274,7 +274,7 @@ async fn teach(
                 }
                 chunks
             }
-            k if source::is_image(k) => source::parse_image(k, &title, &bytes)?,
+            k if source::is_image(k) => source::parse_image(k, &bytes)?,
             "als" => project_chunks(&title, &crate::music::ableton(&bytes)?)?,
             "reason" => {
                 message = Some("I learned the Reason project metadata.".into());
@@ -511,14 +511,18 @@ async fn delete_source(state: State<'_, Arc<Local>>, id: i64) -> Reply<Snapshot>
 }
 
 #[tauri::command]
-async fn ask(state: State<'_, Arc<Local>>, question: String) -> Reply<Answer> {
+async fn ask(state: State<'_, Arc<Local>>, question: String, file_evidence: Option<bool>) -> Reply<Answer> {
     job(state, move |brain, library| {
         let question = question.trim();
         ensure!(
             !question.is_empty() && question.len() <= 650,
             "Try a shorter question."
         );
-        library.ask(brain, question)
+        if file_evidence == Some(true) {
+            library.ask_file_evidence(question)
+        } else {
+            library.ask(brain, question)
+        }
     })
     .await
 }

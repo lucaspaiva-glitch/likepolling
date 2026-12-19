@@ -356,58 +356,127 @@ pub async fn open_section(app: tauri::AppHandle, anchor: String) -> Result<(), S
 
 #[tauri::command]
 pub async fn decision_rankings(mode: String, first: String, second: String) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let compare = mode == "compare";
-        let economic = compare || mode == "economy";
-        if !economic && !matches!(mode.as_str(), "trending" | "market") {
-            return Err("Choose a ranking to start.".into());
+    tauri::async_runtime::spawn_blocking(move || load_decision_rankings(&mode, &first, &second))
+        .await.map_err(|_| "Couldn’t load rankings right now.".to_owned())?
+}
+
+fn load_decision_rankings(mode: &str, first: &str, second: &str) -> Result<Value, String> {
+    let first = normalize_country_code(first).to_ascii_uppercase();
+    if !COUNTRIES.contains(&first.as_str()) {
+        return Err("Choose a country.".into());
+    }
+    match mode {
+        "compare" | "economy" => gdp_rankings(mode, &first, second),
+        "stock-indexes" => Err("Like Polling does not publish a live stock index chart yet.".into()),
+        "ai-builders" => {
+            let latest = fetch_json(&format!("{SUPABASE_REST}/github_ai_repos_weekly?select=day&order=day.desc&limit=1"), true)?;
+            let day = latest.get(0).and_then(|row| row["day"].as_str())
+                .filter(|day| day.len() == 10 && day.bytes().all(|c| c.is_ascii_digit() || c == b'-'))
+                .ok_or("No AI Builders ranking is available yet.")?;
+            chart_rankings(&format!("github_ai_repos_weekly?select=rank,full_name,description,stars&day=eq.{day}&order=rank.asc&limit=3"), "full_name", "description", &first, false, None)
         }
-        let country = |input: &str| normalize_country_code(input).to_ascii_uppercase();
-        let first = country(&first);
-        let second = country(&second);
-        if compare && (first == second || !COUNTRIES.contains(&first.as_str()) || !COUNTRIES.contains(&second.as_str())) {
+        "worldwide" => {
+            let data = fetch_json(&format!("{SITE}/api/v1/worldwide"), false)?;
+            Ok(project_chart(&data["items"], "title", "channel_title", &first, false, None))
+        }
+        "gaming" => {
+            let data = fetch_json(&format!("{SITE}/api/v1/gaming"), false)?;
+            Ok(project_chart(&data["countries"][&first], "title", "channel_title", &first, true, None))
+        }
+        "creator-news" | "news-shorts" => {
+            let lang = match first.as_str() {
+                "BR" => "pt",
+                "PT" if mode == "news-shorts" => "pt-PT",
+                "PT" => "pt",
+                "ES" | "MX" => "es",
+                "FR" => "fr",
+                "DE" => "de",
+                "JP" => "ja",
+                "KR" => "ko",
+                "RU" => "ru",
+                "UA" => "uk",
+                "CN" => "zh",
+                _ => "en",
+            };
+            let endpoint = |lang: &str| if mode == "creator-news" {
+                format!("news_wire?select=title,source&lang=eq.{lang}&category=eq.creators&order=published_at.desc&limit=3")
+            } else {
+                format!("news_shorts?select=rank,title,channel_title&lang=eq.{lang}&order=rank.asc&limit=3")
+            };
+            let credit = if mode == "creator-news" { "source" } else { "channel_title" };
+            let result = chart_rankings(&endpoint(lang), "title", credit, &first, false, None)?;
+            if lang != "en" && result["items"].as_array().is_some_and(Vec::is_empty) {
+                chart_rankings(&endpoint("en"), "title", credit, &first, false, Some("Showing the English chart."))
+            } else {
+                Ok(result)
+            }
+        }
+        _ => {
+            let (table, name, detail, filter) = match mode {
+                "trending" => ("youtube_trending", "title", "channel_title", ""),
+                "music" => ("youtube_music_chart", "title", "channel_title", ""),
+                "news" => ("news_world", "title", "source", ""),
+                "fashion" => ("fashion_videos", "title", "channel_title", ""),
+                "food" => ("food_videos", "title", "channel_title", ""),
+                "politicians" => ("politics_trending", "name", "headlines", ""),
+                "surfing" => ("surfing_videos", "title", "channel_title", ""),
+                "marketing" => ("marketing_videos", "title", "channel_title", ""),
+                "education" => ("education_videos", "title", "channel_title", ""),
+                "education-subjects" => ("education_subjects", "subject", "example_news_source", ""),
+                _ => return Err("Choose a ranking to start.".into()),
+            };
+            let country = if mode == "fashion" && first == "PT" { "GB" } else { &first };
+            let endpoint = format!("{table}?select=rank,{name},{detail}&country_code=eq.{country}{filter}&order=rank.asc&limit=3");
+            chart_rankings(&endpoint, name, detail, country, true, (country != first).then_some("The Fashion chart uses the United Kingdom here; pick a country to change it."))
+        }
+    }
+}
+
+fn chart_rankings(endpoint: &str, name: &str, detail: &str, country: &str, local: bool, note: Option<&str>) -> Result<Value, String> {
+    let data = fetch_json(&format!("{SUPABASE_REST}/{endpoint}"), true)?;
+    Ok(project_chart(&data, name, detail, country, local, note))
+}
+
+fn project_chart(data: &Value, name: &str, detail: &str, country: &str, local: bool, note: Option<&str>) -> Value {
+    let clean = |value: &Value| value.as_str().map(|s| s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(180).collect::<String>()).filter(|s| !s.is_empty());
+    let items = data.as_array().into_iter().flatten().filter_map(|row| {
+        let name = clean(&row[name])?;
+        let detail = clean(&row[detail]);
+        Some(json!({ "name": name, "credit": detail, "mentions": row["headlines"].as_u64(),
+            "stars": row["stars"].as_u64(), "countries": row["country_count"].as_u64() }))
+    }).take(3).collect::<Vec<_>>();
+    json!({ "country": local.then_some(country), "items": items, "note": note })
+}
+
+fn gdp_rankings(mode: &str, first: &str, second: &str) -> Result<Value, String> {
+        let compare = mode == "compare";
+        let second = normalize_country_code(second).to_ascii_uppercase();
+        if compare && (first == second || !COUNTRIES.contains(&second.as_str())) {
             return Err("Choose two different countries.".into());
         }
         let countries = if compare { format!("country_code=in.({first},{second})") } else {
             format!("country_code=in.({})", COUNTRIES.join(","))
         };
-        let endpoint = if economic {
-            format!("country_indicators?select=country_code,year,value&{countries}&indicator=eq.NY.GDP.MKTP.KD.ZG&order=year.desc&limit=140")
-        } else {
-            format!("news_coverage_monthly?select=country_code,month,share&{countries}&order=month.desc&limit=84")
-        };
+        let endpoint = format!("country_indicators?select=country_code,year,value&{countries}&indicator=eq.NY.GDP.MKTP.KD.ZG&order=year.desc&limit=140");
         let data = fetch_json(&format!("{SUPABASE_REST}/{endpoint}"), true)?;
-        let mut periods = BTreeMap::<String, BTreeMap<String, f64>>::new();
+        let mut periods = BTreeMap::<i64, BTreeMap<String, f64>>::new();
         for row in data.as_array().into_iter().flatten() {
             let Some(code) = row.get("country_code").and_then(Value::as_str).filter(|code| COUNTRIES.contains(code)) else { continue };
-            let time = if economic {
-                row.get("year").and_then(Value::as_i64).map(|year| year.to_string())
-            } else {
-                row.get("month").and_then(Value::as_str).map(str::to_owned)
-            };
-            let Some(time) = time else { continue };
-            let Some(value) = row.get(if economic { "value" } else { "share" }).and_then(Value::as_f64)
+            let Some(time) = row["year"].as_i64() else { continue };
+            let Some(value) = row["value"].as_f64()
                 .filter(|value| value.is_finite()) else { continue };
             periods.entry(time).or_default().insert(code.into(), value);
         }
         let minimum = if compare { 2 } else { 3 };
-        let mut recent = periods.iter().rev().filter(|(_, rows)| rows.len() >= minimum);
-        let Some((period, latest)) = recent.next() else { return Err("Not enough comparable results yet.".into()) };
-        let previous = recent.next().map(|(_, rows)| rows);
-        let mut rows: Vec<_> = latest.iter().filter_map(|(code, current)| {
-            let prior = previous.and_then(|rows| rows.get(code));
-            let change = prior.map(|prior| current - prior);
-            let score = if mode == "trending" { change? } else { *current };
-            Some((code, *current, change, score))
-        }).collect();
-        rows.sort_by(|a, b| b.3.total_cmp(&a.3).then_with(|| a.0.cmp(b.0)));
+        let Some((period, latest)) = periods.iter().rev().find(|(_, rows)| rows.len() >= minimum) else { return Err("Not enough comparable results yet.".into()) };
+        let mut rows: Vec<_> = latest.iter().collect();
+        rows.sort_by(|a, b| b.1.total_cmp(a.1).then_with(|| a.0.cmp(b.0)));
         Ok(json!({
-            "year": economic.then(|| period.parse::<u16>().ok()).flatten(),
-            "items": rows.into_iter().take(3).map(|(code, value, change, score)| {
-                json!({ "country": code, "value": value, "change": change, "score": score })
+            "year": period,
+            "items": rows.into_iter().take(3).map(|(code, value)| {
+                json!({ "country": code, "value": value, "score": value })
             }).collect::<Vec<_>>()
         }))
-    }).await.map_err(|_| "Couldn’t load rankings right now.".to_owned())?
 }
 
 #[tauri::command]

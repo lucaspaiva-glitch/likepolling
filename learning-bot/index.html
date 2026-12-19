@@ -136,17 +136,31 @@
         <!-- STAGE 6: LIVE LIKE POLLING BRAIN -->
         <section id="tab-live" class="tab-panel" role="tabpanel" hidden>
           <h2 class="tab-goal">See who’s leading now</h2>
-          <div id="ranking-actions" class="quick-chips" aria-label="Like Polling rankings"></div>
           <form id="ranking-form" class="stack-form">
+            <div class="row-input">
+              <select id="ranking-category" aria-label="Like Polling ranking category"></select>
+              <button id="compare-ranking" type="button" class="chip" aria-pressed="false">Compare 2 countries</button>
+            </div>
             <details class="tab-options">
-              <summary>Options</summary>
-              <div id="ranking-more" class="quick-chips" aria-label="More rankings"></div>
-              <div id="compare-inputs" class="row-input" hidden>
-                <select id="compare-first" aria-label="First country"></select>
-                <select id="compare-second" aria-label="Second country"></select>
+              <summary>Country options</summary>
+              <div class="row-input">
+                <select id="compare-first" aria-label="Ranking country"></select>
+                <select id="compare-second" aria-label="Second country" hidden></select>
               </div>
             </details>
             <button type="submit" class="primary-sm">Show rankings</button>
+          </form>
+          <form id="ranking-problem" class="stack-form" hidden>
+            <label for="problem-input">What problem are you solving with this data?</label>
+            <div class="row-input">
+              <input id="problem-input" placeholder="e.g. Choose a market to test" maxlength="300" required>
+              <button type="submit" class="primary-sm">Get advice</button>
+            </div>
+            <p id="ranking-advice" class="ranking-winner" role="status" hidden></p>
+            <div class="quick-chips">
+              <button id="ask-ranking" type="button" class="chip">Ask about this</button>
+              <button id="create-ranking" type="button" class="chip">Use in Create</button>
+            </div>
           </form>
           <div id="section-content"></div>
         </section>
@@ -164,7 +178,7 @@
             <button id="download" type="button" hidden>Download optional offline assistant</button>
           </div>
           <ul id="sources"></ul>
-          <small>Originals stay untouched · Version 4</small>
+          <small>Originals stay untouched · Version 0.5.0</small>
         </details>
       </aside>
 

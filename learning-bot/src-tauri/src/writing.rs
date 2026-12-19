@@ -102,7 +102,7 @@ pub fn document_fields(text: &str) -> Result<Vec<String>> {
 fn xml_clean(text: &str) -> String {
     let cleaned: String = text
         .chars()
-        .filter(|&c| c == '\t' || (!c.is_control() && c != '\u{fffe}' && c != '\u{ffff}'))
+        .filter(|&c| matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..='\u{10ffff}'))
         .collect();
     quick_xml::escape::escape(&cleaned).into_owned()
 }
@@ -183,6 +183,7 @@ pub fn docx_structured(title: &str, subtitle: &str, slides: &[Slide]) -> Result<
 pub fn pptx(title: &str, subtitle: &str, slides: &[Slide]) -> Result<Vec<u8>> {
     ensure!(!slides.is_empty(), "Add at least one slide.");
     let total_slides = slides.len() + 1; // Cover slide + content slides
+    ensure!(total_slides <= (i32::MAX as usize) - 255, "Too many slides.");
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
 
     // [Content_Types].xml
@@ -234,7 +235,7 @@ pub fn pptx(title: &str, subtitle: &str, slides: &[Slide]) -> Result<Vec<u8>> {
     // Theme, Master, Layout
     zip.start_file("ppt/theme/theme1.xml", SimpleFileOptions::default())?;
     zip.write_all(
-        br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="PocketBot"><a:themeElements><a:clrScheme name="PocketBot"><a:dk1><a:srgbClr val="1A1115"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="7F000A"/></a:dk2><a:lt2><a:srgbClr val="FAF5F6"/></a:lt2><a:accent1><a:srgbClr val="B0000E"/></a:accent1><a:accent2><a:srgbClr val="7F000A"/></a:accent2><a:accent3><a:srgbClr val="444444"/></a:accent3><a:accent4><a:srgbClr val="888888"/></a:accent4><a:accent5><a:srgbClr val="D94B5C"/></a:accent5><a:accent6><a:srgbClr val="2B1019"/></a:accent6><a:hlink><a:srgbClr val="B0000E"/></a:hlink><a:folHlink><a:srgbClr val="7F000A"/></a:folHlink></a:clrScheme><a:fontScheme name="PocketBot"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="PocketBot"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"#,
+        br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="PocketBot"><a:themeElements><a:clrScheme name="PocketBot"><a:dk1><a:srgbClr val="1A1115"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="7F000A"/></a:dk2><a:lt2><a:srgbClr val="FAF5F6"/></a:lt2><a:accent1><a:srgbClr val="B0000E"/></a:accent1><a:accent2><a:srgbClr val="7F000A"/></a:accent2><a:accent3><a:srgbClr val="444444"/></a:accent3><a:accent4><a:srgbClr val="888888"/></a:accent4><a:accent5><a:srgbClr val="D94B5C"/></a:accent5><a:accent6><a:srgbClr val="2B1019"/></a:accent6><a:hlink><a:srgbClr val="B0000E"/></a:hlink><a:folHlink><a:srgbClr val="7F000A"/></a:folHlink></a:clrScheme><a:fontScheme name="PocketBot"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="PocketBot"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"#,
     )?;
 
     zip.start_file("ppt/slideMasters/slideMaster1.xml", SimpleFileOptions::default())?;
@@ -279,6 +280,9 @@ pub fn pptx(title: &str, subtitle: &str, slides: &[Slide]) -> Result<Vec<u8>> {
                 r#"<a:p><a:pPr marL="285750" indent="-285750"><a:spcBef><a:spcPts val="1000"/></a:spcBef><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US" sz="1800"><a:solidFill><a:srgbClr val="222222"/></a:solidFill></a:rPr><a:t>{}</a:t></a:r></a:p>"#,
                 xml_clean(bullet)
             ));
+        }
+        if bullets_xml.is_empty() {
+            bullets_xml.push_str("<a:p/>");
         }
         let slide_xml = format!(
             r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="AccentBar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="150000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="B0000E"/></a:solidFill></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="SlideTitle"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="762000" y="420000"/><a:ext cx="10668000" cy="800000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2800" b="1"><a:solidFill><a:srgbClr val="7F000A"/></a:solidFill></a:rPr><a:t>{}</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id="4" name="Body"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="762000" y="1350000"/><a:ext cx="10668000" cy="4800000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>{}</p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id="5" name="Footer"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="762000" y="6300000"/><a:ext cx="10668000" cy="360000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100"><a:solidFill><a:srgbClr val="777777"/></a:solidFill></a:rPr><a:t>Like Polling + Pocket Bot · Slide {} of {}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#,
@@ -501,6 +505,32 @@ fn split_sentences(text: &str) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pptx_has_required_theme_styles_and_valid_empty_text_body() {
+        let bytes = pptx("Fish & chips <today>\u{1}", "Summary", &[Slide {
+            title: "Empty slide".into(),
+            bullets: vec![],
+        }]).unwrap();
+        let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
+        let mut xml = |path: &str| {
+            use std::io::Read;
+            let mut output = String::new();
+            zip.by_name(path).unwrap().read_to_string(&mut output).unwrap();
+            output
+        };
+        let theme = xml("ppt/theme/theme1.xml");
+        for (list, entry) in [("fillStyleLst", "<a:solidFill>"), ("lnStyleLst", "<a:ln "), ("effectStyleLst", "<a:effectStyle>"), ("bgFillStyleLst", "<a:solidFill>")] {
+            let contents = theme.split_once(&format!("<a:{list}>")).unwrap().1;
+            assert_eq!(contents.split_once(&format!("</a:{list}>")).unwrap().0.matches(entry).count(), 3);
+        }
+        assert!(xml("ppt/slides/slide1.xml").contains("Fish &amp; chips &lt;today&gt;"));
+        assert!(!xml("ppt/slides/slide1.xml").contains('\u{1}'));
+        assert!(xml("ppt/slides/slide2.xml").contains("<a:lstStyle/><a:p/></p:txBody>"));
+        if let Some(path) = std::env::var_os("POCKET_BOT_PPTX_FIXTURE") {
+            std::fs::write(path, bytes).unwrap();
+        }
+    }
 
     #[test]
     fn broad_ask_and_create_cover_pdf_and_powerpoint() {

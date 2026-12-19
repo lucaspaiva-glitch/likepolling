@@ -419,7 +419,6 @@ mod tests {
             .unwrap();
         let c2 = crate::source::parse_image(
             "png",
-            "hero.png",
             b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x03\x20\x00\x00\x02\x58",
         )
         .unwrap();

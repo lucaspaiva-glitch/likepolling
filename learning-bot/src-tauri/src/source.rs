@@ -106,40 +106,86 @@ fn image_dimensions(kind: &str, bytes: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-pub fn parse_image(kind: &str, title: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
-    let mut lines = vec![
-        format!("Image file: {title}"),
-        format!("Format: {}", kind.to_ascii_uppercase()),
-        format!("File size: {}", format_size(bytes.len())),
-    ];
-    if let Some((w, h)) = image_dimensions(kind, bytes) {
-        let orientation = if w > h {
-            "Landscape"
-        } else if h > w {
-            "Portrait"
-        } else {
-            "Square"
-        };
-        lines.push(format!("Dimensions: {w} x {h} px ({orientation})"));
+pub fn is_screenshot(kind: &str, title: &str) -> bool {
+    if !is_image(kind) {
+        return false;
     }
-    if kind == "svg" {
-        if let Ok(svg) = std::str::from_utf8(bytes) {
-            let text = html2text::from_read(svg.as_bytes(), 120).unwrap_or_default();
-            let clean = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            if !clean.is_empty() {
-                lines.push(format!("SVG text: {}", clean.chars().take(600).collect::<String>()));
+    let stem = title.rsplit_once('.').map_or(title, |(stem, _)| stem);
+    let name = stem.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    ["screenshot", "screencapture", "screenclip", "snippingtool", "printscreen"]
+        .iter().any(|prefix| name.starts_with(prefix))
+        || (!name.is_empty() && name.chars().all(char::is_numeric))
+}
+
+pub fn parse_image(kind: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
+    let text = if kind == "svg" {
+        html2text::from_read(bytes, 120).ok()
+    } else {
+        native_image_ocr(kind, bytes)
+    };
+    if let Some(text) = text.as_deref().filter(|text| text.chars().any(char::is_alphanumeric)) {
+        return chunk([("Image text", text)]);
+    }
+    let format = kind.to_ascii_uppercase();
+    let size = image_dimensions(kind, bytes).map_or(format.clone(), |(w, h)| format!("{w}x{h} {format}"));
+    let status = if text.is_some() { "no readable text detected" } else { "text recognition unavailable" };
+    chunk([("Image details", format!("Image ({size}) — {status}").as_str())])
+}
+
+#[cfg(test)]
+#[test]
+fn image_text_fallback_does_not_emit_filename_keywords() {
+    let chunks = parse_image("svg", b"<svg xmlns='http://www.w3.org/2000/svg'/>").unwrap();
+    assert_eq!(chunks[0].text, "Image (SVG) — no readable text detected");
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn windows_ocr_reads_text_and_reports_a_blank_image() {
+    let Some(directory) = std::env::var_os("POCKET_BOT_OCR_FIXTURES") else { return };
+    let directory = std::path::Path::new(&directory);
+    let text = std::fs::read(directory.join("Screenshot 2026-12-05 194458.png")).unwrap();
+    let blank = std::fs::read(directory.join("Screenshot Blank.png")).unwrap();
+    assert!(parse_image("png", &text).unwrap()[0].text.contains("Travel budget: 42000 dollars"));
+    assert_eq!(parse_image("png", &blank).unwrap()[0].text, "Image (1000x280 PNG) — no readable text detected");
+}
+
+#[cfg(not(windows))]
+fn native_image_ocr(_kind: &str, _bytes: &[u8]) -> Option<String> {
+    None
+}
+
+#[cfg(windows)]
+fn native_image_ocr(kind: &str, bytes: &[u8]) -> Option<String> {
+    use std::{io::Read, os::windows::process::CommandExt, path::Path, process::{Command, Stdio}, thread, time::{Duration, Instant}};
+
+    let work = tempfile::tempdir().ok()?;
+    let input = work.path().join(format!("image.{kind}"));
+    std::fs::write(&input, bytes).ok()?;
+    let system_root = std::env::var_os("SystemRoot")?;
+    let powershell = Path::new(&system_root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let mut child = Command::new(powershell)
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", include_str!("image_ocr.ps1")])
+        .env("POCKET_BOT_OCR_IMAGE", input)
+        .creation_flags(0x0800_0000)
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    let output = thread::spawn(move || {
+        let mut text = String::new();
+        stdout.read_to_string(&mut text).ok().map(|_| text)
+    });
+    let until = Instant::now() + Duration::from_secs(8);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success().then(|| output.join().ok().flatten()).flatten(),
+            Ok(None) if Instant::now() < until => thread::sleep(Duration::from_millis(30)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
             }
         }
     }
-    let stem = title
-        .rsplit_once('.')
-        .map(|(s, _)| s)
-        .unwrap_or(title)
-        .replace(['_', '-'], " ");
-    if !stem.trim().is_empty() {
-        lines.push(format!("Keywords: {}", stem.trim()));
-    }
-    chunk([("Image metadata", lines.join("\n").as_str())])
 }
 
 pub fn parse_pdf_or_metadata(title: &str, bytes: &[u8]) -> Result<(Vec<Chunk>, Option<String>)> {
@@ -174,6 +220,7 @@ pub fn classify(kind: &str, title: &str, text: &str) -> (String, String, Vec<Str
         "docx" | "odt" | "rtf" | "epub" => ("Documents", "Documents/Word & Docs"),
         "pptx" => ("Presentations", "Presentations"),
         "xls" | "xlsx" | "xlsb" | "ods" | "csv" | "tsv" => ("Spreadsheets", "Spreadsheets & Data"),
+        k if is_screenshot(k, title) => ("Images", "Images/Screenshots"),
         k if is_image(k) => ("Images", "Images"),
         k if crate::music::is_session(k) => ("Audio", "Audio/DAW Sessions"),
         k if crate::music::is_loop(k) => ("Audio", "Audio/Loops & REX"),

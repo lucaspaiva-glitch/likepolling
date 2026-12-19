@@ -16,14 +16,16 @@ button,input,select{font:inherit;color:inherit}
 .tab-options{margin:8px 0}
 .tab-options summary,#citation-details summary,.disk-preview summary{cursor:pointer;color:var(--muted)}
 .tab-options[open] summary{margin-bottom:8px}
-#compare-inputs[hidden]{display:none}
+#ranking-problem[hidden],#compare-second[hidden]{display:none}
 .rankings{display:grid;gap:6px;margin-top:8px}
 .rankings.compare{grid-template-columns:repeat(2,minmax(0,1fr))}
 .rank-card,.ranking-winner{border:1px solid var(--border);padding:8px;border-radius:9px;background:var(--glass-soft)}
 .rank-card p{margin:3px 0}
 .rank-progress{display:block;width:100%;height:8px;accent-color:var(--accent);margin:5px 0}
 .rank-badge{display:inline-block;padding:2px 6px;border-radius:12px;background:var(--glass-soft);color:#ff9ca9;font-size:11px}
-#ranking-actions button[aria-pressed="true"]{border-color:var(--accent)}
+#compare-ranking[aria-pressed="true"]{border-color:var(--accent)}
+#ranking-category{min-width:0;flex:1}
+#ranking-advice{white-space:pre-wrap}
 
 #shell{position:relative;pointer-events:none}
 .stage{position:relative;display:grid;place-items:center;width:176px;height:176px;padding:12px}
@@ -40,19 +42,18 @@ button,input,select{font:inherit;color:inherit}
 
 .orb-surface,.orb-light,.orb-tilt,.rim,#orb::before{position:absolute;inset:0;border-radius:50%;pointer-events:none}
 #orb::before{
-  content:'';inset:-13px;
-  background:radial-gradient(circle closest-side,#c81d3755 65%,#ff6b5a2c 79%,transparent 100%);
+  content:'';inset:-6px;
+  background:radial-gradient(circle closest-side,#c81d3740 85%,#ff6b5a20 92%,transparent 100%);
   animation:orb-glow 4s ease-in-out infinite;
 }
 .orb-surface{
   isolation:isolate;
-  background:radial-gradient(circle at 37% 33%,#a0142b 0%,#690b1e 44%,#2d040b 79%);
-  mask-image:radial-gradient(circle closest-side,#000 90%,transparent 100%);
-  filter:drop-shadow(0 2px 7px #ff6b5a55);
+  background:radial-gradient(ellipse at 34% 26%,#be263e 0%,#8c1029 40%,#540817 65%,#2d040b 88%);
+  mask-image:radial-gradient(circle closest-side,#000 calc(100% - 2.5px),transparent 100%);
   animation:orb-breath 4s ease-in-out infinite;
 }
 .orb-light{mix-blend-mode:screen;animation:light-orbit linear infinite;will-change:transform}
-.light-ember{background:radial-gradient(ellipse at 30% 28%,#ff6b5a91,transparent 40%);animation-duration:7s}
+.light-ember{background:radial-gradient(ellipse at 29% 26%,#ff806aab 0%,#ff6b5a45 16%,transparent 35%);animation-duration:7s}
 .light-crimson{background:radial-gradient(ellipse at 69% 71%,#c81d377a,transparent 50%);animation:light-orbit 11s linear infinite reverse}
 .light-garnet{background:radial-gradient(ellipse at 64% 19%,#7a143591,#2d040b33 28%,transparent 58%);animation-duration:17s}
 .orb-tilt{
@@ -62,7 +63,7 @@ button,input,select{font:inherit;color:inherit}
   mix-blend-mode:screen;
 }
 .rim{
-  background:radial-gradient(circle closest-side,transparent 77%,#ff8a7444 92%,transparent 99%);
+  background:radial-gradient(circle closest-side,transparent 86%,#ff8a7444 96%,transparent 100%);
 }
 .orbit{
   position:absolute;inset:4px;border-radius:50%;pointer-events:none;

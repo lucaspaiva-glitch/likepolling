@@ -7,7 +7,7 @@ import { open as pickFiles } from '@tauri-apps/plugin-dialog';
 import { dropSummary } from './orb-text.js';
 import { exportPathLabel, formatExportSize } from './export-preview.js';
 import { defaultName, nameError, parseName } from './pet-name.js';
-import { mountRankings } from './rankings.js';
+import { mountRankings, rankingAdvice } from './rankings.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -372,18 +372,59 @@ async function ingestPaths(paths) {
   }
 }
 
-// Live Like Polling Brain (Stage 6)
+async function saveRanking(snapshot) {
+  try {
+    const next = await invoke('teach', { title: snapshot.title.slice(0, 100), notes: snapshot.text, link: 'https://www.likepolling.com/' });
+    renderSnapshot(next);
+  } catch (err) {
+    if (String(err) !== 'You already taught me this source.') throw err;
+  }
+}
+
+async function getRankingFileEvidence(question) {
+  if (!state.library.sources.some(({ title }) => !title.startsWith('Like Polling: '))) {
+    return { text: '', citations: [] };
+  }
+  const answer = await invoke('ask', { question, fileEvidence: true });
+  return answer.citations?.length ? answer : { text: '', citations: [] };
+}
+
 const liveSections = mountRankings({
-  actions: $('ranking-actions'),
-  more: $('ranking-more'),
+  category: $('ranking-category'),
+  compare: $('compare-ranking'),
   form: $('ranking-form'),
-  inputs: $('compare-inputs'),
   first: $('compare-first'),
   second: $('compare-second'),
   content: $('section-content'),
+  problemForm: $('ranking-problem'),
+  problem: $('problem-input'),
+  advice: $('ranking-advice'),
+  askButton: $('ask-ranking'),
+  createButton: $('create-ranking'),
   invoke,
   onResize: () => requestAnimationFrame(() => syncWindowShape()),
   onNotice: setNotice,
+  fileEvidence: async (goal) => (await getRankingFileEvidence(goal)).text.replace(/ \[\d+\]/g, '').slice(0, 500),
+  onAsk: async (snapshot, goal) => {
+    await saveRanking(snapshot);
+    const question = goal || `What should I do with this ${snapshot.title.replace('Like Polling: ', '')} ranking?`;
+    const evidence = await getRankingFileEvidence(question).catch(() => ({ text: '', citations: [] }));
+    const label = evidence.citations.length + 1;
+    const text = rankingAdvice(snapshot, question, evidence.text);
+    $('question').value = question;
+    switchTab('ask');
+    renderAnswer({
+      text: `${text}\n\nLive ranking snapshot [${label}]`,
+      citations: [...evidence.citations, { label, title: snapshot.title, location: 'Live Like Polling ranking', excerpt: snapshot.text }],
+    });
+    setNotice('Live ranking saved to your library.');
+  },
+  onCreate: async (snapshot, goal) => {
+    await saveRanking(snapshot);
+    $('create-topic').value = `Write a decision brief using ${snapshot.title}${goal ? ` to ${goal}` : ''}.`;
+    switchTab('create');
+    setNotice('Live ranking added. Choose a format or tap Create & Save.');
+  },
 });
 
 // Orb click vs drag

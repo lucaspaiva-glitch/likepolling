@@ -36,15 +36,15 @@ jobs:
       - run: npm test
       - name: Build the NSIS installer
         run: npm run tauri -- build --ci --bundles nsis
-      - name: Name Prototype 4 installer
+      - name: Name Prototype 5 installer
         run: |
           $src = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           if (!$src) { throw 'NSIS installer not found' }
-          Copy-Item $src.FullName src-tauri/target/release/bundle/nsis/Like-Polling-Pocket-Bot-Prototype-4-x64-setup.exe -Force
+          Copy-Item $src.FullName src-tauri/target/release/bundle/nsis/Like-Polling-Pocket-Bot-Prototype-5-x64-setup.exe -Force
       - name: Run Rust tests
         run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml
       - uses: actions/upload-artifact@v4
         with:
-          name: Like-Polling-Pocket-Bot-Prototype-4-x64
-          path: learning-bot/src-tauri/target/release/bundle/nsis/Like-Polling-Pocket-Bot-Prototype-4-x64-setup.exe
+          name: Like-Polling-Pocket-Bot-Prototype-5-x64
+          path: learning-bot/src-tauri/target/release/bundle/nsis/Like-Polling-Pocket-Bot-Prototype-5-x64-setup.exe
           if-no-files-found: error
