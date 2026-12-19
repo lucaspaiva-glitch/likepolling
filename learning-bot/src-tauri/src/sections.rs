@@ -390,7 +390,14 @@ pub async fn decision_rankings(mode: String, first: String, second: String) -> R
                 .filter(|value| value.is_finite()) else { continue };
             periods.entry(time).or_default().insert(code.into(), value);
         }
-        let minimum = if compare { 2 } else { 3 };
+        let max_count = periods.values().map(BTreeMap::len).max().unwrap_or(0);
+        let minimum = if compare {
+            2
+        } else if !economic {
+            max_count.max(3)
+        } else {
+            3
+        };
         let mut recent = periods.iter().rev().filter(|(_, rows)| rows.len() >= minimum);
         let Some((period, latest)) = recent.next() else { return Err("Not enough comparable results yet.".into()) };
         let previous = recent.next().map(|(_, rows)| rows);
