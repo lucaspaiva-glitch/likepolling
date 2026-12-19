@@ -1,0 +1,354 @@
+use anyhow::{bail, ensure, Context, Result};
+use calamine::{open_workbook_auto_from_rs, DataType as _, Reader as _};
+use quick_xml::{events::Event, Reader};
+use std::io::{Cursor, Read};
+use zip::ZipArchive;
+
+const MAX_EXPANDED: u64 = 40_000_000;
+
+pub fn supported(kind: &str) -> bool {
+    matches!(
+        kind,
+        "docx"
+            | "pptx"
+            | "odt"
+            | "epub"
+            | "xls"
+            | "xlsx"
+            | "xlsb"
+            | "ods"
+            | "rtf"
+            | "html"
+            | "htm"
+            | "xhtml"
+    )
+}
+
+pub fn extract(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
+    read(kind, bytes)
+        .context("I couldn't read that document. Try saving it as a text PDF or pasting its text.")
+}
+
+pub(crate) fn checked_archive(bytes: &[u8]) -> Result<ZipArchive<Cursor<&[u8]>>> {
+    let mut archive = ZipArchive::new(Cursor::new(bytes))?;
+    ensure!(archive.len() <= 4096, "Too many entries");
+    let mut remaining = MAX_EXPANDED;
+    for i in 0..archive.len() {
+        let size = archive.by_index_raw(i)?.size();
+        ensure!(size <= remaining, "Too much expanded data");
+        remaining -= size;
+    }
+    Ok(archive)
+}
+
+fn read(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
+    match kind {
+        "rtf" => {
+            let rtf = rtf_parser::RtfDocument::try_from(std::str::from_utf8(bytes)?)
+                .map_err(|error| anyhow::anyhow!("{error}"))?;
+            Ok(vec![("Document".into(), rtf.get_text())])
+        }
+        "html" | "htm" | "xhtml" => {
+            Ok(vec![("Document".into(), html2text::from_read(bytes, 100)?)])
+        }
+        "xls" | "xlsx" | "xlsb" | "ods" => {
+            if kind != "xls" {
+                checked_archive(bytes)?;
+            }
+            let mut workbook = open_workbook_auto_from_rs(Cursor::new(bytes))?;
+            let mut sections = Vec::new();
+            let mut size = 0;
+            for name in workbook.sheet_names() {
+                let sheet = workbook.worksheet_range(&name)?;
+                let styles = workbook.worksheet_style(&name).ok();
+                let (first_row, first_col) = sheet.start().unwrap_or_default();
+                for (index, row) in sheet.rows().enumerate() {
+                    if row.iter().all(calamine::Data::is_empty) {
+                        continue;
+                    }
+                    let row_index = first_row + index as u32;
+                    let line = row
+                        .iter()
+                        .enumerate()
+                        .map(|(column, value)| {
+                            let format = styles
+                                .as_ref()
+                                .and_then(|styles| {
+                                    styles.get((row_index, first_col + column as u32))
+                                })
+                                .and_then(|style| style.number_format.as_ref());
+                            cell_text(value, format.map(|format| format.format_code.as_str()))
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" | ");
+                    size += line.len();
+                    ensure!(size as u64 <= MAX_EXPANDED, "Too much worksheet text");
+                    sections.push((format!("{name}, row {}", row_index + 1), line));
+                }
+            }
+            Ok(sections)
+        }
+        "docx" | "pptx" | "odt" | "epub" => {
+            let mut archive = checked_archive(bytes)?;
+            let mut entries = archive
+                .file_names()
+                .filter_map(Result::ok)
+                .filter_map(|name| {
+                    let slide = || {
+                        name.strip_prefix("ppt/slides/slide")?
+                            .strip_suffix(".xml")?
+                            .parse::<usize>()
+                            .ok()
+                    };
+                    let order = match kind {
+                        "docx" if name == "word/document.xml" => 0,
+                        "odt" if name == "content.xml" => 0,
+                        "pptx" => slide()?,
+                        "epub"
+                            if [".xhtml", ".html", ".htm"]
+                                .iter()
+                                .any(|ext| name.ends_with(ext)) =>
+                        {
+                            0
+                        }
+                        _ => return None,
+                    };
+                    Some((order, name.into_owned()))
+                })
+                .collect::<Vec<_>>();
+            entries.sort_unstable();
+            let mut sections = Vec::new();
+            let mut remaining = MAX_EXPANDED;
+            for (order, name) in entries {
+                let mut data = Vec::new();
+                archive
+                    .by_name(&name)?
+                    .take(remaining + 1)
+                    .read_to_end(&mut data)?;
+                ensure!(data.len() as u64 <= remaining, "Too much expanded data");
+                remaining -= data.len() as u64;
+                if kind == "epub" {
+                    sections.push((
+                        name.rsplit('/').next().unwrap_or(&name).to_owned(),
+                        html2text::from_read(data.as_slice(), 100)?,
+                    ));
+                } else {
+                    let location = if kind == "pptx" {
+                        format!("Slide {order}")
+                    } else {
+                        "Document".into()
+                    };
+                    sections.push((location, xml_text(kind, &data)?));
+                }
+            }
+            Ok(sections)
+        }
+        _ => bail!("Unsupported document"),
+    }
+}
+
+fn time_only_format(code: &str) -> bool {
+    let mut quoted = false;
+    let mut bracketed = false;
+    let mut has_time = false;
+    let mut chars = code.chars();
+    while let Some(c) = chars.next() {
+        match c.to_ascii_lowercase() {
+            '"' if !bracketed => quoted = !quoted,
+            '[' if !quoted => bracketed = true,
+            ']' if !quoted => bracketed = false,
+            _ if quoted || bracketed => {}
+            '\\' | '_' | '*' => {
+                chars.next();
+            }
+            ';' => break,
+            'y' | 'd' => return false,
+            'h' | 's' => has_time = true,
+            _ => {}
+        }
+    }
+    has_time
+}
+
+fn cell_text(cell: &calamine::Data, format: Option<&str>) -> String {
+    let calamine::Data::DateTime(value) = cell else {
+        return cell.to_string();
+    };
+    let serial = value.as_f64();
+    if !serial.is_finite() {
+        return cell.to_string();
+    }
+    if value.is_duration() {
+        let milliseconds = (serial.abs() * 86_400_000.0).round() as u64;
+        let sign = if serial < 0.0 { "-" } else { "" };
+        return format!(
+            "{sign}{:02}:{:02}:{:02}.{:03}",
+            milliseconds / 3_600_000,
+            milliseconds / 60_000 % 60,
+            milliseconds / 1000 % 60,
+            milliseconds % 1000
+        );
+    }
+    let (year, month, day, hour, minute, second, millis) = value.to_ymd_hms_milli();
+    let date = format!("{year:04}-{month:02}-{day:02}");
+    let time = if millis == 0 {
+        format!("{hour:02}:{minute:02}:{second:02}")
+    } else {
+        format!("{hour:02}:{minute:02}:{second:02}.{millis:03}")
+    };
+    if format.map_or_else(|| (0.0..1.0).contains(&serial), time_only_format) {
+        time
+    } else if (hour, minute, second, millis) == (0, 0, 0, 0) {
+        date
+    } else {
+        format!("{date} {time}")
+    }
+}
+
+fn xml_text(kind: &str, bytes: &[u8]) -> Result<String> {
+    let mut reader = Reader::from_reader(bytes);
+    let mut text = String::new();
+    let mut depth = 0u32;
+    let mut text_at = None;
+    loop {
+        match reader.read_event()? {
+            Event::Start(tag) => {
+                depth += 1;
+                let name = tag.name();
+                if match kind {
+                    "odt" => matches!(name.as_ref(), "text:p" | "text:h"),
+                    _ => matches!(name.as_ref(), "w:t" | "a:t"),
+                } && text_at.is_none()
+                {
+                    text_at = Some(depth);
+                }
+            }
+            Event::Text(value) if text_at.is_some() => text.push_str(&value),
+            Event::CData(value) if text_at.is_some() => text.push_str(&value),
+            Event::GeneralRef(value) if text_at.is_some() => {
+                if let Some(value) = value.resolve_char_ref()? {
+                    text.push(value);
+                } else if let Some(value) = quick_xml::escape::resolve_predefined_entity(&value) {
+                    text.push_str(value);
+                }
+            }
+            Event::Empty(tag) if matches!(tag.name().as_ref(), "w:br" | "w:cr") => text.push('\n'),
+            Event::Empty(tag)
+                if matches!(
+                    tag.name().as_ref(),
+                    "w:tab" | "a:br" | "text:s" | "text:tab" | "text:line-break"
+                ) =>
+            {
+                text.push(' ')
+            }
+            Event::End(tag) => {
+                if text_at == Some(depth) {
+                    text_at = None;
+                }
+                if matches!(tag.name().as_ref(), "w:p" | "a:p" | "text:p" | "text:h") {
+                    text.push('\n');
+                }
+                depth = depth.saturating_sub(1);
+            }
+            Event::DocType(_) => bail!("Document types aren't needed"),
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use zip::{write::SimpleFileOptions, ZipWriter};
+
+    #[test]
+    fn preserves_word_soft_line_breaks_in_forms() {
+        let text = xml_text("docx", br#"<w:p><w:r><w:t>First question?</w:t><w:br/><w:t>Second question?</w:t><w:cr/><w:t>Third?</w:t></w:r></w:p>"#).unwrap();
+        assert_eq!(text, "First question?\nSecond question?\nThird?\n");
+    }
+
+    #[test]
+    fn renders_spreadsheet_dates_times_and_durations() {
+        use calamine::{Data, ExcelDateTime, ExcelDateTimeType::*};
+        for (serial, kind, format, expected) in [
+            (45943.0, DateTime, None, "2025-10-13"),
+            (
+                45943.5,
+                DateTime,
+                Some("yyyy-mm-dd h:mm"),
+                "2025-10-13 12:00:00",
+            ),
+            (0.5, DateTime, None, "12:00:00"),
+            (
+                45943.5,
+                DateTime,
+                Some(r#"[$-409]h:mm "day shift""#),
+                "12:00:00",
+            ),
+            (45943.0, DateTime, Some("h:mm:ss"), "00:00:00"),
+            (1.5, TimeDelta, Some("[h]:mm:ss"), "36:00:00.000"),
+        ] {
+            assert_eq!(
+                cell_text(
+                    &Data::DateTime(ExcelDateTime::new(serial, kind, false)),
+                    format
+                ),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn extracts_office_text_and_slide_numbers_without_markup() {
+        for (kind, name, body, location) in [
+            (
+                "docx",
+                "word/document.xml",
+                "<w:p><w:r><w:t>Water &amp; salt</w:t></w:r></w:p>",
+                "Document",
+            ),
+            (
+                "pptx",
+                "ppt/slides/slide12.xml",
+                "<a:p><a:r><a:t>Water &amp; salt</a:t></a:r></a:p>",
+                "Slide 12",
+            ),
+            (
+                "odt",
+                "content.xml",
+                "<text:p>Water &amp; <text:span>salt</text:span></text:p>",
+                "Document",
+            ),
+            (
+                "epub",
+                "book/chapter.xhtml",
+                "<p>Water &amp; salt</p>",
+                "chapter.xhtml",
+            ),
+        ] {
+            let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+            let bytes = zip.finish().unwrap().into_inner();
+            assert_eq!(
+                extract(kind, &bytes).unwrap(),
+                [(location.into(), "Water & salt\n".into())]
+            );
+        }
+    }
+
+    #[test]
+    fn reads_local_html_and_rtf_as_text() {
+        let html = extract("html", b"<p>Local <b>text</b></p><script>ignored</script>").unwrap();
+        assert!(html[0].1.contains("Local") && !html[0].1.contains("ignored"));
+        let rtf = extract(
+            "rtf",
+            br"{\rtf1\ansi{\fonttbl\f0\fswiss Helvetica;}\f0\pard Local {\b text}.\par}",
+        )
+        .unwrap();
+        assert_eq!(rtf[0].1, "Local text.");
+    }
+}
