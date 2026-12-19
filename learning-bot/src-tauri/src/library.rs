@@ -259,7 +259,7 @@ impl Library {
         if has_ocr {
             return Ok(false);
         }
-        self.delete(id)?;
+        self.delete(Some(id))?;
         Ok(true)
     }
 
