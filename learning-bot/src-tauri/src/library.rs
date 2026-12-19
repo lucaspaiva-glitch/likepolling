@@ -771,8 +771,8 @@ impl Library {
                 Some(sentence.chars().take(180).collect::<String>())
             }).unwrap_or_else(|| format!("{} ({})", source.category, crate::source::format_size(source.size_bytes)));
             lines.push(format!(
-                "• {} — {} [{}]",
-                source.title, snippet, label
+                "• {} ({}) — {} [{}]",
+                source.title, source.folder_path, snippet, label
             ));
             citations.push(Citation {
                 label,
