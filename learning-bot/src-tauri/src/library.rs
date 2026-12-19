@@ -1160,8 +1160,22 @@ fn capitalize(word: &str) -> String {
 
 fn is_overview_question(lower: &str) -> bool {
     let cleaned = lower.trim_end_matches(|c| matches!(c, '?' | '.' | '!'));
+    let tokens = tokenize(cleaned);
+    let generic_summary = !tokens.is_empty()
+        && tokens
+            .iter()
+            .any(|t| matches!(t.as_str(), "summarize" | "summary" | "overview"))
+        && tokens.iter().all(|t| {
+            matches!(
+                t.as_str(),
+                "summarize" | "summary" | "overview" | "file" | "files" | "all"
+                    | "everything" | "library" | "folder" | "folders" | "write"
+                    | "create" | "make" | "give" | "show" | "me" | "my" | "quick"
+                    | "brief" | "key" | "takeaways" | "deck" | "presentation"
+            )
+        });
     cleaned.starts_with("what files do i have")
-        || ["summarize", "summary", "overview"].iter().any(|word| cleaned.contains(word))
+        || generic_summary
         || matches!(
         cleaned,
         "tell me" | "all" | "my files" | "everything"
