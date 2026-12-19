@@ -12,7 +12,7 @@ const inputLabels: Record<FlagInput, string> = {
 };
 
 const euro = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
-const merchant = (charge: FlagTransaction) => charge.vendor ?? (charge.payee?.trim() || "Unknown payee");
+const merchant = (charge: FlagTransaction) => charge.payee?.trim() || charge.vendor || "Unknown payee";
 const chargeText = (charge: FlagTransaction) => `${fmtUsd2(charge.spend)} on ${fmtDate(charge.date, true)}`;
 
 function describeFlag(flag: CfoFlag, monthLabel: string): [string, string] {

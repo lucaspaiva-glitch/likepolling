@@ -49,13 +49,28 @@ test("matches payee and cents across 48 hours, including across the month bounda
 
 test("permits the normal identical same-day Devin pair, not a triple, two-day match or four charges", async () => {
   const { evaluateCfoFlags } = await load();
-  const devin = (id, date = "2026-12-05") => row(id, date, 200, { payee: id, vendor: "Devin (Cognition)" });
+  const devin = (id, date = "2026-12-05") => row(id, date, 200, { payee: "Devin", vendor: "Devin (Cognition)" });
   const repeatCounts = (transactions) => evaluateCfoFlags(input({ transactions })).flags
     .filter((f) => f.kind === "repeat").map((f) => f.charges.length);
   assert.deepEqual(repeatCounts([devin("a"), devin("b")]), []);
   assert.deepEqual(repeatCounts([devin("a"), devin("b"), devin("c")]), [3]);
   assert.deepEqual(repeatCounts([devin("a"), devin("b", "2026-12-06")]), [2]);
   assert.deepEqual(repeatCounts([devin("a"), devin("b"), devin("c"), devin("d")]), [4]);
+});
+
+test("different payees in one vendor group do not share repeats or spending history", async () => {
+  const { evaluateCfoFlags } = await load();
+  const domain = (payee) => ({ payee, vendor: "Domain", scope: "business", bucket: "Domain" });
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("namecheap-baseline", "2026-10-06", 20, domain("Namecheap")),
+    row("namecheap-now", "2026-12-05", 75, domain("  NAMECHEAP  ")),
+    row("cloudflare-now", "2026-12-05", 75, domain("Cloudflare")),
+  ] }));
+  assert.deepEqual(flags.filter((f) => f.kind === "repeat"), []);
+  assert.deepEqual(flags.filter((f) => f.kind === "unusual").map((f) => [f.charge.id, f.newPayee, f.median]), [
+    ["cloudflare-now", true, null], ["namecheap-now", false, 20],
+  ]);
+  assert.deepEqual(flags.filter((f) => f.kind === "spike").map((f) => [f.bucket, f.total]), [["Domain", 150]]);
 });
 
 test("uses three previous calendar months, including zero months and refunds, for both spending scopes", async () => {

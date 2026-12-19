@@ -100,14 +100,13 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
     const since = t.vendor ? input.canceled[t.vendor] : undefined;
     if (inMonth && t.vendor && since && t.date > since) flags.push({ kind: "canceled", charge: t, vendor: t.vendor, since });
     if (payee && t.date >= repeatStart) {
-      const key = JSON.stringify([t.vendor === "Devin (Cognition)" ? t.vendor : payee, cost]);
+      const key = JSON.stringify([payee, cost]);
       const group = repeats.get(key) ?? [];
       group.push(t);
       repeats.set(key, group);
     }
 
-    const merchant = t.vendor ?? payee;
-    const key = JSON.stringify([t.accountId, t.scope, merchant]);
+    const key = JSON.stringify([t.accountId, t.scope, payee]);
     const prior = history.get(key) ?? [];
     if (inMonth) {
       const cutoff = threeMonthsBefore(t.date);
@@ -118,11 +117,11 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
       const n = amounts.length;
       const usual = n ? (amounts[Math.floor((n - 1) / 2)] + amounts[Math.floor(n / 2)]) / 2 : null;
       const large = cost > 30_000;
-      const newPayee = !!merchant && cost > 5_000 && n === 0 && historyReady;
+      const newPayee = !!payee && cost > 5_000 && n === 0 && historyReady;
       const median = historyReady && usual !== null && cost > usual * 2.5 ? usual / 100 : null;
       if (large || newPayee || median !== null) flags.push({ kind: "unusual", charge: t, large, newPayee, median });
     }
-    if (merchant && t.date >= baselineStart) {
+    if (payee && t.date >= baselineStart) {
       prior.push(t);
       history.set(key, prior);
     }
