@@ -123,20 +123,22 @@ pub fn parse_image(kind: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
     } else {
         native_image_ocr(kind, bytes)
     };
-    if let Some(text) = text.as_deref().filter(|text| text.chars().any(char::is_alphanumeric)) {
-        return chunk([("Image text", text)]);
-    }
     let format = kind.to_ascii_uppercase();
     let size = image_dimensions(kind, bytes).map_or(format.clone(), |(w, h)| format!("{w}x{h} {format}"));
+    let file_size = format_size(bytes.len());
+    if let Some(text) = text.as_deref().filter(|text| text.chars().any(char::is_alphanumeric)) {
+        let details = format!("Image ({size}, {file_size})");
+        return chunk([("Image text", text), ("Image details", details.as_str())]);
+    }
     let status = if text.is_some() { "no readable text detected" } else { "text recognition unavailable" };
-    chunk([("Image details", format!("Image ({size}) — {status}").as_str())])
+    chunk([("Image details", format!("Image ({size}, {file_size}) — {status}").as_str())])
 }
 
 #[cfg(test)]
 #[test]
 fn image_text_fallback_does_not_emit_filename_keywords() {
     let chunks = parse_image("svg", b"<svg xmlns='http://www.w3.org/2000/svg'/>").unwrap();
-    assert_eq!(chunks[0].text, "Image (SVG) — no readable text detected");
+    assert_eq!(chunks[0].text, "Image (SVG, 42 B) — no readable text detected");
 }
 
 #[cfg(all(test, windows))]
@@ -147,7 +149,8 @@ fn windows_ocr_reads_text_and_reports_a_blank_image() {
     let text = std::fs::read(directory.join("Screenshot 2026-12-05 194458.png")).unwrap();
     let blank = std::fs::read(directory.join("Screenshot Blank.png")).unwrap();
     assert!(parse_image("png", &text).unwrap()[0].text.contains("Travel budget: 42000 dollars"));
-    assert_eq!(parse_image("png", &blank).unwrap()[0].text, "Image (1000x280 PNG) — no readable text detected");
+    assert!(parse_image("png", &blank).unwrap()[0].text.starts_with("Image (1000x280 PNG, "));
+    assert!(parse_image("png", &blank).unwrap()[0].text.ends_with(") — no readable text detected"));
 }
 
 #[cfg(not(windows))]
