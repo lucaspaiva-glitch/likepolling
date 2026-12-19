@@ -510,14 +510,37 @@ $('copy').addEventListener('click', async () => {
   }
 });
 
+async function organizeAndPreview() {
+  if (busy) return;
+  const instruction = $('org-instruction').value.trim() || null;
+  setBusy(true, 'Sorting your library…');
+  try {
+    const res = await invoke('organize_library', { instruction });
+    const snap = await invoke('status');
+    renderSnapshot(snap);
+    setNotice(res.note || 'Library sorted.');
+  } catch (err) {
+    setNotice(String(err));
+    setBusy(false);
+    requestAnimationFrame(() => syncWindowShape());
+    return;
+  }
+  setBusy(false);
+  if (exportDirInput.value.trim()) {
+    await previewDisk();
+  } else {
+    requestAnimationFrame(() => syncWindowShape());
+  }
+}
+
 $('org-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  previewDisk();
+  organizeAndPreview();
 });
 for (const btn of document.querySelectorAll('.org-preset')) {
   btn.addEventListener('click', () => {
     $('org-instruction').value = btn.dataset.rule;
-    previewDisk();
+    organizeAndPreview();
   });
 }
 
