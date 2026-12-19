@@ -31,6 +31,7 @@ pub struct DiskPlan {
     pub target_root: String,
     pub total_files: usize,
     pub total_size_bytes: usize,
+    pub original_folder_count: usize,
     pub folders: Vec<DiskPlanFolder>,
     pub items: Vec<DiskPlanItem>,
 }
@@ -168,8 +169,18 @@ pub fn preview_plan(
     let mut reserved = HashSet::new();
     let mut items = Vec::with_capacity(sources.len());
     let mut by_folder: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut original_folders = HashSet::new();
 
     for source in &sources {
+        let (original_path, stored_len) = library.source_disk_info(source.id)?;
+        let original = original_path.as_deref().map(Path::new);
+        if let Some(parent) = original.and_then(Path::parent) {
+            original_folders.insert(parent.to_path_buf());
+        }
+        let disk_len = original.and_then(|path| fs::metadata(path).ok())
+            .filter(|meta| meta.is_file()).and_then(|meta| usize::try_from(meta.len()).ok());
+        // The organizer exports the indexed snapshot, not a file edited since intake.
+        let size_bytes = disk_len.filter(|len| *len == stored_len).unwrap_or(stored_len);
         let raw_folder = folder_map
             .get(&source.id)
             .map(String::as_str)
@@ -209,7 +220,7 @@ pub fn preview_plan(
             folder: display_folder,
             dest_name: final_name,
             dest_path: dest.to_string_lossy().into_owned(),
-            size_bytes: source.size_bytes,
+            size_bytes,
             collision_renamed,
         });
     }
@@ -227,6 +238,7 @@ pub fn preview_plan(
         target_root: target_root.to_string_lossy().into_owned(),
         total_files: items.len(),
         total_size_bytes: items.iter().map(|item| item.size_bytes).sum(),
+        original_folder_count: original_folders.len(),
         folders,
         items,
     })
@@ -436,6 +448,23 @@ mod tests {
         let undo = undo_export(&mut library, Some(result.export_id)).unwrap();
         assert_eq!(undo.removed_files, 2);
         assert!(!target.exists());
+    }
+
+    #[test]
+    fn legacy_zero_size_uses_disk_or_snapshot_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let original = dir.path().join("report.txt");
+        let contents = b"legacy document content";
+        fs::write(&original, contents).unwrap();
+        let mut lib = Library::open(Path::new(":memory:")).unwrap();
+        let brain = crate::brain::Brain { root: "unavailable".into(), runtimes: "unavailable".into() };
+        let chunks = crate::source::parse("txt", contents).unwrap();
+        lib.add(&brain, "report.txt", None, contents, &chunks).unwrap();
+        lib.0.execute("UPDATE sources SET size_bytes=0, original_path=?1", [original.to_str().unwrap()]).unwrap();
+        let out = dir.path().join("output");
+        assert_eq!(preview_plan(&lib, &out, None).unwrap().total_size_bytes, contents.len());
+        fs::remove_file(original).unwrap();
+        assert_eq!(preview_plan(&lib, &out, None).unwrap().total_size_bytes, contents.len());
     }
 
     #[test]

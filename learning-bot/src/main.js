@@ -2,12 +2,12 @@ import './style.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window';
+import { currentMonitor, cursorPosition, getCurrentWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window';
 import { open as pickFiles } from '@tauri-apps/plugin-dialog';
 import { dropSummary } from './orb-text.js';
 import { exportPathLabel, formatExportSize } from './export-preview.js';
 import { defaultName, nameError, parseName } from './pet-name.js';
-import { mountSections } from './sections.js';
+import { mountRankings } from './rankings.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -51,6 +51,29 @@ let audioCtx = null;
 let muted = false;
 let shownPlan = null;
 let shapeQueue = Promise.resolve();
+let ignoreCursor = false;
+let checkingCursor = false;
+
+async function syncCursorTarget() {
+  if (checkingCursor || dragStart) return;
+  checkingCursor = true;
+  try {
+    const [cursor, origin] = await Promise.all([cursorPosition(), appWindow.innerPosition()]);
+    const x = (cursor.x - origin.x) / window.devicePixelRatio;
+    const y = (cursor.y - origin.y) / window.devicePixelRatio;
+    const within = x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
+    const hit = within && document.elementFromPoint(x, y)?.closest('#orb, .glass:not([hidden])');
+    const ignore = within && !hit && !shell.classList.contains('receiving');
+    if (ignore !== ignoreCursor) {
+      await appWindow.setIgnoreCursorEvents(ignore);
+      ignoreCursor = ignore;
+    }
+  } catch {
+    // Non-Tauri browser preview.
+  } finally {
+    checkingCursor = false;
+  }
+}
 
 // Funny Web Audio drop boing + sparkle chime (no external audio files needed)
 export function playDropSound() {
@@ -152,29 +175,7 @@ async function updateWindowShape() {
       await appWindow.setSize(new LogicalSize(targetW, ORB_BOX));
     }
 
-    await new Promise((r) => requestAnimationFrame(r));
-    const orbRect = orb.getBoundingClientRect();
-    const orbBox = [
-      Math.max(0, Math.floor(orbRect.left - 8)),
-      Math.max(0, Math.floor(orbRect.top - 8)),
-      Math.ceil(orbRect.right + 8),
-      Math.ceil(orbRect.bottom + 8),
-    ];
-    const panelBoxes = [];
-    for (const el of [menu, dropBubble]) {
-      if (!el.hidden) {
-        const r = el.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) {
-          panelBoxes.push([
-            Math.floor(r.left - 2),
-            Math.floor(r.top - 2),
-            Math.ceil(r.right + 2),
-            Math.ceil(r.bottom + 2),
-          ]);
-        }
-      }
-    }
-    await invoke('shape_orb_window', { orb: orbBox, panels: panelBoxes });
+    await syncCursorTarget();
   } catch {
     // Browser preview / non-Tauri fallback
   }
@@ -312,6 +313,9 @@ function renderAnswer(ans) {
   hideDropBubble();
   answerWrap.hidden = false;
   answerText.textContent = ans.text;
+  const details = $('citation-details');
+  details.open = false;
+  details.hidden = !ans.citations?.length;
   citationsEl.textContent = '';
   for (const c of ans.citations || []) {
     const card = document.createElement('div');
@@ -329,10 +333,19 @@ function renderAnswer(ans) {
 // Stage 1: Universal file intake queue
 async function ingestPaths(paths) {
   if (!paths || !paths.length || busy) return;
-  setBusy(true, `Reading ${plural(paths.length, 'file')}…`);
+  setBusy(true, 'Looking for files…');
+  let scan;
+  try {
+    scan = await invoke('scan_drop', { paths });
+  } catch (err) {
+    setBusy(false);
+    setNotice(String(err));
+    return;
+  }
+  setNotice(`Reading ${plural(scan.paths.length, 'file')}…`);
   const results = [];
   const errors = [];
-  for (const p of paths) {
+  for (const p of scan.paths) {
     const name = p.split(/[\\/]/).pop() || p;
     try {
       const snap = await invoke('teach', { path: p });
@@ -349,17 +362,24 @@ async function ingestPaths(paths) {
     playDropSound();
     triggerSparkle();
     const summary = dropSummary(results);
-    setNotice(`${plural(learned.length, 'file')} added.`);
-    showDropBubble(`Added ${plural(learned.length, 'file')}`, summary);
-  }
-  if (errors.length) {
-    setNotice(errors[0]);
+    const folder = scan.folders.length === 1 ? ` from ${scan.folders[0]}` : scan.folders.length ? ' from your folders' : '';
+    const heading = `Added ${plural(learned.length, 'file')}${folder}`;
+    const skipped = [errors.length ? `Skipped ${plural(errors.length, 'file')}.` : '', scan.limited ? 'Folder scan limit reached.' : ''].filter(Boolean).join(' ');
+    setNotice([heading, skipped].filter(Boolean).join(' · '));
+    showDropBubble(heading, skipped ? `${summary}\n${skipped}` : summary);
+  } else {
+    setNotice(errors[0] || (scan.limited ? 'No supported files found before the folder scan limit.' : 'No supported files found.'));
   }
 }
 
 // Live Like Polling Brain (Stage 6)
-const liveSections = mountSections({
-  picker: $('section-picker'),
+const liveSections = mountRankings({
+  actions: $('ranking-actions'),
+  more: $('ranking-more'),
+  form: $('ranking-form'),
+  inputs: $('compare-inputs'),
+  first: $('compare-first'),
+  second: $('compare-second'),
   content: $('section-content'),
   invoke,
   onResize: () => requestAnimationFrame(() => syncWindowShape()),
@@ -373,6 +393,9 @@ orb.addEventListener('pointerdown', (e) => {
   dragMoved = false;
 });
 orb.addEventListener('pointermove', async (e) => {
+  const rect = orb.getBoundingClientRect();
+  orb.style.setProperty('--tilt-x', `${((e.clientX - rect.left) / rect.width - 0.5) * 14}px`);
+  orb.style.setProperty('--tilt-y', `${((e.clientY - rect.top) / rect.height - 0.5) * 14}px`);
   if (!dragStart) return;
   if (Math.hypot(e.screenX - dragStart.x, e.screenY - dragStart.y) > 6) {
     dragStart = null;
@@ -384,6 +407,10 @@ orb.addEventListener('pointermove', async (e) => {
       // ignore
     }
   }
+});
+orb.addEventListener('pointerleave', () => {
+  orb.style.removeProperty('--tilt-x');
+  orb.style.removeProperty('--tilt-y');
 });
 orb.addEventListener('pointerup', () => {
   if (!dragMoved) {
@@ -483,30 +510,14 @@ $('copy').addEventListener('click', async () => {
   }
 });
 
-// Stage 2: SQLite Organizer
-async function runOrganize(instruction) {
-  if (busy) return;
-  setBusy(true, 'Organizing your files…');
-  try {
-    const res = await invoke('organize_library', { instruction: instruction || null });
-    const snap = await invoke('status');
-    renderSnapshot(snap);
-    setNotice(res.summary);
-  } catch (err) {
-    setNotice(String(err));
-  } finally {
-    setBusy(false);
-  }
-}
-
 $('org-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  runOrganize($('org-instruction').value);
+  previewDisk();
 });
 for (const btn of document.querySelectorAll('.org-preset')) {
   btn.addEventListener('click', () => {
     $('org-instruction').value = btn.dataset.rule;
-    runOrganize(btn.dataset.rule);
+    previewDisk();
   });
 }
 
@@ -527,7 +538,7 @@ $('pick-export-dir').addEventListener('click', async () => {
   }
 });
 
-$('preview-disk').addEventListener('click', async () => {
+async function previewDisk() {
   if (busy) return;
   const targetDir = exportDirInput.value.trim();
   if (!targetDir) {
@@ -545,10 +556,10 @@ $('preview-disk').addEventListener('click', async () => {
     diskPreviewEl.hidden = false;
     diskPreviewEl.textContent = '';
     const head = document.createElement('strong');
-    head.textContent = `Preview: ${plural(plan.total_files, 'file')} (${formatExportSize(plan.total_size_bytes)}) → ${plural(plan.folders.length, 'folder')}`;
+    head.textContent = `${plural(plan.total_files, 'file')} · ${formatExportSize(plan.total_size_bytes)}`;
     const note = document.createElement('p');
     note.className = 'method-note';
-    note.textContent = plan.target_root;
+    note.textContent = `Before: ${plural(plan.original_folder_count, 'folder')} → After: ${plural(plan.folders.length, 'folder')}`;
     const ul = document.createElement('ul');
     ul.className = 'plan-list';
     for (const it of plan.items) {
@@ -556,7 +567,11 @@ $('preview-disk').addEventListener('click', async () => {
       li.textContent = exportPathLabel(it);
       ul.appendChild(li);
     }
-    diskPreviewEl.append(head, note, ul);
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'See files and folders';
+    details.append(summary, ul);
+    diskPreviewEl.append(head, note, details);
     shownPlan = key;
     setNotice(`Preview ready: ${plural(plan.total_files, 'file')}. Originals stay untouched.`);
   } catch (err) {
@@ -565,7 +580,7 @@ $('preview-disk').addEventListener('click', async () => {
     setBusy(false);
     requestAnimationFrame(() => syncWindowShape());
   }
-});
+}
 
 $('apply-disk').addEventListener('click', async () => {
   if (busy) return;
@@ -575,7 +590,8 @@ $('apply-disk').addEventListener('click', async () => {
     return;
   }
   if (shownPlan !== exportPlanKey()) {
-    setNotice('Preview this export to check the files and total size before copying.');
+    await previewDisk();
+    if (shownPlan === exportPlanKey()) setNotice('Check the preview, then tap Save folders to copy.');
     return;
   }
   shownPlan = null;
@@ -637,6 +653,12 @@ undoDiskBtn.addEventListener('click', async () => {
 });
 
 // Stage 5: Create .txt / .docx / .pptx
+for (const chip of document.querySelectorAll('[data-create]')) {
+  chip.addEventListener('click', () => {
+    $('create-topic').value = chip.dataset.create;
+    $('create-form').requestSubmit();
+  });
+}
 $('pick-output-dir').addEventListener('click', async () => {
   try {
     const picked = await pickFiles({ directory: true, defaultPath: outputDirInput.value || undefined });
@@ -668,16 +690,18 @@ $('create-form').addEventListener('submit', async (e) => {
     const prevP = document.createElement('p');
     prevP.className = 'create-preview';
     prevP.textContent = res.preview;
+    const sources = document.createElement('p');
+    sources.className = 'method-note';
+    sources.textContent = `Based on: ${(res.citations || []).map(({ title }) => title).join(' · ')}`;
     const openBtn = document.createElement('button');
     openBtn.type = 'button';
     openBtn.className = 'mini-btn';
-    openBtn.textContent = 'Open output folder';
-    const folderPath = res.path.replace(/[\\/][^\\/]+$/, '');
-    openBtn.addEventListener('click', () => invoke('open_folder', { path: folderPath }));
+    openBtn.textContent = 'Open file';
+    openBtn.addEventListener('click', () => invoke('open_output', { path: res.path }).catch((err) => setNotice(String(err))));
     const verified = document.createElement('p');
     verified.className = 'method-note';
     verified.textContent = `${plural(res.verified_count, 'file')} verified on disk`;
-    createResultEl.append(head, verified, pathP, prevP, openBtn);
+    createResultEl.append(head, verified, openBtn, sources, prevP, pathP);
     setNotice(`${saved} · ${verified.textContent}`);
   } catch (err) {
     setNotice(String(err));
@@ -802,9 +826,11 @@ async function boot() {
   } catch {
     // ignore
   }
-  document.querySelector('details.settings')?.addEventListener('toggle', () => {
+  document.addEventListener('toggle', (event) => {
+    if (event.target.tagName !== 'DETAILS') return;
     requestAnimationFrame(() => syncWindowShape());
-  });
+  }, true);
+  setInterval(syncCursorTarget, 40);
   await syncWindowShape();
 }
 

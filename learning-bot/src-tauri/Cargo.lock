@@ -1897,6 +1897,7 @@ dependencies = [
  "flate2",
  "html2text",
  "lofty",
+ "lopdf",
  "pdf-extract",
  "plist",
  "quick-xml",

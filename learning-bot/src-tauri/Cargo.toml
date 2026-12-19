@@ -15,6 +15,7 @@ anyhow = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }
 sha2 = "0.10"
 pdf-extract = "0.10"
+lopdf = { version = "0.38", default-features = false }
 tempfile = "3"
 ureq = "3"
 calamine = "0.40"

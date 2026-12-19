@@ -19,6 +19,7 @@
       "dragDropEnabled": true,
       "transparent": true,
       "decorations": false,
+      "shadow": false,
       "alwaysOnTop": true,
       "center": true
     }],
@@ -32,13 +33,14 @@
           "core:window:allow-start-dragging", "core:window:allow-set-always-on-top",
           "core:window:allow-hide", "core:window:allow-set-size", "core:window:allow-set-position",
           "core:window:allow-inner-position", "core:window:allow-current-monitor", "dialog:allow-open",
+          "core:window:allow-cursor-position", "core:window:allow-set-ignore-cursor-events",
           "allow-status", "allow-picker-directory", "allow-default-export-directory",
-          "allow-download-brain", "allow-teach", "allow-organize-library", "allow-move-source",
+          "allow-download-brain", "allow-teach", "allow-scan-drop", "allow-organize-library", "allow-move-source",
           "allow-preview-disk-plan", "allow-apply-disk-plan", "allow-undo-disk-export",
           "allow-create-output", "allow-delete-source", "allow-ask",
           "allow-prepare-voice", "allow-start-voice", "allow-voice-samples", "allow-stop-voice",
-          "allow-speak-voice", "allow-open-section", "allow-live-section", "allow-open-link",
-          "allow-open-folder", "allow-open-sample", "allow-shape-orb-window"
+          "allow-speak-voice", "allow-open-section", "allow-live-section", "allow-decision-rankings", "allow-open-link",
+          "allow-open-folder", "allow-open-output", "allow-open-sample"
         ]
       }]
     }

@@ -18,17 +18,19 @@ test('dropSummary ends with exact Prototype 4 follow-up prompt', () => {
 test('frontend wires all 6 text-first Prototype 4 stages with zero OpenAI branding', () => {
   for (const cmd of [
     'teach',
+    'scan_drop',
     'ask',
-    'organize_library',
     'preview_disk_plan',
     'apply_disk_plan',
     'undo_disk_export',
     'create_output',
-    'shape_orb_window',
+    'open_output',
   ]) {
     assert.ok(mainSource.includes(`'${cmd}'`), `missing invoke('${cmd}') in main.js`);
   }
   assert.ok(mainSource.includes('onDragDropEvent'));
+  assert.ok(mainSource.includes('setIgnoreCursorEvents'));
+  assert.ok(!mainSource.includes('shape_orb_window'));
   assert.ok(mainSource.includes('playDropSound'));
   assert.ok(!htmlSource.toLowerCase().includes('openai'));
   assert.ok(!cssSource.toLowerCase().includes('openai'));

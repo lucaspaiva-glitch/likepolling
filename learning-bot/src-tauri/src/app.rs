@@ -10,7 +10,7 @@ use std::{
     fs::{self, File},
     io::Read,
     panic::{catch_unwind, AssertUnwindSafe},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 use tauri::{
@@ -117,6 +117,85 @@ async fn download_brain(app: tauri::AppHandle, state: State<'_, Arc<Local>>) -> 
 }
 
 #[tauri::command]
+async fn scan_drop(paths: Vec<PathBuf>) -> Reply<DropScan> {
+    tauri::async_runtime::spawn_blocking(move || collect_drop(paths))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Serialize, Default)]
+struct DropScan {
+    paths: Vec<PathBuf>,
+    folders: Vec<String>,
+    limited: bool,
+}
+
+fn collect_drop(paths: Vec<PathBuf>) -> DropScan {
+    const MAX_FILES: usize = 250;
+    const MAX_ENTRIES: usize = 5_000;
+    const MAX_DEPTH: usize = 12;
+    let mut scan = DropScan::default();
+    let mut stack: Vec<_> = paths.into_iter().rev().map(|path| (path, 0)).collect();
+    let mut visited = std::collections::HashSet::new();
+    for _ in 0..MAX_ENTRIES {
+        let Some((path, depth)) = stack.pop() else { return scan };
+        let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+        if meta.file_type().is_symlink() || skip_drop_entry(&path, &meta) {
+            continue;
+        }
+        let kind = drop_kind(&path);
+        if meta.is_dir() && kind != "logicx" {
+            if depth == 0 {
+                scan.folders.push(path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned());
+            }
+            if depth >= MAX_DEPTH {
+                scan.limited = true;
+            } else if let Ok(entries) = fs::read_dir(&path) {
+                let mut children: Vec<_> = entries.take(MAX_ENTRIES + 1).filter_map(Result::ok).map(|e| e.path()).collect();
+                if children.len() > MAX_ENTRIES {
+                    scan.limited = true;
+                    children.truncate(MAX_ENTRIES);
+                }
+                children.sort_unstable();
+                stack.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
+            }
+        } else if (depth == 0 || supported_drop_kind(&kind)) && visited.insert(path.clone()) {
+            if scan.paths.len() == MAX_FILES {
+                scan.limited = true;
+                return scan;
+            }
+            scan.paths.push(path);
+        }
+    }
+    scan.limited |= !stack.is_empty();
+    scan
+}
+
+fn skip_drop_entry(path: &Path, _meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if _meta.file_attributes() & (0x2 | 0x4 | 0x400) != 0 {
+            return true;
+        }
+    }
+    path.file_name().is_some_and(|name| {
+        let name = name.to_string_lossy();
+        name.starts_with('.') || name.eq_ignore_ascii_case("System Volume Information")
+            || name.eq_ignore_ascii_case("$RECYCLE.BIN")
+    })
+}
+
+fn drop_kind(path: &Path) -> String {
+    path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
+}
+
+fn supported_drop_kind(kind: &str) -> bool {
+    source::supported(kind) || source::is_image(kind) || crate::music::is_audio(kind)
+        || crate::music::is_session(kind) || crate::music::is_loop(kind) || kind == "zip"
+}
+
+#[tauri::command]
 async fn teach(
     state: State<'_, Arc<Local>>,
     path: Option<PathBuf>,
@@ -139,18 +218,9 @@ async fn teach(
             .as_ref()
             .map(|p| p.to_string_lossy().into_owned());
         let (kind, title, bytes) = if let Some(path) = path {
-            let kind = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("")
-                .to_ascii_lowercase();
+            let kind = drop_kind(&path);
             ensure!(
-                source::supported(&kind)
-                    || source::is_image(&kind)
-                    || crate::music::is_audio(&kind)
-                    || crate::music::is_session(&kind)
-                    || crate::music::is_loop(&kind)
-                    || kind == "zip",
+                supported_drop_kind(&kind),
                 "I can’t read that file type yet. Try docs, PDFs, spreadsheets, text, images, or audio/DAW files."
             );
             let title = path
@@ -466,47 +536,6 @@ fn toggle(app: &tauri::AppHandle) {
     }
 }
 
-#[tauri::command]
-fn shape_orb_window(
-    window: tauri::WebviewWindow,
-    orb: [i32; 4],
-    panels: Vec<[i32; 4]>,
-) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::Graphics::Gdi::{
-            CombineRgn, CreateEllipticRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn, RGN_OR,
-        };
-        let handle = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
-        let scale = window.scale_factor().map_err(|e| e.to_string())?;
-        let physical = move |px: i32| (f64::from(px) * scale).round() as i32;
-        window
-            .run_on_main_thread(move || unsafe {
-                let [left, top, right, bottom] = orb.map(physical);
-                let region = CreateEllipticRgn(left, top, right, bottom);
-                if region.is_null() {
-                    return;
-                }
-                for panel in panels {
-                    let [left, top, right, bottom] = panel.map(physical);
-                    let diameter = physical(40);
-                    let shape = CreateRoundRectRgn(left, top, right, bottom, diameter, diameter);
-                    if !shape.is_null() {
-                        CombineRgn(region, region, shape, RGN_OR);
-                        DeleteObject(shape);
-                    }
-                }
-                if SetWindowRgn(handle as _, region, 1) == 0 {
-                    DeleteObject(region);
-                }
-            })
-            .map_err(|e| e.to_string())?;
-    }
-    #[cfg(not(windows))]
-    let _ = (window, orb, panels);
-    Ok(())
-}
-
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -580,7 +609,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            shape_orb_window,
+            scan_drop,
             status,
             picker_directory,
             default_export_directory,
@@ -591,8 +620,10 @@ pub fn run() {
             crate::voice::speak_voice,
             crate::sections::open_section,
             crate::sections::live_section,
+            crate::sections::decision_rankings,
             crate::sections::open_link,
             crate::sections::open_folder,
+            crate::sections::open_output,
             crate::sections::open_sample,
             download_brain,
             teach,
@@ -612,6 +643,24 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expands_nested_supported_files_and_skips_hidden_folders() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("Addictive Drums 2");
+        for name in ["Sessions", ".cache", "System Volume Information"] {
+            fs::create_dir_all(folder.join(name)).unwrap();
+        }
+        for name in ["report.pdf", "Sessions/slides.pptx", "Sessions/loop.wav", "unreadable.bin", ".cache/cache.txt", "System Volume Information/system.txt"] {
+            fs::write(folder.join(name), b"fixture").unwrap();
+        }
+        let scan = collect_drop(vec![folder]);
+        assert_eq!(scan.folders, ["Addictive Drums 2"]);
+        let mut kinds = scan.paths.iter().map(|p| p.extension().unwrap().to_str().unwrap()).collect::<Vec<_>>();
+        kinds.sort_unstable();
+        assert_eq!(kinds, ["pdf", "pptx", "wav"]);
+        assert!(!scan.limited);
+    }
 
     #[test]
     fn rejects_ogg_opus_without_rejecting_ogg_vorbis() {

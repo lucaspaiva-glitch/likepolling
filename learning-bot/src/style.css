@@ -12,6 +12,18 @@
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent!important;color:var(--ink);font:13px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;user-select:none}
 button,input,select{font:inherit;color:inherit}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tab-goal{font-size:16px;margin:0 0 8px}
+.tab-options{margin:8px 0}
+.tab-options summary,#citation-details summary,.disk-preview summary{cursor:pointer;color:var(--muted)}
+.tab-options[open] summary{margin-bottom:8px}
+#compare-inputs[hidden]{display:none}
+.rankings{display:grid;gap:6px;margin-top:8px}
+.rankings.compare{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rank-card,.ranking-winner{border:1px solid var(--border);padding:8px;border-radius:9px;background:var(--glass-soft)}
+.rank-card p{margin:3px 0}
+.rank-progress{display:block;width:100%;height:8px;accent-color:var(--accent);margin:5px 0}
+.rank-badge{display:inline-block;padding:2px 6px;border-radius:12px;background:var(--glass-soft);color:#ff9ca9;font-size:11px}
+#ranking-actions button[aria-pressed="true"]{border-color:var(--accent)}
 
 #shell{position:relative;pointer-events:none}
 .stage{position:relative;display:grid;place-items:center;width:176px;height:176px;padding:12px}
@@ -21,50 +33,44 @@ button,input,select{font:inherit;color:inherit}
 #orb{
   position:relative;width:124px;height:124px;border:0;border-radius:50%;padding:0;
   cursor:grab;pointer-events:auto;background:transparent;outline:none;
-  filter:drop-shadow(0 12px 24px rgba(135,10,30,.52));
-  transition:transform .2s cubic-bezier(.22,1,.36,1),filter .2s;
-  animation:float 4.6s ease-in-out infinite;
+  isolation:isolate;
 }
 #orb:active{cursor:grabbing}
-#orb:hover{transform:scale(1.045);filter:drop-shadow(0 14px 28px rgba(220,28,58,.62))}
 #orb:focus-visible{box-shadow:0 0 0 3px rgba(255,105,125,.75)}
 
-.hull,.rim,.core,.glint{position:absolute;inset:0;border-radius:50%;pointer-events:none}
-.hull{
-  background:
-    radial-gradient(circle at 31% 24%,rgba(255,190,198,.85) 0%,rgba(255,112,130,.32) 15%,transparent 36%),
-    radial-gradient(circle at 66% 78%,rgba(255,70,96,.42) 0%,transparent 48%),
-    radial-gradient(circle at 50% 48%,#b9122c 0%,#7a081b 52%,#3a030d 84%,#1f0107 100%);
-  box-shadow:
-    inset 0 2px 6px rgba(255,220,225,.5),
-    inset 0 -18px 28px rgba(20,0,5,.75),
-    inset 10px 0 20px rgba(255,80,104,.22);
+.orb-surface,.orb-light,.orb-tilt,.rim,#orb::before{position:absolute;inset:0;border-radius:50%;pointer-events:none}
+#orb::before{
+  content:'';inset:-13px;
+  background:radial-gradient(circle closest-side,#c81d3755 65%,#ff6b5a2c 79%,transparent 100%);
+  animation:orb-glow 4s ease-in-out infinite;
+}
+.orb-surface{
+  isolation:isolate;
+  background:radial-gradient(circle at 37% 33%,#a0142b 0%,#690b1e 44%,#2d040b 79%);
+  mask-image:radial-gradient(circle closest-side,#000 90%,transparent 100%);
+  filter:drop-shadow(0 2px 7px #ff6b5a55);
+  animation:orb-breath 4s ease-in-out infinite;
+}
+.orb-light{mix-blend-mode:screen;animation:light-orbit linear infinite;will-change:transform}
+.light-ember{background:radial-gradient(ellipse at 30% 28%,#ff6b5a91,transparent 40%);animation-duration:7s}
+.light-crimson{background:radial-gradient(ellipse at 69% 71%,#c81d377a,transparent 50%);animation:light-orbit 11s linear infinite reverse}
+.light-garnet{background:radial-gradient(ellipse at 64% 19%,#7a143591,#2d040b33 28%,transparent 58%);animation-duration:17s}
+.orb-tilt{
+  background:radial-gradient(ellipse at 32% 26%,#ff8c7555,transparent 37%);
+  transform:translate(var(--tilt-x,0px),var(--tilt-y,0px));
+  transition:transform .28s cubic-bezier(.22,1,.36,1);
+  mix-blend-mode:screen;
 }
 .rim{
-  border:1.5px solid rgba(255,155,168,.32);
-  box-shadow:0 0 26px rgba(215,24,54,.36) inset;
+  background:radial-gradient(circle closest-side,transparent 77%,#ff8a7444 92%,transparent 99%);
 }
-.core{
-  inset:20px;
-  background:
-    radial-gradient(circle at 40% 35%,rgba(255,118,136,.48) 0%,rgba(195,18,46,.22) 48%,transparent 72%);
-  filter:blur(4px);
-  animation:breathe 3.8s ease-in-out infinite;
-}
-.glint{
-  inset:13px 26px auto auto;width:30px;height:14px;border-radius:50%;
-  background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,0));
-  transform:rotate(24deg);
-}
-
 .orbit{
-  position:absolute;inset:2px;border-radius:50%;
-  border:1.5px solid rgba(255,98,120,.28);
-  opacity:0;transform:scale(.92);transition:opacity .2s,transform .25s;pointer-events:none;
+  position:absolute;inset:4px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle closest-side,transparent 80%,#ff785877 92%,transparent 100%);
+  opacity:0;
 }
-#shell.receiving .orbit,#shell[data-state="thinking"] .orbit{opacity:1;transform:scale(1.06);animation:spin 2.2s linear infinite}
-#shell.receiving #orb{transform:scale(1.08);filter:drop-shadow(0 0 28px rgba(255,70,96,.85))}
-#shell[data-state="thinking"] .core{animation:pulse .85s ease-in-out infinite}
+#shell.receiving .orbit,#shell[data-state="thinking"] .orbit{animation:orb-ripple 1.6s cubic-bezier(.22,1,.36,1) infinite}
+#shell.sparkle .orbit{animation:orb-ripple .9s cubic-bezier(.22,1,.36,1)}
 
 .sparkles{position:absolute;inset:0;pointer-events:none}
 .sparkles i{
@@ -257,10 +263,14 @@ select option{background:#15141c;color:#f5f2f3}
 #sources button:hover{color:#ff6b81}
 .settings > small{display:block;font-size:10.5px;color:var(--muted)}
 
-@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-@keyframes breathe{0%,100%{opacity:.78;transform:scale(.96)}50%{opacity:1;transform:scale(1.06)}}
-@keyframes pulse{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:1;transform:scale(1.12)}}
-@keyframes spin{to{transform:rotate(360deg) scale(1.06)}}
+@keyframes orb-breath{0%,100%{transform:scale(.985)}50%{transform:scale(1.015)}}
+@keyframes orb-glow{0%,100%{opacity:.6;transform:scale(.985)}50%{opacity:.92;transform:scale(1.015)}}
+@keyframes light-orbit{to{transform:rotate(360deg)}}
+@keyframes orb-ripple{0%{opacity:.8;transform:scale(.87)}100%{opacity:0;transform:scale(1.30)}}
+@media(prefers-reduced-motion:reduce){
+  .orb-surface,.orb-light,#orb::before,#shell .orbit{animation:none!important}
+  #shell.receiving .orbit,#shell[data-state="thinking"] .orbit{opacity:.55}
+}
 @keyframes burst{
   0%{opacity:1;transform:translate(-50%,-50%) scale(1.2)}
   100%{opacity:0;transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(0)}

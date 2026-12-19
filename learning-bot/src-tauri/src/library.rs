@@ -157,7 +157,8 @@ impl Library {
 
     pub fn list_sources(&self) -> Result<Vec<Source>> {
         let mut query = self.0.prepare(
-            "SELECT id, title, link, kind, category, folder_path, tags, size_bytes, summary
+            "SELECT id, title, link, kind, category, folder_path, tags,
+                    CASE WHEN size_bytes > 0 THEN size_bytes ELSE length(original) END, summary
              FROM sources ORDER BY id DESC",
         )?;
         let sources = query
@@ -192,6 +193,14 @@ impl Library {
                 r.get(0)
             })?;
         Ok(bytes)
+    }
+
+    pub fn source_disk_info(&self, id: i64) -> Result<(Option<String>, usize)> {
+        Ok(self.0.query_row(
+            "SELECT original_path, COALESCE(length(original), 0) FROM sources WHERE id=?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
     }
 
     pub fn latest_active_export(&self) -> Result<Option<ExportSummary>> {
@@ -483,6 +492,20 @@ impl Library {
             return Ok(assignments);
         }
 
+        if lower == "audio preset" {
+            for s in &sources {
+                let (category, folder, _) = crate::source::classify(&s.kind, &s.title, &s.summary);
+                let folder = if category == "Audio" { folder } else { format!("Other/{folder}") };
+                assignments.push((s.id, category, folder));
+            }
+            let mut grouped = assignments.iter().map(|(id, _, folder)| (*id, folder.clone())).collect();
+            self.group_companion_audio(&sources, &mut grouped)?;
+            for (id, _, folder) in &mut assignments {
+                if let Some(group) = grouped.remove(id) { *folder = group; }
+            }
+            return Ok(assignments);
+        }
+
         if !raw_inst.is_empty()
             && !lower.contains("auto")
             && !lower.contains("logical")
@@ -581,7 +604,11 @@ impl Library {
                 }
             }
         }
-        self.ask_local_bm25(q)
+        let answer = self.ask_local_bm25(q)?;
+        if answer.citations.is_empty() {
+            return self.overview_answer();
+        }
+        Ok(answer)
     }
 
     pub fn draft(&self, brain: &Brain, request: &str, format: &str) -> Result<Answer> {
@@ -600,69 +627,27 @@ impl Library {
         self.ask_local_bm25(request)
     }
 
-    pub fn retrieve_for_output(&self, topic: &str, limit: usize) -> Result<Vec<Citation>> {
+    pub fn retrieve_for_output(&self, topic: &str) -> Result<Vec<Citation>> {
         let rows = self.all_chunks()?;
-        if rows.is_empty() {
-            return Ok(vec![]);
-        }
-        let query_terms = tokenize(topic);
-        let is_general = query_terms.is_empty()
-            || matches!(
-                topic.trim().to_ascii_lowercase().as_str(),
-                "all" | "summary" | "overview" | "my files" | "everything" | "deck" | "report"
-            );
-        if is_general {
-            let mut seen_sources = HashSet::new();
-            let mut picked = Vec::new();
-            for row in &rows {
-                if seen_sources.insert(row.source_id) {
-                    picked.push(Citation {
-                        label: picked.len() + 1,
-                        title: row.title.clone(),
-                        link: row.link.clone(),
-                        location: row.location.clone(),
-                        excerpt: row.text.clone(),
-                    });
-                    if picked.len() >= limit {
-                        break;
-                    }
-                }
-            }
-            return Ok(picked);
-        }
-        let scored = score_bm25(&rows, topic);
-        let mut picked: Vec<Citation> = scored
-            .into_iter()
-            .filter(|(score, _)| *score >= MIN_BM25_SCORE * 0.5)
-            .take(limit)
+        let representative = rows.iter().filter(|row| is_body_passage(row));
+        let mut seen = HashSet::new();
+        let ranked = (!is_overview_question(&topic.to_ascii_lowercase()))
+            .then(|| score_bm25(&rows, topic)).unwrap_or_default();
+        Ok(ranked.into_iter()
+            .filter(|(score, _)| *score >= MIN_BM25_SCORE)
+            .map(|(_, row)| row)
+            .chain(representative)
+            .chain(rows.iter())
+            .filter(|row| seen.insert(row.source_id))
             .enumerate()
-            .map(|(i, (_, row))| Citation {
+            .map(|(i, row)| Citation {
                 label: i + 1,
                 title: row.title.clone(),
                 link: row.link.clone(),
                 location: row.location.clone(),
                 excerpt: row.text.clone(),
             })
-            .collect();
-        if picked.is_empty() {
-            // Fall back to one representative chunk per source so deck/doc creation always reflects real files
-            let mut seen = HashSet::new();
-            for row in &rows {
-                if seen.insert(row.source_id) {
-                    picked.push(Citation {
-                        label: picked.len() + 1,
-                        title: row.title.clone(),
-                        link: row.link.clone(),
-                        location: row.location.clone(),
-                        excerpt: row.text.clone(),
-                    });
-                    if picked.len() >= limit {
-                        break;
-                    }
-                }
-            }
-        }
-        Ok(picked)
+            .collect())
     }
 
     fn has_embeddings(&self) -> Result<bool> {
@@ -719,22 +704,33 @@ impl Library {
             }
         )];
         let mut citations = Vec::new();
-        for (i, source) in sources.iter().take(6).enumerate() {
+        let chunks = self.all_chunks()?;
+        let mut passages = HashMap::new();
+        for row in chunks.iter().filter(|row| is_body_passage(row)).chain(chunks.iter()) {
+            passages.entry(row.source_id).or_insert(row);
+        }
+        for (i, source) in sources.iter().enumerate() {
             let label = i + 1;
-            let snippet = if source.summary.is_empty() {
-                format!("{} ({})", source.category, crate::source::format_size(source.size_bytes))
-            } else {
-                source.summary.clone()
-            };
+            let passage = passages.get(&source.id);
+            let snippet = passage.and_then(|row| {
+                let lines = crate::writing::readable_lines(&row.text);
+                let line = if row.location == "PDF metadata" {
+                    lines.iter().find_map(|line| line.strip_prefix("Note: "))
+                } else {
+                    lines.first().map(String::as_str)
+                }?;
+                let sentence = split_sentences(line).into_iter().next()?;
+                Some(sentence.chars().take(180).collect::<String>())
+            }).unwrap_or_else(|| format!("{} ({})", source.category, crate::source::format_size(source.size_bytes)));
             lines.push(format!(
-                "• {} [Folder: {}] — {} [{}]",
-                source.title, source.folder_path, snippet, label
+                "• {} — {} [{}]",
+                source.title, snippet, label
             ));
             citations.push(Citation {
                 label,
                 title: source.title.clone(),
                 link: source.link.clone(),
-                location: source.folder_path.clone(),
+                location: passage.map(|row| row.location.clone()).unwrap_or_else(|| source.folder_path.clone()),
                 excerpt: snippet,
             });
         }
@@ -1116,13 +1112,11 @@ fn capitalize(word: &str) -> String {
 
 fn is_overview_question(lower: &str) -> bool {
     let cleaned = lower.trim_end_matches(|c| matches!(c, '?' | '.' | '!'));
-    matches!(
+    cleaned.starts_with("what files do i have")
+        || ["summarize", "summary", "overview"].iter().any(|word| cleaned.contains(word))
+        || matches!(
         cleaned,
-        "summarize"
-            | "summarize my files"
-            | "summary"
-            | "summary of my files"
-            | "what files do i have"
+        "tell me" | "all" | "my files" | "everything"
             | "list my files"
             | "show my files"
             | "what did i drop"
@@ -1238,6 +1232,10 @@ fn score_bm25<'a>(rows: &'a [ChunkRow], query: &str) -> Vec<(f64, &'a ChunkRow)>
         .collect();
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
     scored
+}
+
+fn is_body_passage(row: &ChunkRow) -> bool {
+    !(row.title.to_ascii_lowercase().ends_with(".pptx") && row.location == "Slide 1")
 }
 
 fn matching_audio_metadata<'a>(text: &'a str, query_terms: &'a HashSet<String>) -> impl Iterator<Item = &'a str> {
@@ -1465,8 +1463,8 @@ mod tests {
         assert_eq!(ans.citations[0].title, "biology-and-macro.txt");
 
         let miss = library.ask(&brain, "Who won the 1998 basketball finals?").unwrap();
-        assert_eq!(miss.text, REFUSAL);
-        assert!(miss.citations.is_empty());
+        assert!(miss.text.contains("You have 1 file"));
+        assert_eq!(miss.citations.len(), 1);
     }
 
     #[test]

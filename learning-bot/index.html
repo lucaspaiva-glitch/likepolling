@@ -12,10 +12,13 @@
         <div class="orbit" aria-hidden="true"></div>
         <div class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <button id="orb" aria-label="Open Pocket Bot menu" aria-pressed="false" aria-expanded="false" aria-controls="menu" aria-keyshortcuts="ArrowDown">
-          <span class="hull"></span>
-          <span class="rim"></span>
-          <span class="core"></span>
-          <span class="glint"></span>
+          <span class="orb-surface">
+            <span class="orb-light light-ember"></span>
+            <span class="orb-light light-crimson"></span>
+            <span class="orb-light light-garnet"></span>
+            <span class="orb-tilt"></span>
+            <span class="rim"></span>
+          </span>
         </button>
       </div>
     </section>
@@ -49,6 +52,7 @@
 
         <!-- STAGE 1 & 4: ASK WITH CITATIONS -->
         <section id="tab-ask" class="tab-panel" role="tabpanel">
+          <h2 class="tab-goal">Get answers from files</h2>
           <form id="ask-form">
             <label for="question" class="sr-only">Ask about your files</label>
             <input id="question" placeholder="Ask about your files" maxlength="650" required>
@@ -64,37 +68,40 @@
               <button id="copy" type="button" class="mini-btn">Copy</button>
             </div>
             <p id="answer-text"></p>
-            <div id="citations"></div>
+            <details id="citation-details"><summary>Sources</summary><div id="citations"></div></details>
           </div>
         </section>
 
         <!-- STAGE 2 & 3: ORGANIZE IN SQLITE + SAFE WINDOWS COMPUTER ORGANIZER -->
         <section id="tab-organize" class="tab-panel" role="tabpanel" hidden>
+          <h2 class="tab-goal">Give files a home</h2>
+          <div class="quick-chips">
+            <button type="button" class="chip org-preset" data-rule="default">Clean my Desktop</button>
+            <button type="button" class="chip org-preset" data-rule="by project">Sort by project</button>
+          </div>
+          <details class="tab-options">
+            <summary>Options</summary>
+            <div class="quick-chips">
+              <button type="button" class="chip org-preset" data-rule="audio preset">Sort Audio/DAW</button>
+            </div>
           <form id="org-form" class="stack-form">
             <label for="org-instruction">Organize rule (optional)</label>
             <div class="row-input">
               <input id="org-instruction" placeholder="Logical default, or e.g. put audio in Studio/Audio">
-              <button type="submit" class="primary-sm">Organize</button>
+              <button type="submit" class="ghost-sm">Update preview</button>
             </div>
           </form>
-          <div class="quick-chips">
-            <button type="button" class="chip org-preset" data-rule="">Logical folders</button>
-            <button type="button" class="chip org-preset" data-rule="by topic">By topic</button>
-            <button type="button" class="chip org-preset" data-rule="by extension">By type</button>
-          </div>
           <div id="folder-tree" class="folder-tree"></div>
-
-          <div class="divider"></div>
-          <div class="disk-box">
             <label for="export-dir">Safe PC folder export (copies only, originals untouched)</label>
             <div class="row-input">
               <input id="export-dir" placeholder="Desktop\Pocket Bot Organized">
               <button id="pick-export-dir" type="button" class="ghost-sm">Browse</button>
             </div>
+          </details>
+          <div class="disk-box">
             <div class="action-row">
-              <button id="preview-disk" type="button" class="ghost-sm">Preview plan</button>
-              <button id="apply-disk" type="button" class="primary-sm">Write folders to PC</button>
-              <button id="undo-disk" type="button" class="danger-sm" hidden>Undo last export</button>
+              <button id="apply-disk" type="button" class="primary-sm">Save folders</button>
+              <button id="undo-disk" type="button" class="danger-sm" hidden>Undo</button>
             </div>
             <div id="disk-preview" class="disk-preview" hidden></div>
           </div>
@@ -102,9 +109,15 @@
 
         <!-- STAGE 5: CREATE TEXT / DOCX / PPTX -->
         <section id="tab-create" class="tab-panel" role="tabpanel" hidden>
+          <h2 class="tab-goal">Make something from files</h2>
           <form id="create-form" class="stack-form">
-            <label for="create-topic">What should I create from your files?</label>
+            <label class="sr-only" for="create-topic">What should I create from your files?</label>
             <input id="create-topic" placeholder="e.g. Executive summary deck of my Brazil report" required>
+            <div class="quick-chips">
+              <button type="button" class="chip" data-create="Write me a summary of the files">Quick summary</button>
+              <button type="button" class="chip" data-create="Create a presentation with key takeaways from my files">Key takeaways</button>
+            </div>
+            <details class="tab-options"><summary>Options</summary>
             <div class="format-row" role="radiogroup" aria-label="Output format">
               <label class="fmt-pill"><input type="radio" name="fmt" value="pptx" checked><span>PowerPoint (.pptx)</span></label>
               <label class="fmt-pill"><input type="radio" name="fmt" value="docx"><span>Word (.docx)</span></label>
@@ -114,6 +127,7 @@
               <input id="output-dir" placeholder="Save folder (defaults to Desktop)">
               <button id="pick-output-dir" type="button" class="ghost-sm">Folder</button>
             </div>
+            </details>
             <button type="submit" class="primary-full" id="create-submit">Create &amp; Save</button>
           </form>
           <div id="create-result" class="create-result" hidden></div>
@@ -121,10 +135,19 @@
 
         <!-- STAGE 6: LIVE LIKE POLLING BRAIN -->
         <section id="tab-live" class="tab-panel" role="tabpanel" hidden>
-          <div class="live-controls">
-            <label for="section-picker">Live Country &amp; Trend Data</label>
-            <select id="section-picker"></select>
-          </div>
+          <h2 class="tab-goal">See who’s leading now</h2>
+          <div id="ranking-actions" class="quick-chips" aria-label="Like Polling rankings"></div>
+          <form id="ranking-form" class="stack-form">
+            <details class="tab-options">
+              <summary>Options</summary>
+              <div id="ranking-more" class="quick-chips" aria-label="More rankings"></div>
+              <div id="compare-inputs" class="row-input" hidden>
+                <select id="compare-first" aria-label="First country"></select>
+                <select id="compare-second" aria-label="Second country"></select>
+              </div>
+            </details>
+            <button type="submit" class="primary-sm">Show rankings</button>
+          </form>
           <div id="section-content"></div>
         </section>
 

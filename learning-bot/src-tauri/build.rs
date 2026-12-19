@@ -5,6 +5,7 @@ fn main() {
         "default_export_directory",
         "download_brain",
         "teach",
+        "scan_drop",
         "organize_library",
         "move_source",
         "preview_disk_plan",
@@ -20,10 +21,11 @@ fn main() {
         "speak_voice",
         "open_section",
         "live_section",
+        "decision_rankings",
         "open_link",
         "open_folder",
+        "open_output",
         "open_sample",
-        "shape_orb_window",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))
         .expect("couldn’t build Pocket Bot capabilities");

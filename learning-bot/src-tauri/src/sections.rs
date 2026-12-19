@@ -355,6 +355,62 @@ pub async fn open_section(app: tauri::AppHandle, anchor: String) -> Result<(), S
 }
 
 #[tauri::command]
+pub async fn decision_rankings(mode: String, first: String, second: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let compare = mode == "compare";
+        let economic = compare || mode == "economy";
+        if !economic && !matches!(mode.as_str(), "trending" | "market") {
+            return Err("Choose a ranking to start.".into());
+        }
+        let country = |input: &str| normalize_country_code(input).to_ascii_uppercase();
+        let first = country(&first);
+        let second = country(&second);
+        if compare && (first == second || !COUNTRIES.contains(&first.as_str()) || !COUNTRIES.contains(&second.as_str())) {
+            return Err("Choose two different countries.".into());
+        }
+        let countries = if compare { format!("country_code=in.({first},{second})") } else {
+            format!("country_code=in.({})", COUNTRIES.join(","))
+        };
+        let endpoint = if economic {
+            format!("country_indicators?select=country_code,year,value&{countries}&indicator=eq.NY.GDP.MKTP.KD.ZG&order=year.desc&limit=140")
+        } else {
+            format!("news_coverage_monthly?select=country_code,month,share&{countries}&order=month.desc&limit=84")
+        };
+        let data = fetch_json(&format!("{SUPABASE_REST}/{endpoint}"), true)?;
+        let mut periods = BTreeMap::<String, BTreeMap<String, f64>>::new();
+        for row in data.as_array().into_iter().flatten() {
+            let Some(code) = row.get("country_code").and_then(Value::as_str).filter(|code| COUNTRIES.contains(code)) else { continue };
+            let time = if economic {
+                row.get("year").and_then(Value::as_i64).map(|year| year.to_string())
+            } else {
+                row.get("month").and_then(Value::as_str).map(str::to_owned)
+            };
+            let Some(time) = time else { continue };
+            let Some(value) = row.get(if economic { "value" } else { "share" }).and_then(Value::as_f64)
+                .filter(|value| value.is_finite()) else { continue };
+            periods.entry(time).or_default().insert(code.into(), value);
+        }
+        let minimum = if compare { 2 } else { 3 };
+        let mut recent = periods.iter().rev().filter(|(_, rows)| rows.len() >= minimum);
+        let Some((period, latest)) = recent.next() else { return Err("Not enough comparable results yet.".into()) };
+        let previous = recent.next().map(|(_, rows)| rows);
+        let mut rows: Vec<_> = latest.iter().filter_map(|(code, current)| {
+            let prior = previous.and_then(|rows| rows.get(code));
+            let change = prior.map(|prior| current - prior);
+            let score = if mode == "trending" { change? } else { *current };
+            Some((code, *current, change, score))
+        }).collect();
+        rows.sort_by(|a, b| b.3.total_cmp(&a.3).then_with(|| a.0.cmp(b.0)));
+        Ok(json!({
+            "year": economic.then(|| period.parse::<u16>().ok()).flatten(),
+            "items": rows.into_iter().take(3).map(|(code, value, change, score)| {
+                json!({ "country": code, "value": value, "change": change, "score": score })
+            }).collect::<Vec<_>>()
+        }))
+    }).await.map_err(|_| "Couldn’t load rankings right now.".to_owned())?
+}
+
+#[tauri::command]
 pub async fn live_section(section: String, query: String) -> Result<Value, String> {
     let sec = section.trim().to_ascii_lowercase();
     let q = query.trim().to_owned();
@@ -431,6 +487,17 @@ pub fn open_link(url: String) -> Result<(), String> {
         return Err("Only public HTTPS links can be opened.".into());
     }
     open_default(Path::new(parsed.as_str()))
+}
+
+#[tauri::command]
+pub fn open_output(path: String) -> Result<(), String> {
+    let target = Path::new(&path);
+    if !target.is_absolute() || !target.is_file()
+        || !matches!(target.extension().and_then(|ext| ext.to_str()), Some("pptx" | "docx" | "txt"))
+    {
+        return Err("That saved file isn’t available.".into());
+    }
+    open_default(target)
 }
 
 #[tauri::command]

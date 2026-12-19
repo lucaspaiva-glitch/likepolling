@@ -329,7 +329,7 @@ pub fn build_output(
         matches!(format, "txt" | "docx" | "pptx"),
         "Choose Text (.txt), Word (.docx), or PowerPoint (.pptx)."
     );
-    let citations = library.retrieve_for_output(topic, 6)?;
+    let citations = library.retrieve_for_output(topic)?;
     ensure!(
         !citations.is_empty(),
         "Drop at least one file first before creating an output."
@@ -468,6 +468,51 @@ fn split_sentences(text: &str) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn broad_ask_and_create_cover_pdf_and_powerpoint() {
+        use lopdf::{dictionary, Document, Object, Stream};
+        let mut pdf = Document::with_version("1.5");
+        let pages = pdf.new_object_id();
+        let font = pdf.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" });
+        let resources = pdf.add_object(dictionary! { "Font" => dictionary! { "F1" => font } });
+        let mut stream = Stream::new(dictionary! {}, b"BT /F1 12 Tf 20 50 Td (Recycled aluminum is lightweight and durable. Recycled aluminum is lightweight and durable.) Tj ET".to_vec());
+        stream.compress().unwrap();
+        assert!(stream.dict.has(b"Filter"));
+        let content = pdf.add_object(stream);
+        let page = pdf.add_object(dictionary! { "Type" => "Page", "Parent" => pages, "Contents" => content });
+        pdf.objects.insert(pages, Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1, "Resources" => resources, "MediaBox" => vec![0.into(), 0.into(), 300.into(), 300.into()] }));
+        let catalog = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        pdf.trailer.set("Root", catalog);
+        let mut pdf_bytes = Vec::new();
+        pdf.save_to(&mut pdf_bytes).unwrap();
+        let (pdf_chunks, fallback) = crate::source::parse_pdf_or_metadata("materials.pdf", &pdf_bytes).unwrap();
+        assert!(fallback.is_none());
+        assert!(pdf_chunks[0].text.contains("Recycled aluminum"));
+        let pptx_bytes = pptx("Energy", "", &[Slide { title: "Solar plans".into(), bullets: vec!["Rooftop solar powers the workshop.".into()] }]).unwrap();
+        let deck_chunks = crate::source::parse("pptx", &pptx_bytes).unwrap();
+        let brain = Brain { root: "unavailable".into(), runtimes: "unavailable".into() };
+        let mut library = Library::open(std::path::Path::new(":memory:")).unwrap();
+        library.add(&brain, "materials.pdf", None, &pdf_bytes, &pdf_chunks).unwrap();
+        library.add(&brain, "energy.pptx", None, &pptx_bytes, &deck_chunks).unwrap();
+        for prompt in ["What files do I have and what are they about?", "tell me", "summarize", "Who invented basketball?"] {
+            let answer = library.ask(&brain, prompt).unwrap();
+            assert!(answer.text.starts_with("You have 2 files"), "{}", answer.text);
+            assert!(answer.text.contains("materials.pdf") && answer.text.contains("energy.pptx"));
+            assert_eq!(answer.citations.len(), 2);
+        }
+        assert!(library.ask(&brain, "Is recycled aluminum durable?").unwrap().text.contains("lightweight"));
+        for format in ["pptx", "docx", "txt"] {
+            let output = build_output(&library, &brain, "Write me a summary of the files", format).unwrap();
+            assert_eq!(output.citations.len(), 2);
+            let output_text = if format == "txt" {
+                String::from_utf8(output.bytes).unwrap()
+            } else {
+                crate::document::extract(format, &output.bytes).unwrap().into_iter().map(|(_, text)| text).collect::<Vec<_>>().join("\n")
+            };
+            assert!(output_text.contains("Recycled aluminum") && output_text.contains("Rooftop solar"), "{output_text}");
+        }
+    }
 
     #[test]
     fn ask_and_create_present_csv_rows_and_hide_markdown_headings() {

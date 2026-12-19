@@ -146,14 +146,20 @@ pub fn parse_pdf_or_metadata(title: &str, bytes: &[u8]) -> Result<(Vec<Chunk>, O
     if let Ok(chunks) = parse("pdf", bytes) {
         return Ok((chunks, None));
     }
-    let page_hint = bytes
-        .windows(10)
-        .filter(|w| w == b"/Type /Pag" || w == b"/Type/Page")
-        .count()
-        .max(1);
+    let document = lopdf::Document::load_mem(bytes).ok();
+    let pages = document.as_ref().map(|pdf| pdf.get_pages().len()).filter(|n| *n > 0);
+    let details = document.as_ref().and_then(|pdf| {
+        let info = pdf.trailer.get(b"Info").ok()?.as_reference().ok()?;
+        let info = pdf.get_dictionary(info).ok()?;
+        Some([("Title", b"Title".as_slice()), ("Subject", b"Subject"), ("Author", b"Author")]
+            .into_iter().filter_map(|(label, key)| {
+                let value = lopdf::decode_text_string(info.get(key).ok()?).ok()?;
+                (!value.trim().is_empty()).then(|| format!("{label}: {value}"))
+            }).collect::<Vec<_>>().join("\n"))
+    }).unwrap_or_default();
     let summary = format!(
-        "PDF document: {title}\nPages (approx): {page_hint}\nFile size: {}\nNote: Scanned or image-only PDF with no selectable text.",
-        format_size(bytes.len())
+        "PDF document: {title}\nPages: {}\nFile size: {}\n{details}\nNote: No selectable text could be read; PDF details are indexed.",
+        pages.map(|n| n.to_string()).unwrap_or_else(|| "Unknown".into()), format_size(bytes.len())
     );
     let chunks = chunk([("PDF metadata", summary.as_str())])?;
     Ok((
@@ -255,15 +261,27 @@ pub fn supported(kind: &str) -> bool {
 
 pub fn document_sections(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String)>> {
     if kind == "pdf" {
-        let pages = pdf_extract::extract_text_from_mem_by_pages(bytes)
-            .context("I couldn't read that PDF. Try an unlocked PDF with selectable text.")?;
+        let primary = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem_by_pages(bytes))
+            .ok().and_then(Result::ok).unwrap_or_default();
+        let pages = if primary.is_empty() || primary.iter().any(|page| !has_pdf_text(page)) {
+            let fallback = lopdf::Document::load_mem(bytes).ok();
+            let count = fallback.as_ref().map(|pdf| pdf.get_pages().len()).unwrap_or(0).max(primary.len());
+            (0..count).map(|i| {
+                primary.get(i).filter(|page| has_pdf_text(page)).cloned().unwrap_or_else(|| {
+                    fallback.as_ref().and_then(|pdf| pdf.extract_text(&[(i + 1) as u32]).ok()).unwrap_or_default()
+                })
+            }).collect()
+        } else {
+            primary
+        };
         ensure!(
-            pages.iter().any(|page| !page.trim().is_empty()),
+            pages.iter().any(|page| has_pdf_text(page)),
             "I can't read pictures yet. Paste the text or give me a PDF with selectable text."
         );
         return Ok(pages
             .into_iter()
             .enumerate()
+            .filter(|(_, page)| has_pdf_text(page))
             .map(|(i, page)| (format!("Page {}", i + 1), page))
             .collect());
     }
@@ -276,6 +294,10 @@ pub fn document_sections(kind: &str, bytes: &[u8]) -> Result<Vec<(String, String
         "Document".into(),
         text.trim_start_matches('\u{feff}').into(),
     )])
+}
+
+fn has_pdf_text(page: &str) -> bool {
+    page.chars().any(char::is_alphanumeric)
 }
 
 pub fn parse(kind: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
