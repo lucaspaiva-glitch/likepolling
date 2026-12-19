@@ -660,16 +660,33 @@ impl Library {
 
     pub fn retrieve_for_output(&self, topic: &str) -> Result<Vec<Citation>> {
         let rows = self.all_chunks()?;
-        let representative = rows.iter().filter(|row| is_body_passage(row));
-        let mut seen = HashSet::new();
-        let ranked = (!is_overview_question(&topic.to_ascii_lowercase()))
-            .then(|| score_bm25(&rows, topic)).unwrap_or_default();
-        Ok(ranked.into_iter()
-            .filter(|(score, _)| *score >= MIN_BM25_SCORE)
-            .map(|(_, row)| row)
-            .chain(representative)
-            .chain(rows.iter())
-            .filter(|row| seen.insert(row.source_id))
+        let overview = is_overview_question(&topic.to_ascii_lowercase());
+        let matches: Vec<&ChunkRow> = if overview {
+            Vec::new()
+        } else {
+            score_bm25(&rows, topic)
+                .into_iter()
+                .filter(|(score, _)| *score >= MIN_BM25_SCORE)
+                .map(|(_, row)| row)
+                .take(8)
+                .collect()
+        };
+        let chosen: Vec<&ChunkRow> = if !matches.is_empty() {
+            let mut seen = HashSet::new();
+            matches
+                .into_iter()
+                .filter(|row| seen.insert((row.source_id, row.location.as_str())))
+                .collect()
+        } else {
+            let mut seen = HashSet::new();
+            rows.iter()
+                .filter(|row| is_body_passage(row))
+                .chain(rows.iter())
+                .filter(|row| seen.insert(row.source_id))
+                .collect()
+        };
+        Ok(chosen
+            .into_iter()
             .enumerate()
             .map(|(i, row)| Citation {
                 label: i + 1,
