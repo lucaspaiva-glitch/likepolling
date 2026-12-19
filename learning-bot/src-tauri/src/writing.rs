@@ -464,13 +464,22 @@ fn split_sentences(text: &str) -> Vec<&str> {
         });
     }
 
-    slides.push(Slide {
-        title: "Sources & Citations".into(),
-        bullets: citations
-            .iter()
-            .map(|c| format!("[{}] {} — {}", c.label, c.title, c.location))
-            .collect(),
-    });
+    const CITATIONS_PER_SLIDE: usize = 8;
+    let source_pages = citations.len().div_ceil(CITATIONS_PER_SLIDE).max(1);
+    for (page, chunk) in citations.chunks(CITATIONS_PER_SLIDE).enumerate() {
+        let title = if source_pages == 1 {
+            "Sources & Citations".into()
+        } else {
+            format!("Sources & Citations ({}/{source_pages})", page + 1)
+        };
+        slides.push(Slide {
+            title,
+            bullets: chunk
+                .iter()
+                .map(|c| format!("[{}] {} — {}", c.label, c.title, c.location))
+                .collect(),
+        });
+    }
 
     let plain_text = {
         let mut out = format!("{topic}\n{subtitle}\n\n");

@@ -140,7 +140,7 @@ fn collect_drop(paths: Vec<PathBuf>) -> DropScan {
     for _ in 0..MAX_ENTRIES {
         let Some((path, depth)) = stack.pop() else { return scan };
         let Ok(meta) = fs::symlink_metadata(&path) else { continue };
-        if meta.file_type().is_symlink() || skip_drop_entry(&path, &meta) {
+        if meta.file_type().is_symlink() || (depth > 0 && skip_drop_entry(&path, &meta)) {
             continue;
         }
         let kind = drop_kind(&path);
