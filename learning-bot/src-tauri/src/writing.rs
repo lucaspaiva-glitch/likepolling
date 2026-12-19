@@ -406,12 +406,45 @@ fn split_sentences(text: &str) -> Vec<&str> {
     }
     out
 }
+    let topic_terms: std::collections::HashSet<String> = topic
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() >= 2 && !matches!(*w, "in" | "of" | "to" | "on" | "at" | "by" | "or" | "an" | "is" | "as" | "the" | "and" | "for"))
+        .map(str::to_owned)
+        .collect();
     for c in &citations {
         let clean = readable_lines(&c.excerpt);
-        let points: Vec<String> = clean.iter()
-            .flat_map(|line| if line.contains(" · ") { vec![line.as_str()] } else { split_sentences(line) })
+        let mut candidates: Vec<(usize, usize, &str)> = clean
+            .iter()
+            .flat_map(|line| {
+                if line.contains(" · ") {
+                    vec![line.as_str()]
+                } else {
+                    split_sentences(line)
+                }
+            })
+            .enumerate()
+            .map(|(idx, s)| {
+                let words: std::collections::HashSet<String> = s
+                    .to_ascii_lowercase()
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|w| w.len() >= 2)
+                    .map(str::to_owned)
+                    .collect();
+                let hits = topic_terms
+                    .iter()
+                    .filter(|term| words.contains(term.as_str()))
+                    .count();
+                (idx, hits, s)
+            })
+            .collect();
+        if candidates.iter().any(|(_, hits, _)| *hits > 0) {
+            candidates.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        }
+        let points: Vec<String> = candidates
+            .into_iter()
             .take(5)
-            .map(|s| {
+            .map(|(_, _, s)| {
                 let clipped: String = s.chars().take(170).collect();
                 format!("{} [{}]", clipped.trim_end(), c.label)
             })
