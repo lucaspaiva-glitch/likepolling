@@ -7,6 +7,7 @@ const row = (id, date, spend, other = {}) => ({
 });
 const input = (other = {}) => ({
   now: new Date("2026-12-21T12:00:00Z"),
+  selectedMonth: "2026-12",
   transactions: [], historyStart: "2026-08-01", canceled: {},
   moneyToSpend: 5000, cardOwed: 4000, geminiEur: 5, geminiOut: false,
   bofaSync: "2026-12-18T12:00:00Z", merrillUpdate: "2026-11-16T12:00:00Z",
@@ -109,4 +110,39 @@ test("cash, card, Gemini, BofA and Merrill thresholds are strict; missing data i
     moneyToSpend: null, cardOwed: null, geminiEur: null, bofaSync: null, merrillUpdate: null, historyStart: null,
   })), { flags: [], unknown: ["transactions", "spending history", "cash", "card", "gemini", "bofa", "merrill"] });
   assert.deepEqual(evaluateCfoFlags(input({ geminiEur: null, geminiOut: true })).flags, [{ kind: "gemini-out" }]);
+});
+
+test("historical flags use the selected month's transactions and preceding baseline, without live checks", async () => {
+  const { evaluateCfoFlags } = await load();
+  const poke = { payee: "Poke", vendor: "Poke", scope: "business", bucket: "Poke" };
+  const common = {
+    now: new Date("2027-01-21T12:00:00Z"), canceled: { Poke: "2026-12-14" },
+    moneyToSpend: 4000, cardOwed: 4500, geminiOut: true,
+    transactions: [
+      ...["09", "10", "11"].map((m) => row(`baseline-${m}`, `2026-${m}-01`, 100, { payee: "Store" })),
+      row("baseline-dining", "2026-10-09", 65, { payee: "Restaurant", bucket: "Dining" }),
+      row("previous-month-repeat", "2026-11-30", 25, { payee: "Cafe", bucket: "Dining" }),
+      row("historical-repeat", "2026-12-02", 25, { payee: "Cafe", bucket: "Dining" }),
+      row("historical-poke", "2026-12-15", 15, poke),
+      row("historical-unusual", "2026-12-20", 310, { payee: "Store" }),
+      row("month-end", "2026-12-31", 40, { payee: "Bistro", bucket: "Travel" }),
+      row("current-poke", "2027-01-05", 15, poke),
+      row("current-unusual", "2027-01-01", 600),
+      row("current-repeat", "2027-01-01", 40, { payee: "Bistro", bucket: "Travel" }),
+    ],
+  };
+  const past = evaluateCfoFlags(input(common));
+  assert.deepEqual(past.unknown, []);
+  assert.deepEqual(past.flags.map((f) => f.kind).sort(), ["canceled", "repeat", "spike", "unusual"]);
+  assert.equal(past.flags.find((f) => f.kind === "canceled").charge.id, "historical-poke");
+  assert.deepEqual(past.flags.find((f) => f.kind === "repeat").charges.map((t) => t.id), ["previous-month-repeat", "historical-repeat"]);
+  assert.deepEqual(past.flags.find((f) => f.kind === "spike"), {
+    kind: "spike", scope: "personal", bucket: "Shopping", total: 310, average: 100,
+  });
+  assert.equal(past.flags.find((f) => f.kind === "unusual").charge.id, "historical-unusual");
+  assert.equal(past.flags.find((f) => f.kind === "unusual").median, 100);
+  const current = evaluateCfoFlags(input({ ...common, selectedMonth: "2027-01" }));
+  assert.deepEqual(current.flags.filter((f) => f.kind === "canceled").map((f) => f.charge.id), ["current-poke"]);
+  assert.deepEqual(current.flags.find((f) => f.kind === "repeat").charges.map((t) => t.id), ["month-end", "current-repeat"]);
+  assert.ok(current.flags.some((f) => f.kind === "gemini-out"));
 });

@@ -15,7 +15,7 @@ const euro = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR"
 const merchant = (charge: FlagTransaction) => charge.vendor ?? (charge.payee?.trim() || "Unknown payee");
 const chargeText = (charge: FlagTransaction) => `${fmtUsd2(charge.spend)} on ${fmtDate(charge.date, true)}`;
 
-function describeFlag(flag: CfoFlag): [string, string] {
+function describeFlag(flag: CfoFlag, monthLabel: string): [string, string] {
   switch (flag.kind) {
     case "canceled":
       return [`${flag.vendor} charged after cancellation`, `${chargeText(flag.charge)} · canceled ${fmtDate(flag.since, true)}`];
@@ -28,7 +28,7 @@ function describeFlag(flag: CfoFlag): [string, string] {
     case "spike":
       return [
         `${flag.scope === "business" ? "Like Polling" : "Personal"} spending spike: ${flag.bucket}`,
-        `${fmtUsd2(flag.total)} this month · ${fmtPct(flag.total / flag.average - 1)} above the 3-month average of ${fmtUsd2(flag.average)}`,
+        `${fmtUsd2(flag.total)} in ${monthLabel} · ${fmtPct(flag.total / flag.average - 1)} above the 3-month average of ${fmtUsd2(flag.average)}`,
       ];
     case "unusual": {
       const reasons = [
@@ -56,7 +56,11 @@ const priority: Record<CfoFlag["kind"], number> = {
   "gemini-out": 0, runway: 1, stale: 2, canceled: 3, repeat: 4, spike: 5, unusual: 6,
 };
 
-export default function CfoFlagsCard({ report }: { report: CfoFlagReport | null }) {
+export default function CfoFlagsCard({ report, monthLabel, isCurrent }: {
+  report: CfoFlagReport | null;
+  monthLabel: string;
+  isCurrent: boolean;
+}) {
   const flags = [...(report?.flags ?? [])].sort((a, b) => priority[a.kind] - priority[b.kind]);
   return (
     <section aria-labelledby="cfo-flags-title" className="rounded-tremor-default bg-white p-3 shadow-tremor-card ring-1 ring-tremor-ring">
@@ -68,11 +72,15 @@ export default function CfoFlagsCard({ report }: { report: CfoFlagReport | null 
           </span>
         )}
       </div>
-      <p className="mt-0.5 text-xs text-tremor-content">Live balances and syncs, this month’s posted spending, and charges after cancellation.</p>
+      <p className="mt-0.5 text-xs text-tremor-content">
+        Posted transactions for {monthLabel}. {isCurrent
+          ? "Includes live balances, Gemini credit, and sync checks."
+          : "Balance, Gemini credit, and sync checks are available for the current month only."}
+      </p>
       {flags.length > 0 && (
         <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {flags.map((flag, index) => {
-            const [title, detail] = describeFlag(flag);
+            const [title, detail] = describeFlag(flag, monthLabel);
             return (
               <li key={index} className="min-w-0 break-words rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5">
                 <p className="text-xs font-medium text-amber-950">{title}</p>

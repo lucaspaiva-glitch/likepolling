@@ -512,6 +512,7 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
     !t.pending && !statementIds.has(t.id) && t.date <= todayIso && (!oldest || t.date < oldest) ? t.date : oldest, null);
   const cfoFlags = evaluateCfoFlags({
     now: today,
+    selectedMonth,
     historyStart,
     transactions: transactions.flatMap((t) => {
       const flow = flows.get(t.id);

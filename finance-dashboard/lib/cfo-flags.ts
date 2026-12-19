@@ -28,6 +28,7 @@ export interface CfoFlagReport {
 
 interface Input {
   now: Date;
+  selectedMonth: string;
   transactions: FlagTransaction[];
   historyStart: string | null;
   canceled: Readonly<Record<string, string>>;
@@ -64,16 +65,17 @@ function gap(a: FlagTransaction, b: FlagTransaction) {
 
 export function evaluateCfoFlags(input: Input): CfoFlagReport {
   const today = input.now.toISOString().slice(0, 10);
-  const month = today.slice(0, 7);
+  const month = input.selectedMonth;
+  const isCurrent = month === today.slice(0, 7);
   const baselineStart = threeMonthsBefore(`${month}-01`);
   const repeatStart = new Date(Date.parse(`${month}-01`) - 2 * DAY).toISOString().slice(0, 10);
   const historyReady = input.historyStart !== null && input.historyStart <= baselineStart;
   const flags: CfoFlag[] = [];
   const unknown: FlagInput[] = [];
-  if (input.historyStart === null) unknown.push("transactions");
+  if (input.historyStart === null || input.historyStart.slice(0, 7) > month) unknown.push("transactions");
   if (!historyReady) unknown.push("spending history");
 
-  const rows = input.transactions.filter((t) => !t.pending && t.date <= today)
+  const rows = input.transactions.filter((t) => !t.pending && t.date <= today && t.date.slice(0, 7) <= month)
     .sort((a, b) => a.date.localeCompare(b.date)
       || (chargeTime(a) ?? 0) - (chargeTime(b) ?? 0) || a.id.localeCompare(b.id));
   const repeats = new Map<string, FlagTransaction[]>();
@@ -93,7 +95,7 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
 
     const payee = payeeKey(t.payee);
     const since = t.vendor ? input.canceled[t.vendor] : undefined;
-    if (t.vendor && since && t.date > since) flags.push({ kind: "canceled", charge: t, vendor: t.vendor, since });
+    if (inMonth && t.vendor && since && t.date > since) flags.push({ kind: "canceled", charge: t, vendor: t.vendor, since });
     if (payee && t.date >= repeatStart) {
       const key = JSON.stringify([t.vendor === "Devin (Cognition)" ? t.vendor : payee, cost]);
       const group = repeats.get(key) ?? [];
@@ -143,6 +145,8 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
       flags.push({ kind: "spike", scope, bucket, total: recent / 100, average: prior / 300 });
     }
   });
+
+  if (!isCurrent) return { flags, unknown };
 
   const runway = (check: "cash" | "card" | "gemini", value: number | null, breached: (value: number) => boolean) => {
     if (value === null || !Number.isFinite(value)) unknown.push(check);
