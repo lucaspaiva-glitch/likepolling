@@ -508,12 +508,16 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
   });
 
   const moneyToSpend = checking - cardOwed - estimatedTaxes;
-  const historyStart = transactions.reduce<string | null>((oldest, t) =>
-    !t.pending && !statementIds.has(t.id) && t.date <= todayIso && (!oldest || t.date < oldest) ? t.date : oldest, null);
+  const historyStarts = new Map<string, string>();
+  for (const t of transactions) {
+    if (!t.account_id || t.pending || t.date > todayIso || statementIds.has(t.id)) continue;
+    const oldest = historyStarts.get(t.account_id);
+    if (!oldest || t.date < oldest) historyStarts.set(t.account_id, t.date);
+  }
   const cfoFlags = evaluateCfoFlags({
     now: today,
     selectedMonth,
-    historyStart,
+    historyStarts,
     transactions: transactions.flatMap((t) => {
       const flow = flows.get(t.id);
       if (!flow || t.category === "Transfer" || statementIds.has(t.id)) return [];
@@ -522,7 +526,7 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
       const spend = business ? -t.amount : flow.burn;
       if (!spend) return [];
       return [{
-        id: t.id, date: t.date, at: transactionTimes.get(t.id), payee: t.payee, vendor,
+        id: t.id, accountId: t.account_id, date: t.date, at: transactionTimes.get(t.id), payee: t.payee, vendor,
         scope: business ? "business" : "personal",
         bucket: business ? vendor ?? t.payee ?? "Other" : t.category || "Uncategorized",
         spend, pending: t.pending,

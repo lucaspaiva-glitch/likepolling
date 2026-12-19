@@ -1,5 +1,6 @@
 export interface FlagTransaction {
   id: string;
+  accountId: string | null;
   date: string;
   at?: string | null;
   payee: string | null;
@@ -30,7 +31,7 @@ interface Input {
   now: Date;
   selectedMonth: string;
   transactions: FlagTransaction[];
-  historyStart: string | null;
+  historyStarts: ReadonlyMap<string, string>;
   canceled: Readonly<Record<string, string>>;
   moneyToSpend: number | null;
   cardOwed: number | null;
@@ -69,24 +70,26 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
   const isCurrent = month === today.slice(0, 7);
   const baselineStart = threeMonthsBefore(`${month}-01`);
   const repeatStart = new Date(Date.parse(`${month}-01`) - 2 * DAY).toISOString().slice(0, 10);
-  const historyReady = input.historyStart !== null && input.historyStart <= baselineStart;
   const flags: CfoFlag[] = [];
   const unknown: FlagInput[] = [];
-  if (input.historyStart === null || input.historyStart.slice(0, 7) > month) unknown.push("transactions");
-  if (!historyReady) unknown.push("spending history");
+  const starts = Array.from(input.historyStarts.values());
+  if (!starts.some((start) => start.slice(0, 7) <= month)) unknown.push("transactions");
+  let missingHistory = !starts.some((start) => start <= baselineStart);
 
   const rows = input.transactions.filter((t) => !t.pending && t.date <= today && t.date.slice(0, 7) <= month)
     .sort((a, b) => a.date.localeCompare(b.date)
       || (chargeTime(a) ?? 0) - (chargeTime(b) ?? 0) || a.id.localeCompare(b.id));
   const repeats = new Map<string, FlagTransaction[]>();
-  const totals = new Map<string, { scope: FlagTransaction["scope"]; bucket: string; recent: number; prior: number }>();
+  const totals = new Map<string, { scope: FlagTransaction["scope"]; bucket: string; recent: number; prior: number; incomplete: boolean }>();
   const history = new Map<string, FlagTransaction[]>();
   for (const t of rows) {
     const inMonth = t.date.startsWith(month);
     const cost = cents(t.spend);
-    if (historyReady && t.date >= baselineStart) {
+    const historyStart = t.accountId ? input.historyStarts.get(t.accountId) : undefined;
+    if (t.date >= baselineStart) {
       const key = JSON.stringify([t.scope, t.bucket]);
-      const total = totals.get(key) ?? { scope: t.scope, bucket: t.bucket, recent: 0, prior: 0 };
+      const total = totals.get(key) ?? { scope: t.scope, bucket: t.bucket, recent: 0, prior: 0, incomplete: false };
+      if (!historyStart || historyStart > baselineStart) total.incomplete = true;
       if (inMonth) total.recent += cost;
       else total.prior += cost;
       totals.set(key, total);
@@ -104,17 +107,19 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
     }
 
     const merchant = t.vendor ?? payee;
-    const key = JSON.stringify([t.scope, merchant]);
+    const key = JSON.stringify([t.accountId, t.scope, merchant]);
     const prior = history.get(key) ?? [];
     if (inMonth) {
       const cutoff = threeMonthsBefore(t.date);
+      const historyReady = historyStart !== undefined && historyStart <= cutoff;
+      if (!historyReady) missingHistory = true;
       const amounts = prior.filter((p) => p.date >= cutoff && p.date < t.date)
         .map((p) => cents(p.spend)).sort((a, b) => a - b);
       const n = amounts.length;
       const usual = n ? (amounts[Math.floor((n - 1) / 2)] + amounts[Math.floor(n / 2)]) / 2 : null;
       const large = cost > 30_000;
-      const newPayee = !!merchant && cost > 5_000 && n === 0 && input.historyStart !== null && input.historyStart <= cutoff;
-      const median = usual !== null && cost > usual * 2.5 ? usual / 100 : null;
+      const newPayee = !!merchant && cost > 5_000 && n === 0 && historyReady;
+      const median = historyReady && usual !== null && cost > usual * 2.5 ? usual / 100 : null;
       if (large || newPayee || median !== null) flags.push({ kind: "unusual", charge: t, large, newPayee, median });
     }
     if (merchant && t.date >= baselineStart) {
@@ -140,11 +145,13 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
     emit();
   });
 
-  totals.forEach(({ scope, bucket, recent, prior }) => {
-    if (prior > 0 && recent * 300 > prior * 135) {
+  totals.forEach(({ scope, bucket, recent, prior, incomplete }) => {
+    if (incomplete && recent > 0) missingHistory = true;
+    if (!incomplete && prior > 0 && recent * 300 > prior * 135) {
       flags.push({ kind: "spike", scope, bucket, total: recent / 100, average: prior / 300 });
     }
   });
+  if (missingHistory) unknown.push("spending history");
 
   if (!isCurrent) return { flags, unknown };
 

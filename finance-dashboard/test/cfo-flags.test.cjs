@@ -3,12 +3,12 @@ const test = require("node:test");
 
 const load = () => import("../lib/cfo-flags.ts");
 const row = (id, date, spend, other = {}) => ({
-  id, date, spend, payee: id, scope: "personal", bucket: "Shopping", ...other,
+  id, accountId: "main", date, spend, payee: id, scope: "personal", bucket: "Shopping", ...other,
 });
 const input = (other = {}) => ({
   now: new Date("2026-12-21T12:00:00Z"),
   selectedMonth: "2026-12",
-  transactions: [], historyStart: "2026-08-01", canceled: {},
+  transactions: [], historyStarts: new Map([["main", "2026-08-01"]]), canceled: {},
   moneyToSpend: 5000, cardOwed: 4000, geminiEur: 5, geminiOut: false,
   bofaSync: "2026-12-18T12:00:00Z", merrillUpdate: "2026-11-16T12:00:00Z",
   ...other,
@@ -71,7 +71,7 @@ test("uses three previous calendar months, including zero months and refunds, fo
   assert.deepEqual(spikes(), [{ kind: "spike", scope: "personal", bucket: "Shopping", total: 135.01, average: 100 }]);
   transactions.push(row("v3", "2026-12-03", 0.01, vendor));
   assert.deepEqual(spikes().map((f) => f.scope), ["personal", "business"]);
-  assert.deepEqual(spikes({ historyStart: "2026-09-02" }), []);
+  assert.deepEqual(spikes({ historyStarts: new Map([["main", "2026-09-02"]]) }), []);
 });
 
 test("flags charges above $300, new payees above $50, or over 2.5× the payee median", async () => {
@@ -91,7 +91,7 @@ test("flags charges above $300, new payees above $50, or over 2.5× the payee me
   assert.deepEqual(flags.filter((f) => f.kind === "unusual").map((f) => [f.charge.id, f.large, f.newPayee, f.median]), [
     ["median-above", false, false, 30], ["new-above", false, true, null], ["large-above", true, false, null],
   ]);
-  const partial = evaluateCfoFlags(input({ historyStart: "2026-10-01", transactions: [row("new", "2026-12-02", 50.01)] }));
+  const partial = evaluateCfoFlags(input({ historyStarts: new Map([["main", "2026-10-01"]]), transactions: [row("new", "2026-12-02", 50.01)] }));
   assert.deepEqual(partial.flags, []);
   assert.deepEqual(partial.unknown, ["spending history"]);
 });
@@ -107,9 +107,30 @@ test("cash, card, Gemini, BofA and Merrill thresholds are strict; missing data i
     ["runway", "cash"], ["runway", "card"], ["runway", "gemini"], ["stale", "bofa"], ["stale", "merrill"],
   ]);
   assert.deepEqual(evaluateCfoFlags(input({
-    moneyToSpend: null, cardOwed: null, geminiEur: null, bofaSync: null, merrillUpdate: null, historyStart: null,
+    moneyToSpend: null, cardOwed: null, geminiEur: null, bofaSync: null, merrillUpdate: null, historyStarts: new Map(),
   })), { flags: [], unknown: ["transactions", "spending history", "cash", "card", "gemini", "bofa", "merrill"] });
   assert.deepEqual(evaluateCfoFlags(input({ geminiEur: null, geminiOut: true })).flags, [{ kind: "gemini-out" }]);
+});
+
+test("a recent CSV account cannot borrow another account's spending baseline", async () => {
+  const { evaluateCfoFlags } = await load();
+  const recent = { accountId: "recent-csv", payee: "Merchant" };
+  const transactions = [
+    row("historical-shopping", "2026-09-01", 150),
+    row("historical-travel", "2026-10-01", 150, { bucket: "Travel" }),
+    row("legacy-shopping", "2026-12-05", 10),
+    row("legacy-travel", "2026-12-05", 89, { bucket: "Travel" }),
+    row("first-csv", "2026-12-06", 10, recent),
+    row("higher-csv", "2026-12-08", 32, recent),
+    row("new-csv", "2026-12-09", 70, { accountId: "recent-csv" }),
+  ];
+  const { flags, unknown } = evaluateCfoFlags(input({
+    historyStarts: new Map([["main", "2026-08-01"], ["recent-csv", "2026-12-06"]]),
+    transactions,
+  }));
+  assert.deepEqual(flags.filter((f) => f.kind === "spike").map((f) => f.bucket), ["Travel"]);
+  assert.deepEqual(flags.filter((f) => f.kind === "unusual").map((f) => f.charge.id), ["legacy-travel"]);
+  assert.deepEqual(unknown, ["spending history"]);
 });
 
 test("historical flags use the selected month's transactions and preceding baseline, without live checks", async () => {
