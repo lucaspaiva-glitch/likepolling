@@ -27,6 +27,7 @@ const VENDORS: Array<[RegExp, string]> = [
 ];
 
 export function likePollingVendor(payee: string | null, descriptor: string | null): string | null {
+  if (payee?.trim().toLowerCase() === "poke") return "Poke";
   const text = `${payee ?? ""} ${descriptor ?? ""}`;
   return VENDORS.find(([re]) => re.test(text))?.[1] ?? null;
 }
@@ -36,8 +37,8 @@ const FIXED_PLANS: Record<string, number> = { Supabase: 25 };
 // Flat subscriptions the user confirmed; past top-ups shouldn't raise the plan.
 const SUBSCRIPTIONS: Record<string, number> = { "Devin (Cognition)": 200 };
 export const ONE_OFF = new Set(["Chrome Web Store", "Domain"]);
-// Subscriptions Lucas canceled (vendor -> month he stopped paying); past charges stay, the plan drops them.
-export const CANCELED: Record<string, string> = { Poke: "2026-12" };
+// Subscriptions Lucas canceled (vendor -> last day before the tripwire applies).
+export const CANCELED: Record<string, string> = { Poke: "2026-12-14" };
 
 export interface LikePollingPlan {
   basis: string; // the last full month the amounts come from (YYYY-MM)

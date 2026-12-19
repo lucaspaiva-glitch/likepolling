@@ -1,0 +1,112 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+
+const load = () => import("../lib/cfo-flags.ts");
+const row = (id, date, spend, other = {}) => ({
+  id, date, spend, payee: id, scope: "personal", bucket: "Shopping", ...other,
+});
+const input = (other = {}) => ({
+  now: new Date("2026-12-21T12:00:00Z"),
+  transactions: [], historyStart: "2026-08-01", canceled: {},
+  moneyToSpend: 5000, cardOwed: 4000, geminiEur: 5, geminiOut: false,
+  bofaSync: "2026-12-18T12:00:00Z", merrillUpdate: "2026-11-16T12:00:00Z",
+  ...other,
+});
+
+test("canceled Poke charges come back only after December 14", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { CANCELED, likePollingVendor, likePollingPlan } = await import("../lib/like-polling.ts");
+  const vendor = likePollingVendor("  POKE  ", null);
+  assert.equal(vendor, "Poke");
+  assert.equal(likePollingVendor("Poke Bowl", null), null);
+  assert.equal(likePollingVendor(null, "POKE BY INTERACTION"), vendor);
+  const { flags } = evaluateCfoFlags(input({ canceled: CANCELED, transactions: [
+    row("before", "2026-12-14", 10, { vendor }),
+    row("after", "2026-12-15", 10, { vendor }),
+    row("refund", "2026-12-16", -10, { vendor }),
+    row("future", "2026-12-22", 10, { vendor }),
+  ] }));
+  assert.deepEqual(flags.filter((f) => f.kind === "canceled").map((f) => f.charge.id), ["after"]);
+  assert.ok(!likePollingPlan([{ id: "after", date: "2026-12-15", amount: -10 }], new Map([["after", vendor]]), "2026-12-21")
+    .vendors.some((v) => v.name === vendor));
+});
+
+test("matches payee and cents across 48 hours, including across the month boundary", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("a", "2026-11-30", 40, { payee: " The   Store ", at: "2026-11-30T10:00:00Z" }),
+    row("b", "2026-12-02", 40, { payee: "the store", at: "2026-12-02T10:00:00Z" }),
+    row("c", "2026-12-04", 40, { payee: "the store", at: "2026-12-04T10:00:01Z" }),
+    row("d", "2026-12-04", 40.01, { payee: "the store" }),
+    row("e", "2026-12-05", 40, { payee: "the store", pending: true }),
+    row("f", "2026-12-05", 40, { payee: "a different store" }),
+    row("g", "2026-12-06", 29, { payee: "date-only store" }),
+    row("h", "2026-12-08", 29, { payee: "date-only store" }),
+  ] }));
+  assert.deepEqual(flags.filter((f) => f.kind === "repeat").map((f) => f.charges.map((t) => t.id)), [["a", "b"], ["g", "h"]]);
+});
+
+test("permits the normal identical same-day Devin pair, not a triple, two-day match or four charges", async () => {
+  const { evaluateCfoFlags } = await load();
+  const devin = (id, date = "2026-12-05") => row(id, date, 200, { payee: id, vendor: "Devin (Cognition)" });
+  const repeatCounts = (transactions) => evaluateCfoFlags(input({ transactions })).flags
+    .filter((f) => f.kind === "repeat").map((f) => f.charges.length);
+  assert.deepEqual(repeatCounts([devin("a"), devin("b")]), []);
+  assert.deepEqual(repeatCounts([devin("a"), devin("b"), devin("c")]), [3]);
+  assert.deepEqual(repeatCounts([devin("a"), devin("b", "2026-12-06")]), [2]);
+  assert.deepEqual(repeatCounts([devin("a"), devin("b"), devin("c"), devin("d")]), [4]);
+});
+
+test("uses three previous calendar months, including zero months and refunds, for both spending scopes", async () => {
+  const { evaluateCfoFlags } = await load();
+  const vendor = { scope: "business", bucket: "Vercel" };
+  const transactions = [
+    row("p1", "2026-09-01", 150), row("p2", "2026-10-05", 150),
+    row("p3", "2026-12-02", 135.01),
+    row("v1", "2026-09-12", 400, vendor), row("r", "2026-11-03", -100, vendor),
+    row("v2", "2026-12-02", 135, vendor),
+  ];
+  const spikes = (other) => evaluateCfoFlags(input({ transactions, ...other })).flags.filter((f) => f.kind === "spike");
+  assert.deepEqual(spikes(), [{ kind: "spike", scope: "personal", bucket: "Shopping", total: 135.01, average: 100 }]);
+  transactions.push(row("v3", "2026-12-03", 0.01, vendor));
+  assert.deepEqual(spikes().map((f) => f.scope), ["personal", "business"]);
+  assert.deepEqual(spikes({ historyStart: "2026-09-02" }), []);
+});
+
+test("flags charges above $300, new payees above $50, or over 2.5× the payee median", async () => {
+  const { evaluateCfoFlags } = await load();
+  const merchant = { payee: "well known" };
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("too-old", "2026-09-01", 500, merchant),
+    row("median-a", "2026-09-02", 20, merchant), row("median-b", "2026-10-12", 40, merchant),
+    row("median-boundary", "2026-12-02", 75, merchant),
+    row("median-above", "2026-12-02", 75.01, merchant),
+    row("new-boundary", "2026-12-02", 50),
+    row("new-above", "2026-12-02", 50.01),
+    row("large-prior", "2026-11-12", 300, { payee: "insurer" }),
+    row("large-boundary", "2026-12-10", 300, { payee: "insurer" }),
+    row("large-above", "2026-12-11", 300.01, { payee: "insurer" }),
+  ] }));
+  assert.deepEqual(flags.filter((f) => f.kind === "unusual").map((f) => [f.charge.id, f.large, f.newPayee, f.median]), [
+    ["median-above", false, false, 30], ["new-above", false, true, null], ["large-above", true, false, null],
+  ]);
+  const partial = evaluateCfoFlags(input({ historyStart: "2026-10-01", transactions: [row("new", "2026-12-02", 50.01)] }));
+  assert.deepEqual(partial.flags, []);
+  assert.deepEqual(partial.unknown, ["spending history"]);
+});
+
+test("cash, card, Gemini, BofA and Merrill thresholds are strict; missing data is not a breach", async () => {
+  const { evaluateCfoFlags } = await load();
+  assert.deepEqual(evaluateCfoFlags(input()), { flags: [], unknown: [] });
+  const { flags } = evaluateCfoFlags(input({
+    moneyToSpend: 4999.99, cardOwed: 4000.01, geminiEur: 4.99,
+    bofaSync: "2026-12-18T11:59:59Z", merrillUpdate: "2026-11-16T11:59:59Z",
+  }));
+  assert.deepEqual(flags.map((f) => [f.kind, f.check]), [
+    ["runway", "cash"], ["runway", "card"], ["runway", "gemini"], ["stale", "bofa"], ["stale", "merrill"],
+  ]);
+  assert.deepEqual(evaluateCfoFlags(input({
+    moneyToSpend: null, cardOwed: null, geminiEur: null, bofaSync: null, merrillUpdate: null, historyStart: null,
+  })), { flags: [], unknown: ["transactions", "spending history", "cash", "card", "gemini", "bofa", "merrill"] });
+  assert.deepEqual(evaluateCfoFlags(input({ geminiEur: null, geminiOut: true })).flags, [{ kind: "gemini-out" }]);
+});

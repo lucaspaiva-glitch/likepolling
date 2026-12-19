@@ -1,0 +1,164 @@
+export interface FlagTransaction {
+  id: string;
+  date: string;
+  at?: string | null;
+  payee: string | null;
+  vendor?: string;
+  scope: "personal" | "business";
+  bucket: string;
+  spend: number;
+  pending?: boolean;
+}
+
+export type CfoFlag =
+  | { kind: "canceled"; charge: FlagTransaction; vendor: string; since: string }
+  | { kind: "repeat"; charges: FlagTransaction[] }
+  | { kind: "spike"; scope: FlagTransaction["scope"]; bucket: string; total: number; average: number }
+  | { kind: "unusual"; charge: FlagTransaction; large: boolean; newPayee: boolean; median: number | null }
+  | { kind: "runway"; check: "cash" | "card" | "gemini"; value: number }
+  | { kind: "gemini-out" }
+  | { kind: "stale"; check: "bofa" | "merrill"; updatedAt: string; days: number };
+
+export type FlagInput = "transactions" | "spending history" | "cash" | "card" | "gemini" | "bofa" | "merrill";
+
+export interface CfoFlagReport {
+  flags: CfoFlag[];
+  unknown: FlagInput[];
+}
+
+interface Input {
+  now: Date;
+  transactions: FlagTransaction[];
+  historyStart: string | null;
+  canceled: Readonly<Record<string, string>>;
+  moneyToSpend: number | null;
+  cardOwed: number | null;
+  geminiEur: number | null;
+  geminiOut: boolean;
+  bofaSync: string | null;
+  merrillUpdate: string | null;
+}
+
+const DAY = 86_400_000;
+const cents = (value: number) => Math.round(value * 100);
+const payeeKey = (payee: string | null) => (payee ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+function threeMonthsBefore(day: string) {
+  const [y, m, d] = day.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m - 3, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 4, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
+
+function chargeTime(charge: FlagTransaction) {
+  const time = Date.parse(charge.at ?? "");
+  return Number.isFinite(time) ? time : null;
+}
+
+function gap(a: FlagTransaction, b: FlagTransaction) {
+  const left = chargeTime(a);
+  const right = chargeTime(b);
+  return left !== null && right !== null
+    ? Math.abs(right - left)
+    : Math.abs(Date.parse(b.date) - Date.parse(a.date));
+}
+
+export function evaluateCfoFlags(input: Input): CfoFlagReport {
+  const today = input.now.toISOString().slice(0, 10);
+  const month = today.slice(0, 7);
+  const baselineStart = threeMonthsBefore(`${month}-01`);
+  const repeatStart = new Date(Date.parse(`${month}-01`) - 2 * DAY).toISOString().slice(0, 10);
+  const historyReady = input.historyStart !== null && input.historyStart <= baselineStart;
+  const flags: CfoFlag[] = [];
+  const unknown: FlagInput[] = [];
+  if (input.historyStart === null) unknown.push("transactions");
+  if (!historyReady) unknown.push("spending history");
+
+  const rows = input.transactions.filter((t) => !t.pending && t.date <= today)
+    .sort((a, b) => a.date.localeCompare(b.date)
+      || (chargeTime(a) ?? 0) - (chargeTime(b) ?? 0) || a.id.localeCompare(b.id));
+  const repeats = new Map<string, FlagTransaction[]>();
+  const totals = new Map<string, { scope: FlagTransaction["scope"]; bucket: string; recent: number; prior: number }>();
+  const history = new Map<string, FlagTransaction[]>();
+  for (const t of rows) {
+    const inMonth = t.date.startsWith(month);
+    const cost = cents(t.spend);
+    if (historyReady && t.date >= baselineStart) {
+      const key = JSON.stringify([t.scope, t.bucket]);
+      const total = totals.get(key) ?? { scope: t.scope, bucket: t.bucket, recent: 0, prior: 0 };
+      if (inMonth) total.recent += cost;
+      else total.prior += cost;
+      totals.set(key, total);
+    }
+    if (cost <= 0) continue;
+
+    const payee = payeeKey(t.payee);
+    const since = t.vendor ? input.canceled[t.vendor] : undefined;
+    if (t.vendor && since && t.date > since) flags.push({ kind: "canceled", charge: t, vendor: t.vendor, since });
+    if (payee && t.date >= repeatStart) {
+      const key = JSON.stringify([t.vendor === "Devin (Cognition)" ? t.vendor : payee, cost]);
+      const group = repeats.get(key) ?? [];
+      group.push(t);
+      repeats.set(key, group);
+    }
+
+    const merchant = t.vendor ?? payee;
+    const key = JSON.stringify([t.scope, merchant]);
+    const prior = history.get(key) ?? [];
+    if (inMonth) {
+      const cutoff = threeMonthsBefore(t.date);
+      const amounts = prior.filter((p) => p.date >= cutoff && p.date < t.date)
+        .map((p) => cents(p.spend)).sort((a, b) => a - b);
+      const n = amounts.length;
+      const usual = n ? (amounts[Math.floor((n - 1) / 2)] + amounts[Math.floor(n / 2)]) / 2 : null;
+      const large = cost > 30_000;
+      const newPayee = !!merchant && cost > 5_000 && n === 0 && input.historyStart !== null && input.historyStart <= cutoff;
+      const median = usual !== null && cost > usual * 2.5 ? usual / 100 : null;
+      if (large || newPayee || median !== null) flags.push({ kind: "unusual", charge: t, large, newPayee, median });
+    }
+    if (merchant && t.date >= baselineStart) {
+      prior.push(t);
+      history.set(key, prior);
+    }
+  }
+
+  repeats.forEach((group) => {
+    let cluster: FlagTransaction[] = [];
+    const emit = () => {
+      if (cluster.length < 2 || !cluster.some((t) => t.date.startsWith(month))) return;
+      if (cluster.length === 2 && cluster.every((t) => t.vendor === "Devin (Cognition)" && t.date === cluster[0].date)) return;
+      flags.push({ kind: "repeat", charges: cluster });
+    };
+    for (const charge of group) {
+      if (cluster.length && !cluster.some((t) => gap(t, charge) <= 2 * DAY)) {
+        emit();
+        cluster = [];
+      }
+      cluster.push(charge);
+    }
+    emit();
+  });
+
+  totals.forEach(({ scope, bucket, recent, prior }) => {
+    if (prior > 0 && recent * 300 > prior * 135) {
+      flags.push({ kind: "spike", scope, bucket, total: recent / 100, average: prior / 300 });
+    }
+  });
+
+  const runway = (check: "cash" | "card" | "gemini", value: number | null, breached: (value: number) => boolean) => {
+    if (value === null || !Number.isFinite(value)) unknown.push(check);
+    else if (breached(value)) flags.push({ kind: "runway", check, value });
+  };
+  runway("cash", input.moneyToSpend, (value) => cents(value) < 500_000);
+  runway("card", input.cardOwed, (value) => cents(value) > 400_000);
+  if (input.geminiOut) flags.push({ kind: "gemini-out" });
+  else runway("gemini", input.geminiEur, (value) => value < 5);
+
+  const freshness = (check: "bofa" | "merrill", updatedAt: string | null, limit: number) => {
+    const days = (input.now.getTime() - Date.parse(updatedAt ?? "")) / DAY;
+    if (!updatedAt || !Number.isFinite(days) || days < 0) unknown.push(check);
+    else if (days > limit) flags.push({ kind: "stale", check, updatedAt, days });
+  };
+  freshness("bofa", input.bofaSync, 3);
+  freshness("merrill", input.merrillUpdate, 35);
+  return { flags, unknown };
+}
