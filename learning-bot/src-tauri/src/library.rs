@@ -650,10 +650,7 @@ impl Library {
     pub fn ask(&self, brain: &Brain, question: &str) -> Result<Answer> {
         let q = question.trim();
         let lower = q.to_ascii_lowercase();
-        if lower.contains("screenshot")
-            && (is_overview_question(&lower) || lower.starts_with("what are in") || lower.starts_with("what is in")
-                || lower.starts_with("what's in") || lower.starts_with("what do"))
-        {
+        if is_screenshot_overview_question(&lower) {
             if let Some(answer) = self.screenshot_answer()? {
                 return Ok(answer);
             }
@@ -1228,6 +1225,23 @@ fn capitalize(word: &str) -> String {
         Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
         None => String::new(),
     }
+}
+
+fn is_screenshot_overview_question(lower: &str) -> bool {
+    if !lower.contains("screenshot") {
+        return false;
+    }
+    let cleaned = lower.trim_end_matches(|c| matches!(c, '?' | '.' | '!'));
+    let tokens = tokenize(cleaned);
+    !tokens.is_empty()
+        && tokens.iter().all(|t| {
+            matches!(
+                t.as_str(),
+                "screenshot" | "screenshots" | "image" | "images" | "say" | "says"
+                    | "show" | "shows" | "summarize" | "summary" | "overview" | "file"
+                    | "files" | "all" | "everything" | "read" | "text" | "my" | "me"
+            )
+        })
 }
 
 fn is_overview_question(lower: &str) -> bool {
