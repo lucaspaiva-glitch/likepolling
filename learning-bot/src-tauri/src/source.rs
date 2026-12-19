@@ -138,7 +138,7 @@ pub fn parse_image(kind: &str, bytes: &[u8]) -> Result<Vec<Chunk>> {
 #[test]
 fn image_text_fallback_does_not_emit_filename_keywords() {
     let chunks = parse_image("svg", b"<svg xmlns='http://www.w3.org/2000/svg'/>").unwrap();
-    assert_eq!(chunks[0].text, "Image (SVG, 42 B) — no readable text detected");
+    assert_eq!(chunks[0].text, "Image (SVG, 41 B) — no readable text detected");
 }
 
 #[cfg(all(test, windows))]
