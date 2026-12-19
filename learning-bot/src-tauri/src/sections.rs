@@ -386,8 +386,8 @@ fn load_decision_rankings(mode: &str, first: &str, second: &str) -> Result<Value
         "creator-news" | "news-shorts" => {
             let lang = match first.as_str() {
                 "BR" => "pt",
-                "PT" if mode == "news-shorts" => "pt-PT",
-                "PT" => "pt",
+                "PT" => "pt-PT",
+                "IN" => "hi",
                 "ES" | "MX" => "es",
                 "FR" => "fr",
                 "DE" => "de",
