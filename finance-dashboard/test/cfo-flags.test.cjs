@@ -58,6 +58,21 @@ test("permits the normal identical same-day Devin pair, not a triple, two-day ma
   assert.deepEqual(repeatCounts([devin("a"), devin("b"), devin("c"), devin("d")]), [4]);
 });
 
+test("Devin and Cognition aliases share the repeat group and same-day pair exemption", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { likePollingVendor } = await import("../lib/like-polling.ts");
+  const devin = (id, payee, date = "2026-12-05", descriptor = null) =>
+    row(id, date, 200, { payee, vendor: likePollingVendor(payee, descriptor) });
+  const first = devin("a", "Devin");
+  const second = devin("b", "Cognition");
+  const third = devin("c", null, "2026-12-05", "Cognition top-up");
+  const repeats = (transactions) => evaluateCfoFlags(input({ transactions })).flags
+    .filter((f) => f.kind === "repeat").map((f) => f.charges.map((t) => t.id));
+  assert.deepEqual(repeats([first, second]), []);
+  assert.deepEqual(repeats([first, second, third]), [["a", "b", "c"]]);
+  assert.deepEqual(repeats([first, devin("b", "Cognition", "2026-12-06")]), [["a", "b"]]);
+});
+
 test("different payees in one vendor group do not share repeats or spending history", async () => {
   const { evaluateCfoFlags } = await load();
   const domain = (payee) => ({ payee, vendor: "Domain", scope: "business", bucket: "Domain" });

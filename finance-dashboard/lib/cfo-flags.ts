@@ -42,6 +42,7 @@ interface Input {
 }
 
 const DAY = 86_400_000;
+const DEVIN_VENDOR = "Devin (Cognition)";
 const cents = (value: number) => Math.round(value * 100);
 const payeeKey = (payee: string | null) => (payee ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -115,8 +116,9 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
     const payee = payeeKey(t.payee);
     const since = t.vendor ? input.canceled[t.vendor] : undefined;
     if (inMonth && t.vendor && since && t.date > since) flags.push({ kind: "canceled", charge: t, vendor: t.vendor, since });
-    if (payee && t.date >= repeatStart) {
-      const key = JSON.stringify([payee, cost]);
+    const repeatPayee = t.vendor === DEVIN_VENDOR ? DEVIN_VENDOR : payee;
+    if (repeatPayee && t.date >= repeatStart) {
+      const key = JSON.stringify([repeatPayee, cost]);
       const group = repeats.get(key) ?? [];
       group.push(t);
       repeats.set(key, group);
@@ -147,7 +149,7 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
     let cluster: FlagTransaction[] = [];
     const emit = () => {
       if (cluster.length < 2 || !cluster.some((t) => t.date.startsWith(month))) return;
-      if (cluster.length === 2 && cluster.every((t) => t.vendor === "Devin (Cognition)" && t.date === cluster[0].date)) return;
+      if (cluster.length === 2 && cluster.every((t) => t.vendor === DEVIN_VENDOR && t.date === cluster[0].date)) return;
       flags.push({ kind: "repeat", charges: cluster });
     };
     for (const charge of group) {
