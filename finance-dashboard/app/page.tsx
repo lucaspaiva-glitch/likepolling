@@ -46,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams?: { month?: 
       )}
 
       <KpiStrip kpis={data.kpis} month={data.month} />
-      <CfoFlagsCard report={data.cfoFlags} monthLabel={data.month.fullLabel} isCurrent={!data.month.frozen} />
+      <CfoFlagsCard report={data.cfoFlags} monthLabel={data.month.fullLabel} />
 
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
         <div className="order-3 lg:order-1 lg:col-span-3">

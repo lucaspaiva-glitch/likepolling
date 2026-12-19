@@ -4,7 +4,8 @@ import { isLiability, MERRILL_SWEEP, refineCategory } from "@/lib/categorize";
 import { internalTransferIds } from "@/lib/transfers";
 import { vacationIds } from "@/lib/vacation";
 import { CANCELED, LIKE_POLLING_CATEGORY, LIKE_POLLING_REVENUE_CATEGORY, likePollingRevenueSource, likePollingSummary, likePollingVendor, type LikePollingSummary } from "@/lib/like-polling";
-import { evaluateCfoFlags, latestMerrillUpdate, type CfoFlagReport } from "@/lib/cfo-flags";
+import { evaluateCfoFlags, fraudReviewKey, type CfoFlagReport, type FlagTransaction } from "@/lib/cfo-flags";
+import { loadFraudReviews } from "@/lib/fraud-reviews";
 import { BR_FOREIGN_INVESTMENT_RATE, TAX_ACCOUNT_EXTERNAL_ID, irpfFilingYear } from "@/lib/br-tax";
 import { fmtUsd } from "@/lib/format";
 import { GEMINI_READING_EXTERNAL_ID, emptyGeminiCredit, loadGeminiCredit, type GeminiCredit, type GeminiReading } from "@/lib/gemini-credit";
@@ -190,7 +191,7 @@ function emptyData(configured: boolean, error: string | null): DashboardData {
   };
 }
 
-type LoadedTransaction = Transaction & { external_id: string | null; channel: string | null; descriptor: string | null; locked: boolean | null; authorized_at: string | null; posted_at: string | null };
+type LoadedTransaction = Transaction & { external_id: string | null; pending_id: string | null; channel: string | null; descriptor: string | null; locked: boolean | null; authorized_at: string | null; posted_at: string | null };
 
 // Plaid sometimes posts a charge under a new pending id, leaving the old pending row behind.
 // Drop a pending row when a posted one on the same account, same amount, 1 day before to 7 days after exists.
@@ -218,7 +219,7 @@ async function loadTransactions(since: string): Promise<LoadedTransaction[]> {
     const { data, error } = await db
       .from("transactions")
       .select(
-        "id, account_id, date, payee, amount, category, type, external_id, pending:raw_data->pending, channel:raw_data->>payment_channel, descriptor:raw_data->>name, locked:raw_data->category_locked, authorized_at:raw_data->>authorized_datetime, posted_at:raw_data->>datetime",
+        "id, account_id, date, payee, amount, category, type, external_id, pending:raw_data->pending, pending_id:raw_data->>pending_transaction_id, channel:raw_data->>payment_channel, descriptor:raw_data->>name, locked:raw_data->category_locked, authorized_at:raw_data->>authorized_datetime, posted_at:raw_data->>datetime",
       )
       .gte("date", since)
       .order("date", { ascending: false })
@@ -228,7 +229,7 @@ async function loadTransactions(since: string): Promise<LoadedTransaction[]> {
     out.push(...((data ?? []) as LoadedTransaction[]).map((t) => ({ ...t, amount: Number(t.amount), pending: t.pending === true })));
     if (!data || data.length < PAGE) break;
   }
-  return dropStalePending(out);
+  return out;
 }
 
 type Flow = { income: number; burn: number };
@@ -280,40 +281,33 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
   const today = new Date();
   const start12 = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 11, 1));
   const since12 = isoDay(start12);
+  const since18 = isoDay(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 17, 1)));
 
   let accounts: Account[];
   let transactions: Transaction[];
-  const transactionTimes = new Map<string, string>();
+  let radarRows: LoadedTransaction[];
   let bofaSync: string | null = null;
-  let merrillUpdate: string | null = null;
   let statementIds = new Set<string>();
   const likePollingVendors = new Map<string, string>();
   let geminiReading: GeminiReading | null = null;
   // Like Polling's own accounts (Gumroad sales, PayPal): shown in its section, not in your totals.
   let businessIds = new Set<string>();
   try {
-    const [accRes, txs] = await Promise.all([
+    const [accRes, loaded] = await Promise.all([
       getServerSupabase().from("accounts")
-        .select("id, name, type, institution, balance, currency, updated_at, external_id, plaid_items(updated_at, cursor), latest_csv:transactions(created_at)")
-        .like("latest_csv.external_id", "csv:%")
-        .order("created_at", { ascending: false, referencedTable: "latest_csv" })
-        .limit(1, { referencedTable: "latest_csv" })
+        .select("id, name, type, institution, balance, currency, updated_at, external_id, plaid_items(updated_at, cursor)")
         .order("balance", { ascending: false }),
-      loadTransactions(since12),
+      loadTransactions(since18),
     ]);
     if (accRes.error) throw new Error(accRes.error.message);
     const accountRows = (accRes.data ?? []) as unknown as Array<Account & {
       plaid_items: { updated_at: string; cursor: string | null } | null;
-      latest_csv: { created_at: string }[];
     }>;
-    accounts = accountRows.map(({ plaid_items: item, latest_csv: imports, ...a }) => {
+    accounts = accountRows.map(({ plaid_items: item, ...a }) => {
       const institution = a.institution ?? "";
       const syncedAt = item?.cursor ? item.updated_at : null;
       if (/bank of america|\bbofa\b/i.test(institution) && syncedAt && (!bofaSync || Date.parse(syncedAt) < Date.parse(bofaSync))) {
         bofaSync = syncedAt;
-      }
-      if (/merrill/i.test(institution)) {
-        merrillUpdate = latestMerrillUpdate(merrillUpdate, a.updated_at, syncedAt, imports?.[0]?.created_at);
       }
       return { ...a, balance: Number(a.balance) };
     });
@@ -322,14 +316,14 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
     if (reading) geminiReading = { eur: reading.balance, at: reading.updated_at };
     accounts = accounts.filter((a) => a.external_id !== GEMINI_READING_EXTERNAL_ID);
     businessIds = new Set(accounts.filter((a) => /paypal|gumroad/i.test(`${a.institution ?? ""} ${a.name}`)).map((a) => a.id));
+    radarRows = loaded;
+    const txs = dropStalePending(loaded.filter((t) => t.date >= since12));
     // In-person purchases abroad become Vacation, unless you picked a category for that transaction yourself.
     const rawInternal = internalTransferIds(txs);
     const vacation = vacationIds(txs, rawInternal);
     // Totals copied from a brokerage statement for the period before the CSV history (external_id "stmt:...").
     statementIds = new Set(txs.filter((t) => t.external_id?.startsWith("stmt:")).map((t) => t.id));
     transactions = txs.map((lt) => {
-      const at = [lt.authorized_at, lt.posted_at].find((value) => value?.slice(0, 10) === lt.date);
-      if (at) transactionTimes.set(lt.id, at);
       const t: Transaction = { id: lt.id, account_id: lt.account_id, date: lt.date, payee: lt.payee, amount: lt.amount, category: lt.category, type: lt.type, pending: lt.pending };
       const vendor = likePollingVendor(lt.payee, lt.descriptor);
       if (vendor) likePollingVendors.set(t.id, vendor);
@@ -490,7 +484,7 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
 
   const lastUpdated = accounts.reduce<string | null>((max, a) => (!max || a.updated_at > max ? a.updated_at : max), null);
 
-  const [geminiCredit, insights] = await Promise.all([
+  const [geminiCredit, insights, reviews] = await Promise.all([
     loadGeminiCredit(
       transactions
         .filter((t) => t.amount < 0 && likePollingVendors.get(t.id)?.startsWith("Google Cloud"))
@@ -498,6 +492,7 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
       geminiReading,
     ),
     loadCompanyInsights(today, selectedMonth),
+    loadFraudReviews(),
   ]);
 
   const visitorsByMonth = new Map<string, number>(
@@ -514,36 +509,39 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
 
   const moneyToSpend = checking - cardOwed - estimatedTaxes;
   const historyStarts = new Map<string, string>();
-  for (const t of transactions) {
-    if (!t.account_id || t.pending || t.date > todayIso || statementIds.has(t.id)) continue;
-    const oldest = historyStarts.get(t.account_id);
-    if (!oldest || t.date < oldest) historyStarts.set(t.account_id, t.date);
+  const accountNames = new Map(accounts.map((a) => [a.id, a.name]));
+  const replacedPending = new Set(radarRows.filter((t) => !t.pending && t.pending_id).map((t) => t.pending_id));
+  const radarTransactions: FlagTransaction[] = [];
+  for (const t of radarRows) {
+    if (!t.account_id || t.date > todayIso || t.external_id?.startsWith("stmt:")) continue;
+    const credit = creditIds.has(t.account_id);
+    const cardChannel = t.channel === "in store" || t.channel === "online";
+    const debit = !businessIds.has(t.account_id) && accountType.get(t.account_id) === "cash" && cardChannel;
+    if (!credit && !debit) continue;
+    if (!t.pending) {
+      const oldest = historyStarts.get(t.account_id);
+      if (!oldest || t.date < oldest) historyStarts.set(t.account_id, t.date);
+    }
+    if (t.amount >= 0 || (t.pending && t.external_id && replacedPending.has(t.external_id)) ||
+      t.category === "Transfer" || t.category === "Own accounts") continue;
+    radarTransactions.push({
+      id: t.id, accountId: t.account_id, accountName: accountNames.get(t.account_id), date: t.date,
+      at: [t.authorized_at, t.posted_at].find((value) => value?.slice(0, 10) === t.date),
+      payee: t.payee, vendor: likePollingVendor(t.payee, t.descriptor) ?? undefined,
+      spend: -t.amount, pending: t.pending, reviewKey: fraudReviewKey(t),
+    });
   }
   const cfoFlags = evaluateCfoFlags({
     now: today,
     selectedMonth,
     historyStarts,
-    transactions: transactions.flatMap((t) => {
-      const flow = flows.get(t.id);
-      if (!flow || t.category === "Transfer" || statementIds.has(t.id)) return [];
-      const vendor = likePollingVendors.get(t.id);
-      const business = t.category === LIKE_POLLING_CATEGORY;
-      const spend = business ? -t.amount : flow.burn;
-      if (!spend) return [];
-      return [{
-        id: t.id, accountId: t.account_id, date: t.date, at: transactionTimes.get(t.id), payee: t.payee, vendor,
-        scope: business ? "business" : "personal",
-        bucket: business ? vendor ?? t.payee ?? "Other" : t.category || "Uncategorized",
-        spend, pending: t.pending,
-      }];
-    }),
+    transactions: radarTransactions,
     canceled: CANCELED,
-    moneyToSpend: accounts.some((a) => a.type === "cash" && !businessIds.has(a.id)) ? moneyToSpend : null,
-    cardOwed: creditIds.size ? cardOwed : null,
+    cardsAvailable: creditIds.size > 0 || radarTransactions.length > 0,
+    reviews,
     geminiEur: geminiCredit.leftEur,
     geminiOut: geminiCredit.outOfCredit,
     bofaSync,
-    merrillUpdate,
   });
 
   return {
