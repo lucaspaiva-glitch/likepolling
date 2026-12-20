@@ -65,7 +65,7 @@ const cents = (value: number) => Math.round(value * 100);
 const processorPrefix = /^(?:sq|square|tst|toast|paypal|sumup)\s*\*\s*/i;
 const trailingCity = /\s+(?:lisboa|lisbon|cascais|porto)$/i;
 const orderSuffix = /\s+#?(?=[a-z0-9]{7,}$)(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d[a-z0-9]*[a-z])[a-z0-9]+$/i;
-const cognitionAlias = /^(?:devin(?: \(cognition\))?|(?:cogn )?cognition(?:\.ai)?(?: labs(?: devin| cognition\.ai)?| top-up)?)$/i;
+const cognitionAlias = /^(?:devin(?: ai| \(cognition\))?|(?:cogn )?cognition(?:\.ai)?(?: labs)?(?: devin(?: ai)?| cognition\.ai| top-up)?)$/i;
 
 function merchantIdentity(t: FlagTransaction) {
   const payee = (t.payee ?? "").trim().replace(/\s+/g, " ").replace(processorPrefix, "");

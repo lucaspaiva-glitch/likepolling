@@ -165,6 +165,18 @@ test("a Devin-named shop is still an unknown merchant and can raise a $1 card-te
   assert.equal(flags[0].charges[0].reasons[0].probe, true);
 });
 
+test("Devin AI and Cognition Devin share history and rapid-repeat checks with Devin", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("baseline", "2026-11-20", 40, { payee: "Devin" }),
+    row("devin-ai", "2026-12-05", 40, { payee: "Devin AI" }),
+    row("cognition-devin", "2026-12-06", 40, { payee: "Cognition Devin" }),
+  ] }));
+  assert.deepEqual(byReason(flags, "new"), []);
+  assert.deepEqual(byReason(flags, "repeat"), ["cognition-devin", "devin-ai"]);
+  assert.ok(flags.every((flag) => flag.merchant === "Devin (Cognition)"));
+});
+
 test("December sample leaves four alerts: a grouped Venice burst, canceled Poke, a probe and a large unknown", async () => {
   const { evaluateCfoFlags } = await load();
   const { CANCELED } = await import("../lib/like-polling.ts");
