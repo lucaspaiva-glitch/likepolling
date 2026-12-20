@@ -203,7 +203,7 @@ test('a hidden YouTube pause neither mutes nor removes the preview', () => {
   }
 });
 
-function multiTrackRig(mouse) {
+function multiTrackRig(mouse, horizontal = false) {
   function makeNode(tag = 'div') {
     const attrs = new Map(), classes = new Set(), listeners = new Map(), children = [];
     const el = {
@@ -247,14 +247,21 @@ function multiTrackRig(mouse) {
     return el;
   }
 
-  const commands = [], timers = [], frames = [], iframes = [];
+  const commands = [], timers = new Map(), frames = [], iframes = [];
+  let timerId = 0, intersection;
   const winEvents = new Map(), docEvents = new Map();
   const body = makeNode('body');
   const head = makeNode('head');
   const section = makeNode('section');
   section.tagName = 'SECTION';
+  const row = makeNode();
+  row.scrollWidth = 960;
+  row.clientWidth = 320;
+  row.scrollLeft = 0;
+  row.getBoundingClientRect = () => ({ left: 35, right: 355, top: 100, bottom: 650, width: 320, height: 550 });
+  row.scrollBy = ({ left }) => { row.scrollLeft += left; };
 
-  function makeTrack(id, title, inViewport = true) {
+  function makeTrack(id, title, rank, inViewport = true) {
     const card = makeNode('a');
     const titleEl = makeNode('span');
     titleEl.className = 'ymu-ctt';
@@ -262,12 +269,20 @@ function multiTrackRig(mouse) {
     const thumb = makeNode('span');
     thumb.className = 'ymu-cth';
     thumb.parentElement = card;
-    const img = { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, after(...nodes) { nodes.forEach((n) => { thumb.children.push(n); n.parentNode = thumb; }); } };
+    const img = { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, after(...nodes) {
+      for (const n of nodes) {
+        if (n.parentNode) n.parentNode.children.splice(n.parentNode.children.indexOf(n), 1);
+        thumb.children.push(n);
+        n.parentNode = thumb;
+      }
+    } };
     card.querySelector = (sel) => sel.includes('ymu-ctt') ? titleEl : null;
-    thumb.closest = (sel) => sel === 'section' ? section : sel.includes('a') ? card : null;
-    thumb.getBoundingClientRect = () => inViewport
-      ? { left: 10, top: 100, right: 310, bottom: 300, width: 300, height: 200 }
-      : { left: 10, top: -400, right: 310, bottom: -200, width: 300, height: 200 };
+    thumb.closest = (sel) => sel === 'section' ? section : sel.startsWith('a,') ? card : horizontal ? row : null;
+    thumb.getBoundingClientRect = () => {
+      const left = horizontal ? 35 + (rank - 1) * 320 - row.scrollLeft : 10;
+      const top = inViewport ? 100 : -400;
+      return { left, top, right: left + 300, bottom: top + 200, width: 300, height: 200 };
+    };
     thumb.setInView = (v) => { inViewport = v; };
     thumb.querySelector = (sel) => {
       if (sel === 'img') return img;
@@ -284,11 +299,12 @@ function multiTrackRig(mouse) {
   }
 
   const tracks = [
-    makeTrack('track000001', 'First Song Title'),
-    makeTrack('track000002', 'Second Song Title'),
-    makeTrack('track000003', 'Third Song Title'),
+    makeTrack('track000001', 'First Song Title', 1),
+    makeTrack('track000002', 'Second Song Title', 2),
+    makeTrack('track000003', 'Third Song Title', 3),
   ];
   section.querySelectorAll = () => tracks;
+  row.querySelectorAll = () => tracks;
 
   let npNode = null;
   let holdNode = null;
@@ -358,6 +374,7 @@ function multiTrackRig(mouse) {
   };
 
   class IntersectionObserver {
+    constructor(callback) { intersection = callback; }
     observe() {}
     disconnect() {}
   }
@@ -373,8 +390,8 @@ function multiTrackRig(mouse) {
     matchMedia: (q) => ({ matches: mouse && q.includes('hover: hover') }),
     addEventListener: (e, fn) => winEvents.set(e, fn),
     removeEventListener: (e) => winEvents.delete(e),
-    setTimeout: (fn) => (timers.push(fn), timers.length),
-    clearTimeout() {},
+    setTimeout: (fn) => (timers.set(++timerId, fn), timerId),
+    clearTimeout: (id) => timers.delete(id),
     setInterval() { return 1; },
     clearInterval() {},
     requestAnimationFrame: (fn) => (frames.push(fn), frames.length),
@@ -388,12 +405,21 @@ function multiTrackRig(mouse) {
   });
 
   return {
-    window, document, body, section, tracks, iframes, commands,
+    window, document, body, section, row, tracks, iframes, commands,
     get np() { return npNode; },
     get hold() { return holdNode; },
+    get spanCount() { return spanCount; },
     notify, clickBar,
     hover(target) { docEvents.get('mouseover')?.({ target: { closest: () => target } }); },
-    scroll() { winEvents.get('scroll')?.(); while (frames.length) frames.shift()(); },
+    scroll(target = document) { winEvents.get('scroll')?.({ target }); this.paint(); },
+    see(tracksInView) {
+      intersection(tracks.map((target) => ({ target, isIntersecting: tracksInView.includes(target) })));
+      this.paint();
+    },
+    paint() { while (frames.length) frames.shift()(); },
+    tick() {
+      for (const [id, fn] of [...timers]) if (timers.delete(id)) fn();
+    },
   };
 }
 
@@ -467,6 +493,100 @@ test('touch mini player keeps single visible iframe across scroll and auto-advan
   rig.clickBar(rig.np._parts.sndBtn);
   assert.equal(rig.np.classList.contains('on'), false);
   assert.equal(rig.body.classList.contains('lp-np-pad'), false);
+});
+
+test('touch muted previews reuse the player for horizontal and vertical handoffs', () => {
+  for (const horizontal of [true, false]) {
+    const rig = multiTrackRig(false, horizontal);
+    rig.see([rig.tracks[0]]);
+    rig.tick();
+    const [iframe] = rig.iframes;
+    rig.notify(iframe, { playerState: 1, muted: true });
+
+    if (horizontal) rig.row.scrollLeft = 320;
+    else rig.tracks[0].setInView(false);
+    rig.see([]);
+    assert.equal(rig.hold.isConnected, true, 'keep the player across an empty observer update during snap');
+    rig.see([rig.tracks[1]]);
+    assert.equal(rig.commands.some((c) => c.func === 'loadVideoById'), false, 'wait for scrolling to settle');
+    rig.tick();
+    assert.equal(rig.iframes.length, 1);
+    assert.equal(iframe.isConnected, true);
+    assert.deepEqual(rig.commands.find((c) => c.func === 'loadVideoById')?.args[0], 'track000002');
+    assert.equal(rig.np, null, 'muted preview does not show the mini player');
+    assert.equal(rig.hold.classList.contains('loading'), true);
+    rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000001' } });
+    assert.equal(rig.hold.classList.contains('loading'), true, 'do not show the previous video under the new rank');
+    rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: true });
+    assert.equal(rig.hold.classList.contains('loading'), false);
+
+    rig.see([]);
+    rig.tick();
+    assert.equal(rig.hold.isConnected, false);
+  }
+});
+
+test('a touch swipe stays muted and resumes the next preview after sound was refused', () => {
+  const rig = multiTrackRig(false, true);
+  rig.window.lpPlaySection(rig.section);
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, muted: true });
+  rig.notify(iframe, { playerState: 2, muted: true });
+  assert.deepEqual(rig.commands.slice(-2).map((c) => c.func), ['mute', 'playVideo']);
+  rig.notify(iframe, { playerState: 1, muted: true });
+  assert.equal(rig.np.classList.contains('on'), false);
+  rig.commands.length = 0;
+
+  rig.row.scrollLeft = 320;
+  rig.see([rig.tracks[1]]);
+  rig.tick();
+  assert.equal(rig.commands[0]?.args[0], 'track000002');
+  assert.equal(rig.hold.classList.contains('loading'), true);
+  rig.notify(iframe, { playerState: 2, muted: true });
+  rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: true });
+  assert.deepEqual(rig.commands.map((c) => c.func), ['loadVideoById', 'mute', 'playVideo']);
+  assert.equal(rig.hold.classList.contains('loading'), false);
+  assert.equal(rig.np.classList.contains('on'), false);
+  assert.equal(rig.hold.firstChild, iframe);
+});
+
+test('touch Next, Previous and autoplay bring the playing rank into view without a vertical scroll changing it', () => {
+  const rig = multiTrackRig(false, true);
+  rig.window.lpPlaySection(rig.section);
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, muted: false });
+  rig.clickBar(rig.np._parts.nextBtn);
+  assert.equal(rig.row.scrollLeft, 310, 'center rank 02');
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  rig.scroll();
+  rig.notify(iframe, { playerState: 0 });
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title', 'ignore end of previous track during handoff');
+  rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: false });
+  rig.notify(iframe, { playerState: 0 });
+  assert.equal(rig.row.scrollLeft, 630, 'center rank 03 after autoplay');
+  rig.clickBar(rig.np._parts.prevBtn);
+  assert.equal(rig.row.scrollLeft, 310, 're-center rank 02 on Previous');
+  assert.equal(rig.iframes.length, 1);
+
+  rig.row.scrollLeft = 0;
+  rig.scroll();
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  rig.scroll(rig.row);
+  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title', 'a horizontal swipe does switch playback');
+});
+
+test('the fixed touch preview follows scroll without remeasuring the same card on each frame', () => {
+  const rig = multiTrackRig(false, true);
+  rig.window.lpPlaySection(rig.section);
+  const probes = rig.spanCount;
+  rig.row.scrollLeft = 30;
+  rig.scroll();
+  assert.equal(rig.hold.style.left, '5px');
+  assert.equal(rig.spanCount, probes);
+
+  rig.clickBar(rig.np._parts.nextBtn);
+  assert.equal(rig.hold.style.left, '45px');
+  assert.equal(rig.spanCount, probes + 1);
 });
 
 test('Music Index widget renders a localized Play button wired to lpPlaySection', () => {

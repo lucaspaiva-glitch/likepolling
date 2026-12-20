@@ -68,6 +68,7 @@
 .lp-prev.on { opacity: 1; }
 .lp-hold { position: fixed; z-index: 1; overflow: hidden; pointer-events: none; }
 .lp-hold.docked { z-index: 60; border-radius: 5px; }
+.lp-hold.loading { opacity: 0; }
 /* Give YouTube the card's aspect ratio so its captions wrap within the visible player. */
 .lp-prev.cc { left: 0; top: 0; width: 200%; height: 200%; transform: scale(.5); }
 :has(> .lp-pvc .lp-cc[aria-pressed="true"]) > :is(.ytt-cvw, .ymu-cvw, .ysh-cvw) { top: 28px; bottom: auto; }
@@ -134,10 +135,11 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   let box = null, timer = 0, warmed = false, unwatch = null, dog = 0, carried = null;
   let captions = null, paused = false, activeFrame = null, activeSnd = null;
   let trackDur = 0, trackLastT = -1, trackEnded = false;
+  let candidate = null, flipTimer = 0;
   const ROWS = '.ytt-cards, .ymu-cards, .nw-shorts .nw-feed.ysh, .nw-front.nw-ranked .nw-feed-wrap';
   // Touch screens: the preview sits in a single fixed box on document.body so the same iframe
   // moves across cards and into the bottom mini bar without reparenting or losing audio unlock.
-  let hold = null;
+  let hold = null, lastFit = null;
   const idOf = (el) => (el?.querySelector?.('img')?.src.match(/\/vi\/([A-Za-z0-9_-]{11})\//) || [])[1];
   const titleOf = (el) => {
     const card = el?.closest?.('a, li, tr, article') || el?.parentElement;
@@ -152,13 +154,20 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   function fit(el, f) {
     if (!hold || !el?.getBoundingClientRect) return;
     hold.classList.remove('docked');
-    const d = document.createElement('span');
-    d.className = f.className.replace(/\bon\b/, '');
-    el.querySelector('img')?.after(d);
-    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(d) : null;
     const r = el.getBoundingClientRect();
-    if (cs) Object.assign(f.style, { left: cs.left, top: cs.top, width: cs.width, height: cs.height, transform: '' });
-    d.remove();
+    const className = f.className.replace(/\bon\b/, '').trim();
+    const key = `${className}:${r.width}:${r.height}:${innerWidth}:${innerHeight}`;
+    if (lastFit?.el !== el || lastFit.key !== key) {
+      const d = document.createElement('span');
+      d.className = className;
+      el.querySelector('img')?.after(d);
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(d) : null;
+      const style = cs && { left: cs.left, top: cs.top, width: cs.width, height: cs.height, transform: '' };
+      d.remove();
+      const borderRadius = typeof getComputedStyle === 'function' ? getComputedStyle(el).borderRadius : '';
+      lastFit = { el, key, style, borderRadius };
+    }
+    if (lastFit.style) Object.assign(f.style, lastFit.style);
     const row = el.closest?.(ROWS);
     let clipPath = '';
     if (row?.getBoundingClientRect) {
@@ -169,8 +178,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       const cl = Math.max(0, rr.left - r.left);
       if (ct || cr || cb || cl) clipPath = `inset(${ct}px ${cr}px ${cb}px ${cl}px)`;
     }
-    const br = typeof getComputedStyle === 'function' ? getComputedStyle(el).borderRadius : '';
-    Object.assign(hold.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: br, clipPath });
+    Object.assign(hold.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: lastFit.borderRadius, clipPath });
   }
   function positionHold() {
     const f = hold?.firstChild;
@@ -202,11 +210,15 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   }
   function stop() {
     clearTimeout(timer);
+    clearTimeout(flipTimer);
+    flipTimer = 0;
+    candidate = null;
     clearInterval(dog);
     if (unwatch) { unwatch(); unwatch = null; }
     if (captions) { captions.stop(); captions = null; }
     if (box) box.querySelectorAll('.lp-prev, .lp-veil, .lp-pvc').forEach((n) => n.remove());
     if (hold) { hold.remove(); hold = null; }
+    lastFit = null;
     box = null;
     carried = null;
     paused = false;
@@ -384,6 +396,13 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       let shown = false, tried = 0, blocked = false, ps = -1, muted = !startUnmuted, lastAt = Date.now(), kicks = 0;
       trackDur = 0; trackLastT = -1; trackEnded = false;
       const show = () => { shown = true; f.classList.add('on'); veil.classList.add('on'); ctl.classList.add('on'); };
+      const resumeMuted = () => {
+        carried = null;
+        ytSend(f, 'mute');
+        ytSend(f, 'playVideo');
+        paintSound(snd, false);
+        if (!mouse) { syncBar(); positionHold(); }
+      };
       // Desktop: a preview that stops moving (YouTube paused it, often when refusing the sound) is
       // restarted, then restarted muted; if it's still stuck it's removed so no frozen frame stays up.
       if (mouse) dog = setInterval(() => {
@@ -396,6 +415,17 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
         else if (box) stop();
       }, 1000);
       unwatch = ytWatch(f, (info) => {
+        if (f.dataset.pass) {
+          if (info.playerState === 2 && !document.hidden && !paused) {
+            if (loud()) ytSend(f, 'playVideo');
+            else resumeMuted();
+          }
+          if (info.playerState !== 1 || (info.videoData?.video_id && info.videoData.video_id !== f.dataset.pass)) return;
+          delete f.dataset.pass;
+          hold?.classList.remove('loading');
+          if (pref.sound && loud() && (info.muted ?? muted)) applySound(f, snd);
+          caption.refresh();
+        }
         caption.update(info);
         if (typeof info.duration === 'number' && info.duration > 0) trackDur = info.duration;
         // Sound on (desktop and touch): when the video ends the next one in the section plays in ranking order.
@@ -404,7 +434,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
           const nx = stepOf(box, 1);
           if (nx) {
             trackEnded = true;
-            if (!mouse && hold?.firstChild === f) return switchTrack(nx);
+            if (!mouse && hold?.firstChild === f) return switchTrack(nx, true);
             return next(nx);
           }
         }
@@ -416,7 +446,6 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
           paintSound(snd, !muted);
           if (!muted && pref.sound) { syncBar(true); positionHold(); }
         }
-        if (info.playerState === 2 && f.dataset.pass) return ytSend(f, 'playVideo'); // a pause while the next video loads isn't a refusal of sound
         if (!tried && (ps === 1 || info.currentTime > 0)) {
           tried = Date.now();
           caption.toggle(pref.cc);
@@ -425,18 +454,11 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
         if (!document.hidden && !paused && tried && info.playerState === 2 && !blocked && box && np?.classList.contains('on') && mouse) return stop(); // refused sound while out of view
         if (!document.hidden && !paused && tried && info.playerState === 2 && !blocked) {
           blocked = true;
-          ytSend(f, 'mute');
-          ytSend(f, 'playVideo');
-          paintSound(snd, false);
+          resumeMuted();
         }
         if (tried && !shown && ps === 1 && (blocked || muted === false || Date.now() - tried > 900)) show();
         if (info.playerState === 1 && shown && hold?.firstChild === f) {
           f.classList.add('on');
-          if (f.dataset.pass) {
-            if (pref.sound && muted) applySound(f, snd);
-            caption.refresh();
-            delete f.dataset.pass;
-          }
         }
         if (info.playerState === 0 && hold?.firstChild === f && !pref.sound) { ytSend(f, 'seekTo', [0, true]); ytSend(f, 'playVideo'); }
         if (shown && info.currentTime >= CONTROLS_GONE) veil.classList.remove('on');
@@ -468,7 +490,13 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     const i = list.indexOf(el);
     return i >= 0 && list.length > 1 ? list[(i + dir + list.length) % list.length] : null;
   }
-  function switchTrack(nx) {
+  function revealTrack(el) {
+    const row = el.closest?.(ROWS);
+    if (!row || row.scrollWidth <= row.clientWidth) return;
+    const r = el.getBoundingClientRect(), rr = row.getBoundingClientRect();
+    row.scrollBy({ left: r.left + r.width / 2 - rr.left - rr.width / 2, behavior: 'instant' });
+  }
+  function switchTrack(nx, reveal = false, sound = pref.sound && loud()) {
     const f = hold?.firstChild;
     const id = idOf(nx);
     if (!f || !id) return;
@@ -476,19 +504,21 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       box.querySelectorAll('.lp-veil, .lp-pvc').forEach((n) => nx.querySelector('img')?.after(n));
     }
     box = nx;
-    carried = nx;
+    carried = sound ? nx : null;
     paused = false;
     trackDur = 0;
     trackLastT = -1;
     trackEnded = false;
-    f.dataset.pass = '1';
+    if (reveal) revealTrack(nx);
+    f.dataset.pass = id;
+    hold.classList.add('loading');
     ytSend(f, 'loadVideoById', [id]);
-    if (pref.sound) {
+    if (sound) {
       ytSend(f, 'unMute');
       ytSend(f, 'setVolume', [100]);
       paintSound(activeSnd, true);
     }
-    syncBar(true);
+    syncBar();
     positionHold();
   }
   function stepTrack(dir) {
@@ -496,7 +526,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     const nx = stepOf(box, dir);
     if (!nx) return;
     paused = false;
-    if (!mouse && hold?.firstChild) switchTrack(nx);
+    if (!mouse && hold?.firstChild) switchTrack(nx, true);
     else next(nx, true);
   }
   addEventListener('resize', () => {
@@ -515,10 +545,11 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     pref.sound = true;
     paused = false;
     if (!mouse && hold?.firstChild && hold.firstChild.isConnected) {
-      switchTrack(first);
+      switchTrack(first, true, true);
       ytSend(hold.firstChild, 'playVideo');
     } else {
       next(first, true);
+      if (!mouse) revealTrack(first);
     }
     syncBar(true);
     if (!mouse) positionHold();
@@ -605,25 +636,27 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   const known = new WeakSet();
   const scan = () => document.querySelectorAll(SEL).forEach((el) => { if (!known.has(el)) { known.add(el); io.observe(el); } });
   let scanT = 0;
+  let scrolledRow = null;
   new MutationObserver(() => { clearTimeout(scanT); scanT = setTimeout(scan, 200); }).observe(document.body, { childList: true, subtree: true });
   scan();
-  function pick() {
+  function pick(row) {
     if (document.hidden) { if (!loud()) stop(); return; }
     if (loud() && box?.isConnected) {
       // Unmuted playback stays active across vertical scrolling; only horizontal swiping
       // inside the active card's own row switches tracks in place.
       const activeRow = box.closest?.(ROWS);
-      if (activeRow && inView(activeRow)) {
+      if (row && row === activeRow && inView(row)) {
+        const rr = row.getBoundingClientRect();
         const mid = innerHeight / 2;
         let best = null, bestD = Infinity;
-        for (const el of seen) {
-          if (!el.isConnected || el.closest?.(ROWS) !== activeRow) continue;
+        for (const el of row.querySelectorAll(SEL)) {
+          if (!idOf(el)) continue;
           const r = el.getBoundingClientRect();
-          if (r.width < 40 || r.right <= 0 || r.left >= innerWidth || r.bottom <= 0 || r.top >= innerHeight) continue;
-          const d = (r.top > mid ? r.top - mid : r.bottom < mid ? mid - r.bottom : 0) + Math.abs((r.left + r.right - innerWidth) / 2) / 1000;
+          if (r.width < 40 || r.right <= rr.left || r.left >= rr.right || r.bottom <= 0 || r.top >= innerHeight) continue;
+          const d = (r.top > mid ? r.top - mid : r.bottom < mid ? mid - r.bottom : 0) + Math.abs((r.left + r.right - rr.left - rr.right) / 2) / 1000;
           if (d < bestD) { best = el; bestD = d; }
         }
-        if (best && best !== box && hold?.firstChild && idOf(best)) {
+        if (best && best !== box && hold?.firstChild) {
           switchTrack(best);
           return;
         }
@@ -638,18 +671,44 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       if (!el.isConnected) { seen.delete(el); continue; }
       const r = el.getBoundingClientRect();
       if (r.width < 40 || r.right <= 0 || r.left >= innerWidth || r.bottom <= 0 || r.top >= innerHeight) continue;
-      if (el.querySelector('iframe:not(.lp-prev)')) continue; // the section's own player is already showing it
+      if (!idOf(el) || el.querySelector('iframe:not(.lp-prev)')) continue;
       // In a sideways row, the card nearest the middle of the screen across.
       const d = (r.top > mid ? r.top - mid : r.bottom < mid ? mid - r.bottom : 0) + Math.abs((r.left + r.right - innerWidth) / 2) / 1000;
       if (d < bestD) { best = el; bestD = d; }
     }
+    if (flipTimer && best !== candidate) { clearTimeout(flipTimer); flipTimer = 0; candidate = null; }
     if (best === box) { positionHold(); return; }
+    if (hold?.firstChild?.classList.contains('on')) {
+      positionHold();
+      if (!flipTimer) {
+        candidate = best;
+        flipTimer = setTimeout(() => {
+          flipTimer = 0;
+          candidate = null;
+          if (document.hidden || loud()) return;
+          if (best?.isConnected) switchTrack(best);
+          else stop();
+        }, DELAY);
+      }
+      return;
+    }
     stop();
     if (best) start(best); // starts after DELAY, so videos flicked past quickly never load
   }
   let raf = 0;
-  function check() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; pick(); }); }
-  addEventListener('scroll', check, { passive: true, capture: true });
+  function check() {
+    if (!raf) raf = requestAnimationFrame(() => {
+      raf = 0;
+      const row = scrolledRow;
+      scrolledRow = null;
+      pick(row);
+    });
+  }
+  addEventListener('scroll', (e) => {
+    const row = box?.closest?.(ROWS);
+    if (row && e.target === row) scrolledRow = row;
+    check();
+  }, { passive: true, capture: true });
   addEventListener('resize', check, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
