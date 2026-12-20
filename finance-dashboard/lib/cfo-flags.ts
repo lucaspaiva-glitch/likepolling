@@ -5,6 +5,7 @@ export interface FlagTransaction {
   date: string;
   at?: string | null;
   payee: string | null;
+  descriptor?: string | null;
   vendor?: string;
   spend: number;
   pending?: boolean;
@@ -64,6 +65,7 @@ const cents = (value: number) => Math.round(value * 100);
 const processorPrefix = /^(?:sq|square|tst|toast|paypal|sumup)\s*\*\s*/i;
 const trailingCity = /\s+(?:lisboa|lisbon|cascais|porto)$/i;
 const orderSuffix = /\s+#?(?=[a-z0-9]{7,}$)(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d[a-z0-9]*[a-z])[a-z0-9]+$/i;
+const cognitionAlias = /^(?:devin(?: \(cognition\))?|(?:cogn )?cognition(?:\.ai)?(?: labs(?: devin| cognition\.ai)?| top-up)?)$/i;
 
 function merchantIdentity(t: FlagTransaction) {
   const payee = (t.payee ?? "").trim().replace(/\s+/g, " ").replace(processorPrefix, "");
@@ -71,7 +73,7 @@ function merchantIdentity(t: FlagTransaction) {
   const withoutOrder = withoutCity.replace(orderSuffix, "");
   const name = withoutOrder !== withoutCity ? withoutOrder : payee;
   const key = name.toLowerCase();
-  if (t.vendor === DEVIN_VENDOR || /^(?:devin|(?:cogn )?cognition(?:\.ai)?(?: labs(?: devin| cognition\.ai)?)?)$/.test(key)) {
+  if (cognitionAlias.test(name || (t.descriptor ?? "").trim().replace(/\s+/g, " "))) {
     return { key: DEVIN_VENDOR, name: DEVIN_VENDOR };
   }
   return { key, name: name || t.vendor || "Unknown merchant" };

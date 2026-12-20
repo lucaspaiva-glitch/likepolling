@@ -57,7 +57,7 @@ test("Devin and Cognition share the identical same-day pair exemption, not a tri
   const { evaluateCfoFlags } = await load();
   const { likePollingVendor } = await import("../lib/like-polling.ts");
   const devin = (id, payee, date = "2026-12-05", descriptor = null, amount = 200) =>
-    row(id, date, amount, { payee, vendor: likePollingVendor(payee, descriptor) });
+    row(id, date, amount, { payee, descriptor, vendor: likePollingVendor(payee, descriptor) });
   const first = devin("a", "Devin");
   const second = devin("b", "Cognition");
   const third = devin("c", null, "2026-12-05", "Cognition top-up");
@@ -147,6 +147,22 @@ test("random order suffixes, processor prefixes and Cognition aliases share merc
     row("new-city", "2026-12-17", 52, { payee: "Market Cascais" }),
   ];
   assert.deepEqual(byReason(evaluateCfoFlags(input({ transactions })).flags, "new"), ["new-city"]);
+});
+
+test("a Devin-named shop is still an unknown merchant and can raise a $1 card-test flag", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { likePollingVendor } = await import("../lib/like-polling.ts");
+  const payee = "Devin's Fish & Chips";
+  const vendor = likePollingVendor(payee, null);
+  assert.equal(vendor, likePollingVendor("Cognition Labs Devin", null));
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("baseline", "2026-11-20", 200, { payee: "Cognition Labs Devin", vendor }),
+    row("shop-probe", "2026-12-05", 1, { payee, vendor, pending: true }),
+  ] }));
+  assert.deepEqual(byReason(flags, "new"), ["shop-probe"]);
+  assert.equal(flags[0].merchant, payee);
+  assert.equal(flags[0].severity, "high");
+  assert.equal(flags[0].charges[0].reasons[0].probe, true);
 });
 
 test("December sample leaves four alerts: a grouped Venice burst, canceled Poke, a probe and a large unknown", async () => {
