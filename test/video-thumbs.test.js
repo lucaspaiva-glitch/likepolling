@@ -526,6 +526,30 @@ test('touch muted previews reuse the player for horizontal and vertical handoffs
   }
 });
 
+test('a touch swipe stays muted and resumes the next preview after sound was refused', () => {
+  const rig = multiTrackRig(false, true);
+  rig.window.lpPlaySection(rig.section);
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, muted: true });
+  rig.notify(iframe, { playerState: 2, muted: true });
+  assert.deepEqual(rig.commands.slice(-2).map((c) => c.func), ['mute', 'playVideo']);
+  rig.notify(iframe, { playerState: 1, muted: true });
+  assert.equal(rig.np.classList.contains('on'), false);
+  rig.commands.length = 0;
+
+  rig.row.scrollLeft = 320;
+  rig.see([rig.tracks[1]]);
+  rig.tick();
+  assert.equal(rig.commands[0]?.args[0], 'track000002');
+  assert.equal(rig.hold.classList.contains('loading'), true);
+  rig.notify(iframe, { playerState: 2, muted: true });
+  rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: true });
+  assert.deepEqual(rig.commands.map((c) => c.func), ['loadVideoById', 'mute', 'playVideo']);
+  assert.equal(rig.hold.classList.contains('loading'), false);
+  assert.equal(rig.np.classList.contains('on'), false);
+  assert.equal(rig.hold.firstChild, iframe);
+});
+
 test('touch Next, Previous and autoplay bring the playing rank into view without a vertical scroll changing it', () => {
   const rig = multiTrackRig(false, true);
   rig.window.lpPlaySection(rig.section);

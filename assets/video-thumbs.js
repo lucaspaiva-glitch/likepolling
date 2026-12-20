@@ -396,6 +396,13 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       let shown = false, tried = 0, blocked = false, ps = -1, muted = !startUnmuted, lastAt = Date.now(), kicks = 0;
       trackDur = 0; trackLastT = -1; trackEnded = false;
       const show = () => { shown = true; f.classList.add('on'); veil.classList.add('on'); ctl.classList.add('on'); };
+      const resumeMuted = () => {
+        carried = null;
+        ytSend(f, 'mute');
+        ytSend(f, 'playVideo');
+        paintSound(snd, false);
+        if (!mouse) { syncBar(); positionHold(); }
+      };
       // Desktop: a preview that stops moving (YouTube paused it, often when refusing the sound) is
       // restarted, then restarted muted; if it's still stuck it's removed so no frozen frame stays up.
       if (mouse) dog = setInterval(() => {
@@ -409,11 +416,14 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       }, 1000);
       unwatch = ytWatch(f, (info) => {
         if (f.dataset.pass) {
-          if (info.playerState === 2 && !document.hidden && !paused) ytSend(f, 'playVideo');
+          if (info.playerState === 2 && !document.hidden && !paused) {
+            if (loud()) ytSend(f, 'playVideo');
+            else resumeMuted();
+          }
           if (info.playerState !== 1 || (info.videoData?.video_id && info.videoData.video_id !== f.dataset.pass)) return;
           delete f.dataset.pass;
           hold?.classList.remove('loading');
-          if (pref.sound && (info.muted ?? muted)) applySound(f, snd);
+          if (pref.sound && loud() && (info.muted ?? muted)) applySound(f, snd);
           caption.refresh();
         }
         caption.update(info);
@@ -444,9 +454,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
         if (!document.hidden && !paused && tried && info.playerState === 2 && !blocked && box && np?.classList.contains('on') && mouse) return stop(); // refused sound while out of view
         if (!document.hidden && !paused && tried && info.playerState === 2 && !blocked) {
           blocked = true;
-          ytSend(f, 'mute');
-          ytSend(f, 'playVideo');
-          paintSound(snd, false);
+          resumeMuted();
         }
         if (tried && !shown && ps === 1 && (blocked || muted === false || Date.now() - tried > 900)) show();
         if (info.playerState === 1 && shown && hold?.firstChild === f) {
@@ -488,7 +496,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     const r = el.getBoundingClientRect(), rr = row.getBoundingClientRect();
     row.scrollBy({ left: r.left + r.width / 2 - rr.left - rr.width / 2, behavior: 'instant' });
   }
-  function switchTrack(nx, reveal = false) {
+  function switchTrack(nx, reveal = false, sound = pref.sound && loud()) {
     const f = hold?.firstChild;
     const id = idOf(nx);
     if (!f || !id) return;
@@ -496,7 +504,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       box.querySelectorAll('.lp-veil, .lp-pvc').forEach((n) => nx.querySelector('img')?.after(n));
     }
     box = nx;
-    carried = nx;
+    carried = sound ? nx : null;
     paused = false;
     trackDur = 0;
     trackLastT = -1;
@@ -505,7 +513,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     f.dataset.pass = id;
     hold.classList.add('loading');
     ytSend(f, 'loadVideoById', [id]);
-    if (pref.sound) {
+    if (sound) {
       ytSend(f, 'unMute');
       ytSend(f, 'setVolume', [100]);
       paintSound(activeSnd, true);
@@ -537,7 +545,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     pref.sound = true;
     paused = false;
     if (!mouse && hold?.firstChild && hold.firstChild.isConnected) {
-      switchTrack(first, true);
+      switchTrack(first, true, true);
       ytSend(hold.firstChild, 'playVideo');
     } else {
       next(first, true);
