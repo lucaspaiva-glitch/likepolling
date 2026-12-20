@@ -269,7 +269,7 @@ function multiTrackRig(mouse, horizontal = false) {
     const thumb = makeNode('span');
     thumb.className = 'ymu-cth';
     thumb.parentElement = card;
-    const img = { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, after(...nodes) {
+    const img = { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, loading: 'lazy', after(...nodes) {
       for (const n of nodes) {
         if (n.parentNode) n.parentNode.children.splice(n.parentNode.children.indexOf(n), 1);
         thumb.children.push(n);
@@ -411,6 +411,7 @@ function multiTrackRig(mouse, horizontal = false) {
     get spanCount() { return spanCount; },
     notify, clickBar,
     hover(target) { docEvents.get('mouseover')?.({ target: { closest: () => target } }); },
+    touch(target) { winEvents.get('touchstart')?.({ target }); },
     scroll(target = document) { winEvents.get('scroll')?.({ target }); this.paint(); },
     see(tracksInView) {
       intersection(tracks.map((target) => ({ target, isIntersecting: tracksInView.includes(target) })));
@@ -475,7 +476,7 @@ test('touch mini player keeps single visible iframe across scroll and auto-advan
 
   // Song #1 finishes while unmuted: auto-advances to track #2 via loadVideoById on the SAME iframe.
   rig.commands.length = 0;
-  rig.notify(firstIframe, { playerState: 1, muted: false });
+  rig.notify(firstIframe, { playerState: 1, muted: false, currentTime: .3 });
   rig.notify(firstIframe, { playerState: 0 });
   assert.equal(rig.iframes.length, 1, 'must reuse single iframe without recreating');
   assert.equal(firstIframe.isConnected, true);
@@ -501,7 +502,7 @@ test('touch muted previews reuse the player for horizontal and vertical handoffs
     rig.see([rig.tracks[0]]);
     rig.tick();
     const [iframe] = rig.iframes;
-    rig.notify(iframe, { playerState: 1, muted: true });
+    rig.notify(iframe, { playerState: 1, muted: true, currentTime: .3 });
 
     if (horizontal) rig.row.scrollLeft = 320;
     else rig.tracks[0].setInView(false);
@@ -517,13 +518,52 @@ test('touch muted previews reuse the player for horizontal and vertical handoffs
     assert.equal(rig.hold.classList.contains('loading'), true);
     rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000001' } });
     assert.equal(rig.hold.classList.contains('loading'), true, 'do not show the previous video under the new rank');
-    rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: true });
+    rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: true, currentTime: 0 });
+    assert.equal(rig.hold.classList.contains('loading'), true, 'starting at zero keeps the destination thumbnail visible');
+    rig.notify(iframe, { currentTime: .3 });
     assert.equal(rig.hold.classList.contains('loading'), false);
 
     rig.see([]);
     rig.tick();
     assert.equal(rig.hold.isConnected, false);
   }
+});
+
+test('a touch swipe before YouTube is ready starts the destination preview', () => {
+  const rig = multiTrackRig(false, true);
+  rig.see([rig.tracks[0]]);
+  rig.tick();
+  const [initial] = rig.iframes;
+  const initialHold = rig.hold;
+  rig.row.scrollLeft = 320;
+  rig.see([rig.tracks[1]]);
+  rig.tick();
+
+  assert.equal(initialHold.isConnected, false);
+  const destination = rig.hold.firstChild;
+  assert.notEqual(destination, initial);
+  assert.match(destination.src, /\/track000002\?/);
+  assert.equal(rig.commands.some((c) => c.func === 'loadVideoById'), false);
+  rig.notify(destination, { playerState: 1, currentTime: .3, muted: true });
+  assert.equal(destination.classList.contains('on'), true);
+});
+
+test('Music Play retains an unmute update before the destination preview starts', () => {
+  const rig = multiTrackRig(false, true);
+  rig.see([rig.tracks[0]]);
+  rig.tick();
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, currentTime: .3, muted: true });
+  rig.row.scrollLeft = 320;
+  rig.window.lpPlaySection(rig.section);
+  assert.equal(rig.hold.firstChild, iframe);
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  rig.notify(iframe, { playerState: 1, currentTime: 0, muted: false, videoData: { video_id: 'track000002' } });
+  assert.equal(rig.hold.classList.contains('loading'), true);
+  rig.notify(iframe, { currentTime: .3 });
+  rig.notify(iframe, { playerState: 0 });
+  assert.equal(rig.np._parts.titleEl.textContent, 'Third Song Title');
+  assert.ok(rig.commands.some((c) => c.iframe === iframe && c.func === 'loadVideoById' && c.args[0] === 'track000003'));
 });
 
 test('a touch swipe stays muted and resumes the next preview after sound was refused', () => {
@@ -543,7 +583,7 @@ test('a touch swipe stays muted and resumes the next preview after sound was ref
   assert.equal(rig.commands[0]?.args[0], 'track000002');
   assert.equal(rig.hold.classList.contains('loading'), true);
   rig.notify(iframe, { playerState: 2, muted: true });
-  rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: true });
+  rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: true, currentTime: .3 });
   assert.deepEqual(rig.commands.map((c) => c.func), ['loadVideoById', 'mute', 'playVideo']);
   assert.equal(rig.hold.classList.contains('loading'), false);
   assert.equal(rig.np.classList.contains('on'), false);
@@ -554,14 +594,14 @@ test('touch Next, Previous and autoplay bring the playing rank into view without
   const rig = multiTrackRig(false, true);
   rig.window.lpPlaySection(rig.section);
   const [iframe] = rig.iframes;
-  rig.notify(iframe, { playerState: 1, muted: false });
+  rig.notify(iframe, { playerState: 1, muted: false, currentTime: .3 });
   rig.clickBar(rig.np._parts.nextBtn);
   assert.equal(rig.row.scrollLeft, 310, 'center rank 02');
   assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
   rig.scroll();
   rig.notify(iframe, { playerState: 0 });
   assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title', 'ignore end of previous track during handoff');
-  rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: false });
+  rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: false, currentTime: .3 });
   rig.notify(iframe, { playerState: 0 });
   assert.equal(rig.row.scrollLeft, 630, 'center rank 03 after autoplay');
   rig.clickBar(rig.np._parts.prevBtn);
@@ -572,12 +612,47 @@ test('touch Next, Previous and autoplay bring the playing rank into view without
   rig.scroll();
   assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
   rig.scroll(rig.row);
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title', 'ignore scroll events from a programmatic reveal');
+  rig.touch(rig.tracks[1]);
+  rig.scroll(rig.row);
   assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title', 'a horizontal swipe does switch playback');
+});
+
+test('touch Play uses the centered card after returning to the Music tab', () => {
+  const rig = multiTrackRig(false, true);
+  assert.equal(rig.window.lpPlaySection({ tagName: 'SECTION', querySelectorAll: () => [] }), false);
+  rig.row.scrollLeft = 640;
+  assert.equal(rig.window.lpPlaySection(rig.section), true);
+  assert.equal(rig.row.scrollLeft, 630);
+  assert.equal(rig.np._parts.titleEl.textContent, 'Third Song Title');
+  assert.match(rig.iframes[0].src, /\/track000003\?/);
+  assert.equal(rig.tracks[1].querySelector('img').loading, 'eager', 'prepare the preceding destination');
+  assert.equal(rig.tracks[0].querySelector('img').loading, 'eager', 'prepare the wrapped destination');
+});
+
+test('touch Play keeps the thumbnail visible until the player clock advances', () => {
+  const rig = multiTrackRig(false, true);
+  rig.window.lpPlaySection(rig.section);
+  const [iframe] = rig.iframes;
+  assert.equal(iframe.classList.contains('on'), false);
+  rig.tracks[0].setInView(false);
+  rig.scroll();
+  assert.equal(rig.hold.classList.contains('docked'), true);
+  assert.equal(iframe.classList.contains('on'), false, 'docking does not reveal an unstarted player');
+  rig.notify(iframe, { playerState: 1, currentTime: 0, muted: false });
+  assert.equal(iframe.classList.contains('on'), false);
+  rig.notify(iframe, { playerState: 3, currentTime: .3 });
+  assert.equal(iframe.classList.contains('on'), false, 'buffering is not playback');
+  rig.notify(iframe, { playerState: 1 });
+  assert.equal(iframe.classList.contains('on'), false);
+  rig.notify(iframe, { currentTime: .5 });
+  assert.equal(iframe.classList.contains('on'), true);
 });
 
 test('the fixed touch preview follows scroll without remeasuring the same card on each frame', () => {
   const rig = multiTrackRig(false, true);
   rig.window.lpPlaySection(rig.section);
+  rig.notify(rig.iframes[0], { playerState: 1, muted: false, currentTime: .3 });
   const probes = rig.spanCount;
   rig.row.scrollLeft = 30;
   rig.scroll();
