@@ -138,6 +138,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   let trackDur = 0, trackLastT = -1, trackEnded = false;
   let candidate = null, flipTimer = 0;
   const revealedRows = new WeakSet();
+  const readyFrames = new WeakSet();
   const ROWS = '.ytt-cards, .ymu-cards, .nw-shorts .nw-feed.ysh, .nw-front.nw-ranked .nw-feed-wrap';
   // Touch screens: the preview sits in a single fixed box on document.body so the same iframe
   // moves across cards and into the bottom mini bar without reparenting or losing audio unlock.
@@ -357,7 +358,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       },
     };
   }
-  function start(el, wait = DELAY, immediate = false) {
+  function start(el, wait = DELAY, immediate = false, startUnmuted = immediate && pref.sound) {
     const id = idOf(el);
     if (!id) return;
     box = el;
@@ -369,7 +370,6 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       f.tabIndex = -1;
       f.setAttribute('aria-hidden', 'true');
       f.allow = 'autoplay; encrypted-media';
-      const startUnmuted = Boolean(immediate && pref.sound);
       const loopParam = mouse ? `&loop=1&playlist=${id}` : '';
       f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=${startUnmuted ? 0 : 1}&controls=0&playsinline=1${loopParam}&rel=0&iv_load_policy=3&disablekb=1&cc_load_policy=${pref.cc ? 1 : 0}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
       activeFrame = f;
@@ -395,7 +395,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       // that refuses sound without a tap (phones, mostly) pauses the video instead: it then restarts
       // muted, and the sound button shows off until the visitor taps it.
       let shown = false, tried = 0, blocked = false, ps = -1, muted = !startUnmuted, lastAt = Date.now(), kicks = 0;
-      let pendingId = null, pendingState = -1;
+      let pendingId = null, pendingState = -1, pendingMuted;
       trackDur = 0; trackLastT = -1; trackEnded = false;
       const show = () => { shown = true; f.classList.add('on'); veil.classList.add('on'); ctl.classList.add('on'); };
       const resumeMuted = () => {
@@ -417,13 +417,17 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
         else if (box) stop();
       }, 1000);
       unwatch = ytWatch(f, (info) => {
+        readyFrames.add(f);
+        let reportedMuted = info.muted;
         if (f.dataset.pass) {
           if (pendingId !== f.dataset.pass) {
             pendingId = f.dataset.pass;
             pendingState = -1;
+            pendingMuted = undefined;
           }
           if (info.videoData?.video_id && info.videoData.video_id !== pendingId) return;
           if (typeof info.playerState === 'number') pendingState = info.playerState;
+          if (typeof reportedMuted === 'boolean') pendingMuted = reportedMuted;
           if (info.playerState === 2 && !document.hidden && !paused) {
             if (loud()) ytSend(f, 'playVideo');
             else resumeMuted();
@@ -432,8 +436,9 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
           delete f.dataset.pass;
           pendingId = null;
           ps = pendingState;
+          reportedMuted = pendingMuted;
           hold?.classList.remove('loading');
-          if (pref.sound && loud() && (info.muted ?? muted)) applySound(f, snd);
+          if (pref.sound && loud() && (reportedMuted ?? muted)) applySound(f, snd);
           caption.refresh();
         }
         caption.update(info);
@@ -451,8 +456,8 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
         if (typeof info.currentTime === 'number' && info.currentTime !== trackLastT) { trackLastT = info.currentTime; lastAt = Date.now(); kicks = 0; }
         // YouTube sends only what changed, so the latest state and mute are kept here.
         if (typeof info.playerState === 'number') ps = info.playerState;
-        if (typeof info.muted === 'boolean') {
-          muted = info.muted;
+        if (typeof reportedMuted === 'boolean') {
+          muted = reportedMuted;
           paintSound(snd, !muted);
           if (!muted && pref.sound) { syncBar(true); positionHold(); }
         }
@@ -530,6 +535,13 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     const f = hold?.firstChild;
     const id = idOf(nx);
     if (!f || !id) return;
+    preloadTracks(nx);
+    if (reveal) revealTrack(nx);
+    if (!readyFrames.has(f)) {
+      stop();
+      start(nx, 0, true, sound);
+      return;
+    }
     if (box && box !== nx) {
       box.querySelectorAll('.lp-veil, .lp-pvc').forEach((n) => nx.querySelector('img')?.after(n));
     }
@@ -539,8 +551,6 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     trackDur = 0;
     trackLastT = -1;
     trackEnded = false;
-    preloadTracks(nx);
-    if (reveal) revealTrack(nx);
     f.dataset.pass = id;
     hold.classList.add('loading');
     ytSend(f, 'loadVideoById', [id]);

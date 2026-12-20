@@ -529,6 +529,43 @@ test('touch muted previews reuse the player for horizontal and vertical handoffs
   }
 });
 
+test('a touch swipe before YouTube is ready starts the destination preview', () => {
+  const rig = multiTrackRig(false, true);
+  rig.see([rig.tracks[0]]);
+  rig.tick();
+  const [initial] = rig.iframes;
+  const initialHold = rig.hold;
+  rig.row.scrollLeft = 320;
+  rig.see([rig.tracks[1]]);
+  rig.tick();
+
+  assert.equal(initialHold.isConnected, false);
+  const destination = rig.hold.firstChild;
+  assert.notEqual(destination, initial);
+  assert.match(destination.src, /\/track000002\?/);
+  assert.equal(rig.commands.some((c) => c.func === 'loadVideoById'), false);
+  rig.notify(destination, { playerState: 1, currentTime: .3, muted: true });
+  assert.equal(destination.classList.contains('on'), true);
+});
+
+test('Music Play retains an unmute update before the destination preview starts', () => {
+  const rig = multiTrackRig(false, true);
+  rig.see([rig.tracks[0]]);
+  rig.tick();
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, currentTime: .3, muted: true });
+  rig.row.scrollLeft = 320;
+  rig.window.lpPlaySection(rig.section);
+  assert.equal(rig.hold.firstChild, iframe);
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  rig.notify(iframe, { playerState: 1, currentTime: 0, muted: false, videoData: { video_id: 'track000002' } });
+  assert.equal(rig.hold.classList.contains('loading'), true);
+  rig.notify(iframe, { currentTime: .3 });
+  rig.notify(iframe, { playerState: 0 });
+  assert.equal(rig.np._parts.titleEl.textContent, 'Third Song Title');
+  assert.ok(rig.commands.some((c) => c.iframe === iframe && c.func === 'loadVideoById' && c.args[0] === 'track000003'));
+});
+
 test('a touch swipe stays muted and resumes the next preview after sound was refused', () => {
   const rig = multiTrackRig(false, true);
   rig.window.lpPlaySection(rig.section);
@@ -615,6 +652,7 @@ test('touch Play keeps the thumbnail visible until the player clock advances', (
 test('the fixed touch preview follows scroll without remeasuring the same card on each frame', () => {
   const rig = multiTrackRig(false, true);
   rig.window.lpPlaySection(rig.section);
+  rig.notify(rig.iframes[0], { playerState: 1, muted: false, currentTime: .3 });
   const probes = rig.spanCount;
   rig.row.scrollLeft = 30;
   rig.scroll();
