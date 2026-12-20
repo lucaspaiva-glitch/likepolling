@@ -527,7 +527,7 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
     radarTransactions.push({
       id: t.id, accountId: t.account_id, accountName: accountNames.get(t.account_id), date: t.date,
       at: [t.authorized_at, t.posted_at].find((value) => value?.slice(0, 10) === t.date),
-      payee: t.payee, vendor: likePollingVendor(t.payee, t.descriptor) ?? undefined,
+      payee: t.payee, descriptor: t.descriptor, vendor: likePollingVendor(t.payee, t.descriptor) ?? undefined,
       spend: -t.amount, pending: t.pending, reviewKey: fraudReviewKey(t),
     });
   }

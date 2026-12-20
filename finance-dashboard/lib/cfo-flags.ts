@@ -5,6 +5,7 @@ export interface FlagTransaction {
   date: string;
   at?: string | null;
   payee: string | null;
+  descriptor?: string | null;
   vendor?: string;
   spend: number;
   pending?: boolean;
@@ -19,10 +20,16 @@ type Reason =
   | { kind: "large" }
   | { kind: "median"; amount: number };
 
-export interface CfoFlag {
+interface FlaggedCharge {
   charge: FlagTransaction;
   severity: "high" | "medium";
   reasons: Reason[];
+}
+
+export interface CfoFlag {
+  merchant: string;
+  charges: FlaggedCharge[];
+  severity: FlaggedCharge["severity"];
 }
 
 export interface FraudReviews {
@@ -52,9 +59,25 @@ interface Input {
 }
 
 const DAY = 86_400_000;
+const EVERYDAY_FLOOR = 3_000;
 const DEVIN_VENDOR = "Devin (Cognition)";
 const cents = (value: number) => Math.round(value * 100);
-const payeeKey = (payee: string | null) => (payee ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+const processorPrefix = /^(?:sq|square|tst|toast|paypal|sumup)\s*\*\s*/i;
+const trailingCity = /\s+(?:lisboa|lisbon|cascais|porto)$/i;
+const orderSuffix = /\s+#?(?=[a-z0-9]{7,}$)(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d[a-z0-9]*[a-z])[a-z0-9]+$/i;
+const cognitionAlias = /^(?:devin(?: ai| \(cognition\))?|(?:cogn )?cognition(?:\.ai)?(?: labs)?(?: devin(?: ai)?| cognition\.ai| top-up)?)$/i;
+
+function merchantIdentity(t: FlagTransaction) {
+  const payee = (t.payee ?? "").trim().replace(/\s+/g, " ").replace(processorPrefix, "");
+  const withoutCity = payee.replace(trailingCity, "");
+  const withoutOrder = withoutCity.replace(orderSuffix, "");
+  const name = withoutOrder !== withoutCity ? withoutOrder : payee;
+  const key = name.toLowerCase();
+  if (cognitionAlias.test(name || (t.descriptor ?? "").trim().replace(/\s+/g, " "))) {
+    return { key: DEVIN_VENDOR, name: DEVIN_VENDOR };
+  }
+  return { key, name: name || t.vendor || "Unknown merchant" };
+}
 
 export function fraudReviewKey(row: { id: string; external_id: string | null; pending_id: string | null }) {
   const sourceId = row.pending_id || row.external_id;
@@ -99,28 +122,28 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
   const repeats = new Map<string, FlagTransaction[]>();
   const sameDay = new Map<string, FlagTransaction[]>();
   const history = new Map<string, FlagTransaction[]>();
+  const identities = new Map(rows.map((t) => [t.id, merchantIdentity(t)]));
 
   for (const t of rows) {
     const cost = cents(t.spend);
-    const repeatPayee = t.vendor === DEVIN_VENDOR ? DEVIN_VENDOR : payeeKey(t.payee);
-    if (repeatPayee && t.date >= repeatStart) {
-      const key = JSON.stringify([repeatPayee, cost]);
+    const payee = identities.get(t.id)!.key;
+    if (payee && t.date >= repeatStart) {
+      const key = JSON.stringify([payee, cost]);
       const group = repeats.get(key) ?? [];
       group.push(t);
       repeats.set(key, group);
-      const dailyKey = JSON.stringify([repeatPayee, t.date]);
+      const dailyKey = JSON.stringify([payee, t.date]);
       const daily = sameDay.get(dailyKey) ?? [];
       daily.push(t);
       sameDay.set(dailyKey, daily);
     }
-    const payee = payeeKey(t.payee);
     const prior = history.get(payee) ?? [];
     if (inMonth(t)) {
       const since = t.vendor ? input.canceled[t.vendor] : undefined;
       if (t.vendor && since && t.date > since) add(t, { kind: "canceled", vendor: t.vendor, since });
       const cutoff = sixMonthsBefore(t.date);
       const recent = prior.filter((p) => p.date >= cutoff && p.date < t.date);
-      if (!recent.length) {
+      if (!recent.length && (cost <= 500 || cost >= EVERYDAY_FLOOR)) {
         const start = t.accountId ? input.historyStarts.get(t.accountId) : undefined;
         add(t, { kind: "new", probe: cost <= 500, fullHistory: !!payee && !!start && start <= cutoff });
       }
@@ -129,7 +152,7 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
       const n = amounts.length;
       if (n) {
         const median = (amounts[Math.floor((n - 1) / 2)] + amounts[Math.floor(n / 2)]) / 2;
-        if (cost > median * 2.5) add(t, { kind: "median", amount: median / 100 });
+        if (cost >= EVERYDAY_FLOOR && cost > median * 2.5) add(t, { kind: "median", amount: median / 100 });
       }
       if (cost > 30_000) add(t, { kind: "large" });
     }
@@ -143,7 +166,7 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
     let cluster: FlagTransaction[] = [];
     const emit = () => {
       if (cluster.length < 2) return;
-      if (cluster.length === 2 && cluster.every((t) => t.vendor === DEVIN_VENDOR && t.date === cluster[0].date)) return;
+      if (cluster.length === 2 && cluster.every((t) => identities.get(t.id)!.key === DEVIN_VENDOR && t.date === cluster[0].date)) return;
       cluster.forEach((t) => add(t, { kind: "repeat", count: cluster.length }));
     };
     for (const charge of group) {
@@ -159,7 +182,7 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
     if (group.length >= 3) group.forEach((t) => add(t, { kind: "burst", count: group.length }));
   });
 
-  const flags: CfoFlag[] = [];
+  const groups = new Map<string, CfoFlag>();
   const mine: FlagTransaction[] = [];
   for (const charge of rows.filter(inMonth).reverse()) {
     if (input.reviews?.mine.has(charge.reviewKey)) {
@@ -171,8 +194,15 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
     if (!matches) continue;
     const high = matches.some((r) => r.kind === "canceled" || r.kind === "repeat" ||
       r.kind === "burst" || r.kind === "large" || (r.kind === "new" && r.probe));
-    flags.push({ charge, reasons: matches, severity: high ? "high" : "medium" });
+    const { key, name } = identities.get(charge.id)!;
+    const dailyKey = JSON.stringify([key || null, key ? charge.date : charge.id]);
+    const severity = high ? "high" : "medium";
+    const group = groups.get(dailyKey) ?? { merchant: name, charges: [], severity };
+    group.charges.push({ charge, reasons: matches, severity });
+    if (high) group.severity = "high";
+    groups.set(dailyKey, group);
   }
+  const flags = Array.from(groups.values());
   flags.sort((a, b) => Number(b.severity === "high") - Number(a.severity === "high"));
 
   const bofaDays = (input.now.getTime() - Date.parse(input.bofaSync ?? "")) / DAY;

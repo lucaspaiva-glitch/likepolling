@@ -10,17 +10,29 @@ const merchant = (charge: FlagTransaction) => charge.payee?.trim() || charge.ven
 const chargeText = (charge: FlagTransaction) => [fmtUsd2(charge.spend), fmtDate(charge.date), charge.accountName].filter(Boolean).join(" · ");
 const button = "min-h-[44px] rounded border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50";
 
-function reasonText(reason: CfoFlag["reasons"][number]) {
+type Reason = CfoFlag["charges"][number]["reasons"][number];
+const reasonOrder: Reason["kind"][] = ["canceled", "burst", "repeat", "large", "new", "median"];
+
+function alertReasons({ charges }: CfoFlag) {
+  const reasons = charges.flatMap(({ reasons }) => reasons);
+  return reasonOrder.flatMap((kind) => {
+    const match = reasons.find((reason) => kind === "new" && reason.kind === "new" && reason.probe)
+      ?? reasons.find((reason) => reason.kind === kind);
+    return match ? [match] : [];
+  });
+}
+
+function reasonText(reason: Reason) {
   switch (reason.kind) {
     case "canceled": return `${reason.vendor} charged after cancellation on ${fmtDate(reason.since)}`;
     case "repeat": return `${reason.count} matching charges close together`;
-    case "burst": return `${reason.count} charges from this merchant in one day`;
+    case "burst": return `${reason.count} charges in one day`;
     case "new": {
       const history = reason.fullHistory ? "No charge in the prior 6 months" : "No earlier charge in available history";
       return reason.probe ? `Possible card test — ${history.toLowerCase()}` : history;
     }
     case "large": return "Single charge over $300";
-    case "median": return `Over 2.5× the usual charge (median ${fmtUsd2(reason.amount)})`;
+    case "median": return `Much higher than usual (typically ${fmtUsd2(reason.amount)})`;
   }
 }
 
@@ -35,7 +47,8 @@ function Health({ health }: { health: NonNullable<CfoFlagReport["health"]> }) {
   return <p className="mt-2 text-xs text-slate-600">Radar health: {bank} · {gemini}</p>;
 }
 
-type Action = { kind: "mine" | "merchant" } & ({ id: string } | { undo: true; key: string });
+type Action = ({ kind: "mine" | "merchant" } & ({ id: string } | { undo: true; key: string }))
+  | { kind: "mine"; ids: string[] } | { kind: "mine"; undo: true; keys: string[] };
 
 export default function CfoFlagsCard({ report, monthLabel }: { report: CfoFlagReport | null; monthLabel: string }) {
   const router = useRouter();
@@ -43,6 +56,7 @@ export default function CfoFlagsCard({ report, monthLabel }: { report: CfoFlagRe
   const [refreshing, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [undoKeys, setUndoKeys] = useState<string[]>([]);
   const busy = saving || refreshing;
   const flags = report?.flags ?? [];
   const cleared = report?.cleared;
@@ -63,7 +77,17 @@ export default function CfoFlagsCard({ report, monthLabel }: { report: CfoFlagRe
         setError(result?.error ?? "Could not save the review. Try again.");
         return;
       }
-      setNotice("undo" in action ? "Review undone." : action.kind === "mine" ? "Charge marked as yours." : "Merchant trusted.");
+      if ("ids" in action) {
+        const { keys } = await res.json() as { keys: string[] };
+        if (keys.length) setUndoKeys(keys);
+        setNotice(keys.length ? "" : "These charges were already marked as yours.");
+      } else if ("undo" in action) {
+        if ("keys" in action) setUndoKeys([]);
+        else if (action.kind === "mine") setUndoKeys((keys) => keys.filter((key) => key !== action.key));
+        setNotice("Review undone.");
+      } else {
+        setNotice(action.kind === "mine" ? "Charge marked as yours." : "Merchant trusted.");
+      }
       startTransition(() => router.refresh());
     } catch {
       setError("Could not reach Vault. Try again.");
@@ -82,6 +106,13 @@ export default function CfoFlagsCard({ report, monthLabel }: { report: CfoFlagRe
       {report?.health && <Health health={report.health} />}
       <p role="status" className="sr-only">{notice}</p>
       {error && <p role="alert" className="mt-2 text-xs text-rose-800">{error}</p>}
+      {undoKeys.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-700">
+          <p role="status">{undoKeys.length} {undoKeys.length === 1 ? "charge" : "charges"} marked as yours.</p>
+          <button type="button" className={button} disabled={busy}
+            onClick={() => review({ kind: "mine", undo: true, keys: undoKeys })}>Undo</button>
+        </div>
+      )}
       {!report?.cardsAvailable && <p className="mt-2 text-xs text-slate-700">Card data is unavailable.</p>}
       {report && !report.reviewsAvailable && <p className="mt-2 text-xs text-slate-700">Saved reviews are unavailable. Try again later.</p>}
       {report?.cardsAvailable && report.reviewsAvailable && flags.length === 0 && (
@@ -91,29 +122,76 @@ export default function CfoFlagsCard({ report, monthLabel }: { report: CfoFlagRe
         </div>
       )}
       {flags.length > 0 && (
-        <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {flags.map(({ charge, severity, reasons }) => (
-            <li key={charge.id} className={`min-w-0 break-words rounded border p-2.5 ${severity === "high"
-              ? "border-rose-200 bg-rose-50 text-rose-950" : "border-amber-200 bg-amber-50 text-amber-950"}`}>
-              <p className="text-xs font-semibold uppercase tracking-wide">{severity}{charge.pending ? " · Pending" : ""}</p>
-              <p className="mt-1 text-sm font-semibold">{merchant(charge)}</p>
-              <p className="text-xs">{chargeText(charge)}</p>
-              <ul className="mt-1 space-y-0.5 text-xs">
-                {reasons.map((reason) => <li key={reason.kind}>{reasonText(reason)}</li>)}
-              </ul>
-              {report?.reviewsAvailable && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button type="button" className={button} disabled={busy} onClick={() => review({ kind: "mine", id: charge.id })}>Mine</button>
-                  {!!charge.payee?.trim() && (
-                    <button type="button" className={button} disabled={busy}
-                      title="Always trust this exact merchant name"
-                      onClick={() => review({ kind: "merchant", id: charge.id })}>Trust merchant</button>
+        <>
+          {report?.reviewsAvailable && (
+            <button type="button" className={`mt-2 ${button}`} disabled={busy}
+              onClick={() => review({ kind: "mine", ids: flags.flatMap(({ charges }) => charges.map(({ charge }) => charge.id)) })}>
+              Mark all as mine
+            </button>
+          )}
+          <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {flags.map((flag) => {
+              const { merchant: name, charges, severity } = flag;
+              const { charge } = charges[0];
+              const grouped = charges.length > 1;
+              const total = grouped ? charges.reduce((sum, entry) => sum + Math.round(entry.charge.spend * 100), 0) / 100 : charge.spend;
+              const reasons = alertReasons(flag).filter((reason) => reason.kind !== "burst" || reason.count !== charges.length);
+              return (
+                <li key={charge.id} className="min-w-0 break-words rounded border border-slate-200 p-2.5 text-slate-800">
+                  <p className={`text-xs font-semibold ${severity === "high" ? "text-rose-800" : "text-amber-800"}`}>
+                    {severity === "high" ? "Check first" : "Take a look"}{!grouped && charge.pending ? " · Pending" : ""}
+                  </p>
+                  <p className="mt-1 text-sm font-semibold">{name}</p>
+                  <p className="text-xs">{grouped ? `${charges.length} charges · ${fmtUsd2(total)} total · ${fmtDate(charge.date)}` : chargeText(charge)}</p>
+                  {reasons.length > 0 && (
+                    <ul className="mt-1 space-y-0.5 text-xs">
+                      {reasons.map((reason) => <li key={reason.kind}>{reasonText(reason)}</li>)}
+                    </ul>
                   )}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                  {grouped && (
+                    <details className="mt-1 text-xs">
+                      <summary className="cursor-pointer font-medium">See charges</summary>
+                      <ul className="mt-1 divide-y divide-slate-200">
+                        {charges.map(({ charge, reasons }) => (
+                          <li key={charge.id} className="py-1">
+                            <p>{chargeText(charge)}{charge.pending ? " · Pending" : ""}</p>
+                            {merchant(charge) !== name && <p>{merchant(charge)}</p>}
+                            <ul className="mt-1 space-y-0.5">
+                              {reasons.map((reason) => <li key={reason.kind}>{reasonText(reason)}</li>)}
+                            </ul>
+                            {report?.reviewsAvailable && (
+                              <div className="mt-1 flex flex-wrap gap-2">
+                                <button type="button" className={button} disabled={busy}
+                                  onClick={() => review({ kind: "mine", id: charge.id })}>Mine</button>
+                                {!!charge.payee?.trim() && (
+                                  <button type="button" className={button} disabled={busy}
+                                    title="Always trust this exact merchant name"
+                                    onClick={() => review({ kind: "merchant", id: charge.id })}>Trust merchant</button>
+                                )}
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                  {report?.reviewsAvailable && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button type="button" className={button} disabled={busy} onClick={() => review(grouped
+                        ? { kind: "mine", ids: charges.map(({ charge }) => charge.id) }
+                        : { kind: "mine", id: charge.id })}>{grouped ? "These are mine" : "Mine"}</button>
+                      {!grouped && !!charge.payee?.trim() && (
+                        <button type="button" className={button} disabled={busy}
+                          title="Always trust this exact merchant name"
+                          onClick={() => review({ kind: "merchant", id: charge.id })}>Trust merchant</button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
       {cleared && clearedCount > 0 && (
         <details className="mt-2 rounded border border-slate-200 px-2.5 text-xs text-slate-700">
