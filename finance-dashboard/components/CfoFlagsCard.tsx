@@ -152,10 +152,13 @@ export default function CfoFlagsCard({ report, monthLabel }: { report: CfoFlagRe
                     <details className="mt-1 text-xs">
                       <summary className="cursor-pointer font-medium">See charges</summary>
                       <ul className="mt-1 divide-y divide-slate-200">
-                        {charges.map(({ charge }) => (
+                        {charges.map(({ charge, reasons }) => (
                           <li key={charge.id} className="py-1">
                             <p>{chargeText(charge)}{charge.pending ? " · Pending" : ""}</p>
                             {merchant(charge) !== name && <p>{merchant(charge)}</p>}
+                            <ul className="mt-1 space-y-0.5">
+                              {reasons.map((reason) => <li key={reason.kind}>{reasonText(reason)}</li>)}
+                            </ul>
                             {report?.reviewsAvailable && (
                               <div className="mt-1 flex flex-wrap gap-2">
                                 <button type="button" className={button} disabled={busy}
