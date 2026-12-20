@@ -13,7 +13,8 @@ const input = (other = {}) => ({
   geminiEur: 5, geminiOut: false, bofaSync: "2026-12-18T12:00:00Z",
   ...other,
 });
-const byReason = (flags, kind) => flags.filter((f) => f.reasons.some((r) => r.kind === kind))
+const individual = (flags) => flags.flatMap((f) => f.charges);
+const byReason = (flags, kind) => individual(flags).filter((f) => f.reasons.some((r) => r.kind === kind))
   .map((f) => f.charge.id).sort();
 
 test("canceled Poke charges come back only after December 14, even pending", async () => {
@@ -30,7 +31,7 @@ test("canceled Poke charges come back only after December 14, even pending", asy
     row("future", "2026-12-22", 10, { vendor }),
   ] }));
   assert.deepEqual(byReason(flags, "canceled"), ["after"]);
-  assert.equal(flags.find((f) => f.charge.id === "after").severity, "high");
+  assert.equal(individual(flags).find((f) => f.charge.id === "after").severity, "high");
   assert.ok(!likePollingPlan([{ id: "after", date: "2026-12-15", amount: -10 }], new Map([["after", vendor]]), "2026-12-21")
     .vendors.some((v) => v.name === vendor));
 });
@@ -48,8 +49,8 @@ test("matches payee and cents within 48 hours, including across the month bounda
     row("h", "2026-12-08", 29, { payee: "date-only store" }),
   ] }));
   assert.deepEqual(byReason(flags, "repeat"), ["b", "c", "e", "g", "h"]);
-  assert.equal(flags.find((f) => f.charge.id === "b").reasons.find((r) => r.kind === "repeat").count, 2);
-  assert.equal(flags.find((f) => f.charge.id === "e").charge.pending, true);
+  assert.equal(individual(flags).find((f) => f.charge.id === "b").reasons.find((r) => r.kind === "repeat").count, 2);
+  assert.equal(individual(flags).find((f) => f.charge.id === "e").charge.pending, true);
 });
 
 test("Devin and Cognition share the identical same-day pair exemption, not a triple, cross-day match or four charges", async () => {
@@ -81,7 +82,8 @@ test("three different amounts on the same day are a burst, but category totals a
   ] }));
   assert.deepEqual(byReason(flags, "repeat"), []);
   assert.deepEqual(byReason(flags, "burst"), ["a", "b", "c"]);
-  assert.deepEqual(flags.flatMap((f) => f.reasons.map((r) => r.kind)), ["burst", "burst", "burst"]);
+  assert.deepEqual(individual(flags).flatMap((f) => f.reasons.map((r) => r.kind)), ["burst", "burst", "burst"]);
+  assert.equal(flags.length, 1);
 });
 
 test("different raw payees in one vendor group do not share repeats or spending history", async () => {
@@ -112,22 +114,79 @@ test("flags over $300 and over 2.5× the posted merchant median, with strict thr
   ] }));
   assert.deepEqual(byReason(flags, "median"), ["median-above"]);
   assert.deepEqual(byReason(flags, "large"), ["large-above"]);
-  assert.equal(flags.find((f) => f.charge.id === "median-above").severity, "medium");
-  assert.equal(flags.find((f) => f.charge.id === "large-above").severity, "high");
+  assert.equal(individual(flags).find((f) => f.charge.id === "median-above").severity, "medium");
+  assert.equal(individual(flags).find((f) => f.charge.id === "large-above").severity, "high");
 });
 
-test("flags all unseen merchants, including $0.01–$5 probes and incomplete history", async () => {
+test("flags unseen merchants at $30 and up, and $0.01–$5 probes, even with incomplete history", async () => {
   const { evaluateCfoFlags } = await load();
   const { flags } = evaluateCfoFlags(input({ transactions: [
     row("zero", "2026-12-05", 0),
     row("cent", "2026-12-05", 0.01, { pending: true }),
     row("five", "2026-12-05", 5),
     row("over-five", "2026-12-05", 5.01),
+    row("under-floor", "2026-12-05", 29.99),
+    row("at-floor", "2026-12-05", 30),
     row("new", "2026-12-05", 50, { accountId: "short-history" }),
   ] }));
-  assert.deepEqual(byReason(flags, "new"), ["cent", "five", "new", "over-five"]);
-  assert.deepEqual(flags.filter((f) => f.severity === "high").map((f) => f.charge.id).sort(), ["cent", "five"]);
-  assert.deepEqual(flags.find((f) => f.charge.id === "new").reasons, [{ kind: "new", probe: false, fullHistory: false }]);
+  assert.deepEqual(byReason(flags, "new"), ["at-floor", "cent", "five", "new"]);
+  assert.deepEqual(individual(flags).filter((f) => f.severity === "high").map((f) => f.charge.id).sort(), ["cent", "five"]);
+  assert.deepEqual(individual(flags).find((f) => f.charge.id === "new").reasons, [{ kind: "new", probe: false, fullHistory: false }]);
+});
+
+test("random order suffixes, processor prefixes and Cognition aliases share merchant history", async () => {
+  const { evaluateCfoFlags } = await load();
+  const transactions = [
+    row("delivery-baseline", "2026-11-18", 31, { payee: "GLOVO LINDLKM9C" }),
+    row("delivery-a", "2026-12-06", 32, { payee: "Glovo Lijhh45uw" }),
+    row("delivery-b", "2026-12-09", 33, { payee: "GLOVO LISQL5AW1 LISBOA" }),
+    row("delivery-c", "2026-12-12", 34, { payee: "SQ * GLOVO LIK4WEC1M" }),
+    row("devin-baseline", "2026-11-20", 200, { payee: "Cognition Labs Devin" }),
+    row("devin", "2026-12-16", 200, { payee: "Cogn Cognition.ai Labs Cognition.ai" }),
+    row("old-city", "2026-11-17", 51, { payee: "Market Porto" }),
+    row("new-city", "2026-12-17", 52, { payee: "Market Cascais" }),
+  ];
+  assert.deepEqual(byReason(evaluateCfoFlags(input({ transactions })).flags, "new"), ["new-city"]);
+});
+
+test("December sample leaves four alerts: a grouped Venice burst, canceled Poke, a probe and a large unknown", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { CANCELED } = await import("../lib/like-polling.ts");
+  const transactions = [
+    row("glovo-baseline", "2026-11-15", 18, { payee: "GLOVO LINDLKM9C" }),
+    row("glovo-a", "2026-12-03", 20, { payee: "Glovo Lijhh45uw" }),
+    row("glovo-b", "2026-12-06", 22, { payee: "GLOVO LISQL5AW1 LISBOA" }),
+    row("glovo-c", "2026-12-10", 24, { payee: "GLOVO LIK4WEC1M" }),
+    row("devin-baseline", "2026-11-18", 200, { payee: "Cognition Labs Devin" }),
+    row("devin", "2026-12-17", 200, { payee: "Cogn Cognition.ai Labs Cognition.ai" }),
+    row("cafe-baseline", "2026-11-10", 8.35, { payee: "MA 25 ABRIL CASCAIS" }),
+    row("cafe", "2026-12-11", 21.91, { payee: "MA 25 ABRIL CASCAIS" }),
+    row("feito", "2026-12-12", 10, { payee: "FEITO" }),
+    row("areas", "2026-12-12", 25.90, { payee: "Areas Portugal Sa" }),
+    ...[12, 14, 16, 18, 20, 22].map((amount, i) => row(`venice-${i}`, "2026-12-13", amount, { payee: "Venice AI" })),
+    row("poke", "2026-12-15", 10, { payee: "Poke", vendor: "Poke", pending: true }),
+    row("probe", "2026-12-18", 1, { payee: "Quick Verify", pending: true }),
+    row("unknown", "2026-12-20", 400, { payee: "Northstar Outlet" }),
+  ];
+  const options = { transactions, canceled: CANCELED };
+  const report = evaluateCfoFlags(input(options));
+  assert.deepEqual(report.flags.map(({ merchant }) => merchant), ["Northstar Outlet", "Quick Verify", "Poke", "Venice AI"]);
+  const burst = report.flags[3];
+  assert.equal(burst.severity, "high");
+  assert.equal(burst.charges.length, 6);
+  assert.equal(burst.charges.reduce((total, { charge }) => total + charge.spend, 0), 102);
+  assert.deepEqual(byReason(report.flags, "canceled"), ["poke"]);
+  assert.deepEqual(byReason(report.flags, "new"), ["probe", "unknown"]);
+  assert.deepEqual(byReason(report.flags, "large"), ["unknown"]);
+  assert.equal(report.flags[1].charges[0].reasons[0].probe, true);
+
+  const baseline = ["row:venice-0"];
+  const before = evaluateCfoFlags(input({ ...options, reviews: { mine: new Set(baseline), merchants: new Set() } }));
+  const marked = individual(before.flags).map(({ charge }) => charge.reviewKey);
+  const mine = new Set([...baseline, ...marked]);
+  assert.deepEqual(evaluateCfoFlags(input({ ...options, reviews: { mine, merchants: new Set() } })).flags, []);
+  marked.forEach((key) => mine.delete(key));
+  assert.deepEqual(evaluateCfoFlags(input({ ...options, reviews: { mine, merchants: new Set() } })).flags, before.flags);
 });
 
 test("payees seen on another card in the prior six calendar months are not new", async () => {
