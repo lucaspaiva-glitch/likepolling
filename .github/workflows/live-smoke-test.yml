@@ -1,0 +1,27 @@
+name: Live smoke test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Check live Like Polling and Vault
+        env:
+          VAULT_USERNAME: ${{ secrets.VAULT_USERNAME }}
+          VAULT_PASSWORD: ${{ secrets.VAULT_PASSWORD }}
+          VAULT_BASIC_AUTH: ${{ secrets.VAULT_BASIC_AUTH }}
+          DASHBOARD_BASIC_AUTH: ${{ secrets.DASHBOARD_BASIC_AUTH }}
+        run: node scripts/live-smoke.js
