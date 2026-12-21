@@ -108,6 +108,9 @@ checkJsonFeed('Services data feed', '/api/services-data', (data) => {
   assert(entries.every((entry) => Array.isArray(entry.history) && entry.history.length > 0), 'coverage history is empty');
   assert(Array.isArray(data.season) && data.season.length >= 12, 'season does not have 12 months');
   assert(data.macro && typeof data.macro === 'object' && Object.keys(data.macro).length >= 2, 'macro data is missing');
+  const macroSeries = Object.values(data.macro);
+  assert(macroSeries.every((series) => Array.isArray(series) && series.length > 0), 'macro data is empty');
+  assert(macroSeries.every((series) => series.every((point) => point && point.date && Number.isFinite(point.value))), 'macro data points are incomplete');
 });
 
 check('AI data feed', async () => {
