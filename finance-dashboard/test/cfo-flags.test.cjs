@@ -48,9 +48,33 @@ test("matches payee and cents within 48 hours, including across the month bounda
     row("g", "2026-12-06", 29, { payee: "date-only store" }),
     row("h", "2026-12-08", 29, { payee: "date-only store" }),
   ] }));
-  assert.deepEqual(byReason(flags, "repeat"), ["b", "c", "e", "g", "h"]);
+  assert.deepEqual(byReason(flags, "repeat"), ["b", "g", "h"]);
   assert.equal(individual(flags).find((f) => f.charge.id === "b").reasons.find((r) => r.kind === "repeat").count, 2);
-  assert.equal(individual(flags).find((f) => f.charge.id === "e").charge.pending, true);
+});
+
+test("a pending charge and its posted twin are one purchase, never a duplicate pair", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("glovo-baseline", "2026-11-15", 18, { payee: "GLOVO LINDLKM9C" }),
+    row("pharmacy-baseline", "2026-11-15", 30, { payee: "Pharmacy" }),
+    row("glovo-pending", "2026-12-10", 24.65, { payee: "GLOVO LIK4WEC1M", pending: true }),
+    row("glovo-posted", "2026-12-11", 24.65, { payee: "GLOVO LIK4WEC1M LISBOA" }),
+    row("pharmacy-pending", "2026-12-10", 30, { payee: "Pharmacy", pending: true }),
+    row("pharmacy-posted", "2026-12-11", 30.45, { payee: "Pharmacy" }),
+    row("duplicate-a", "2026-12-14", 30, { payee: "Pharmacy" }),
+    row("duplicate-b", "2026-12-14", 30, { payee: "Pharmacy" }),
+  ] }));
+  assert.deepEqual(byReason(flags, "repeat"), ["duplicate-a", "duplicate-b"]);
+  assert.deepEqual(individual(flags).map((f) => f.charge.id).sort(), ["duplicate-a", "duplicate-b"]);
+});
+
+test("pending charges without a posted twin still count toward rapid repeats", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("pending-a", "2026-12-05", 40, { payee: "the store", pending: true }),
+    row("pending-b", "2026-12-06", 40, { payee: "the store", pending: true }),
+  ] }));
+  assert.deepEqual(byReason(flags, "repeat"), ["pending-a", "pending-b"]);
 });
 
 test("Devin and Cognition share the identical same-day pair exemption, not a triple, cross-day match or four charges", async () => {
@@ -149,17 +173,20 @@ test("random order suffixes, processor prefixes and Cognition aliases share merc
   assert.deepEqual(byReason(evaluateCfoFlags(input({ transactions })).flags, "new"), ["new-city"]);
 });
 
-test("a Devin-named shop is still an unknown merchant and can raise a $1 card-test flag", async () => {
+test("a Devin-named shop is still an unknown merchant and card-test probes there flag in bursts", async () => {
   const { evaluateCfoFlags } = await load();
   const { likePollingVendor } = await import("../lib/like-polling.ts");
   const payee = "Devin's Fish & Chips";
   const vendor = likePollingVendor(payee, null);
   assert.equal(vendor, likePollingVendor("Cognition Labs Devin", null));
+  const baseline = row("baseline", "2026-11-20", 200, { payee: "Cognition Labs Devin", vendor });
+  const probe = (id, date) => row(id, date, 1, { payee, vendor, pending: true });
+  const single = evaluateCfoFlags(input({ transactions: [baseline, probe("shop-probe", "2026-12-05")] }));
+  assert.deepEqual(byReason(single.flags, "new"), []);
   const { flags } = evaluateCfoFlags(input({ transactions: [
-    row("baseline", "2026-11-20", 200, { payee: "Cognition Labs Devin", vendor }),
-    row("shop-probe", "2026-12-05", 1, { payee, vendor, pending: true }),
+    baseline, probe("shop-probe", "2026-12-05"), probe("shop-probe-2", "2026-12-06"),
   ] }));
-  assert.deepEqual(byReason(flags, "new"), ["shop-probe"]);
+  assert.deepEqual(byReason(flags, "new"), ["shop-probe", "shop-probe-2"]);
   assert.equal(flags[0].merchant, payee);
   assert.equal(flags[0].severity, "high");
   assert.equal(flags[0].charges[0].reasons[0].probe, true);
@@ -194,6 +221,7 @@ test("December sample leaves four alerts: a grouped Venice burst, canceled Poke,
     ...[12, 14, 16, 18, 20, 22].map((amount, i) => row(`venice-${i}`, "2026-12-13", amount, { payee: "Venice AI" })),
     row("poke", "2026-12-15", 10, { payee: "Poke", vendor: "Poke", pending: true }),
     row("probe", "2026-12-18", 1, { payee: "Quick Verify", pending: true }),
+    row("probe-2", "2026-12-18", 2, { payee: "Quick Verify" }),
     row("unknown", "2026-12-20", 400, { payee: "Northstar Outlet" }),
   ];
   const options = { transactions, canceled: CANCELED };
@@ -204,7 +232,7 @@ test("December sample leaves four alerts: a grouped Venice burst, canceled Poke,
   assert.equal(burst.charges.length, 6);
   assert.equal(burst.charges.reduce((total, { charge }) => total + charge.spend, 0), 102);
   assert.deepEqual(byReason(report.flags, "canceled"), ["poke"]);
-  assert.deepEqual(byReason(report.flags, "new"), ["probe", "unknown"]);
+  assert.deepEqual(byReason(report.flags, "new"), ["probe", "probe-2", "unknown"]);
   assert.deepEqual(byReason(report.flags, "large"), ["unknown"]);
   assert.equal(report.flags[1].charges[0].reasons[0].probe, true);
 
@@ -305,4 +333,101 @@ test("radar health is separate from transaction flags; unavailable reviews are n
   assert.equal(missing.cardsAvailable, false);
   assert.equal(missing.health.bofaDays, null);
   assert.equal(missing.health.geminiEur, null);
+});
+
+test("Uber ride-plus-tip days, Glovo orders and small local food stay quiet", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("uber-a", "2026-12-05", 6.5, { payee: "UBER TRIP", category: "Transportation" }),
+    row("uber-tip", "2026-12-05", 1.5, { payee: "UBER TIP", category: "Transportation" }),
+    row("uber-b", "2026-12-05", 8.2, { payee: "UBER TRIP", category: "Transportation" }),
+    row("glovo", "2026-12-06", 31.4, { payee: "GLOVO LIK4WEC1M LISBOA" }),
+    row("banca", "2026-12-07", 2.12, { payee: "Banca", category: "Dining" }),
+    row("breaktime", "2026-12-07", 1.19, { payee: "My Breaktime", category: "Dining" }),
+    row("obrigado", "2026-12-08", 9.16, { payee: "Obrigado", category: "Dining" }),
+    row("coffee-a", "2026-12-09", 1.19, { payee: "My Breaktime", category: "Dining" }),
+    row("coffee-b", "2026-12-09", 1.19, { payee: "My Breaktime", category: "Dining" }),
+    row("bolt", "2026-12-10", 45, { payee: "BOLT FOOD" }),
+  ] }));
+  assert.deepEqual(flags, []);
+});
+
+test("real card-testing probes at unknown non-food merchants still fire high", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("probe-a", "2026-12-05", 0.99, { payee: "ZZ DIGITAL SERVICES" }),
+    row("probe-b", "2026-12-06", 1.99, { payee: "XN VERIFY LLC" }),
+  ] }));
+  assert.deepEqual(byReason(flags, "new"), ["probe-a", "probe-b"]);
+  assert.ok(individual(flags).every((f) => f.severity === "high" && f.reasons[0].probe));
+});
+
+test("unknown merchants at $100 and up are high severity even below the $300 large line", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("mid-unknown", "2026-12-05", 100, { payee: "Mystery Shop" }),
+    row("big-unknown", "2026-12-06", 250, { payee: "Other Mystery" }),
+  ] }));
+  assert.deepEqual(byReason(flags, "new"), ["big-unknown", "mid-unknown"]);
+  assert.ok(individual(flags).every((f) => f.severity === "high"));
+});
+
+test("trusting a normalized merchant name clears Glovo, Uber, Cognition and Venice variants", async () => {
+  const { evaluateCfoFlags, merchantTrustKey } = await load();
+  assert.equal(merchantTrustKey("GLOVO LIK4WEC1M LISBOA"), "glovo");
+  assert.equal(merchantTrustKey("Cogn Cognition.ai Labs Cognition.ai"), "Devin (Cognition)");
+  assert.equal(merchantTrustKey("  VENICE AI "), "venice ai");
+  const transactions = [
+    row("glovo-a", "2026-12-05", 40, { payee: "GLOVO LIK4WEC1M LISBOA" }),
+    row("glovo-b", "2026-12-06", 40, { payee: "Glovo Lijhh45uw" }),
+    row("venice", "2026-12-07", 310, { payee: "VENICE AI" }),
+  ];
+  const reviews = { mine: new Set(), merchants: new Set(["glovo", "venice ai"]) };
+  assert.deepEqual(evaluateCfoFlags(input({ transactions, reviews })).flags, []);
+  assert.deepEqual(byReason(evaluateCfoFlags(input({ transactions })).flags, "large"), ["venice"]);
+});
+
+test("everyday suppression never applies at $50 and up or to non-food unknown merchants", async () => {
+  const { evaluateCfoFlags } = await load();
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("big-dinner", "2026-12-05", 55, { payee: "New Bistro", category: "Dining" }),
+    row("small-shop", "2026-12-06", 31, { payee: "Unseen Gadgets" }),
+  ] }));
+  assert.deepEqual(byReason(flags, "new"), ["big-dinner", "small-shop"]);
+});
+
+test("a posted charge hides only one pending twin on the same card", async () => {
+  const { evaluateCfoFlags } = await load();
+  const base = { payee: "Pharmacy" };
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("pharmacy-baseline", "2026-11-15", 30, base),
+    row("pending-a", "2026-12-10", 30, { ...base, pending: true, accountId: "card-a" }),
+    row("posted-a", "2026-12-11", 30, { ...base, accountId: "card-a" }),
+    row("pending-b", "2026-12-10", 30, { ...base, pending: true, accountId: "card-b" }),
+    row("pending-c", "2026-12-10", 30, { ...base, pending: true, accountId: "card-a", id: "pending-c" }),
+  ] }));
+  const repeat = byReason(flags, "repeat");
+  assert.ok(repeat.includes("pending-b"), "pending on the other card must survive");
+  assert.ok(repeat.includes("pending-c"), "second pending on the same card must survive");
+  assert.ok(!repeat.includes("pending-a"), "the true twin is deduped");
+});
+
+test("repeated small probes at one merchant on consecutive days flag as card testing", async () => {
+  const { evaluateCfoFlags } = await load();
+  const probe = (id, date, spend) => row(id, date, spend, { payee: "ZZ VERIFY" });
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    probe("probe-1", "2026-12-05", 1), probe("probe-2", "2026-12-06", 2.5),
+  ] }));
+  assert.deepEqual(byReason(flags, "new"), ["probe-1", "probe-2"]);
+  assert.ok(individual(flags).every((f) => f.severity === "high"));
+});
+
+test("a big-then-small first use of one merchant is not a card-testing burst", async () => {
+  const { evaluateCfoFlags } = await load();
+  const shop = { payee: "New Gadget Store" };
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("big-first", "2026-12-05", 40, shop),
+    row("small-second", "2026-12-06", 2, shop),
+  ] }));
+  assert.deepEqual(byReason(flags, "new"), ["big-first"]);
 });
