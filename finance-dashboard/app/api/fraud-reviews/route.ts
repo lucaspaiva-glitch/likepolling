@@ -9,7 +9,7 @@ const validId = (id: unknown): id is string =>
   typeof id === "string" && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id);
 const isList = (values: unknown, valid: (value: unknown) => value is string): values is string[] =>
   Array.isArray(values) && values.length > 0 && values.every(valid);
-const cardFields = "id, external_id, payee, descriptor, pending_id:raw_data->>pending_transaction_id";
+const cardFields = "id, external_id, payee, descriptor:raw_data->>name, pending_id:raw_data->>pending_transaction_id";
 
 function batches(values: string[]) {
   const chunks: string[][] = [];
