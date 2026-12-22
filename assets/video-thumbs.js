@@ -618,6 +618,32 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     if (!mouse) positionHold();
     return true;
   };
+  let swipe = null;
+  addEventListener('touchstart', (e) => {
+    const row = e.target.closest?.(VIDEO_ROWS);
+    if (row) revealedRows.delete(row);
+    const p = e.touches?.[0];
+    swipe = row && innerWidth <= 560 && row.scrollWidth > row.clientWidth && e.touches?.length === 1
+      ? { row, x: p.clientX, y: p.clientY, id: p.identifier }
+      : null;
+  }, { passive: true, capture: true });
+  addEventListener('touchcancel', () => { swipe = null; }, { passive: true, capture: true });
+  addEventListener('touchend', (e) => {
+    const start = swipe;
+    swipe = null;
+    if (!start?.row.isConnected || e.touches.length) return;
+    const p = e.changedTouches[0];
+    if (p?.identifier !== start.id) return;
+    const dx = p.clientX - start.x, dy = p.clientY - start.y;
+    if (Math.abs(dx) < 35 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    e.preventDefault();
+    const list = [...start.row.querySelectorAll(SEL)].filter((el) => el.getClientRects().length && idOf(el));
+    const at = list.indexOf(centeredTrack(start.row, list));
+    const to = list[at + (dx < 0 ? 1 : -1)];
+    if (at < 0 || !to) return;
+    revealTrack(to, true);
+    if (mouse && loud() && start.row.contains(box) && box !== to) next(to, true);
+  }, { passive: false, capture: true });
   if (mouse) {
     // With the sound on, the preview keeps playing after the mouse leaves it and while the page
     // scrolls; hover lock stops stray mouse hovers over other thumbnails from hijacking playback.
@@ -687,30 +713,6 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     bind();
     return;
   }
-  let swipe = null;
-  addEventListener('touchstart', (e) => {
-    const row = e.target.closest?.(VIDEO_ROWS);
-    if (row) revealedRows.delete(row);
-    const p = e.touches?.[0];
-    swipe = row && innerWidth <= 560 && row.scrollWidth > row.clientWidth && e.touches?.length === 1
-      ? { row, x: p.clientX, y: p.clientY, id: p.identifier }
-      : null;
-  }, { passive: true, capture: true });
-  addEventListener('touchcancel', () => { swipe = null; }, { passive: true, capture: true });
-  addEventListener('touchend', (e) => {
-    const start = swipe;
-    swipe = null;
-    if (!start?.row.isConnected || e.touches.length) return;
-    const p = e.changedTouches[0];
-    if (p?.identifier !== start.id) return;
-    const dx = p.clientX - start.x, dy = p.clientY - start.y;
-    if (Math.abs(dx) < 35 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    e.preventDefault();
-    const list = [...start.row.querySelectorAll(SEL)].filter((el) => el.getClientRects().length && idOf(el));
-    const at = list.indexOf(centeredTrack(start.row, list));
-    const next = list[at + (dx < 0 ? 1 : -1)];
-    if (at >= 0 && next) revealTrack(next, true);
-  }, { passive: false, capture: true });
   // Touch screens: while scrolling, the thumbnail on (or nearest) the middle line of the screen
   // plays muted inside itself; once unmuted, audio stays alive in the fixed bottom mini bar while
   // scrolling other sections, reusing the same visible iframe via loadVideoById().

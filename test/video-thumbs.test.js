@@ -203,7 +203,7 @@ test('a hidden YouTube pause neither mutes nor removes the preview', () => {
   }
 });
 
-function multiTrackRig(mouse, horizontal = false) {
+function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
   function makeNode(tag = 'div') {
     const attrs = new Map(), classes = new Set(), listeners = new Map(), children = [];
     const el = {
@@ -306,6 +306,7 @@ function multiTrackRig(mouse, horizontal = false) {
   ];
   section.querySelectorAll = () => tracks;
   row.querySelectorAll = () => tracks;
+  row.contains = (el) => tracks.includes(el);
 
   let npNode = null;
   let holdNode = null;
@@ -386,7 +387,7 @@ function multiTrackRig(mouse, horizontal = false) {
   const window = { IntersectionObserver };
   vm.runInNewContext(asset('video-thumbs.js'), {
     window, document, IntersectionObserver,
-    innerWidth: mouse ? 1350 : 390,
+    innerWidth: width,
     innerHeight: mouse ? 900 : 844,
     navigator: {},
     location: { origin: 'https://www.likepolling.com' },
@@ -692,6 +693,18 @@ test('the touch preview hands taps to the card and exposes site-owned play, capt
   click(sound);
   assert.equal(sound.getAttribute('aria-pressed'), 'true');
   assert.ok(rig.np.classList.contains('on'));
+});
+
+test('a finger swipe works in the phone layout even with a primary mouse', () => {
+  const rig = multiTrackRig(true, true, 390);
+  rig.window.lpPlaySection(rig.section);
+  assert.equal(rig.gesture(rig.tracks[0], -120, 8), true);
+  assert.equal(rig.row.scrollLeft, 310);
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  assert.match(rig.iframes.at(-1).src, /\/track000002\?/);
+  assert.equal(rig.gesture(rig.tracks[1], 120, 8), true);
+  assert.equal(rig.row.scrollLeft, 0);
+  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
 });
 
 test('touch Play keeps the thumbnail visible until the player clock advances', () => {
