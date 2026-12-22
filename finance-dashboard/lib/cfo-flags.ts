@@ -136,14 +136,20 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
   // posted charge for the same merchant and amount (within $0.50) sits within 48 hours.
   const postedRows = sorted.filter((t) => !t.pending);
   const droppedPending = new Set<string>();
+  const claimedPosted = new Set<string>();
   for (const pending of sorted.filter((t) => t.pending)) {
     const key = identities.get(pending.id)!.key;
     const cost = cents(pending.spend);
-    const twin = postedRows.some((posted) => posted.id !== pending.id
+    const twin = postedRows.find((posted) => posted.id !== pending.id
+      && !claimedPosted.has(posted.id)
+      && posted.accountId === pending.accountId
       && identities.get(posted.id)!.key === key
       && Math.abs(cents(posted.spend) - cost) <= 50
       && gap(pending, posted) <= 2 * DAY);
-    if (twin) droppedPending.add(pending.id);
+    if (twin) {
+      droppedPending.add(pending.id);
+      claimedPosted.add(twin.id);
+    }
   }
   const rows = sorted.filter((t) => !droppedPending.has(t.id));
   const reasons = new Map<string, Reason[]>();
