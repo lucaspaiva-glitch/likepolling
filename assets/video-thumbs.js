@@ -68,8 +68,11 @@
 .lp-prev { position: absolute; left: -10%; top: -10%; z-index: 1; width: 480%; height: 480%; transform: scale(.25); transform-origin: 0 0; border: 0; background: #000; pointer-events: none; opacity: 0; transition: opacity .25s; }
 .lp-prev.on { opacity: 1; }
 .lp-hold { position: fixed; z-index: 1; overflow: hidden; pointer-events: none; }
+.lp-hold .lp-prev { pointer-events: none; }
 .lp-hold.docked { z-index: 60; border-radius: 5px; }
 .lp-hold.loading { opacity: 0; }
+/* Keep a hit target in the card above Safari's separately composited video. */
+:is(${SEL}):has(> .lp-pvc-touch)::after { content: ''; position: absolute; inset: 0; z-index: 2; }
 /* Give YouTube the card's aspect ratio so its captions wrap within the visible player. */
 .lp-prev.cc { left: 0; top: 0; width: 200%; height: 200%; transform: scale(.5); }
 :has(> .lp-pvc .lp-cc[aria-pressed="true"]) > :is(.ytt-cvw, .ymu-cvw, .ysh-cvw) { top: 28px; bottom: auto; }
@@ -134,12 +137,13 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   // Remembered while the page is open, so the next preview starts the same way.
   const pref = { sound: false, cc: false };
   let box = null, timer = 0, warmed = false, unwatch = null, dog = 0, carried = null;
-  let captions = null, paused = false, activeFrame = null, activeSnd = null;
+  let captions = null, paused = false, activeFrame = null, activeSnd = null, activePlay = null;
   let trackDur = 0, trackLastT = -1, trackEnded = false;
   let candidate = null, flipTimer = 0;
   const revealedRows = new WeakSet();
   const readyFrames = new WeakSet();
-  const ROWS = '.ytt-cards, .ymu-cards, .nw-shorts .nw-feed.ysh, .nw-front.nw-ranked .nw-feed-wrap';
+  const VIDEO_ROWS = '.ytt-cards, .ymu-cards, .nw-shorts .nw-feed.ysh, .gaming-videos';
+  const ROWS = `${VIDEO_ROWS}, .nw-front.nw-ranked .nw-feed-wrap`;
   // Touch screens: the preview sits in a single fixed box on document.body so the same iframe
   // moves across cards and into the bottom mini bar without reparenting or losing audio unlock.
   let hold = null, lastFit = null;
@@ -226,6 +230,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     paused = false;
     activeFrame = null;
     activeSnd = null;
+    activePlay = null;
     trackDur = 0;
     trackLastT = -1;
     trackEnded = false;
@@ -263,6 +268,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     return np;
   }
   function syncBar(forceShow = false) {
+    paintPlay(activePlay);
     if (!box || (!loud() && !forceShow)) {
       if (np) np.classList.remove('on', 'paused');
       document.body?.classList?.remove('lp-np-pad');
@@ -274,11 +280,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     const titleEl = b.querySelector('.lp-np-title');
     if (titleEl) titleEl.textContent = titleOf(box) || 'Playing';
     const playBtn = b.querySelector('.lp-np-play');
-    if (playBtn) {
-      playBtn.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
-      playBtn.title = playBtn.ariaLabel = paused ? 'Resume' : 'Pause';
-      playBtn.setAttribute('aria-pressed', String(paused));
-    }
+    paintPlay(playBtn);
     const hasSiblings = Boolean(stepOf(box, 1));
     const prevBtn = b.querySelector('.lp-np-prev');
     const nextBtn = b.querySelector('.lp-np-next');
@@ -288,12 +290,18 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     b.classList.add('on');
     if (!mouse) document.body?.classList?.add('lp-np-pad');
   }
+  function paintPlay(b) {
+    if (!b) return;
+    b.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
+    b.title = b.ariaLabel = paused ? 'Resume' : 'Pause';
+    b.setAttribute('aria-pressed', String(paused));
+  }
   function togglePause() {
     const f = currentFrame();
     if (!f || !box) return;
     paused = !paused;
     ytSend(f, paused ? 'pauseVideo' : 'playVideo');
-    syncBar(true);
+    syncBar(Boolean(np?.classList.contains('on')));
   }
   function paintSound(b, on) {
     if (!b) return;
@@ -376,10 +384,13 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       const veil = document.createElement('span');
       veil.className = 'lp-veil';
       const ctl = document.createElement('span');
-      ctl.className = 'lp-pvc';
-      ctl.innerHTML = '<button type="button" class="lp-snd"></button><button type="button" class="lp-cc">CC</button>';
-      const [snd, cc] = ctl.children;
+      ctl.className = mouse ? 'lp-pvc' : 'lp-pvc lp-pvc-touch';
+      ctl.innerHTML = '<button type="button" class="lp-snd"></button><button type="button" class="lp-cc">CC</button>' +
+        (mouse ? '' : '<button type="button" class="lp-play"></button>');
+      const [snd, cc, play] = ctl.children;
       activeSnd = snd;
+      activePlay = play;
+      paintPlay(play);
       const caption = captions = previewCaptions(f, cc);
       ctl.addEventListener('click', (e) => {
         e.preventDefault(); e.stopPropagation();
@@ -390,6 +401,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
           applySound(f, snd);
         }
         if (b === cc) { pref.cc = !pref.cc; caption.toggle(pref.cc); }
+        if (play && b === play) togglePause();
       });
       // With sound on, the preview stays hidden until the unmuted video is really playing. A browser
       // that refuses sound without a tap (phones, mostly) pauses the video instead: it then restarts
@@ -506,13 +518,18 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     const i = list.indexOf(el);
     return i >= 0 && list.length > 1 ? list[(i + dir + list.length) % list.length] : null;
   }
-  function revealTrack(el) {
+  function revealTrack(el, fromSwipe = false) {
     const row = el.closest?.(ROWS);
     if (!row || row.scrollWidth <= row.clientWidth) return;
     const r = el.getBoundingClientRect(), rr = row.getBoundingClientRect();
-    revealedRows.add(row);
-    row.scrollLeft = Math.max(0, Math.min(row.scrollWidth - row.clientWidth,
+    const left = Math.max(0, Math.min(row.scrollWidth - row.clientWidth,
       row.scrollLeft + (r.left + r.right - rr.left - rr.right) / 2));
+    if (fromSwipe) {
+      row.scrollTo({ left, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    } else {
+      revealedRows.add(row);
+      row.scrollLeft = left;
+    }
   }
   function preloadTracks(el) {
     for (const card of [el, stepOf(el, -1), stepOf(el)]) {
@@ -670,6 +687,30 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     bind();
     return;
   }
+  let swipe = null;
+  addEventListener('touchstart', (e) => {
+    const row = e.target.closest?.(VIDEO_ROWS);
+    if (row) revealedRows.delete(row);
+    const p = e.touches?.[0];
+    swipe = row && innerWidth <= 560 && row.scrollWidth > row.clientWidth && e.touches?.length === 1
+      ? { row, x: p.clientX, y: p.clientY, id: p.identifier }
+      : null;
+  }, { passive: true, capture: true });
+  addEventListener('touchcancel', () => { swipe = null; }, { passive: true, capture: true });
+  addEventListener('touchend', (e) => {
+    const start = swipe;
+    swipe = null;
+    if (!start?.row.isConnected || e.touches.length) return;
+    const p = e.changedTouches[0];
+    if (p?.identifier !== start.id) return;
+    const dx = p.clientX - start.x, dy = p.clientY - start.y;
+    if (Math.abs(dx) < 35 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    e.preventDefault();
+    const list = [...start.row.querySelectorAll(SEL)].filter((el) => el.getClientRects().length && idOf(el));
+    const at = list.indexOf(centeredTrack(start.row, list));
+    const next = list[at + (dx < 0 ? 1 : -1)];
+    if (at >= 0 && next) revealTrack(next, true);
+  }, { passive: false, capture: true });
   // Touch screens: while scrolling, the thumbnail on (or nearest) the middle line of the screen
   // plays muted inside itself; once unmuted, audio stays alive in the fixed bottom mini bar while
   // scrolling other sections, reusing the same visible iframe via loadVideoById().
@@ -746,7 +787,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     if (row && e.target === row) scrolledRow = row;
     check();
   }, { passive: true, capture: true });
-  for (const event of ['touchstart', 'wheel', 'keydown']) {
+  for (const event of ['wheel', 'keydown']) {
     addEventListener(event, (e) => {
       const row = e.target.closest?.(ROWS);
       if (row) revealedRows.delete(row);
