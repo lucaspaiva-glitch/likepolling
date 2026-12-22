@@ -707,6 +707,30 @@ test('a finger swipe works in the phone layout even with a primary mouse', () =>
   assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
 });
 
+test('turning on sound while a touch preview is paused leaves it ready to resume', () => {
+  const rig = multiTrackRig(false, true);
+  rig.see([rig.tracks[0]]);
+  rig.tick();
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, muted: true, currentTime: .3 });
+  const controls = rig.tracks[0].children.find((node) => node.classList.contains('lp-pvc-touch'));
+  const [sound, , play] = controls.children;
+  const click = (button) => controls.dispatch('click', {
+    target: { closest: () => button },
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  click(play);
+  rig.notify(iframe, { playerState: 2, muted: true });
+  rig.commands.length = 0;
+  click(sound);
+  assert.deepEqual(rig.commands.map((command) => command.func), ['unMute', 'setVolume']);
+  assert.equal(play.ariaLabel, 'Resume');
+  assert.equal(rig.np._parts.playBtn.ariaLabel, 'Resume');
+  click(play);
+  assert.equal(rig.commands.at(-1).func, 'playVideo');
+});
+
 test('touch Play keeps the thumbnail visible until the player clock advances', () => {
   const rig = multiTrackRig(false, true);
   rig.window.lpPlaySection(rig.section);

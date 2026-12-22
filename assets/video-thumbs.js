@@ -397,7 +397,6 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
         const b = e.target.closest('button');
         if (b === snd) {
           pref.sound = snd.getAttribute('aria-pressed') !== 'true';
-          paused = false;
           applySound(f, snd);
         }
         if (b === cc) { pref.cc = !pref.cc; caption.toggle(pref.cc); }
