@@ -1,0 +1,6 @@
+{
+  "bundle": {
+    "resources": [],
+    "windows": { "nsis": { "template": "installer.nsi" } }
+  }
+}

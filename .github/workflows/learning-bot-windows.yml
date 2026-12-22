@@ -1,0 +1,50 @@
+name: Pocket Bot Windows installer
+
+on:
+  push:
+    branches:
+      - 'devin/*-pocket-bot*'
+    paths:
+      - learning-bot/**
+      - .github/workflows/learning-bot-windows.yml
+  pull_request:
+    paths:
+      - learning-bot/**
+      - .github/workflows/learning-bot-windows.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: learning-bot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: learning-bot/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Build the NSIS installer
+        run: npm run tauri -- build --ci --bundles nsis
+      - name: Name Prototype 5 installer
+        run: |
+          $src = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if (!$src) { throw 'NSIS installer not found' }
+          Copy-Item $src.FullName src-tauri/target/release/bundle/nsis/Like-Polling-Pocket-Bot-Prototype-5-x64-setup.exe -Force
+      - name: Run Rust tests
+        run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Like-Polling-Pocket-Bot-Prototype-5-x64
+          path: learning-bot/src-tauri/target/release/bundle/nsis/Like-Polling-Pocket-Bot-Prototype-5-x64-setup.exe
+          if-no-files-found: error

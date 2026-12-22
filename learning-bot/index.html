@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Like Polling + Pocket Bot</title>
+</head>
+<body>
+  <main id="shell" data-state="idle">
+    <section class="stage" aria-label="Like Polling + Pocket Bot">
+      <div class="orb-space">
+        <div class="orbit" aria-hidden="true"></div>
+        <div class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <button id="orb" aria-label="Open Pocket Bot menu" aria-pressed="false" aria-expanded="false" aria-controls="menu" aria-keyshortcuts="ArrowDown">
+          <span class="orb-surface">
+            <span class="orb-light light-ember"></span>
+            <span class="orb-light light-crimson"></span>
+            <span class="orb-light light-garnet"></span>
+            <span class="orb-tilt"></span>
+            <span class="rim"></span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <div class="panels" id="panels">
+      <aside id="menu" class="glass" hidden aria-label="Pocket Bot controls">
+        <div class="bubble-heading">
+          <div class="identity">
+            <strong id="pet-name">Pocket Bot</strong>
+            <span id="level">0 files</span>
+          </div>
+          <div class="heading-actions">
+            <button id="pin" class="icon-pill" aria-pressed="true" title="Keep orb on top">Pinned</button>
+            <button id="hide" class="icon" aria-label="Hide to tray" title="Hide to tray">−</button>
+          </div>
+        </div>
+
+        <p id="notice" role="status">Drop files on the orb or click + Add files</p>
+
+        <div class="intake-bar">
+          <button id="import" class="add-files" type="button">+ Add files</button>
+          <span class="file-types">Docs · PDF · Sheets · Images · Audio/DAW</span>
+        </div>
+
+        <nav class="tabs" role="tablist" aria-label="Pocket Bot stages">
+          <button type="button" class="tab active" role="tab" data-tab="ask" aria-selected="true">Ask</button>
+          <button type="button" class="tab" role="tab" data-tab="organize" aria-selected="false">Organize</button>
+          <button type="button" class="tab" role="tab" data-tab="create" aria-selected="false">Create</button>
+          <button type="button" class="tab" role="tab" data-tab="live" aria-selected="false">Live Data</button>
+        </nav>
+
+        <!-- STAGE 1 & 4: ASK WITH CITATIONS -->
+        <section id="tab-ask" class="tab-panel" role="tabpanel">
+          <h2 class="tab-goal">Get answers from files</h2>
+          <form id="ask-form">
+            <label for="question" class="sr-only">Ask about your files</label>
+            <input id="question" placeholder="Ask about your files" maxlength="650" required>
+            <button type="submit" aria-label="Ask">Ask</button>
+          </form>
+          <div class="quick-chips">
+            <button type="button" class="chip" data-q="What files do I have and what are they about?">Summarize all files</button>
+            <button type="button" class="chip" data-q="What are the key numbers and facts?">Key numbers</button>
+          </div>
+          <div id="inline-answer" class="inline-answer" hidden>
+            <div class="answer-head">
+              <strong>Answer</strong>
+              <button id="copy" type="button" class="mini-btn">Copy</button>
+            </div>
+            <p id="answer-text"></p>
+            <details id="citation-details"><summary>Sources</summary><div id="citations"></div></details>
+          </div>
+        </section>
+
+        <!-- STAGE 2 & 3: ORGANIZE IN SQLITE + SAFE WINDOWS COMPUTER ORGANIZER -->
+        <section id="tab-organize" class="tab-panel" role="tabpanel" hidden>
+          <h2 class="tab-goal">Give files a home</h2>
+          <div class="quick-chips">
+            <button type="button" class="chip org-preset" data-rule="default">Clean my Desktop</button>
+            <button type="button" class="chip org-preset" data-rule="by project">Sort by project</button>
+          </div>
+          <details class="tab-options">
+            <summary>Options</summary>
+            <div class="quick-chips">
+              <button type="button" class="chip org-preset" data-rule="audio preset">Sort Audio/DAW</button>
+            </div>
+          <form id="org-form" class="stack-form">
+            <label for="org-instruction">Organize rule (optional)</label>
+            <div class="row-input">
+              <input id="org-instruction" placeholder="Logical default, or e.g. put audio in Studio/Audio">
+              <button type="submit" class="ghost-sm">Update preview</button>
+            </div>
+          </form>
+          <div id="folder-tree" class="folder-tree"></div>
+            <label for="export-dir">Safe PC folder export (copies only, originals untouched)</label>
+            <div class="row-input">
+              <input id="export-dir" placeholder="Desktop\Pocket Bot Organized">
+              <button id="pick-export-dir" type="button" class="ghost-sm">Browse</button>
+            </div>
+          </details>
+          <div class="disk-box">
+            <div class="action-row">
+              <button id="apply-disk" type="button" class="primary-sm">Save folders</button>
+              <button id="undo-disk" type="button" class="danger-sm" hidden>Undo</button>
+            </div>
+            <div id="disk-preview" class="disk-preview" hidden></div>
+          </div>
+        </section>
+
+        <!-- STAGE 5: CREATE TEXT / DOCX / PPTX -->
+        <section id="tab-create" class="tab-panel" role="tabpanel" hidden>
+          <h2 class="tab-goal">Make something from files</h2>
+          <form id="create-form" class="stack-form">
+            <label class="sr-only" for="create-topic">What should I create from your files?</label>
+            <input id="create-topic" placeholder="e.g. Executive summary deck of my Brazil report" required>
+            <div class="quick-chips">
+              <button type="button" class="chip" data-create="Write me a summary of the files">Quick summary</button>
+              <button type="button" class="chip" data-create="Create a presentation with key takeaways from my files">Key takeaways</button>
+            </div>
+            <details class="tab-options"><summary>Options</summary>
+            <div class="format-row" role="radiogroup" aria-label="Output format">
+              <label class="fmt-pill"><input type="radio" name="fmt" value="pptx" checked><span>PowerPoint (.pptx)</span></label>
+              <label class="fmt-pill"><input type="radio" name="fmt" value="docx"><span>Word (.docx)</span></label>
+              <label class="fmt-pill"><input type="radio" name="fmt" value="txt"><span>Text (.txt)</span></label>
+            </div>
+            <div class="row-input">
+              <input id="output-dir" placeholder="Save folder (defaults to Desktop)">
+              <button id="pick-output-dir" type="button" class="ghost-sm">Folder</button>
+            </div>
+            </details>
+            <button type="submit" class="primary-full" id="create-submit">Create &amp; Save</button>
+          </form>
+          <div id="create-result" class="create-result" hidden></div>
+        </section>
+
+        <!-- STAGE 6: LIVE LIKE POLLING BRAIN -->
+        <section id="tab-live" class="tab-panel" role="tabpanel" hidden>
+          <h2 class="tab-goal">See who’s leading now</h2>
+          <form id="ranking-form" class="stack-form">
+            <div class="row-input">
+              <select id="ranking-category" aria-label="Like Polling ranking category"></select>
+              <button id="compare-ranking" type="button" class="chip" aria-pressed="false">Compare 2 countries</button>
+            </div>
+            <details class="tab-options">
+              <summary>Country options</summary>
+              <div class="row-input">
+                <select id="compare-first" aria-label="Ranking country"></select>
+                <select id="compare-second" aria-label="Second country" hidden></select>
+              </div>
+            </details>
+            <button type="submit" class="primary-sm">Show rankings</button>
+          </form>
+          <form id="ranking-problem" class="stack-form" hidden>
+            <label for="problem-input">What problem are you solving with this data?</label>
+            <div class="row-input">
+              <input id="problem-input" placeholder="e.g. Choose a market to test" maxlength="300" required>
+              <button type="submit" class="primary-sm">Get advice</button>
+            </div>
+            <p id="ranking-advice" class="ranking-winner" role="status" hidden></p>
+            <div class="quick-chips">
+              <button id="ask-ranking" type="button" class="chip">Ask about this</button>
+              <button id="create-ranking" type="button" class="chip">Use in Create</button>
+            </div>
+          </form>
+          <div id="section-content"></div>
+        </section>
+
+        <details class="settings">
+          <summary>Library &amp; Settings <span id="source-count-badge"></span></summary>
+          <form id="name-form">
+            <label for="name">Bot name</label>
+            <input id="name" required autocomplete="off">
+            <button type="submit">Save</button>
+            <p id="name-error" role="status" hidden></p>
+          </form>
+          <div class="tools">
+            <button id="drop-sound" type="button" class="mini-btn" aria-pressed="true">Drop chime: Sound</button>
+            <button id="download" type="button" hidden>Download optional offline assistant</button>
+          </div>
+          <ul id="sources"></ul>
+          <small>Originals stay untouched · Version 0.5.0</small>
+        </details>
+      </aside>
+
+      <aside id="answer" class="glass" hidden aria-label="Pocket Bot drop bubble">
+        <div class="bubble-heading">
+          <strong id="drop-title">In your pocket</strong>
+          <button id="close-bubble" class="icon" aria-label="Dismiss reply">×</button>
+        </div>
+        <p id="drop-text"></p>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
