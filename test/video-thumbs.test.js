@@ -203,7 +203,7 @@ test('a hidden YouTube pause neither mutes nor removes the preview', () => {
   }
 });
 
-function multiTrackRig(mouse, horizontal = false) {
+function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
   function makeNode(tag = 'div') {
     const attrs = new Map(), classes = new Set(), listeners = new Map(), children = [];
     const el = {
@@ -260,6 +260,7 @@ function multiTrackRig(mouse, horizontal = false) {
   row.scrollLeft = 0;
   row.getBoundingClientRect = () => ({ left: 35, right: 355, top: 100, bottom: 650, width: 320, height: 550 });
   row.scrollBy = ({ left }) => { row.scrollLeft += left; };
+  row.scrollTo = ({ left }) => { row.scrollLeft = left; };
 
   function makeTrack(id, title, rank, inViewport = true) {
     const card = makeNode('a');
@@ -305,6 +306,7 @@ function multiTrackRig(mouse, horizontal = false) {
   ];
   section.querySelectorAll = () => tracks;
   row.querySelectorAll = () => tracks;
+  row.contains = (el) => tracks.includes(el);
 
   let npNode = null;
   let holdNode = null;
@@ -336,6 +338,10 @@ function multiTrackRig(mouse, horizontal = false) {
               const snd = makeNode('button'); snd.className = 'lp-snd';
               const cc = makeNode('button'); cc.className = 'lp-cc';
               n.children.length = 0; n.children.push(snd, cc);
+              if (String(v).includes('lp-play')) {
+                const play = makeNode('button'); play.className = 'lp-play';
+                n.children.push(play);
+              }
             }
           },
         });
@@ -381,7 +387,7 @@ function multiTrackRig(mouse, horizontal = false) {
   const window = { IntersectionObserver };
   vm.runInNewContext(asset('video-thumbs.js'), {
     window, document, IntersectionObserver,
-    innerWidth: mouse ? 1350 : 390,
+    innerWidth: width,
     innerHeight: mouse ? 900 : 844,
     navigator: {},
     location: { origin: 'https://www.likepolling.com' },
@@ -412,6 +418,18 @@ function multiTrackRig(mouse, horizontal = false) {
     notify, clickBar,
     hover(target) { docEvents.get('mouseover')?.({ target: { closest: () => target } }); },
     touch(target) { winEvents.get('touchstart')?.({ target }); },
+    gesture(target, dx, dy, cancel = false) {
+      const start = { identifier: 1, clientX: 180, clientY: 180 };
+      winEvents.get('touchstart')({ target, touches: [start] });
+      if (cancel) winEvents.get('touchcancel')();
+      let prevented = false;
+      winEvents.get('touchend')({
+        touches: [], changedTouches: [{ ...start, clientX: start.clientX + dx, clientY: start.clientY + dy }],
+        preventDefault() { prevented = true; },
+      });
+      this.scroll(row);
+      return prevented;
+    },
     scroll(target = document) { winEvents.get('scroll')?.({ target }); this.paint(); },
     see(tracksInView) {
       intersection(tracks.map((target) => ({ target, isIntersecting: tracksInView.includes(target) })));
@@ -628,6 +646,115 @@ test('touch Play uses the centered card after returning to the Music tab', () =>
   assert.match(rig.iframes[0].src, /\/track000003\?/);
   assert.equal(rig.tracks[1].querySelector('img').loading, 'eager', 'prepare the preceding destination');
   assert.equal(rig.tracks[0].querySelector('img').loading, 'eager', 'prepare the wrapped destination');
+});
+
+test('a playing card flips one rank per touch gesture in both directions while taps and vertical drags pass through', () => {
+  const rig = multiTrackRig(false, true);
+  rig.window.lpPlaySection(rig.section);
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, muted: false, currentTime: .3 });
+  assert.equal(rig.gesture(rig.tracks[0], -120, 8), true);
+  assert.equal(rig.row.scrollLeft, 310);
+  assert.equal(rig.commands.at(-3).args[0], 'track000002');
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  assert.equal(rig.gesture(rig.tracks[1], -120, 8, true), false);
+  assert.equal(rig.gesture(rig.tracks[1], -30, 125), false);
+  assert.equal(rig.gesture(rig.tracks[1], 2, 2), false);
+  assert.equal(rig.row.scrollLeft, 310);
+  assert.equal(rig.gesture(rig.tracks[1], 120, 6), true);
+  assert.equal(rig.row.scrollLeft, 0);
+  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
+  assert.equal(rig.hold.firstChild, iframe);
+});
+
+test('the touch preview hands taps to the card and exposes site-owned play, captions and sound buttons', () => {
+  const rig = multiTrackRig(false, true);
+  rig.see([rig.tracks[0]]);
+  rig.tick();
+  rig.notify(rig.iframes[0], { playerState: 1, muted: true, currentTime: .3 });
+  const css = rig.document.head.children[0].textContent;
+  assert.match(css, /\.lp-hold \.lp-prev\s*\{\s*pointer-events: none/);
+  assert.match(css, /:has\(> \.lp-pvc-touch\)::after\s*\{[^}]*inset: 0; z-index: 2/);
+  const controls = rig.tracks[0].children.find((node) => node.classList.contains('lp-pvc-touch'));
+  const [sound, captions, play] = controls.children;
+  const click = (button) => controls.dispatch('click', {
+    target: { closest: () => button },
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  click(play);
+  assert.equal(rig.commands.at(-1).func, 'pauseVideo');
+  assert.equal(play.ariaLabel, 'Resume');
+  assert.equal(rig.np, null);
+  click(play);
+  assert.equal(rig.commands.at(-1).func, 'playVideo');
+  click(captions);
+  assert.equal(captions.getAttribute('aria-pressed'), 'true');
+  click(sound);
+  assert.equal(sound.getAttribute('aria-pressed'), 'true');
+  assert.ok(rig.np.classList.contains('on'));
+});
+
+test('a finger swipe works in the phone layout even with a primary mouse', () => {
+  const rig = multiTrackRig(true, true, 390);
+  rig.window.lpPlaySection(rig.section);
+  assert.equal(rig.gesture(rig.tracks[0], -120, 8), true);
+  assert.equal(rig.row.scrollLeft, 310);
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  assert.match(rig.iframes.at(-1).src, /\/track000002\?/);
+  assert.equal(rig.gesture(rig.tracks[1], 120, 8), true);
+  assert.equal(rig.row.scrollLeft, 0);
+  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
+});
+
+test('turning on sound while a touch preview is paused leaves it ready to resume', () => {
+  const rig = multiTrackRig(false, true);
+  rig.see([rig.tracks[0]]);
+  rig.tick();
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, muted: true, currentTime: .3 });
+  const controls = rig.tracks[0].children.find((node) => node.classList.contains('lp-pvc-touch'));
+  const [sound, , play] = controls.children;
+  const click = (button) => controls.dispatch('click', {
+    target: { closest: () => button },
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  click(play);
+  rig.notify(iframe, { playerState: 2, muted: true });
+  rig.commands.length = 0;
+  click(sound);
+  assert.deepEqual(rig.commands.map((command) => command.func), ['unMute', 'setVolume']);
+  assert.equal(play.ariaLabel, 'Resume');
+  assert.equal(rig.np._parts.playBtn.ariaLabel, 'Resume');
+  click(play);
+  assert.equal(rig.commands.at(-1).func, 'playVideo');
+});
+
+test('muting a paused desktop preview leaves an on-card Resume button after the bar hides', () => {
+  const rig = multiTrackRig(true);
+  rig.window.lpPlaySection(rig.section);
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, muted: false, currentTime: .3 });
+  const controls = rig.tracks[0].children.find((node) => node.classList.contains('lp-pvc'));
+  const [sound, , play] = controls.children;
+  const click = (button) => controls.dispatch('click', {
+    target: { closest: () => button },
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  rig.clickBar(rig.np._parts.playBtn);
+  rig.notify(iframe, { playerState: 2, muted: false });
+  click(sound);
+  rig.notify(iframe, { playerState: 2, muted: true });
+  assert.equal(rig.np.classList.contains('on'), false);
+  assert.equal(iframe.isConnected, true);
+  assert.equal(play.ariaLabel, 'Resume');
+  assert.equal(play.getAttribute('aria-pressed'), 'true');
+  assert.match(rig.document.head.children[0].textContent, /\.lp-pvc:not\(\.lp-pvc-touch\) \.lp-play:not\(\[aria-pressed="true"\]\) \{ display: none; \}/);
+  click(play);
+  assert.deepEqual(rig.commands.slice(-2).map((command) => command.func), ['mute', 'playVideo']);
+  assert.equal(play.getAttribute('aria-pressed'), 'false');
 });
 
 test('touch Play keeps the thumbnail visible until the player clock advances', () => {

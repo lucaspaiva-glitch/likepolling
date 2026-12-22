@@ -29,7 +29,9 @@
     img.alt = '';
     img.loading = 'lazy';
     img.referrerPolicy = 'no-referrer';
-    thumb.append(img);
+    const rank = element('b', 'gaming-badge', String(item.rank).padStart(2, '0'));
+    rank.setAttribute('aria-hidden', 'true');
+    thumb.append(img, rank);
     const details = element('span', 'gaming-details');
     const title = element('strong', 'gaming-title', item.title);
     title.setAttribute('data-no-i18n', '');
@@ -57,6 +59,7 @@
     function show() {
       const rows = countries[select.value];
       list.replaceChildren(...rows.map(video));
+      list.scrollLeft = 0;
       status.textContent = rows.length
         ? `YouTube Data API · ${snapshot.format(new Date(rows[0].fetched_at))} UTC`
         : `No videos in the latest Gaming Index snapshot for ${names.of(select.value)}.`;
