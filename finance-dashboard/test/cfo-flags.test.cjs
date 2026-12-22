@@ -395,3 +395,39 @@ test("everyday suppression never applies at $50 and up or to non-food unknown me
   ] }));
   assert.deepEqual(byReason(flags, "new"), ["big-dinner", "small-shop"]);
 });
+
+test("a posted charge hides only one pending twin on the same card", async () => {
+  const { evaluateCfoFlags } = await load();
+  const base = { payee: "Pharmacy" };
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("pharmacy-baseline", "2026-11-15", 30, base),
+    row("pending-a", "2026-12-10", 30, { ...base, pending: true, accountId: "card-a" }),
+    row("posted-a", "2026-12-11", 30, { ...base, accountId: "card-a" }),
+    row("pending-b", "2026-12-10", 30, { ...base, pending: true, accountId: "card-b" }),
+    row("pending-c", "2026-12-10", 30, { ...base, pending: true, accountId: "card-a", id: "pending-c" }),
+  ] }));
+  const repeat = byReason(flags, "repeat");
+  assert.ok(repeat.includes("pending-b"), "pending on the other card must survive");
+  assert.ok(repeat.includes("pending-c"), "second pending on the same card must survive");
+  assert.ok(!repeat.includes("pending-a"), "the true twin is deduped");
+});
+
+test("repeated small probes at one merchant on consecutive days flag as card testing", async () => {
+  const { evaluateCfoFlags } = await load();
+  const probe = (id, date, spend) => row(id, date, spend, { payee: "ZZ VERIFY" });
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    probe("probe-1", "2026-12-05", 1), probe("probe-2", "2026-12-06", 2.5),
+  ] }));
+  assert.deepEqual(byReason(flags, "new"), ["probe-1", "probe-2"]);
+  assert.ok(individual(flags).every((f) => f.severity === "high"));
+});
+
+test("a big-then-small first use of one merchant is not a card-testing burst", async () => {
+  const { evaluateCfoFlags } = await load();
+  const shop = { payee: "New Gadget Store" };
+  const { flags } = evaluateCfoFlags(input({ transactions: [
+    row("big-first", "2026-12-05", 40, shop),
+    row("small-second", "2026-12-06", 2, shop),
+  ] }));
+  assert.deepEqual(byReason(flags, "new"), ["big-first"]);
+});

@@ -184,7 +184,10 @@ export function evaluateCfoFlags(input: Input): CfoFlagReport {
       const cutoff = sixMonthsBefore(t.date);
       const recent = prior.filter((p) => p.date >= cutoff && p.date < t.date);
       const everyday = isEveryday(t, payee, cost);
-      if (!recent.length && cost <= 500 && !everyday) smallUnknown.push(t);
+      // Card testers probe the same merchant repeatedly within days: a sub-$5 in-month
+      // posting does not make the merchant known, or the second probe would go unflagged.
+      const known = recent.some((p) => p.date < `${month}-01` || cents(p.spend) > 500);
+      if (!known && cost <= 500 && !everyday) smallUnknown.push(t);
       if (!recent.length && cost >= EVERYDAY_FLOOR && !everyday) {
         const start = t.accountId ? input.historyStarts.get(t.accountId) : undefined;
         add(t, { kind: "new", probe: false, fullHistory: !!payee && !!start && start <= cutoff });
