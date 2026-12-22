@@ -84,6 +84,7 @@
 .lp-pvc button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid rgba(255,255,255,.25); border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; font: 800 12px/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: .02em; }
 .lp-pvc button:hover { background: rgba(0,0,0,.85); }
 .lp-pvc button[aria-pressed="true"] { border-color: rgba(255,42,60,.8); background: #b0000e; }
+.lp-pvc:not(.lp-pvc-touch) .lp-play:not([aria-pressed="true"]) { display: none; }
 .lp-pvc svg { width: 18px; height: 18px; }
 ${SEL.split(', ').map((s) => `${s} > b, ${s} > i:not(.lp-vph)`).join(', ')} { z-index: 2; }
 .ci-th { overflow: hidden; border-radius: 8px; }
@@ -385,8 +386,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       veil.className = 'lp-veil';
       const ctl = document.createElement('span');
       ctl.className = mouse ? 'lp-pvc' : 'lp-pvc lp-pvc-touch';
-      ctl.innerHTML = '<button type="button" class="lp-snd"></button><button type="button" class="lp-cc">CC</button>' +
-        (mouse ? '' : '<button type="button" class="lp-play"></button>');
+      ctl.innerHTML = '<button type="button" class="lp-snd"></button><button type="button" class="lp-cc">CC</button><button type="button" class="lp-play"></button>';
       const [snd, cc, play] = ctl.children;
       activeSnd = snd;
       activePlay = play;

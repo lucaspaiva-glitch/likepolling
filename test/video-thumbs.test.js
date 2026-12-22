@@ -731,6 +731,32 @@ test('turning on sound while a touch preview is paused leaves it ready to resume
   assert.equal(rig.commands.at(-1).func, 'playVideo');
 });
 
+test('muting a paused desktop preview leaves an on-card Resume button after the bar hides', () => {
+  const rig = multiTrackRig(true);
+  rig.window.lpPlaySection(rig.section);
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, muted: false, currentTime: .3 });
+  const controls = rig.tracks[0].children.find((node) => node.classList.contains('lp-pvc'));
+  const [sound, , play] = controls.children;
+  const click = (button) => controls.dispatch('click', {
+    target: { closest: () => button },
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  rig.clickBar(rig.np._parts.playBtn);
+  rig.notify(iframe, { playerState: 2, muted: false });
+  click(sound);
+  rig.notify(iframe, { playerState: 2, muted: true });
+  assert.equal(rig.np.classList.contains('on'), false);
+  assert.equal(iframe.isConnected, true);
+  assert.equal(play.ariaLabel, 'Resume');
+  assert.equal(play.getAttribute('aria-pressed'), 'true');
+  assert.match(rig.document.head.children[0].textContent, /\.lp-pvc:not\(\.lp-pvc-touch\) \.lp-play:not\(\[aria-pressed="true"\]\) \{ display: none; \}/);
+  click(play);
+  assert.deepEqual(rig.commands.slice(-2).map((command) => command.func), ['mute', 'playVideo']);
+  assert.equal(play.getAttribute('aria-pressed'), 'false');
+});
+
 test('touch Play keeps the thumbnail visible until the player clock advances', () => {
   const rig = multiTrackRig(false, true);
   rig.window.lpPlaySection(rig.section);
