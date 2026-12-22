@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fraudReviewKey } from "@/lib/cfo-flags";
+import { fraudReviewKey, merchantTrustKey } from "@/lib/cfo-flags";
 import { getServerSupabase, isSupabaseConfigured } from "@/lib/db/server";
 
 const json = (error: string, status: number) => NextResponse.json({ error }, { status });
@@ -9,7 +9,7 @@ const validId = (id: unknown): id is string =>
   typeof id === "string" && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id);
 const isList = (values: unknown, valid: (value: unknown) => value is string): values is string[] =>
   Array.isArray(values) && values.length > 0 && values.every(valid);
-const cardFields = "id, external_id, payee, pending_id:raw_data->>pending_transaction_id";
+const cardFields = "id, external_id, payee, descriptor, pending_id:raw_data->>pending_transaction_id";
 
 function batches(values: string[]) {
   const chunks: string[][] = [];
@@ -76,7 +76,7 @@ export async function POST(req: Request) {
   if (lookupError) return json("Could not load the transaction.", 500);
   if (!data) return json("Transaction changed. Refresh Vault and try again.", 404);
 
-  const key = kind === "mine" ? fraudReviewKey(data) : data.payee;
+  const key = kind === "mine" ? fraudReviewKey(data) : merchantTrustKey(data.payee, data.descriptor) || data.payee;
   if (!validKey(key)) return json("No merchant name to trust.", 400);
   const { error } = await db.from("fraud_reviews").upsert({ kind, review_key: key });
   return error ? json("Could not save the review.", 500) : NextResponse.json({ ok: true });
