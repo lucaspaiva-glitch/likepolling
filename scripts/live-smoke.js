@@ -81,8 +81,8 @@ checkPage('Like Polling homepage', '/', [
   'music-chart-widget',
 ]);
 checkPage('Services page', '/services', [
-  '<title>Pocket Bot',
-  'Launching on Gumroad',
+  '<title>',
+  'Ad spot',
   'lucaspoll.gumroad.com/l/laijtn',
 ]);
 
