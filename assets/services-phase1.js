@@ -11,7 +11,7 @@
     const ref = (new URLSearchParams(location.search).get('ref') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40);
     if (ref && !localStorage.getItem('lp_ref')) localStorage.setItem('lp_ref', ref);
     const source = localStorage.getItem('lp_ref');
-    if (source) document.querySelectorAll('#reports a[href*="gumroad.com/l/"]').forEach((a) => {
+    if (source) document.querySelectorAll('a[href*="gumroad.com/l/"]').forEach((a) => {
       const url = new URL(a.href);
       url.searchParams.set('utm_source', source);
       a.href = url.href;

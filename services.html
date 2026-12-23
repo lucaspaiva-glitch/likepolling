@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Extended reports · Like Polling</title>
-  <meta name="description" content="Explore 12-month news coverage projections, extended reports and a free open-data CSV sample. No sign-up.">
+  <title>Pocket Bot · Like Polling</title>
+  <meta name="description" content="Pocket Bot: the offline-first personal assistant from Like Polling. Live charts, open-data answers and 12-month projections. €5 once, no subscription.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2028%2028%22%3E%3Crect%20width%3D%2228%22%20height%3D%2228%22%20rx%3D%227%22%20fill%3D%22%23b0000e%22/%3E%3Cpolyline%20points%3D%225%2C21%208%2C19%2010.5%2C20.2%2013.5%2C16.5%2015.5%2C17.6%2018.5%2C12.5%2020.5%2C13.6%2023%2C6%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/commerce.css">
@@ -14,17 +14,34 @@
   <main>
     <div class="top">
       <a class="brand" href="/"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#b0000e"/><polyline points="5,21 8,19 10.5,20.2 13.5,16.5 15.5,17.6 18.5,12.5 20.5,13.6 23,6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="6" r="1.9" fill="#fff"/></svg>Like Polling</a>
-      <nav><a href="/report">Open my report</a></nav>
     </div>
 
     <header class="svc-hero">
-      <h1>Extended reports.</h1>
-      <p class="lead">News coverage since 2017, with the next 12 months in view.</p>
-      <div class="cta"><a class="btn" href="#reports">Explore reports</a><a class="btn ghost" href="#datasets">Explore CSV datasets</a></div>
+      <h1 data-no-i18n>Pocket Bot.</h1>
+      <p class="lead">An offline-first personal assistant, built by Like Polling.</p>
+      <p class="svc-price-line">€5 once. No subscription.</p>
+      <div class="cta"><span class="btn" id="pb-cta" aria-disabled="true">Launching on Gumroad</span></div>
     </header>
 
+    <section class="svc-section" id="features" aria-labelledby="features-title">
+      <h2 id="features-title">What it does</h2>
+      <div class="svc-grid">
+        <article class="svc-card">
+          <h3>Offline first and private</h3>
+          <p>Works on your device, even with no internet. EEA-friendly privacy: your data stays with you.</p>
+        </article>
+        <article class="svc-card">
+          <h3>Live Like Polling data</h3>
+          <p>The same charts, rankings and news you see on likepolling.com, inside your bot.</p>
+        </article>
+        <article class="svc-card">
+          <h3>Deep open-data answers</h3>
+          <p>GDELT news coverage, World Bank figures and SEC filings, with 12-month projections.</p>
+        </article>
+      </div>
+    </section>
+
     <section class="svc-section" id="projections" aria-labelledby="projections-title">
-      <span class="tag">Report preview</span>
       <h2 id="projections-title">12-month news coverage projections</h2>
       <p class="svc-legend"><span><i></i> Historical coverage</span><span><i></i> 12-month projection band</span></p>
       <div class="svc-grid svc-preview-grid">
@@ -35,28 +52,6 @@
       <p class="svc-note">Historical coverage projection, not financial advice. <a href="https://www.gdeltproject.org/">The GDELT Project</a></p>
     </section>
 
-    <section class="svc-section" id="reports" aria-labelledby="reports-title">
-      <h2 id="reports-title">Choose a report</h2>
-      <p class="svc-note">Launch prices</p>
-      <div class="svc-grid">
-        <article class="svc-card" id="country">
-          <h3>Country or People report</h3>
-          <div class="svc-price"><strong>€7</strong> <del>€9</del></div>
-          <div class="svc-actions"><a class="btn" href="https://lucaspoll.gumroad.com/l/udjsyu?wanted=true">Buy country report</a><a class="btn ghost" id="artist" href="https://lucaspoll.gumroad.com/l/ijixxs?wanted=true">Buy people report</a></div>
-        </article>
-        <article class="svc-card" id="company">
-          <h3>Company report</h3>
-          <div class="svc-price"><strong>€9</strong> <del>€12</del></div>
-          <div class="svc-actions"><a class="btn" href="https://lucaspoll.gumroad.com/l/linzh?wanted=true">Buy company report</a></div>
-        </article>
-        <article class="svc-card">
-          <h3>3-report pack</h3>
-          <div class="svc-price"><strong>€19</strong> <del>€25</del></div>
-          <div class="svc-actions"><a class="btn" href="https://lucaspoll.gumroad.com/l/like-polling-report-pack?wanted=true">Buy 3-report pack</a></div>
-        </article>
-      </div>
-    </section>
-
     <section class="svc-section" aria-labelledby="signals-title">
       <h2 id="signals-title">More signals from open data</h2>
       <div class="svc-grid svc-signals">
@@ -65,70 +60,22 @@
       </div>
     </section>
 
-    <section class="svc-section" id="datasets" aria-labelledby="datasets-title">
-      <div class="svc-sample">
-        <div><span class="tag">Free sample</span><h2 id="datasets-title">CSV datasets</h2>
-          <p>12 months of GDELT news coverage and the latest annual World Bank GDP growth figures. Sources are credited in every row.</p></div>
-        <div><a class="btn" data-sample-download href="/api/services-data?format=csv" download="like-polling-12-month-sample.csv">Download free 12-month CSV</a><p class="svc-note">No sign-up or email required.</p></div>
-      </div>
-      <h3>10-year CSV packs</h3>
-      <p class="svc-note">Launch prices</p>
-      <div class="svc-grid">
-        <article class="svc-card"><h3>Country CSV</h3><div class="svc-price"><strong>€15</strong> <del>€19</del></div><div class="svc-actions"><a class="btn" href="https://lucaspoll.gumroad.com/l/like-polling-country-csv?wanted=true">Buy Country CSV</a></div></article>
-        <article class="svc-card"><h3>Brand CSV</h3><div class="svc-price"><strong>€22</strong> <del>€29</del></div><div class="svc-actions"><a class="btn" href="https://lucaspoll.gumroad.com/l/like-polling-brand-csv?wanted=true">Buy Brand CSV</a></div></article>
-        <article class="svc-card"><h3>2-dataset pack</h3><div class="svc-price"><strong>€29</strong> <del>€39</del></div><div class="svc-actions"><a class="btn" href="https://lucaspoll.gumroad.com/l/like-polling-dataset-pack?wanted=true">Buy 2-dataset pack</a></div></article>
-      </div>
-    </section>
-
     <section class="svc-section svc-ad" id="sponsor" aria-labelledby="ad-title">
       <div><h2 id="ad-title">Ad spot</h2><p><strong>€20</strong> / <span>week</span></p></div>
       <a class="btn ghost" href="https://lucaspoll.gumroad.com/l/laijtn">Book an ad spot</a>
     </section>
 
-    <section class="inside" id="inside">
-      <div class="inside-text">
-        <span class="tag">Free sample</span>
-        <h2>Brazil vs Portugal PDF</h2>
-        <ul class="feats">
-          <li>Key numbers for each country, side by side</li>
-          <li>A dated snapshot of this moment</li>
-          <li>What's rising, and 3 ideas to adapt</li>
-        </ul>
-        <div class="cta">
-          <a class="btn" href="https://lucaspoll.gumroad.com/l/udjsyu">Buy comparison report</a>
-          <a class="btn ghost" id="pv-pdf" href="https://iyhaoagslsrwtkcrxylp.supabase.co/storage/v1/object/public/samples/en/country-report.pdf?download=like-polling-country-report.pdf">Download the sample (PDF)</a>
-        </div>
-      </div>
-      <a class="preview" id="preview" data-no-i18n href="https://iyhaoagslsrwtkcrxylp.supabase.co/storage/v1/object/public/samples/en/country-report.pdf" target="_blank" rel="noopener" aria-label="Open the Brazil vs Portugal sample report (PDF)">
-        <div class="pv-head"><span id="pv-tag">Extended Country Report</span><b id="pv-title">Brazil vs Portugal</b></div>
-        <div class="pv-kpis" id="pv-kpis"><div><b>&nbsp;</b><span>&nbsp;</span></div><div><b>&nbsp;</b><span>&nbsp;</span></div></div>
-        <div class="pv-label" id="pv-nl">News articles per day</div>
-        <svg id="pv-chart" viewBox="0 0 300 90" aria-hidden="true"></svg>
-        <div class="pv-label" id="pv-rank-l">Searched on Google</div>
-        <ol class="pv-rank" id="pv-rank"></ol>
-        <p class="pv-take" id="pv-take">Loading the sample&hellip;</p>
-      </a>
-    </section>
-
-    <h2>How it works</h2>
-    <ol class="steps">
-      <li>Pick a report and pay. No account.</li>
-      <li>Your receipt email has a key.</li>
-      <li>Paste it on likepolling.com/report and choose your country, artist or company.</li>
-    </ol>
-
     <h2>Questions</h2>
     <div class="faq">
-      <details><summary>Where does the data come from?</summary><p>The reports use GDELT news coverage, World Bank figures and SEC EDGAR filings where available. The CSV sample uses GDELT and World Bank data.</p></details>
-      <details><summary>Does the report include YouTube or news headlines?</summary><p>No. YouTube rankings and news headlines belong to YouTube and the publishers, so they stay free on likepolling.com and are never sold. You pay for our work: collecting, organising and explaining open data.</p></details>
+      <details><summary>What is Pocket Bot?</summary><p>An offline-first personal assistant built by Like Polling. It answers with live charts, open data and 12-month projections.</p></details>
+      <details><summary>Where does the data come from?</summary><p>Like Polling's own records, GDELT news coverage, World Bank figures and SEC EDGAR filings. Open data only.</p></details>
       <details><summary>What do you keep about me?</summary><p>Nothing. Our checkout partner handles the payment and your email. Like Polling has no accounts and stores no buyer data. <a href="/privacy">Privacy policy</a></p></details>
-      <details><summary>Can I get a refund?</summary><p>Yes, within 14 days if the report isn't useful to you. <a href="/terms#refunds">Refund policy</a></p></details>
+      <details><summary>Can I get a refund?</summary><p>Yes, within 14 days if Pocket Bot isn't useful to you. <a href="/terms#refunds">Refund policy</a></p></details>
     </div>
 
     <div class="foot"><a href="/">Like Polling</a><a href="/terms">Terms of sale</a><a href="/terms#refunds">Refunds</a><a href="/privacy">Privacy</a><a href="mailto:lucaspaiva@likepolling.com">Contact</a></div>
   </main>
   <script src="/assets/i18n.js"></script>
-  <script src="/assets/report-i18n.js"></script>
   <script src="/assets/coverage-chart.js" defer></script>
   <script src="/assets/services-phase1.js" defer></script>
   <script src="/assets/services.js" defer></script>

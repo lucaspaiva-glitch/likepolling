@@ -38,3 +38,6 @@
   .svc-hero .cta { justify-content: flex-start; }
   .svc-section { margin-top: 30px; }
 }
+.svc-price-line { font-size: 18px; margin: 4px 0 0; }
+.svc-card h3 { margin: 0 0 6px; }
+.svc-card p { margin: 0; color: #59545a; font-size: 14px; line-height: 1.45; }

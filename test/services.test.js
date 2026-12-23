@@ -5,20 +5,14 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 
-const scripts = ['i18n.js', 'report-i18n.js', 'services.js']
-  .map((file) => readFileSync(join(__dirname, '../assets', file), 'utf8'));
 const services = readFileSync(join(__dirname, '../services.html'), 'utf8');
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+const i18nSource = readFileSync(join(__dirname, '../assets/i18n.js'), 'utf8');
+const scriptSource = readFileSync(join(__dirname, '../assets/services.js'), 'utf8');
 
-function loadPreview(lang, textNodes = []) {
+function loadI18n(lang, textNodes = []) {
   const listeners = {};
-  const nodes = Object.fromEntries(['preview', 'pv-pdf', 'pv-tag', 'pv-title', 'pv-nl', 'pv-rank-l',
-    'pv-take', 'pv-kpis', 'pv-chart', 'pv-rank'].map((id) => [id, {}]));
-  nodes.preview.setAttribute = (name, value) => { nodes.preview[name] = value; };
   const switcher = { setAttribute(name, value) { this[name] = value; }, addEventListener() {}, querySelectorAll: () => [] };
   const window = {};
-  let respond;
-  const request = new Promise((resolve) => { respond = resolve; });
   const context = {
     window,
     document: {
@@ -29,7 +23,7 @@ function loadPreview(lang, textNodes = []) {
       createElement: (tag) => tag === 'div' ? switcher : {},
       createTreeWalker: () => { let i = 0; return { nextNode: () => textNodes[i++] ?? null }; },
       querySelector: () => null,
-      getElementById: (id) => nodes[id],
+      getElementById: () => null,
       addEventListener: (type, listener) => { listeners[type] = listener; },
       dispatchEvent: (event) => listeners[event.type]?.(),
     },
@@ -40,90 +34,81 @@ function loadPreview(lang, textNodes = []) {
     MutationObserver: class { observe() {} disconnect() {} },
     CustomEvent: class { constructor(type) { this.type = type; } },
     URLSearchParams,
-    fetch: (url) => {
-      assert.equal(url, '/api/report?country=BR&compare=PT');
-      return request;
+    fetch: () => new Promise(() => {}),
+  };
+  runInNewContext(i18nSource, context);
+  const languages = [...switcher.innerHTML.matchAll(/data-lang="([^"]+)"/g)].map(([, code]) => code);
+  return { languages, t: window.LP_I18N.t, setLang: window.LP_I18N.setLang, switcher };
+}
+
+test('the Pocket Bot hero leads the page with the €5 one-time price and no dead checkout link', () => {
+  assert.match(services, /<h1 data-no-i18n>Pocket Bot\.<\/h1>/);
+  assert.match(services, /An offline-first personal assistant, built by Like Polling\./);
+  assert.match(services, /€5 once\. No subscription\./);
+  const cta = services.match(/<span class="btn" id="pb-cta" aria-disabled="true">([^<]+)<\/span>/);
+  assert.ok(cta, 'the call to action is an inert span while the Gumroad product is unpublished');
+  assert.equal(cta[1], 'Launching on Gumroad');
+  assert.match(scriptSource, /const POCKET_BOT_GUMROAD_URL = '';/);
+  assert.ok(!/pb-cta"[^>]*href/.test(services), 'the unpublished CTA must not be a link');
+});
+
+test('the ad spot keeps its live €20/week Gumroad checkout', () => {
+  const ad = services.match(/<section class="svc-section svc-ad"[\s\S]*?<\/section>/)[0];
+  assert.match(ad, /<strong>€20<\/strong> \/ <span>week<\/span>/);
+  assert.match(ad, /href="https:\/\/lucaspoll\.gumroad\.com\/l\/laijtn">Book an ad spot<\/a>/);
+});
+
+test('the retired report and CSV products are gone from the page', () => {
+  for (const slug of ['udjsyu', 'ijixxs', 'linzh', 'like-polling-report-pack', 'like-polling-country-csv', 'like-polling-brand-csv', 'like-polling-dataset-pack']) {
+    assert.ok(!services.includes(slug), `${slug} should no longer be linked`);
+  }
+  for (const label of ['Buy country report', 'Buy people report', 'Buy company report', '3-report pack', '10-year CSV packs', 'Download free 12-month CSV', 'Brazil vs Portugal']) {
+    assert.ok(!services.includes(label), `"${label}" should be gone`);
+  }
+  assert.ok(!/wikipedia/i.test(services), 'no Wikipedia references');
+  const gumroadLinks = [...services.matchAll(/https:\/\/lucaspoll\.gumroad\.com\/l\/([\w-]+)/g)].map(([, slug]) => slug);
+  assert.deepEqual(gumroadLinks, ['laijtn'], 'the ad spot is the only live Gumroad link on the page');
+});
+
+test('the CTA becomes a real checkout link once the Gumroad URL is configured', () => {
+  const withUrl = scriptSource.replace("const POCKET_BOT_GUMROAD_URL = '';", "const POCKET_BOT_GUMROAD_URL = 'https://lucaspoll.gumroad.com/l/pocket-bot';");
+  assert.notEqual(withUrl, scriptSource);
+  const span = { replaceWith(link) { this.link = link; } };
+  const anchor = { className: '', id: '', href: '', textContent: '' };
+  const window = { LP_I18N: { t: (s) => `tr:${s}` } };
+  const context = {
+    window,
+    document: {
+      getElementById: (id) => id === 'pb-cta' ? span : null,
+      createElement: () => anchor,
+      addEventListener() {},
     },
   };
-  for (const script of scripts) runInNewContext(script, context);
-  const languages = [...switcher.innerHTML.matchAll(/data-lang="([^"]+)"/g)].map(([, code]) => code);
-  return { nodes, respond, switcher, languages, t: window.LP_I18N.t, setLang: window.LP_I18N.setLang };
-}
+  runInNewContext(withUrl, context);
+  assert.equal(anchor.href, 'https://lucaspoll.gumroad.com/l/pocket-bot');
+  assert.equal(anchor.textContent, 'tr:Buy Pocket Bot');
+  assert.equal(span.link, anchor);
+});
 
-function sample(news) {
-  return {
-    countries: [
-      { news_focus: { articles: 12 }, news_daily: news, searches: { top: [{ query: 'palmeiras', traffic: 20 }] } },
-      { news_focus: { articles: 8 } },
-    ],
-    shared: { articles_together: 3 },
+test('an empty Gumroad URL leaves the inert launching label untouched', () => {
+  const span = { replaceWith() { throw new Error('should not replace'); } };
+  const context = {
+    window: {},
+    document: { getElementById: () => span, createElement: () => ({}), addEventListener() {} },
   };
-}
-
-test('the paid country comparison report link sits next to the free PDF and is localized', () => {
-  const links = services.match(/<a class="btn" href="https:\/\/lucaspoll\.gumroad\.com\/l\/udjsyu">([^<]+)<\/a>\s*<a class="btn ghost" id="pv-pdf"/);
-  assert.ok(links, 'The paid country report should link to Gumroad next to the sample download');
-  const label = links[1];
-  assert.equal(label, 'Buy comparison report');
-  const text = { nodeType: 3, data: label, parentElement: { closest: () => null, hasAttribute: () => false } };
-  const { nodes, setLang } = loadPreview('en', [text]);
-  for (const lang of ['pt', 'pt-PT', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
-    setLang(lang);
-    assert.ok(text.data, lang);
-    assert.notEqual(text.data, label, lang);
-    assert.ok(nodes['pv-pdf'].href.endsWith(`/${lang}/country-report.pdf?download=like-polling-country-report.pdf`), lang);
-  }
-  for (const lang of ['en', 'en-GB']) {
-    setLang(lang);
-    assert.equal(text.data, label, lang);
-  }
+  runInNewContext(scriptSource, context);
 });
 
-test('reports and CSV packs show launch prices and link to the four new checkouts', () => {
-  const offers = services.match(/<section[^>]*id="reports"[^>]*>([\s\S]*?)<\/section>/)[1];
-  const copy = offers.match(/<p class="svc-note">([^<]+)<\/p>/g).map((p) => p.replace(/<[^>]+>/g, ''));
-  assert.deepEqual(copy, ['Launch prices']);
-  assert.match(services, /10-year CSV packs<\/h3>\s*<p class="svc-note">Launch prices<\/p>/);
-  const links = Array.from(services.matchAll(/https:\/\/lucaspoll\.gumroad\.com\/l\/like-polling-([\w-]+)\?wanted=true">([^<]+)<\/a>/g), ([, slug, label]) => [slug, label]);
-  assert.deepEqual(links, [['report-pack', 'Buy 3-report pack'], ['country-csv', 'Buy Country CSV'], ['brand-csv', 'Buy Brand CSV'], ['dataset-pack', 'Buy 2-dataset pack']]);
-  const texts = copy.map((data) => ({ nodeType: 3, data, parentElement: { closest: () => null, hasAttribute: () => false } }));
-  const { setLang } = loadPreview('pt-PT', texts);
-  assert.deepEqual(texts.map((n) => n.data), ['Preços de lançamento']);
-  for (const lang of ['pt', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
-    setLang(lang);
-    texts.forEach((n, i) => assert.notEqual(n.data, copy[i], lang));
-  }
-});
-
-test('both free-sample badges and the weekly ad cadence localize', () => {
-  const csv = services.match(/<span class="tag">([^<]+)<\/span><h2 id="datasets-title">/)[1];
-  const cadence = services.match(/<h2 id="ad-title">[^<]+<\/h2><p><strong>€20<\/strong> \/ <span>([^<]+)<\/span>/)[1];
-  const pdf = services.match(/<span class="tag">([^<]+)<\/span>\s*<h2>Brazil vs Portugal PDF/)[1];
-  const node = (data) => ({ nodeType: 3, data, parentElement: { closest: () => null, hasAttribute: () => false } });
-  const texts = [node(csv), node(cadence), node(pdf)];
-  const { setLang } = loadPreview('pt-PT', texts);
-  assert.deepEqual(texts.map((n) => n.data), ['Amostra grátis', 'semana', 'Amostra grátis']);
-  for (const lang of ['pt', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
-    setLang(lang);
-    assert.notEqual(texts[0].data, csv, lang);
-    assert.notEqual(texts[1].data, cadence, lang);
-    assert.notEqual(texts[2].data, pdf, lang);
-  }
-});
-
-test('every Services text label and chart message is covered in every site language', () => {
-  const markup = services.slice(services.indexOf('<main>'), services.indexOf('</main>'));
+test('every Services text label is covered in every site language', () => {
+  const markup = services.slice(services.indexOf('<main>'), services.indexOf('</main>'))
+    .replace(/<[^>]*data-no-i18n[^>]*>[\s\S]*?<\/[^>]+>/, '');
   const staticText = markup
-    .replace(/<a class="preview"[^>]*>[\s\S]*?<\/a>/, '')
     .split(/<[^>]+>/)
     .map((s) => s.trim())
-    .filter((s) => /[a-z]{2}/i.test(s) && !['Like Polling', 'Dior', '· CC BY 4.0'].includes(s));
+    .filter((s) => /[a-z]{2}/i.test(s) && !['Like Polling', 'Dior', '· CC BY 4.0', 'SEC EDGAR filings. Open data only.'].includes(s));
   const texts = staticText.map((data) => ({ nodeType: 3, data, parentElement: { closest: () => null, hasAttribute: () => false } }));
-  const { languages, setLang, t, switcher, nodes } = loadPreview('en', texts);
-  const chart = ['Seasonal news coverage', 'Real GDP growth', 'Chart temporarily unavailable.'];
-  const preview = ['preview', 'pv-tag', 'pv-title', 'pv-nl', 'pv-rank-l', 'pv-take'];
-  const value = (id) => id === 'preview' ? nodes[id]['aria-label'] : nodes[id].textContent;
-  const englishPreview = preview.map(value);
+  const { languages, setLang, t, switcher } = loadI18n('en', texts);
+  const chart = ['Seasonal news coverage', 'Real GDP growth', 'Chart temporarily unavailable.', 'Loading the sample…'];
   for (const lang of [...languages.filter((l) => !l.startsWith('en')), 'en-GB', 'en']) {
     setLang(lang);
     const english = lang.startsWith('en');
@@ -138,58 +123,15 @@ test('every Services text label and chart message is covered in every site langu
     for (const label of chart) {
       assert.equal(t(label) === label, english, `${lang}: ${label}`);
     }
-    for (const [i, id] of preview.entries()) {
-      assert.equal(value(id) === englishPreview[i], english, `${lang}: ${id}`);
-    }
     assert.equal(switcher['aria-label'] === 'Language', english, lang);
   }
   assert.deepEqual(texts.map((n) => n.data), staticText);
 });
 
-test('sample preview localizes before the request completes and preserves the localized live report', async () => {
-  const { nodes, respond, setLang } = loadPreview('pt-PT');
-  assert.equal(nodes['pv-rank-l'].textContent, 'Pesquisado no Google');
-  assert.equal(nodes['pv-take'].textContent, 'A carregar o exemplo…');
-  assert.equal(nodes['pv-tag'].textContent, 'Relatório completo de país');
-  assert.equal(nodes['pv-title'].textContent, 'Brasil vs Portugal');
-  assert.equal(nodes['pv-nl'].textContent, 'Cobertura de notícias por dia');
-  assert.match(nodes.preview.href, /\/pt-PT\/country-report\.pdf$/);
-  setLang('en-GB');
-  assert.equal(nodes['pv-take'].textContent, 'Loading the sample…');
-  setLang('pt-PT');
-  respond({ ok: true, json: () => sample([{ day: '2026-11-24', articles: 2 }, { day: '2026-11-25', articles: 5 }]) });
-  await settle();
-  assert.equal(nodes['pv-rank-l'].textContent, 'Pesquisado no Google · Brasil');
-  assert.match(nodes['pv-take'].innerHTML, /Dia mais movimentado.*5 notícias/);
-  assert.match(nodes['pv-chart'].innerHTML, /polyline/);
-  assert.match(nodes['pv-rank'].innerHTML, /palmeiras/);
-});
-
-test('loading and unavailable preview messages follow the language in every non-English locale', async () => {
-  const { nodes, respond, setLang } = loadPreview('en');
-  const langs = ['pt', 'pt-PT', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja'];
-  for (const lang of langs) {
-    setLang(lang);
-    assert.notEqual(nodes['pv-rank-l'].textContent, 'Searched on Google', lang);
-    assert.notEqual(nodes['pv-take'].textContent, 'Loading the sample…', lang);
-  }
-  respond({ ok: false });
-  await settle();
-  for (const lang of langs) {
-    setLang(lang);
-    assert.ok(nodes['pv-take'].textContent, lang);
-    assert.notEqual(nodes['pv-take'].textContent, 'Open the free sample to see a full report.', lang);
-  }
-  setLang('pt-PT');
-  assert.equal(nodes['pv-take'].textContent, 'Abra o exemplo grátis para ver um relatório completo.');
-  setLang('en');
-  assert.equal(nodes['pv-take'].textContent, 'Open the free sample to see a full report.');
-});
-
-test('a sample with no daily news does not leave the card in its loading state', async () => {
-  const { nodes, respond } = loadPreview('pt-PT');
-  respond({ ok: true, json: () => sample([]) });
-  await settle();
-  assert.equal(nodes['pv-take'].textContent, 'Abra o exemplo grátis para ver um relatório completo.');
-  assert.equal(nodes['pv-rank-l'].textContent, 'Pesquisado no Google · Brasil');
+test('the page title translates in every language', () => {
+  const title = services.match(/<title>([^<]+)<\/title>/)[1];
+  assert.equal(title, 'Pocket Bot · Like Polling');
+  const row = i18nSource.match(new RegExp(`'${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}': \\[([^\\]]+)\\]`));
+  assert.ok(row, 'the title needs a TITLES row');
+  assert.equal(row[1].split(',').length, 10, 'one translation per dictionary column');
 });
