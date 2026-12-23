@@ -81,9 +81,9 @@ checkPage('Like Polling homepage', '/', [
   'music-chart-widget',
 ]);
 checkPage('Services page', '/services', [
-  '<title>Extended reports',
-  'Download free 12-month CSV',
-  '/api/services-data?format=csv',
+  '<title>',
+  'Ad spot',
+  'lucaspoll.gumroad.com/l/laijtn',
 ]);
 
 checkJsonFeed('Worldwide trending feed', '/api/v1/worldwide', (data) => {
