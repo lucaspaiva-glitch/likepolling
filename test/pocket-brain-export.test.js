@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { mkdtempSync, readdirSync, rmSync } = require('node:fs');
+const { mkdtempSync, readdirSync, rmSync, statSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
@@ -85,6 +85,7 @@ test('exports exactly one compact DB and reopens it for searches and exact queri
   assert.equal(summary.documentCount, 19);
   assert.deepEqual(summary.tableCounts, Object.fromEntries(Object.keys(rows).map((table) => [table, 1])));
   assert.ok(summary.sizeBytes > 0);
+  if (process.platform !== 'win32') assert.equal(statSync(outputPath).mode & 0o777, 0o600);
   assert.deepEqual(readdirSync(join(outputPath, '..')), ['brain.sqlite']);
   const { results, elapsedMs, meta } = queryBrainOffline(outputPath, { query: 'sao paulo', domain: 'news', countryCode: 'br', limit: 1 });
   assert.equal(results.length, 1);
