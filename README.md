@@ -4,6 +4,8 @@
 
 Use Node.js 24. Set `SUPABASE_ACCESS_TOKEN` for the Like Polling project, or set
 `SUPABASE_URL` and `SUPABASE_ANON_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`).
+An anon key cannot read `news_archive`; the exporter warns and leaves that table
+empty. Use the Management API token or a service role key to include it.
 To export a sample and benchmark offline search:
 
 ```sh

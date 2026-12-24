@@ -220,6 +220,24 @@ test('Supabase client uses GET and does not stop early if PostgREST caps a page'
   assert.deepEqual(snapshots.politics_trending, []);
 });
 
+test('an anonymous Supabase export warns and continues when access to news_archive is denied', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  t.mock.method(globalThis, 'fetch', async (target) => {
+    const table = new URL(target).pathname.split('/').pop();
+    if (table === 'news_archive') {
+      return Response.json({ code: '42501', message: 'permission denied for table news_archive' }, { status: 401 });
+    }
+    return Response.json(table === 'company_financials' ? [rows.company_financials] : []);
+  });
+  const snapshots = await fetchSnapshotsFromSupabase({
+    supabaseUrl: 'https://example.supabase.co', supabaseKey: 'anon', limitPerTable: 1,
+  });
+  assert.deepEqual(snapshots.news_archive, []);
+  assert.deepEqual(snapshots.company_financials, [rows.company_financials]);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /Skipping news_archive.*denied access/);
+});
+
 test('failed reads stop the export rather than silently losing a table', async (t) => {
   await assert.rejects(fetchSnapshotsFromSupabase(), /Set SUPABASE_ACCESS_TOKEN/);
   await assert.rejects(fetchSnapshotsFromSupabase({ managementToken: 'fake', limitPerTable: 0 }), /positive integer/);
