@@ -128,6 +128,21 @@ test('exports exactly one compact DB and reopens it for searches and exact queri
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test('offline search indexes localized summaries in title_tr.sum', sqliteOnly, (t) => {
+  const outputPath = outputFile(t);
+  const snapshots = {
+    news_world: [
+      { ...rows.news_world, title_tr: { fr: 'Actualités', sum: { fr: 'Une nouvelle bibliothèque', pt: 'Um novo observatório' } } },
+      { ...rows.news_world, link: 'https://news.example/other', title_tr: { fr: 'Autres actualités', sum: '' } },
+    ],
+  };
+  buildBrainBundle({ outputPath, snapshots });
+  for (const query of ['bibliotheque', 'observatorio']) {
+    const { results } = queryBrainOffline(outputPath, { query, domain: 'news' });
+    assert.deepEqual(results.map((r) => r.url), [rows.news_world.link]);
+  }
+});
+
 test('empty export is queryable and a failed rebuild preserves it', sqliteOnly, (t) => {
   const outputPath = outputFile(t);
   assert.equal(buildBrainBundle({ outputPath, snapshots: {} }).totalRows, 0);
