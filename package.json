@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "node scripts/dev-server.js",
     "test": "node --test",
-    "check:layout": "node scripts/check-layout.js"
+    "check:layout": "node scripts/check-layout.js",
+    "export:brain": "node scripts/export-pocket-brain.js"
   },
   "dependencies": {
     "@google/genai": "^2.28.0",

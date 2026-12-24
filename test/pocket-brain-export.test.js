@@ -1,0 +1,238 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { mkdtempSync, readdirSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const {
+  BRAIN_SOURCES, initBrainDb, normalizeRowToDocument, buildBrainBundle, queryBrainOffline,
+  fetchSnapshotsFromSupabase, encodeFloat32Embedding, decodeFloat32Embedding, createVecVirtualTableSql,
+} = require('../lib/pocket-brain-export');
+
+const sqlite = process.getBuiltinModule?.('node:sqlite');
+const sqliteOnly = { skip: !sqlite && 'node:sqlite is not available on this Node.js version' };
+const day = '2026-12-12';
+const month = '2026-12-01';
+const exportedAt = '2026-12-24T00:00:00.000Z';
+const article = { title: 'São Paulo technology news', link: 'https://news.example/tech', published_at: `${day}T08:00:00Z` };
+const video = { country_code: 'BR', rank: 1, video_id: 'abcdefghijk', title: 'Music in São Paulo', channel_title: 'Studio Azul', fetched_at: day };
+const repo = { full_name: 'test/pocket-bot', description: 'An offline assistant', url: 'https://github.com/test/pocket-bot', stars: 35 };
+const rows = {
+  entities: { id: 'studio-azul', name: 'Studio Azul', category: 'music', handles: { youtube: '@azul', wiki_title: 'Nested Secret' } },
+  entity_metrics: { id: 1, entity_id: 'studio-azul', platform: 'youtube', metric_date: day, primary_volume: 400 },
+  politics_trending: { country_code: 'BR', rank: 1, name: 'Wikipedia Canonical Person', wiki_title: 'Wikipedia Canonical Person (politician)', role: 'Brazilian Senator', headlines: 7, day },
+  youtube_trending: video,
+  youtube_music_chart: { ...video, genre: 'Jazz' },
+  news_world: { ...article, country_code: 'BR', title_tr: { fr: 'Actualités technologiques' } },
+  news_wire: { ...article, lang: 'en', category: 'creators' },
+  news_shorts: { ...video, lang: 'pt', published_at: day },
+  news_archive: { ...article, section: 'world', country_code: 'BR', summary_en: 'Researchers launched a mobile laboratory' },
+  news_coverage_monthly: { country_code: 'BR', month, share: 0.25 },
+  brand_coverage_monthly: { brand: 'Azul', month, share: 0.12 },
+  github_ai_repos_top: { ...repo, day, period: 'year' },
+  github_ai_repos_weekly: { ...repo, day },
+  github_ai_builders_monthly: { ...repo, country_code: 'BR', month },
+  github_new_devs_weekly: { country_code: 'BR', day, accounts: 57 },
+  gdelt_country_daily: { country_code: 'BR', day, root_code: '01', events: 15, articles: 23 },
+  gdelt_pairs_daily: { actor1_cc: 'BR', actor2_cc: 'US', day, events: 5, articles: 10 },
+  country_indicators: { country_code: 'BR', indicator: 'SP.POP.TOTL', year: 2025, value: 212500000 },
+  company_financials: { cik: 101, year: 2025, name: 'Example Corp', period_end: '2025-12-31', revenue: 999000, profit: 100000 },
+};
+const snapshots = Object.fromEntries(Object.entries(rows).map(([table, row]) => [table, [row]]));
+
+function outputFile(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'pocket-brain-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return join(dir, 'brain.sqlite');
+}
+
+test('normalizes all allowlisted tables with stable primary-key identities', () => {
+  assert.deepEqual(Object.keys(BRAIN_SOURCES), ['rankings', 'news', 'github_ai', 'gdelt', 'world_bank', 'sec']);
+  const keys = new Set();
+  for (const [domain, tables] of Object.entries(BRAIN_SOURCES)) {
+    for (const table of tables) {
+      const doc = normalizeRowToDocument(table, rows[table]);
+      assert.equal(doc.domain, domain);
+      assert.equal(doc.source_table, table);
+      assert.equal(doc.doc_key, normalizeRowToDocument(table, { ...rows[table], ignored: 'extra column' }).doc_key);
+      assert.ok(doc.title && doc.body);
+      keys.add(doc.doc_key);
+    }
+  }
+  assert.equal(keys.size, 19);
+  assert.notEqual(normalizeRowToDocument('github_ai_repos_top', rows.github_ai_repos_top).doc_key,
+    normalizeRowToDocument('github_ai_repos_top', { ...rows.github_ai_repos_top, period: 'month' }).doc_key);
+  assert.equal(normalizeRowToDocument('country_indicators', rows.country_indicators).ref_date, '2025');
+  assert.equal(normalizeRowToDocument('news_world', rows.news_world).ref_date, day);
+  assert.equal(normalizeRowToDocument('youtube_trending', video).url, 'https://www.youtube.com/watch?v=abcdefghijk');
+  for (const table of ['wiki_top_daily', 'Wiki_other']) {
+    assert.throws(() => normalizeRowToDocument(table, {}), /Wikipedia source excluded/);
+    assert.throws(() => buildBrainBundle({ snapshots: { [table]: [] } }), /Wikipedia source excluded/);
+  }
+  assert.throws(() => normalizeRowToDocument('unlisted', {}), /Unsupported snapshot source/);
+  assert.throws(() => normalizeRowToDocument('news_world', null), /Invalid row/);
+  assert.throws(() => normalizeRowToDocument('news_world', { country_code: 'BR' }), /Invalid|invalid primary key news_world.link/);
+  assert.doesNotMatch(JSON.stringify(normalizeRowToDocument('politics_trending', rows.politics_trending)), /Wikipedia|wiki_title/);
+});
+
+test('exports exactly one compact DB and reopens it for searches and exact queries without any network', sqliteOnly, (t) => {
+  const outputPath = outputFile(t);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('No network allowed'); });
+  const summary = buildBrainBundle({ outputPath, snapshots, sourceProject: 'sample', exportedAt });
+  assert.equal(summary.totalRows, 19);
+  assert.equal(summary.documentCount, 19);
+  assert.deepEqual(summary.tableCounts, Object.fromEntries(Object.keys(rows).map((table) => [table, 1])));
+  assert.ok(summary.sizeBytes > 0);
+  assert.deepEqual(readdirSync(join(outputPath, '..')), ['brain.sqlite']);
+  const { results, elapsedMs, meta } = queryBrainOffline(outputPath, { query: 'sao paulo', domain: 'news', countryCode: 'br', limit: 1 });
+  assert.equal(results.length, 1);
+  assert.equal(results[0].domain, 'news');
+  assert.equal(results[0].country_code, 'BR');
+  assert.ok(elapsedMs >= 0);
+  assert.deepEqual(meta, {
+    schema_version: '1', exported_at: exportedAt, source_project: 'sample', total_rows: '19', document_count: '19',
+    table_counts_json: JSON.stringify(summary.tableCounts), wikipedia_excluded: 'true', cloud_inference_cost_usd: '0', sqlite_vec_ready: 'true',
+  });
+  const queries = [
+    ['rankings', 'jazz', 'youtube_music_chart'],
+    ['news', 'mobile laboratory', 'news_archive'],
+    ['news', 'actualites technologiques', 'news_world'],
+    ['github_ai', 'offline assistant', 'github_ai_repos_top'],
+    ['gdelt', 'gdelt events', 'gdelt_pairs_daily', 'US'],
+    ['world_bank', 'brazil population', 'country_indicators'],
+    ['sec', 'example financial results', 'company_financials'],
+  ];
+  for (const [domain, query, table, countryCode] of queries) {
+    assert.ok(queryBrainOffline(outputPath, { domain, query, countryCode }).results.some((r) => r.source_table === table), table);
+  }
+  for (const query of ['', '"*()-', 'Wikipedia Canonical Person']) assert.deepEqual(queryBrainOffline(outputPath, { query }).results, []);
+  assert.deepEqual(queryBrainOffline(outputPath, { query: 'sao paulo', countryCode: 'US' }).results, []);
+  assert.throws(() => queryBrainOffline(outputPath, { query: 'sao', limit: 0 }), /positive integer/);
+  const db = new sqlite.DatabaseSync(outputPath, { readOnly: true });
+  try {
+    assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+    assert.equal(db.prepare('PRAGMA journal_mode').get().journal_mode, 'delete');
+    assert.equal(db.prepare('PRAGMA page_size').get().page_size, 4096);
+    assert.equal(db.prepare('SELECT count(*) AS count FROM document_embeddings').get().count, 0);
+    assert.equal(db.prepare("SELECT json_extract(row_json, '$.value') AS value FROM snap_country_indicators WHERE country_code = 'BR' AND ref_date = '2025'").get().value, 212500000);
+    const politics = JSON.parse(db.prepare('SELECT row_json FROM snap_politics_trending').get().row_json);
+    assert.deepEqual(politics, { country_code: 'BR', rank: 1, role: 'Brazilian Senator', headlines: 7, day });
+    const entity = JSON.parse(db.prepare('SELECT row_json FROM snap_entities').get().row_json);
+    assert.deepEqual(entity.handles, { youtube: '@azul' });
+  } finally {
+    db.close();
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('empty export is queryable and a failed rebuild preserves it', sqliteOnly, (t) => {
+  const outputPath = outputFile(t);
+  assert.equal(buildBrainBundle({ outputPath, snapshots: {} }).totalRows, 0);
+  assert.throws(() => buildBrainBundle({ outputPath, snapshots: { entities: [rows.entities, rows.entities] } }), /UNIQUE constraint/);
+  assert.deepEqual(readdirSync(join(outputPath, '..')), ['brain.sqlite']);
+  const { results, meta } = queryBrainOffline(outputPath, { query: 'news' });
+  assert.deepEqual(results, []);
+  assert.equal(meta.total_rows, '0');
+});
+
+test('Float32 vectors round-trip as little-endian BLOBs and vec0 DDL checks dimensions', () => {
+  const vector = Float32Array.of(10, -0.125, 0.3);
+  const bytes = encodeFloat32Embedding(vector);
+  assert.equal(bytes.readFloatLE(0), 10);
+  assert.deepEqual(decodeFloat32Embedding(Buffer.concat([Buffer.of(1), bytes]).subarray(1)), vector);
+  assert.equal(createVecVirtualTableSql(3),
+    'CREATE VIRTUAL TABLE IF NOT EXISTS document_embeddings_vec USING vec0(doc_id INTEGER PRIMARY KEY, embedding float[3]);');
+  assert.throws(() => createVecVirtualTableSql('3]); DROP TABLE documents;'), /positive integer/);
+  assert.throws(() => encodeFloat32Embedding([1]), /Float32Array/);
+  assert.throws(() => decodeFloat32Embedding(Buffer.of(1)), /Float32 BLOB/);
+});
+
+test('FTS follows inserts, updates and deletes; document deletion cascades embeddings', sqliteOnly, () => {
+  const db = new sqlite.DatabaseSync(':memory:');
+  try {
+    initBrainDb(db);
+    initBrainDb(db);
+    db.exec("INSERT INTO documents(doc_key, domain, source_table, title, body) VALUES ('x', 'news', 'news_world', 'old', 'old title');");
+    const match = db.prepare('SELECT count(*) AS count FROM documents_fts WHERE documents_fts MATCH ?');
+    assert.equal(match.get('old').count, 1);
+    db.exec("UPDATE documents SET title = 'new', body = 'changed' WHERE id = 1;");
+    assert.equal(match.get('old').count, 0);
+    assert.equal(match.get('new').count, 1);
+    const embedding = Float32Array.of(1, 2, 3);
+    db.prepare('INSERT INTO document_embeddings VALUES (?, ?, ?, ?, ?)').run(1, 'offline', 3, encodeFloat32Embedding(embedding), exportedAt);
+    assert.deepEqual(decodeFloat32Embedding(db.prepare('SELECT embedding FROM document_embeddings').get().embedding), embedding);
+    db.exec('DELETE FROM documents WHERE id = 1;');
+    assert.equal(match.get('new').count, 0);
+    assert.equal(db.prepare('SELECT count(*) AS count FROM document_embeddings').get().count, 0);
+  } finally {
+    db.close();
+  }
+});
+
+test('Management API pages only read-only allowlisted columns and stops at the requested size', async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, 'https://api.supabase.com/v1/projects/example/database/query');
+    assert.equal(init.method, 'POST');
+    assert.equal(init.headers.Authorization, 'Bearer fake');
+    const { query, read_only } = JSON.parse(init.body);
+    assert.equal(read_only, true);
+    assert.doesNotMatch(query, /wiki_|select \*/i);
+    const [, table, order, count, offset] = query.match(/^SELECT .+ FROM public\.(\w+) ORDER BY (.+) LIMIT (\d+) OFFSET (\d+)$/);
+    requests.push({ table, order, count: Number(count), offset: Number(offset) });
+    if (table === 'entities') {
+      return Response.json(Array.from({ length: Number(count) }, (_, index) => ({ id: String(Number(offset) + index) })));
+    }
+    if (table === 'politics_trending') assert.doesNotMatch(query.split(' FROM ')[0], /\bname\b/);
+    return Response.json([]);
+  });
+  const snapshots = await fetchSnapshotsFromSupabase({ managementToken: 'fake', projectRef: 'example', pageSize: 2, limitPerTable: 3 });
+  assert.deepEqual(snapshots.entities, [{ id: '0' }, { id: '1' }, { id: '2' }]);
+  assert.deepEqual(requests.filter((r) => r.table === 'entities'), [
+    { table: 'entities', order: 'id', count: 2, offset: 0 },
+    { table: 'entities', order: 'id', count: 1, offset: 2 },
+  ]);
+  assert.equal(Object.keys(snapshots).length, 19);
+  assert.deepEqual(snapshots.news_world, []);
+});
+
+test('Supabase client uses GET and does not stop early if PostgREST caps a page', async (t) => {
+  const offsets = [];
+  t.mock.method(globalThis, 'fetch', async (target, init) => {
+    const url = new URL(target);
+    assert.equal(url.origin, 'https://example.supabase.co');
+    assert.equal(init.method, 'GET');
+    assert.doesNotMatch(url.searchParams.get('select'), /wiki_/i);
+    if (url.pathname.endsWith('/entities')) {
+      assert.equal(url.searchParams.get('order'), 'id.asc');
+      const offset = Number(url.searchParams.get('offset'));
+      offsets.push(offset);
+      return Response.json(offset < 2 ? [{ id: String(offset) }] : []);
+    }
+    return Response.json([]);
+  });
+  const snapshots = await fetchSnapshotsFromSupabase({ supabaseUrl: 'https://example.supabase.co', supabaseKey: 'fake', pageSize: 2 });
+  assert.deepEqual(offsets, [0, 1, 2]);
+  assert.deepEqual(snapshots.entities, [{ id: '0' }, { id: '1' }]);
+  assert.deepEqual(snapshots.politics_trending, []);
+});
+
+test('failed reads stop the export rather than silently losing a table', async (t) => {
+  await assert.rejects(fetchSnapshotsFromSupabase(), /Set SUPABASE_ACCESS_TOKEN/);
+  await assert.rejects(fetchSnapshotsFromSupabase({ managementToken: 'fake', limitPerTable: 0 }), /positive integer/);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('forbidden', { status: 403 }));
+  await assert.rejects(fetchSnapshotsFromSupabase({ managementToken: 'fake' }), /Supabase entities at offset 0: HTTP 403/);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('CLI describes usage and rejects an invalid sample size without contacting Supabase', () => {
+  const script = join(__dirname, '../scripts/export-pocket-brain.js');
+  const help = spawnSync(process.execPath, [script, '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /npm run export:brain --/);
+  const invalid = spawnSync(process.execPath, [script, '--limit-per-table', '0'], { encoding: 'utf8' });
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /--limit-per-table must be a positive integer/);
+});
