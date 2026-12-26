@@ -49,7 +49,8 @@
 @keyframes ns-scroll { to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) {
   .ns-window { overflow-x: auto; }
-  .ns-run { animation: none; }
+  .ns-run { min-width: 100%; animation: none; }
+  .ns-copy { min-width: 100%; }
   .ns-copy[aria-hidden], .ns-motion { display: none; }
 }
 .ns-source { margin: 0; padding: 6px 18px; border-bottom: 1px solid var(--pb-line); font-size: 11px; line-height: 1.4; color: var(--pb-gray); }
