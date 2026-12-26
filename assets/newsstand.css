@@ -28,9 +28,9 @@
   border: 1px solid #56628c; background: transparent; color: #fff; font: inherit; font-size: 12px;
 }
 .ns-window { overflow: hidden; margin-top: 8px; }
-.ns-run { display: flex; width: max-content; min-width: 100%; animation: ns-scroll var(--duration, 24s) linear infinite; }
+.ns-run { display: flex; width: max-content; min-width: 200%; animation: ns-scroll var(--duration, 24s) linear infinite; }
 .ns-copy {
-  display: flex; flex: none; min-width: 100%; justify-content: space-around; gap: 32px;
+  display: flex; flex: none; min-width: 50%; justify-content: space-around; gap: 32px;
   margin: 0; padding: 0 16px; list-style: none; white-space: nowrap;
   font-size: 18px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
   text-shadow: 0 0 8px rgba(130, 210, 255, .8);
