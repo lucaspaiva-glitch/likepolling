@@ -213,6 +213,88 @@ test('all four v23 cues are complete 48 kHz stereo 16-bit PCM WAVs', () => {
   }
 });
 
+function nativeSoundHarness(brand_book_load) {
+  const controls = new Map();
+  const getElementById = id => {
+    if (!controls.has(id)) controls.set(id, {
+      classList: {toggle() {}}, setAttribute() {}, querySelector: () => ({}), addEventListener() {}
+    });
+    return controls.get(id);
+  };
+  const saves = [];
+  const sandbox = vm.createContext({
+    document: {getElementById, querySelectorAll: () => []},
+    pocketBridge: {
+      available: true, brand_book_load, onFiles: async () => {},
+      brand_book_save: async ({workspace}) => { saves.push(workspace); }
+    },
+    brandDrafts: {}, activeBook: 'personal', personalBook: () => true,
+    playingCues: new Set(), playCue: assert.fail
+  });
+  vm.runInContext('let cueGain = {gain: {value: 1}}, cueVolume = 100, muted = false, audioGeneration = 0, lastAbsorb = 0;' +
+    appRange('function stopCues(', '// --- rrweb') +
+    appRange('let nativeSave =', 'function getBrandDraft('), sandbox);
+  vm.runInContext(native + '\nfunction resetSim(initial, state = null) { restorePersonal(state); }\nstartPocketBot();', sandbox);
+  return {sandbox, getElementById, saves};
+}
+
+test('native cue volume and mute round trip with an empty workspace', async () => {
+  const {sandbox, getElementById, saves} = nativeSoundHarness(async () => null);
+  await new Promise(setImmediate);
+  await vm.runInContext('setCueVolume(37); toggleMute(); nativeSave;', sandbox);
+  const [saved] = saves;
+  assert.equal(saved.sound.volume, 37);
+  assert.equal(saved.sound.muted, true);
+  assert.deepEqual(Object.keys(saved.books), []);
+  sandbox.saved = saved;
+  vm.runInContext('restorePersonal(null); restorePersonal(saved);', sandbox);
+  assert.equal(getElementById('chatMuteBtn').textContent, 'Sound off');
+  assert.equal(getElementById('cueVolume').value, 37);
+  assert.equal(vm.runInContext('cueGain.gain.value', sandbox), 0.37);
+  vm.runInContext('restorePersonal({sound: {muted: "true", volume: "invalid"}});', sandbox);
+  assert.equal(getElementById('chatMuteBtn').textContent, 'Sound on');
+  assert.equal(getElementById('cueVolume').value, 100);
+
+  const changeVolume = html.match(/id="cueVolume"[^>]*onchange="([^"]+)"/)[1];
+  await vm.runInContext(`setCueVolume(25); ${changeVolume}; nativeSave;`, sandbox);
+  assert.equal(saves[1].sound.volume, 25);
+  assert.equal(saves[1].sound.muted, false);
+});
+
+test('native cue controls do not save before or after a failed workspace load', async () => {
+  let rejectLoad;
+  const {sandbox, getElementById, saves} = nativeSoundHarness(() => new Promise((_, reject) => { rejectLoad = reject; }));
+  const changeVolume = html.match(/id="cueVolume"[^>]*onchange="([^"]+)"/)[1];
+
+  await vm.runInContext(`setCueVolume(37); ${changeVolume}; nativeSave;`, sandbox);
+  assert.deepEqual(saves, []);
+
+  rejectLoad(new Error('Could not load workspace'));
+  await new Promise(setImmediate);
+  assert.equal(getElementById('storageStatus').textContent, 'Could not open the encrypted Brand Book.');
+
+  await vm.runInContext(`setCueVolume(42); ${changeVolume}; toggleMute(); nativeSave;`, sandbox);
+  assert.equal(getElementById('cueVolume').value, 42);
+  assert.equal(getElementById('chatMuteBtn').textContent, 'Sound off');
+  assert.deepEqual(saves, []);
+  assert.equal(getElementById('storageStatus').textContent, 'Could not open the encrypted Brand Book.');
+});
+
+test('Brand Book edits still save after a failed native workspace load', async () => {
+  const {sandbox, getElementById, saves} = nativeSoundHarness(async () => { throw new Error('Could not load workspace'); });
+  await new Promise(setImmediate);
+  assert.equal(getElementById('storageStatus').textContent, 'Could not open the encrypted Brand Book.');
+
+  await vm.runInContext(`
+    nativeBook = () => ({name: 'My Book'});
+    brandDrafts.personal = {items: [{text: 'A new note'}]};
+    persistPersonal();
+    nativeSave;
+  `, sandbox);
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0].books.personal.items[0].text, 'A new note');
+});
+
 test('locked v23 strings, 13 locales, and offline exclusions are preserved', () => {
   assert(html.includes('100% local · your files stay on this device'));
   assert(html.includes('€5 once · Offline · No subscription'));

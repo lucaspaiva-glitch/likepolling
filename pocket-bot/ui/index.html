@@ -968,6 +968,7 @@
               </select>
               <button class="icon-btn" id="goalsBtn" onclick="playCue('tap'); showHome()">My book</button>
               <button class="icon-btn" id="chatMuteBtn" onclick="toggleMute()" aria-pressed="false">Sound on</button>
+              <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" />
             </div>
             <p class="chat-model"><strong>Brain:</strong> Like Polling · <strong>Knowledge:</strong> Your Brand Book</p>
           </div>
@@ -1318,6 +1319,7 @@ const cueData = {
 const cueBuffers = new Map();
 const playingCues = new Set();
 let audioCtx = null, muted = false, audioGeneration = 0;
+let cueGain = null, cueVolume = 100;
 let lastAbsorb = -Infinity;
 
 async function playCue(slot) {
@@ -1339,7 +1341,12 @@ async function playCue(slot) {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     if (slot === 'absorb') source.playbackRate.value = 2 ** ((Math.random() * 3 - 1.5) / 12);
-    source.connect(ctx.destination);
+    if (!cueGain) {
+      cueGain = ctx.createGain();
+      cueGain.gain.value = cueVolume / 100;
+      cueGain.connect(ctx.destination);
+    }
+    source.connect(cueGain);
     source.onended = () => playingCues.delete(source);
     source.start();
     playingCues.add(source);
@@ -1363,9 +1370,26 @@ function toggleMute() {
   if (muted) stopCues();
   else playCue('tap');
   updateSoundControls();
+  persistSound();
+}
+
+function persistSound() {
+  if (pocketBridge.available && nativeWorkspaceLoaded) persistPersonal();
+}
+
+function setCueVolume(value) {
+  cueVolume = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 100;
+  if (cueGain) cueGain.gain.value = cueVolume / 100;
+}
+
+function restoreNativeSound(sound) {
+  muted = sound?.muted === true;
+  setCueVolume(sound?.volume);
+  updateSoundControls();
 }
 
 function updateSoundControls() {
+  document.getElementById('cueVolume').value = cueVolume;
   document.getElementById('btnMute').textContent = muted ? 'Sound off' : 'Sound on';
   document.getElementById('btnMute').classList.toggle('muted', muted);
   document.getElementById('chatMuteBtn').textContent = muted ? 'Sound off' : 'Sound on';
@@ -1941,11 +1965,13 @@ function toggleEnterprise(goal) {
 }
 
 let nativeSave = Promise.resolve();
+let nativeWorkspaceLoaded = false;
 function persistPersonal() {
   try {
     const books = Object.fromEntries(Object.entries(brandDrafts).filter(([goal, draft]) =>
       personalBook(goal) && (draft.built || draft.items.length || draft.thread?.length)));
-    const serialized = JSON.stringify({books, activeBook}, (key, value) => key === 'pending' ? undefined : value);
+    const sound = pocketBridge.available ? {muted, volume: cueVolume} : undefined;
+    const serialized = JSON.stringify({books, activeBook, sound}, (key, value) => key === 'pending' ? undefined : value);
     if (pocketBridge.available) {
       const nativeBooks = Object.fromEntries(Object.keys(books).map(goal => [goal, nativeBook(goal)]));
       nativeSave = nativeSave.then(() => pocketBridge.brand_book_save({workspace: JSON.parse(serialized), books: nativeBooks}))
@@ -1964,6 +1990,7 @@ function persistPersonal() {
 function restorePersonal(nativeState) {
   try {
     const saved = pocketBridge.available ? nativeState : JSON.parse(localStorage.getItem(storageKey));
+    if (pocketBridge.available) restoreNativeSound(saved?.sound);
     for (const [goal, draft] of Object.entries(saved?.books || {personal: saved})) {
       if (!personalBook(goal) || !Array.isArray(draft?.items) || !draft.items.every(item => typeof item.text === 'string')) continue;
       brandDrafts[goal] = draft;

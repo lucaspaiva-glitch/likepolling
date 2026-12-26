@@ -420,6 +420,10 @@ impl Bridge {
                 "stage_gate_scorecards" => AbiData::StageGateScorecards,
                 "abi_category_tracker" => AbiData::CategoryTracker,
                 "abi_opportunity_mapping" => AbiData::OpportunityMapping,
+                "v_category_tracker_brands" => AbiData::CategoryTrackerBrands,
+                "v_category_tracker_entities" => AbiData::CategoryTrackerEntities,
+                "v_opportunity_youtube_categories" => AbiData::OpportunityYoutubeCategories,
+                "v_opportunity_countries" => AbiData::OpportunityCountries,
                 _ => return Err("That offline dataset is unavailable.".into()),
             };
             let rows = brain.abi_rows(data, 30).map_err(unavailable)?;
