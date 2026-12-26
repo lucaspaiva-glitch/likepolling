@@ -48,6 +48,7 @@ pub struct Bridge {
 pub struct IntakeItem {
     pub path: PathBuf,
     pub name: String,
+    pub revision: String,
     pub outcome: IngestOutcome,
 }
 
@@ -302,10 +303,14 @@ impl Bridge {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .into_owned();
+                let revision = fs::metadata(&path)
+                    .map(|meta| format!("{}:{:?}", meta.len(), meta.modified().ok()))
+                    .unwrap_or_default();
                 let outcome = ingest_file(&path);
                 IntakeItem {
                     path,
                     name,
+                    revision,
                     outcome,
                 }
             })
@@ -577,6 +582,13 @@ mod tests {
             sources[0].outcome,
             IngestOutcome::Extracted(Extracted::SampleIndex(_))
         ));
+        fs::write(
+            &index,
+            "Filename,UCS,BPM,Pack\nOne.wav,AMBIENCE,124,Updated\n",
+        )
+        .unwrap();
+        let updated = bridge.ingest_paths(std::slice::from_ref(&index)).unwrap();
+        assert_ne!(sources[0].revision, updated[0].revision);
         assert!(bridge.organize_apply(&root).is_err());
         assert_eq!(
             bridge.organize_preview(&root).unwrap()["moves"]

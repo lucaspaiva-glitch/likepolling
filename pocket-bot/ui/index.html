@@ -2362,14 +2362,20 @@ async function addBrandFiles(goal, files, workspace = document.querySelector('.b
 }
 
 function pdfSignature(file) {
-  if (file.pocketPath) return file.pocketPath;
+  if (file.pocketPath) return JSON.stringify([file.pocketPath, file.pocketRevision]);
   return JSON.stringify([file.name, file.size, file.type, file.lastModified]);
 }
 
+function sameNativeSource(item, file) {
+  return file.pocketPath && (item.pocketPath === file.pocketPath || item.signature === file.pocketPath);
+}
+
 function receivePdf(goal, file, info, status) {
-  let target = goal;
+  const previousBook = Object.keys(brandDrafts).find(key => (key === goal || personalBook(goal) && personalBook(key)) &&
+    brandDrafts[key].items.some(item => sameNativeSource(item, file)));
+  let target = previousBook || goal;
   if (info?.brandKey && personalBook(goal)) {
-    target = Object.keys(brandDrafts).find(key => personalBook(key) && brandDrafts[key].pdfBrandKey === info.brandKey)
+    target = previousBook || Object.keys(brandDrafts).find(key => personalBook(key) && brandDrafts[key].pdfBrandKey === info.brandKey)
       || 'pdf_' + ++nextContextId;
     const book = getBrandDraft(target);
     book.pdfBrand = info.brand;
@@ -2378,9 +2384,10 @@ function receivePdf(goal, file, info, status) {
   }
   const draft = getBrandDraft(target);
   const signature = pdfSignature(file);
-  const existing = draft.items.find(item => item.signature === signature);
+  const existing = draft.items.find(item => item.signature === signature || sameNativeSource(item, file));
   const item = {id: existing?.id || ++nextContextId, kind: 'file', section: 'identity', label: file.name, text: '',
     signature, pdf: info || {readable: 0, rows: []}, fileStatus: status};
+  if (file.pocketPath) item.pocketPath = file.pocketPath;
   if (existing) Object.assign(existing, item);
   else draft.items.push(item);
   return target;
@@ -2443,6 +2450,11 @@ function storeBrandFiles(draft, files) {
   for (const file of files) {
     const signature = pdfSignature(file);
     if (draft.items.some(item => item.signature === signature)) continue;
+    const existing = draft.items.find(item => sameNativeSource(item, file));
+    if (existing && file.pocketSource) {
+      Object.assign(existing, file.pocketSource, {signature, pocketPath: file.pocketPath});
+      continue;
+    }
     const readable = file.type.startsWith('text/') || /\.(txt|md|csv|json|log)$/i.test(file.name);
     const item = {
       id: ++nextContextId, kind: 'file', section: 'identity', label: file.name, text: '', signature,
@@ -2450,7 +2462,7 @@ function storeBrandFiles(draft, files) {
     };
     draft.items.push(item);
     if (file.pocketSource) {
-      Object.assign(item, file.pocketSource);
+      Object.assign(item, file.pocketSource, {pocketPath: file.pocketPath});
       continue;
     }
     if (!readable) continue;

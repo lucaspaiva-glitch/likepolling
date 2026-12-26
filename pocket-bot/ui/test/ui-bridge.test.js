@@ -159,6 +159,23 @@ test('Rust intake results become local sources without rereading samples', async
   assert.match(bad.pocketSource.fileStatus, /original kept/);
 });
 
+test('reimporting an edited native source replaces its text without duplicating the item', () => {
+  const draft = {items: [{id: 1, signature: '/notes.txt', text: 'legacy'}]};
+  const file = {name: 'notes.txt', type: '', pocketPath: '/notes.txt',
+    pocketRevision: '10:123', pocketSource: {text: 'edited', fileStatus: 'Read on this device'}};
+  const sandbox = vm.createContext({draft, file, nextContextId: 1});
+  vm.runInContext(appRange('function pdfSignature(', 'function receivePdf(') +
+    appRange('function storeBrandFiles(', 'function runPreflightVisual('), sandbox);
+  vm.runInContext('storeBrandFiles(draft, [file]); storeBrandFiles(draft, [file]);', sandbox);
+  assert.equal(draft.items.length, 1);
+  assert.equal(draft.items[0].id, 1);
+  assert.equal(draft.items[0].text, 'edited');
+  const first = draft.items[0].signature;
+  vm.runInContext("file.pocketRevision = '10:124'; file.pocketSource.text = 'updated'; storeBrandFiles(draft, [file]);", sandbox);
+  assert.notEqual(draft.items[0].signature, first);
+  assert.equal(draft.items[0].text, 'updated');
+});
+
 test('all four v23 cues are complete 48 kHz stereo 16-bit PCM WAVs', () => {
   const cues = [...html.matchAll(/^\s*(wake|absorb|done|tap): 'data:audio\/wav;base64,([^']+)'/gm)];
   assert.deepEqual(cues.map(([, name]) => name).sort(), ['absorb', 'done', 'tap', 'wake']);

@@ -41,7 +41,7 @@ async function nativeFileAction(workspace, action) {
 
 async function nativeFiles(paths) {
   const files = await pocketBridge.ingest_paths({paths});
-  return files.map(({path, name, outcome}) => {
+  return files.map(({path, name, revision, outcome}) => {
     const source = outcome.Extracted;
     let pocketSource = {text: '', fileStatus: 'Reference only · add a note with key details'};
     if (source) {
@@ -55,7 +55,7 @@ async function nativeFiles(paths) {
       pocketSource.fileStatus = 'Could not read this file · original kept';
     }
     return {
-      name, type: /\.pdf$/i.test(name) ? 'application/pdf' : '', pocketSource, pocketPath: path,
+      name, type: /\.pdf$/i.test(name) ? 'application/pdf' : '', pocketSource, pocketPath: path, pocketRevision: revision,
       size: new Blob([pocketSource.text]).size, text: async () => pocketSource.text,
       arrayBuffer: () => pocketBridge.read_pdf({path})
     };
