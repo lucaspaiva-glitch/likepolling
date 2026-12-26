@@ -40,6 +40,10 @@
       "destination": "/services.html"
     },
     {
+      "source": "/support",
+      "destination": "/support.html"
+    },
+    {
       "source": "/report",
       "destination": "/report.html"
     },
