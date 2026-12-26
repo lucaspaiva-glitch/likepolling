@@ -1,55 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
   <defs>
-    <linearGradient id="shell" x1=".15" y1="0" x2=".85" y2="1">
-      <stop stop-color="#efc19c"/><stop offset=".6" stop-color="#e85325"/><stop offset="1" stop-color="#a15b3e"/>
+    <linearGradient id="paint" x1="14%" y1="4%" x2="81%" y2="100%">
+      <stop stop-color="#e8b98a"/><stop offset=".46" stop-color="#e85325"/><stop offset="1" stop-color="#80604c"/>
     </linearGradient>
-    <linearGradient id="alloy" x2="0" y2="1">
-      <stop stop-color="#e8ded0"/><stop offset=".52" stop-color="#a9a49a"/><stop offset="1" stop-color="#666964"/>
+    <linearGradient id="ceramic" x1="15%" y1="6%" x2="78%" y2="100%">
+      <stop stop-color="#e7ded0"/><stop offset=".52" stop-color="#92928a"/><stop offset="1" stop-color="#5a5657"/>
     </linearGradient>
-    <linearGradient id="edge" x2="1" y2="1">
-      <stop stop-color="#f1e7d7"/><stop offset=".52" stop-color="#b6ad9e"/><stop offset="1" stop-color="#777671"/>
+    <linearGradient id="gunmetal" x1="8%" y1="6%" x2="90%" y2="100%">
+      <stop stop-color="#777473"/><stop offset=".32" stop-color="#4d4d52"/><stop offset="1" stop-color="#29292e"/>
     </linearGradient>
-    <linearGradient id="tread" x2="0" y2="1"><stop stop-color="#85817a"/><stop offset="1" stop-color="#484846"/></linearGradient>
-    <radialGradient id="lens" cx=".35" cy=".25" r=".78">
-      <stop stop-color="#f9ebd0"/><stop offset=".66" stop-color="#d8d0bb"/><stop offset="1" stop-color="#a9a69d"/>
-    </radialGradient>
-    <radialGradient id="ground"><stop stop-color="#000" stop-opacity=".26"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
-    <g id="camera">
-      <path d="M-24-9C-23-22-16-27-3-27H7C20-26 25-19 25-6V8C24 20 17 25 4 26H-7C-19 25-25 18-25 6Z" fill="url(#alloy)" stroke="#82796d" stroke-width="1.25"/>
-      <ellipse cy="1" rx="19" ry="17" fill="url(#lens)" stroke="#8e8475" stroke-width="1.4"/>
-      <path d="M-17-8Q-10-22 8-18Q15-16 20-11" fill="none" stroke="#f7eee0" stroke-opacity=".8" stroke-width="2.6" stroke-linecap="round"/>
-      <path d="M-12 11Q-5 17 6 15" fill="none" stroke="#fff8e5" stroke-opacity=".55" stroke-width="1.4" stroke-linecap="round"/>
-    </g>
-    <g id="bolt"><circle r="2.2" fill="#414040" stroke="#121515" stroke-width=".7"/><path d="M-.85 0h1.7M0-.85v1.7" stroke="#c4bda9" stroke-width=".6"/></g>
-    <g id="track">
-      <rect x="20" y="121" width="40" height="39" rx="11" fill="url(#tread)" stroke="#565650" stroke-width="1.6"/>
-      <path d="M23 130h11m-13 7h11m-11 7h11m-9 7h11m-7 6h11" stroke="#737772" stroke-opacity=".67" stroke-width="1.7"/>
-      <rect x="33" y="126" width="23" height="29" rx="9" fill="#4b4c49" stroke="#8b857b" stroke-width="1.4"/>
-      <circle cx="44" cy="135" r="5" fill="url(#alloy)"/><circle cx="44" cy="146" r="5" fill="url(#alloy)"/>
-      <path d="M44 134v3m0 8v3" stroke="#aeb0a7" stroke-width="1.2"/>
-    </g>
+    <linearGradient id="glass" x2="0%" y2="100%">
+      <stop stop-color="#53525c"/><stop offset=".5" stop-color="#25252d"/><stop offset="1" stop-color="#323038"/>
+    </linearGradient>
+    <radialGradient id="shadow"><stop stop-color="#201820" stop-opacity=".42"/><stop offset="1" stop-color="#201820" stop-opacity="0"/></radialGradient>
+    <style>
+      .edge{fill:none;stroke:#fff3dc;stroke-opacity:.45;stroke-width:1.3;stroke-linecap:round}
+      .shell{stroke:#302d32;stroke-width:1.45;stroke-linejoin:round}
+    </style>
   </defs>
-  <ellipse cx="90" cy="158" rx="75" ry="16" fill="url(#ground)"/>
-  <use href="#track"/>
-  <use href="#track" transform="translate(180 0) scale(-1 1)"/>
-  <path d="M47 112l-12-8-11 8-5 17m105-18 11-12 18 8 8 15" fill="none" stroke="#62615c" stroke-width="12" stroke-linecap="round"/>
-  <path d="M47 112l-12-8-11 8-5 17m105-18 11-12 18 8 8 15" fill="none" stroke="url(#alloy)" stroke-width="8" stroke-linecap="round"/>
-  <path d="M16 130l-7 6 3 6m8-12 2 7-5 8m145-23 8 2 3 8m-11-9-5 5 2 8" fill="none" stroke="url(#edge)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="25" cy="112" r="4.5" fill="url(#edge)"/><circle cx="153" cy="107" r="4.5" fill="url(#edge)"/>
-  <path d="M75 98l1-15 10-13 19 2 5 19-7 12Z" fill="#21282f" stroke="#111516" stroke-width="1.4"/>
-  <path d="M80 94l4-12 7-8 7 1 5 17" fill="none" stroke="url(#alloy)" stroke-width="5"/>
-  <path d="M76 64h28l-2 12-21 1Z" fill="url(#alloy)" stroke="#15191a" stroke-width="1.7"/>
-  <path d="M77 48l12-7 10 1 10 6v16l-10 3H83l-7-5Z" fill="url(#alloy)" stroke="#171c21" stroke-width="1.5"/>
-  <path d="M46 98Q51 88 64 87L118 88Q132 88 137 99L140 111 138 137Q136 152 123 153H56Q43 152 41 140L38 114Q38 104 46 98Z" fill="#a15b3e" stroke="#736157" stroke-width="2.3"/>
-  <path d="M49 97l15-9 54 1 13 8-9 11H56Z" fill="url(#shell)" stroke="#2a2021" stroke-width="1.25"/>
-  <path d="M52 100H120Q129 101 129 111L127 135Q126 150 116 150H59Q47 150 45 138L42 113Q41 101 52 100Z" fill="url(#shell)" stroke="#796255" stroke-width="1.2"/>
-  <path d="M128 107l7-8 6 11-3 29-12 10Z" fill="#191b20" opacity=".36"/>
-  <path d="m49 104 2 29 9 10h54l7-8 2-25-5-6Z" fill="none" stroke="#111519" stroke-opacity=".32" stroke-width="1.1"/>
-  <path d="M51 101h65m-54-8h45" stroke="#fff4d8" stroke-opacity=".51" stroke-width="1.2" stroke-linecap="round"/>
-  <rect x="59" y="114" width="29" height="10" rx="2.5" fill="#151b20" stroke="#e7ccab" stroke-opacity=".45"/>
-  <path d="M64 119h3m3 0h3m3 0h3m3 0h2" stroke="#ffcf95" stroke-width="2" stroke-linecap="round"/>
-  <path d="M62 132h19m-19 3h16m-16 3h11" stroke="#171b1e" stroke-opacity=".65" stroke-width="1.15"/>
-  <use href="#bolt" x="52" y="108"/><use href="#bolt" x="119" y="108"/><use href="#bolt" x="57" y="138"/><use href="#bolt" x="115" y="138"/>
-  <use href="#camera" transform="translate(66 52) rotate(9)"/><use href="#camera" transform="translate(114 52) rotate(-9)"/>
-  <path d="M117 24l7-11h10" fill="none" stroke="#9f8a71" stroke-width="2.3"/><circle cx="134" cy="13" r="3" fill="#f3bc80"/><circle cx="108" cy="116" r="9" fill="url(#alloy)" stroke="#302925"/><circle cx="108" cy="116" r="6" fill="#242424"/><path d="m105 119 5-6" stroke="#ffcb91" stroke-width="2" stroke-linecap="round"/>
+  <ellipse cx="90" cy="167" rx="77" ry="12" fill="url(#shadow)"/>
+  <path d="M67 134 88 139 85 152 84 167 77 172H48L44 166 51 155 55 140ZM110 137 126 135 132 153 138 156 145 165 143 171H114L106 165 103 151Z" class="shell" fill="url(#gunmetal)"/>
+  <path d="M58 155 68 151 77 155 73 164 66 167 49 166ZM112 151 124 154 134 166 116 168 110 162Z" fill="url(#ceramic)"/>
+  <path d="m54 163 12-3m53 0 10 4" class="edge"/>
+  <path d="M46 96 32 91 18 100 15 116 22 120 19 135 28 145 39 146 46 138 43 126 49 118ZM141 90 156 94 167 104 165 116 157 122 163 136 153 147 141 148 135 138 139 126 133 114Z" class="shell" fill="url(#gunmetal)"/>
+  <path d="M31 117 38 113 45 118 43 128 47 135 42 140 33 139 29 133ZM143 115 151 113 157 119 154 127 155 134 149 140 140 139 137 132Z" class="shell" fill="url(#ceramic)"/>
+  <path d="m33 126 10 2m99 0 10-2" fill="none" stroke="#4c494a" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M30 106 41 87 64 82 78 86H105L117 80 145 85 155 99 145 116 126 118 119 137 104 146H76L61 138 54 121 39 117Z" class="shell" fill="url(#gunmetal)"/>
+  <path d="M52 91 69 88 79 94H106L119 87 138 91 127 106 112 113H73L61 106Z" class="shell" fill="url(#paint)"/>
+  <path d="M25 106l9-7 9 2m100-2 10 4 6 7" class="edge"/>
+  <path d="M67 111 77 118H105L117 110 115 126 103 136H79L69 128Z" fill="url(#ceramic)" stroke="#534d4f" stroke-width="1.05" stroke-linejoin="round"/>
+  <path d="M71 116 79 122h22l10-6" fill="none" stroke="#fff0d9" stroke-opacity=".46" stroke-width="1.15" stroke-linecap="round"/>
+  <path d="M86 122h10l4 5-5 4h-9l-4-4Z" fill="#49434b"/>
+  <path d="M88 126h6" stroke="#f4d39c" stroke-width="1.65" stroke-linecap="round" opacity=".78"/>
+  <path d="M76 97h29m-26 4h23m-20 4h17" fill="none" stroke="#332e34" stroke-width="1.25" stroke-linecap="round" opacity=".7"/>
+  <path d="m76 75 7-6h20l7 7-4 11-12 4-13-3Z" class="shell" fill="url(#gunmetal)"/>
+  <path d="M84 81h17m-14 4h11" fill="none" stroke="#a59b92" stroke-width="1.3" stroke-linecap="round"/>
+  <path d="M51 56 60 33 74 27H112L129 35 135 55 121 70 110 77 72 76 57 66Z" class="shell" fill="url(#gunmetal)"/>
+  <path d="M56 47 63 37 77 30 112 30 125 37 130 47 116 51H68Z" class="shell" fill="url(#paint)"/>
+  <path d="M64 37 77 30 111 30 122 36 112 35H76Z" fill="#fff0d9" opacity=".28"/>
+  <path d="M54 54 68 64H114L132 54 121 68 110 75H72L60 66Z" class="shell" fill="url(#ceramic)"/>
+  <path d="M51 49 47 54 50 65 63 70 65 64Z" fill="url(#ceramic)"/><path d="M130 49 138 53 136 62 122 69 121 64Z" fill="url(#ceramic)"/><path d="M76 30h35" class="edge"/>
+  <path id="visor" d="M59 47 78 43H111L129 48 122 57 107 64H77L62 57Z" fill="url(#glass)" stroke="#35323a" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M68 50Q79 47 92 47h19" class="edge" opacity=".57"/>
+  <path d="M75 59h37" fill="none" stroke="#f4d39c" stroke-opacity=".24" stroke-width="1.3" stroke-linecap="round"/>
 </svg>

@@ -159,9 +159,12 @@ test('each preview room and installer use their own edition artwork and identity
     const emblem = read(card.edition.icon_asset);
     assert(emblem.includes(color));
     assert.match(emblem, /<radialGradient/);
-    assert(read('../editions/' + id + '/icon.svg').includes(color));
-    assert.match(emblem, /id="lens"/);
-    assert.match(emblem, /id="tread"/);
+    const icon = read('../editions/' + id + '/icon.svg');
+    assert(icon.includes(color));
+    const visor = /<path id="visor" d="[^"]+" fill="url\(#glass\)"/;
+    assert.match(emblem, visor);
+    assert.equal(icon.match(visor)?.[0], emblem.match(visor)[0]);
+    assert.doesNotMatch(emblem, /id="(?:camera|lens|tread)"/);
     emblems.add(emblem);
     const config = JSON.parse(read('../editions/' + id + '/tauri.edition.conf.json'));
     assert.equal(config.app.windows[0].title, card.edition.window_title);

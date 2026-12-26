@@ -288,6 +288,7 @@ test('listening motion stays on the edition figure and honors reduced motion', (
   const css = read('native.css');
   assert.match(css, /\.worker-eyes::before[\s\S]*?animation: workerBlink/);
   assert.match(css, /\[data-thinking\][^\n]+\.worker-eyes\s*\{\s*animation: workerScan/);
-  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*?\.worker-eyes::after\s*\{\s*animation: none/);
+  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*?\.worker-eyes::before\s*\{\s*animation: none/);
+  assert.doesNotMatch(css, /\.worker-eyes::after/);
   assert.equal([...html.matchAll(/class="worker-eyes"/g)].length, 2);
 });

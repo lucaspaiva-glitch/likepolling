@@ -127,7 +127,7 @@
   --room-glow: color-mix(in srgb, var(--edition-accent) 26%, transparent);
 }
 [data-edition="lucas"] {
-  --worker-eye: #ffbd84;
+  --worker-eye: #ef9c87;
   --room-site: #251c1c;
   --bench-metal: #4c3736;
   --bench-floor: #463131;
@@ -136,40 +136,48 @@
   --bench-texture: radial-gradient(ellipse at 20% 14%, #af665166, transparent 72%);
 }
 [data-edition="walt"] {
-  --worker-eye: #f8c984;
+  --worker-eye: #f4d39c;
   --room-site: #242321;
-  --bench-metal: #47413b;
-  --bench-floor: #483e34;
+  --bench-metal: #484440;
+  --bench-floor: #493c31;
   --bench-light: #ddad80;
   --bench-paper: #fbf2e6;
-  --bench-texture: radial-gradient(ellipse at 22% 6%, #bb895980, transparent 74%);
+  --bench-texture:
+    radial-gradient(ellipse at 22% 6%, #bb895980, transparent 74%),
+    linear-gradient(165deg, #8a7764, transparent 70%);
 }
 [data-edition="arnold"] {
-  --worker-eye: #a4cce0;
+  --worker-eye: #a9c5ff;
   --room-site: #20252e;
   --bench-metal: #363e50;
-  --bench-floor: #31394c;
+  --bench-floor: #373339;
   --bench-light: #a6b4df;
   --bench-paper: #f1f4fb;
-  --bench-texture: radial-gradient(ellipse at 84% 6%, #829bda66, transparent 69%);
+  --bench-texture:
+    radial-gradient(ellipse at 84% 6%, #829bda66, transparent 69%),
+    linear-gradient(153deg, #6b5141, transparent 58%);
 }
 [data-edition="alan"] {
-  --worker-eye: #9ccdba;
+  --worker-eye: #7acdb8;
   --room-site: #1e2927;
-  --bench-metal: #344840;
-  --bench-floor: #2b4039;
+  --bench-metal: #3d4c48;
+  --bench-floor: #393832;
   --bench-light: #a3c7b3;
   --bench-paper: #f1f7f2;
-  --bench-texture: radial-gradient(ellipse at 30% 8%, #6ea69066, transparent 69%);
+  --bench-texture:
+    radial-gradient(ellipse at 30% 8%, #6ea69066, transparent 69%),
+    repeating-linear-gradient(90deg, #86674b10 0, #ba95712e 13px, #86674b10 28px);
 }
 [data-edition="carlos"] {
-  --worker-eye: #cbb2eb;
+  --worker-eye: #cfaffb;
   --room-site: #27232d;
   --bench-metal: #443951;
-  --bench-floor: #3f3149;
+  --bench-floor: #463b3d;
   --bench-light: #c7b0de;
   --bench-paper: #f6f1fa;
-  --bench-texture: radial-gradient(ellipse at 85% 8%, #a37ec270, transparent 65%);
+  --bench-texture:
+    radial-gradient(ellipse at 85% 8%, #a37ec270, transparent 65%),
+    linear-gradient(156deg, #87828970, #82654a46 70%, transparent);
 }
 html[data-edition] body {
   background:
@@ -258,33 +266,47 @@ html[data-edition] .sim-controls { background: #f6f5f3; color: var(--ink); }
 }
 .worker-portrait img { display: block; width: 100%; height: auto; }
 .worker-eyes { position: absolute; inset: 0; pointer-events: none; }
-.worker-eyes::before, .worker-eyes::after {
+.worker-eyes::before {
   content: '';
   position: absolute;
-  top: 24%;
-  left: 31.67%;
-  width: 10%;
-  height: 10%;
+  top: 28.9%;
+  left: 42.2%;
+  width: 16.7%;
+  height: 2.2%;
+  min-height: 1px;
   border-radius: 999px;
   color: var(--worker-eye, #fff);
-  background:
-    radial-gradient(circle at 34% 32%, #fff8ed 0 12%, transparent 18%),
-    radial-gradient(circle, #48423e 0 42%, currentColor 49% 61%, #827568 70%, transparent 74%);
+  background: linear-gradient(90deg, color-mix(in srgb, currentColor 45%, transparent), currentColor 36% 64%,
+    color-mix(in srgb, currentColor 45%, transparent));
+  box-shadow: 0 0 .2em color-mix(in srgb, currentColor 45%, transparent);
   animation: workerBlink 6.2s ease-in-out infinite;
 }
-.worker-eyes::after { left: 58.33%; }
+[data-edition="walt"] .worker-eyes::before {
+  background: linear-gradient(90deg, currentColor 0 35%, transparent 40% 59%, currentColor 65% 100%);
+  box-shadow: none;
+  filter: drop-shadow(0 0 1px currentColor);
+}
+[data-edition="arnold"] .worker-eyes { --worker-eye-travel: 1%; }
+[data-edition="arnold"] .worker-eyes::before {
+  top: 28.25%;
+  left: 56.1%;
+  width: 3.45%;
+  height: 3.45%;
+  background: radial-gradient(circle, #f0ebff, currentColor 58%, #7388bf);
+}
+[data-edition="alan"] .worker-eyes::before { height: 1.5%; }
 .license-glass .worker-portrait { animation: workerHover 4s ease-in-out infinite; }
 .room-figure:is(.thinking, .absorbing, [data-thinking], [data-listening]) .worker-eyes {
   animation: workerScan 2.25s ease-in-out infinite;
 }
 @keyframes workerBlink {
   0%, 90%, 96%, 100% { transform: scaleY(1); }
-  93% { transform: scaleY(.15); }
+  93% { transform: scaleY(.22); opacity: .4; }
 }
 @keyframes workerScan {
   0%, 100% { transform: translate(0); }
-  25%, 40% { transform: translate(-2.5%, -1.7%); }
-  65%, 80% { transform: translate(2.5%, 1.4%); }
+  25%, 40% { transform: translateX(calc(-1 * var(--worker-eye-travel, 4.6%))); }
+  65%, 80% { transform: translateX(var(--worker-eye-travel, 4.6%)); }
 }
 @keyframes workerHover {
   50% { transform: translateY(-2px); }
@@ -406,7 +428,7 @@ html[data-edition] .chat-composer #voiceReview {
   .pocket-bot-stack:has(.room-figure:is(.thinking, .absorbing, [data-thinking], [data-listening])) .live-pill::before,
   .license-glass .worker-portrait,
   .room-figure:is(.thinking, .absorbing, [data-thinking], [data-listening]) .worker-eyes,
-  .worker-eyes::before, .worker-eyes::after { animation: none; }
+  .worker-eyes::before { animation: none; }
   .room-figure { transition: none; }
   .room-figure[data-listening] { animation: none; outline: 2px solid var(--edition-accent); }
 }
