@@ -25,6 +25,11 @@ const rows = {
   politics_trending: { country_code: 'BR', rank: 1, name: 'Wikipedia Canonical Person', wiki_title: 'Wikipedia Canonical Person (politician)', role: 'Brazilian Senator', headlines: 7, day },
   youtube_trending: video,
   youtube_music_chart: { ...video, genre: 'Jazz' },
+  education_videos: { ...video, subject: 'Music theory' },
+  fashion_videos: video,
+  food_videos: video,
+  marketing_videos: video,
+  surfing_videos: video,
   news_world: { ...article, country_code: 'BR', title_tr: { fr: 'Actualités technologiques' } },
   news_wire: { ...article, lang: 'en', category: 'creators' },
   news_shorts: { ...video, lang: 'pt', published_at: day },
@@ -61,7 +66,7 @@ test('normalizes all allowlisted tables with stable primary-key identities', () 
       keys.add(doc.doc_key);
     }
   }
-  assert.equal(keys.size, 19);
+  assert.equal(keys.size, 24);
   assert.notEqual(normalizeRowToDocument('github_ai_repos_top', rows.github_ai_repos_top).doc_key,
     normalizeRowToDocument('github_ai_repos_top', { ...rows.github_ai_repos_top, period: 'month' }).doc_key);
   assert.equal(normalizeRowToDocument('country_indicators', rows.country_indicators).ref_date, '2025');
@@ -81,8 +86,8 @@ test('exports exactly one compact DB and reopens it for searches and exact queri
   const outputPath = outputFile(t);
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('No network allowed'); });
   const summary = buildBrainBundle({ outputPath, snapshots, sourceProject: 'sample', exportedAt });
-  assert.equal(summary.totalRows, 19);
-  assert.equal(summary.documentCount, 19);
+  assert.equal(summary.totalRows, 24);
+  assert.equal(summary.documentCount, 24);
   assert.deepEqual(summary.tableCounts, Object.fromEntries(Object.keys(rows).map((table) => [table, 1])));
   assert.ok(summary.sizeBytes > 0);
   if (process.platform !== 'win32') assert.equal(statSync(outputPath).mode & 0o777, 0o600);
@@ -93,7 +98,7 @@ test('exports exactly one compact DB and reopens it for searches and exact queri
   assert.equal(results[0].country_code, 'BR');
   assert.ok(elapsedMs >= 0);
   assert.deepEqual(meta, {
-    schema_version: '1', exported_at: exportedAt, source_project: 'sample', total_rows: '19', document_count: '19',
+    schema_version: '1', exported_at: exportedAt, source_project: 'sample', total_rows: '24', document_count: '24',
     table_counts_json: JSON.stringify(summary.tableCounts), wikipedia_excluded: 'true', cloud_inference_cost_usd: '0', sqlite_vec_ready: 'true',
   });
   const queries = [
@@ -116,7 +121,7 @@ test('exports exactly one compact DB and reopens it for searches and exact queri
     assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
     assert.equal(db.prepare('PRAGMA journal_mode').get().journal_mode, 'delete');
     assert.equal(db.prepare('PRAGMA page_size').get().page_size, 4096);
-    assert.equal(db.prepare('SELECT count(*) AS count FROM document_embeddings').get().count, 0);
+    assert.equal(db.prepare('SELECT count(*) AS count FROM document_embeddings').get().count, 8);
     assert.equal(db.prepare("SELECT json_extract(row_json, '$.value') AS value FROM snap_country_indicators WHERE country_code = 'BR' AND ref_date = '2025'").get().value, 212500000);
     const politics = JSON.parse(db.prepare('SELECT row_json FROM snap_politics_trending').get().row_json);
     assert.deepEqual(politics, { country_code: 'BR', rank: 1, role: 'Brazilian Senator', headlines: 7, day });
@@ -126,6 +131,40 @@ test('exports exactly one compact DB and reopens it for searches and exact queri
     db.close();
   }
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('video charts index tiny source-backed ranking, topic, hook and momentum records with local vectors', sqliteOnly, (t) => {
+  const outputPath = outputFile(t);
+  const gaming = {
+    ...video, title: 'I Built a Lunar Base — Official Trailer', category_id: '20',
+    view_count: 2400, like_count: 120, published_at: day, fetched_at: `${day}T02:00:00Z`,
+    raw_video: Buffer.from('not an exportable field'), thumbnail_url: Buffer.from('not a URL'),
+  };
+  buildBrainBundle({ outputPath, exportedAt, snapshots: {
+    youtube_trending: [gaming],
+    education_videos: [{ ...rows.education_videos, views_per_hour: 120 }],
+  } });
+  const [doc] = queryBrainOffline(outputPath, { query: 'gaming lunar base momentum rank 1 Brazil', countryCode: 'BR' }).results;
+  assert.equal(doc.title, gaming.title);
+  assert.deepEqual(JSON.parse(doc.metadata_json), {
+    country_code: 'BR', rank: 1, video_id: 'abcdefghijk', category_id: '20', category: 'Gaming',
+    channel_title: 'Studio Azul', topics: ['Gaming', 'I Built a Lunar Base'], hook: 'I Built a Lunar Base',
+    momentum: 'View momentum', views_per_hour: 1200, views_per_day: 28800, like_rate: 0.05, fetched_at: gaming.fetched_at,
+  });
+  assert.equal(queryBrainOffline(outputPath, { query: 'education music theory' }).results.length, 1);
+  assert.equal(JSON.parse(normalizeRowToDocument('youtube_trending', video).metadata_json).views_per_hour, null);
+  assert.deepEqual(readdirSync(join(outputPath, '..')), ['brain.sqlite']);
+  const db = new sqlite.DatabaseSync(outputPath, { readOnly: true });
+  try {
+    const row = db.prepare('SELECT row_json FROM snap_youtube_trending').get();
+    assert.doesNotMatch(row.row_json, /raw_video|not an exportable field|not a URL/);
+    const vector = db.prepare('SELECT dims, model, embedding FROM document_embeddings WHERE doc_id = ?').get(doc.id);
+    assert.equal(vector.model, 'video-token-hash-v1');
+    assert.equal(vector.dims, 128);
+    assert.ok(Math.abs(Math.hypot(...decodeFloat32Embedding(vector.embedding)) - 1) < 1e-6);
+  } finally {
+    db.close();
+  }
 });
 
 test('offline search indexes localized summaries in title_tr.sum', sqliteOnly, (t) => {
@@ -210,7 +249,7 @@ test('Management API pages only read-only allowlisted columns and stops at the r
     { table: 'entities', order: 'id', count: 2, offset: 0 },
     { table: 'entities', order: 'id', count: 1, offset: 2 },
   ]);
-  assert.equal(Object.keys(snapshots).length, 19);
+  assert.equal(Object.keys(snapshots).length, 24);
   assert.deepEqual(snapshots.news_world, []);
 });
 

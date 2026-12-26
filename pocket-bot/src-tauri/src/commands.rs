@@ -154,7 +154,17 @@ pub async fn organize_trash(state: State<'_, Bridge>, root: PathBuf, path: PathB
 #[tauri::command]
 pub async fn brain_status(state: State<'_, Bridge>) -> Result<Value> {
     state.require_license()?;
+    queue_brain_refresh(&state);
     state.brain_status()
+}
+
+fn queue_brain_refresh(bridge: &Bridge) {
+    if let Some(path) = bridge.claim_brain_refresh() {
+        tauri::async_runtime::spawn(async move {
+            let apply = pocket_bot_core::brain::refresh::fetch_deltas().await;
+            tauri::async_runtime::spawn_blocking(move || apply(path));
+        });
+    }
 }
 
 #[tauri::command]
@@ -166,6 +176,7 @@ pub async fn brain_query(
     dataset: Option<String>,
 ) -> Result<Value> {
     state.require_license()?;
+    queue_brain_refresh(&state);
     state.brain_query(
         &query,
         domain.as_deref(),
