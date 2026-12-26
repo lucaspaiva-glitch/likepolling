@@ -116,7 +116,7 @@ test('the locked native window keeps its drag region and working Close button', 
     read('native.css').matchAll(/^\.pocket-locked (.*?)\s*\{[^}]*display:\s*none/gm),
     match => match[1]
   );
-  assert.deepEqual(lockedHidden, ['.stage']);
+  assert.deepEqual(lockedHidden, ['#pocketWorkspace']);
 
   const {sandbox} = loadLicense({license_status: async () => false});
   let closes = 0;
@@ -126,6 +126,12 @@ test('the locked native window keeps its drag region and working Close button', 
   await sandbox.startLicenseGate(assert.fail);
   await sandbox.closePocketWindow();
   assert.equal(closes, 1);
+});
+
+test('locked workspace selector outranks the narrow layout that displays the stage', () => {
+  assert.match(html, /id="pocketWorkspace" class="stage"/);
+  assert.match(html, /@media \(max-width: 600px\)[\s\S]*?body:not\(:has\(\.tester-menu\[open\]\)\) :is\(\.stage, \.device-frame\.phone,[^\n]*\{\s*display: flex/);
+  assert.match(read('native.css'), /\.pocket-locked #pocketWorkspace\s*\{\s*display: none/);
 });
 
 test('locked UI verifies only on explicit submission, with no automatic retries or parallel requests', async () => {
