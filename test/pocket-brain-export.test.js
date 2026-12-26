@@ -308,6 +308,22 @@ test('entity volume change compares days, using the last save of each day', sqli
   }
 });
 
+test('engagement rate only uses videos with both views and an engagement count', sqliteOnly, (t) => {
+  const outputPath = outputFile(t);
+  const counts = [[100, 8, 2], [100, null, 10], [50, 0, 0], [1000, null, null], [null, 500, 500]];
+  buildBrainBundle({ outputPath, snapshots: {
+    youtube_trending: counts.map(([view_count, like_count, comment_count], i) =>
+      ({ ...video, rank: i + 1, category_id: '10', view_count, like_count, comment_count })),
+  } });
+  const db = new sqlite.DatabaseSync(outputPath, { readOnly: true });
+  try {
+    const { videos, views, engagement_rate } = db.prepare('SELECT * FROM v_opportunity_youtube_categories').get();
+    assert.deepEqual([videos, views, engagement_rate], [5, 1250, 20 / 250]);
+  } finally {
+    db.close();
+  }
+});
+
 test('signal views compare periods deterministically and tolerate missing data', sqliteOnly, (t) => {
   const outputPath = outputFile(t);
   const earlier = '2026-11-01';
@@ -336,7 +352,7 @@ test('signal views compare periods deterministically and tolerate missing data',
     assert.deepEqual(all('v_category_tracker_entities').map((r) => [r.entity_id, r.volume, r.category_share, r.volume_change]),
       [['studio-azul', 300, 0.75, 200], ['other', 100, 0.25, null]]);
     assert.deepEqual(all('v_opportunity_youtube_categories').map((r) => [r.category_id, r.view_share, r.engagement_rate]),
-      [['10', 0.75, 5 / 75], ['20', 0.25, 0]]);
+      [['10', 0.75, 5 / 75], ['20', 0.25, null]]);
     const [br, us] = all('v_opportunity_countries');
     assert.deepEqual([br.country_code, br.news_month, br.new_developers, br.population, br.gdp_per_person],
       ['BR', month, 57, 212500000, null]);
