@@ -968,7 +968,7 @@
               </select>
               <button class="icon-btn" id="goalsBtn" onclick="playCue('tap'); showHome()">My book</button>
               <button class="icon-btn" id="chatMuteBtn" onclick="toggleMute()" aria-pressed="false">Sound on</button>
-              <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistPersonal()" />
+              <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" />
             </div>
             <p class="chat-model"><strong>Brain:</strong> Like Polling · <strong>Knowledge:</strong> Your Brand Book</p>
           </div>
@@ -1370,7 +1370,11 @@ function toggleMute() {
   if (muted) stopCues();
   else playCue('tap');
   updateSoundControls();
-  if (pocketBridge.available) persistPersonal();
+  persistSound();
+}
+
+function persistSound() {
+  if (pocketBridge.available && nativeWorkspaceLoaded) persistPersonal();
 }
 
 function setCueVolume(value) {
@@ -1963,7 +1967,6 @@ function toggleEnterprise(goal) {
 let nativeSave = Promise.resolve();
 let nativeWorkspaceLoaded = false;
 function persistPersonal() {
-  if (pocketBridge.available && !nativeWorkspaceLoaded) return;
   try {
     const books = Object.fromEntries(Object.entries(brandDrafts).filter(([goal, draft]) =>
       personalBook(goal) && (draft.built || draft.items.length || draft.thread?.length)));
