@@ -12,6 +12,7 @@ const metrics = require('./metrics');
 const earnings = require('../assets/earnings.js');
 
 const { MAIN: COUNTRIES } = require('../lib/countries.js');
+const { createRateLimiter } = require('../lib/public-api-rate-limit');
 const STALE_MS = 6 * 60 * 60 * 1000; // same rule as the site's search (index.html STALE_MS)
 const SHORTS_MAX_S = 180;
 const REFRESH_LIMIT = 20;            // YouTube refreshes per IP per hour (per server instance)
@@ -283,6 +284,7 @@ function toCsv(rows) {
 }
 
 function createHandler(deps = {}) {
+  const rateLimited = createRateLimiter('v1');
   return async function handler(req, res) {
     const env = deps.env || process.env;
     const now = deps.now ? deps.now() : Date.now();
@@ -295,6 +297,7 @@ function createHandler(deps = {}) {
     }
     try {
       if (req.method && req.method !== 'GET') throw new HttpError(405, 'Read-only API: use GET.');
+      if (rateLimited(req, res, env)) return;
       const missing = ['SUPABASE_URL', 'SUPABASE_KEY'].filter((k) => !env[k]);
       if (missing.length) throw new HttpError(500, `Server is missing env vars: ${missing.join(', ')}`);
       const get = rest(env, deps.fetch || fetch);

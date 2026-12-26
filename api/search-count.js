@@ -3,6 +3,8 @@
 // in public.entities are counted (checked inside public.bump_search_count).
 'use strict';
 
+const { createRateLimiter } = require('../lib/public-api-rate-limit');
+
 const LIMIT_PER_MIN = 20;
 const hits = new Map();
 
@@ -22,10 +24,12 @@ function parseBody(body) {
 }
 
 function createHandler(deps = {}) {
+  const rateLimited = createRateLimiter('search-count');
   return async function handler(req, res) {
     const env = deps.env || process.env;
     const fetchImpl = deps.fetch || fetch;
     if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
+    if (rateLimited(req, res, env)) return;
     const channel = String(parseBody(req.body).channel_id || '');
     if (!/^UC[A-Za-z0-9_-]{22}$/.test(channel)) return res.status(400).json({ error: 'channel_id must be a YouTube channel ID.' });
     if (!env.SUPABASE_URL || !env.SUPABASE_KEY) return res.status(500).json({ error: 'Server is missing env vars.' });

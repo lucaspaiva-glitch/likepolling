@@ -5,6 +5,7 @@
 // Campaign visits are a separate aggregate; reading time is counted per homepage section.
 'use strict';
 const { allowed } = require('./search-count');
+const { createRateLimiter } = require('../lib/public-api-rate-limit');
 
 const READ = ['news', 'fashion', 'ai', 'gaming', 'music', 'trending', 'education', 'food', 'surf',
   'politics', 'marketing', 'ai-builders', 'creator-news', 'search', 'global-trending', 'music-share',
@@ -27,10 +28,12 @@ function parseBody(body) {
 }
 
 function createHandler(deps = {}) {
+  const rateLimited = createRateLimiter('visit');
   return async function handler(req, res) {
     const env = deps.env || process.env;
     const fetchImpl = deps.fetch || fetch;
     if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
+    if (rateLimited(req, res, env)) return;
     const { kind, item, seconds } = parseBody(req.body);
     const reads = kind === 'read' && seconds && typeof seconds === 'object'
       ? READ.filter((s) => Number.isInteger(seconds[s]) && seconds[s] > 0).map((s) => [s, Math.min(seconds[s], MAX_SECONDS)])

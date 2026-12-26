@@ -9,6 +9,7 @@
 // Single reports use signed instances. GUMROAD_REPORT_PACK_PRODUCT_ID uses three immutable slots per license digest.
 'use strict';
 const crypto = require('crypto');
+const { createRateLimiter } = require('../lib/public-api-rate-limit');
 const report = require('../lib/report');
 const entity = require('../lib/entity-report');
 const free = require('../lib/free-page');
@@ -274,10 +275,12 @@ function paidReport(body, picked, resolvedPeerNames) {
 
 // Returns { countries, instance_id, expires_at } for a valid key, activating it on the first visit.
 function createHandler(deps = {}) {
+  const rateLimited = createRateLimiter('report');
   return async function handler(req, res) {
     const env = deps.env || process.env;
     const fetchImpl = deps.fetch || fetch;
     const now = deps.now ? deps.now() : Date.now();
+    if (req.method === 'POST' && rateLimited(req, res, env)) return;
     try {
       if (!env.SUPABASE_URL || !env.SUPABASE_KEY) throw fail(500, 'Server is missing its database settings.');
       const get = report.rest(env, fetchImpl);
