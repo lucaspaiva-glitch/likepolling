@@ -54,11 +54,15 @@ function partnerOrbLabel(label) {
   return currentPartner.display_name + ' · ' + ready;
 }
 
+function isPartnerRecallQuestion(question) {
+  return /\bwhat (?:do you remember|have you saved) about me\b/i.test(question);
+}
+
 function partnerReply(question, answer) {
   if (/^where should i start[?.!]*$/i.test(question)) {
     return currentPartner.example_dialogues[0].partner;
   }
-  if (/\bwhat (?:do you remember|have you saved) about me\b/i.test(question)) {
+  if (isPartnerRecallQuestion(question)) {
     return remembered.length ? remembered.map(note => note.content).join(' · ')
       : 'Nothing yet. You can add a preference or rule with Memory.';
   }

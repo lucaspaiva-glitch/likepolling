@@ -4041,6 +4041,10 @@ function sendInput() {
   const workspace = document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
+  if (isPartnerRecallQuestion(low)) {
+    answerBrandQuestion(goal, low);
+    return;
+  }
   if (pocketBridge.available && /^undo(?: moves)?\W*$/.test(low)) {
     undoNativeChat();
     return;

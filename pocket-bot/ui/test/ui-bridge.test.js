@@ -389,13 +389,41 @@ test('desktop chat Undo calls the journal for the previous folder even after its
     activeBook: 'personal', endVoice() {}, clearVoiceReview() {}, addThreadMessage() {},
     playCue() {}, escapeHtml: text => text, addMsg: (_, message) => messages.push(message)
   });
-  vm.runInContext(native + '\n' + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  sandbox.window = {};
+  vm.runInContext(read('partners.js') + '\n' + native + '\n' + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
   await vm.runInContext('undoNativeChat()', sandbox);
   assert.deepEqual(roots, []);
   vm.runInContext("lastNativeMoveRoot = '/approved'; sendInput();", sandbox);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(roots, ['/approved']);
   assert.deepEqual(messages, ['No moves to undo.', '2 files restored.']);
+});
+
+test('memory questions do not become copy review or brief draft input', () => {
+  const input = {value: ''};
+  const workspace = {dataset: {goal: 'personal'}, hasAttribute: name => name === 'data-book', querySelector: () => ({})};
+  const answers = [];
+  const drafts = {creative: 'Keep this brief', copy: 'Keep this copy'};
+  const {sandbox} = load();
+  Object.assign(sandbox, {
+    document: {querySelector: () => workspace, getElementById: () => input},
+    pocketBridge: {available: false}, endVoice() {}, clearVoiceReview() {}, addThreadMessage() {},
+    decisionGoals: {}, enterpriseGoals: {},
+    submitDecisionInput: (book, text) => { drafts[book.dataset.decision] = text; return true; },
+    reviewSuppliedCopy: (_form, text) => { drafts.copy = text; },
+    answerBrandQuestion: (goal, question) => answers.push([goal, question])
+  });
+  vm.runInContext(read('partners.js') + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  for (const dataset of [{task: 'copy'}, {decision: 'creative'}]) {
+    workspace.dataset = {goal: 'personal', ...dataset};
+    input.value = 'What do you remember about me?';
+    vm.runInContext('sendInput()', sandbox);
+  }
+  assert.deepEqual(drafts, {creative: 'Keep this brief', copy: 'Keep this copy'});
+  assert.deepEqual(answers, Array(2).fill(['personal', 'what do you remember about me?']));
+  input.value = 'New brief text';
+  vm.runInContext('sendInput()', sandbox);
+  assert.equal(drafts.creative, 'New brief text');
 });
 
 test('all four v23 cues are complete 48 kHz stereo 16-bit PCM WAVs', () => {
