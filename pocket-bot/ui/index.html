@@ -3902,7 +3902,7 @@ function closeOrganize() {
 
 function syncOrganizeCard(message) {
   const card = document.querySelector('.organize-card');
-  if (!card) return;
+  if (!card || pocketBridge.available) return;
   for (const tag of card.querySelectorAll('.tag')) {
     tag.textContent = organized ? 'Simulated move' : 'Preview';
     tag.className = 'tag ' + (organized ? 'ok' : 'review');
@@ -3961,6 +3961,10 @@ function sendInput() {
   const workspace = document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
+  if (pocketBridge.available && /^undo(?: moves)?\W*$/.test(low)) {
+    undoNativeChat();
+    return;
+  }
   if (workspace?.hasAttribute('data-book')) {
     const mode = Object.keys(decisionGoals).find(key => [decisionGoals[key], enterpriseGoals[key]].some(label => label.toLowerCase() === low.replace(/[.!?]+$/, '')));
     if (mode) { openDecisionGoal(goal, mode); return; }

@@ -234,12 +234,15 @@ async function nativeOrganizeAction(card, action) {
   finally { delete card.dataset.busy; }
 }
 
+let lastNativeMoveRoot;
+
 function applyNativeOrganize(button) {
   const card = button.closest('.organize-card');
   return nativeOrganizeAction(card, async status => {
     if (!window.confirm('Apply the previewed moves? You can undo the last batch here.')) return;
     button.disabled = true;
     status.textContent = 'Moving files…';
+    lastNativeMoveRoot = card.dataset.root;
     const moved = await pocketBridge.organize_apply({root: card.dataset.root});
     status.textContent = `${moved} files moved. Undo is available here.`;
     card.querySelectorAll('[data-native-plan] details button').forEach(control => { control.disabled = true; });
@@ -248,14 +251,35 @@ function applyNativeOrganize(button) {
 }
 
 function undoNativeOrganize(button) {
-  const card = button.closest('.organize-card');
+  return undoNativeCard(button.closest('.organize-card'));
+}
+
+async function undoNativeRoot(root) {
+  const restored = await pocketBridge.organize_undo({root});
+  if (restored) playCue('done');
+  return restored ? `${restored} files restored.` : 'No moves to undo.';
+}
+
+function undoNativeCard(card) {
   return nativeOrganizeAction(card, async status => {
-    const restored = await pocketBridge.organize_undo({root: card.dataset.root});
-    status.textContent = restored ? `${restored} files restored.` : 'No moves to undo.';
+    status.textContent = await undoNativeRoot(card.dataset.root);
     card.querySelector('[data-move]').disabled = true;
     card.querySelectorAll('[data-native-plan] details button').forEach(control => { control.disabled = true; });
-    if (restored) playCue('done');
   });
+}
+
+async function undoNativeChat() {
+  const card = document.querySelector('.organize-card');
+  if (card?.dataset.busy === 'true') return;
+  if (lastNativeMoveRoot && card?.dataset.root === lastNativeMoveRoot && card.querySelector('[data-move]')) {
+    return undoNativeCard(card);
+  }
+  try {
+    const message = lastNativeMoveRoot ? await undoNativeRoot(lastNativeMoveRoot) : 'No moves to undo.';
+    addMsg('bot', escapeHtml(message));
+  } catch {
+    addMsg('bot', 'Could not undo the moves. No files were overwritten.');
+  }
 }
 
 function trashNativeFile(card, button, path, name) {

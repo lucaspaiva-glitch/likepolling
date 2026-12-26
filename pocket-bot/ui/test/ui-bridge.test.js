@@ -176,6 +176,25 @@ test('reimporting an edited native source replaces its text without duplicating 
   assert.equal(draft.items[0].text, 'updated');
 });
 
+test('desktop chat Undo calls the journal for the previous folder even after its card closes', async () => {
+  const messages = [];
+  const roots = [];
+  const input = {value: 'Undo moves!'};
+  const sandbox = vm.createContext({
+    pocketBridge: {available: true, organize_undo: async ({root}) => { roots.push(root); return 2; }},
+    document: {querySelector: () => null, getElementById: () => input},
+    activeBook: 'personal', endVoice() {}, clearVoiceReview() {}, addThreadMessage() {},
+    playCue() {}, escapeHtml: text => text, addMsg: (_, message) => messages.push(message)
+  });
+  vm.runInContext(native + '\n' + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  await vm.runInContext('undoNativeChat()', sandbox);
+  assert.deepEqual(roots, []);
+  vm.runInContext("lastNativeMoveRoot = '/approved'; sendInput();", sandbox);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(roots, ['/approved']);
+  assert.deepEqual(messages, ['No moves to undo.', '2 files restored.']);
+});
+
 test('all four v23 cues are complete 48 kHz stereo 16-bit PCM WAVs', () => {
   const cues = [...html.matchAll(/^\s*(wake|absorb|done|tap): 'data:audio\/wav;base64,([^']+)'/gm)];
   assert.deepEqual(cues.map(([, name]) => name).sort(), ['absorb', 'done', 'tap', 'wake']);
