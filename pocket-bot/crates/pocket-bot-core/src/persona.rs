@@ -41,7 +41,7 @@ impl PersonaId {
                     room_rail: $rail,
                     room_badge: $badge,
                     room_prop: $prop,
-                    icon_asset: concat!("figures/", $id, ".svg"),
+                    icon_asset: concat!("figures/", $id, ".png"),
                 }
             };
         }
@@ -344,7 +344,7 @@ mod tests {
         );
         assert_eq!(
             card.edition.icon_asset,
-            format!("figures/{}.svg", id.as_str())
+            format!("figures/{}.png", id.as_str())
         );
         let rooms: HashSet<_> = PersonaId::all()
             .into_iter()

@@ -40,7 +40,7 @@ node scripts/build-edition.mjs --edition walt --prepare
 node scripts/build-edition.mjs --edition walt
 ```
 
-Choose `lucas`, `walt`, `arnold`, `alan` or `carlos` with `--edition` or `POCKET_BOT_EDITION` (default: Lucas). For a buyer build, set `POCKET_BOT_GUMROAD_PRODUCT_ID` to the Gumroad product ID for that specific edition. If `src-tauri/resources/pocket-brain.sqlite` exists, the script includes it in the installer. Preview rooms in the browser at `ui/index.html?edition=walt`; that query has no effect in the native app. The vector figures are placeholders for the approved artwork.
+Choose `lucas`, `walt`, `arnold`, `alan` or `carlos` with `--edition` or `POCKET_BOT_EDITION` (default: Lucas). For a buyer build, set `POCKET_BOT_GUMROAD_PRODUCT_ID` to the Gumroad product ID for that specific edition. If `src-tauri/resources/pocket-brain.sqlite` exists, the script includes it in the installer. Preview rooms in the browser at `ui/index.html?edition=walt`; that query has no effect in the native app. Each edition includes its own transparent studio-rendered PNG and installer icons.
 
 Room packs in `assets/pocket-bot/room-packs/v1/` may update a room’s predefined decorative prop, its short hover label, and its optional sound independently of installer releases. Increase the pack’s `revision` when publishing changes. Colors, figure, title, personality and voice remain fixed. No room-pack connection is needed for the app to work.
 

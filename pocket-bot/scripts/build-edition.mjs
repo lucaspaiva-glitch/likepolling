@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -36,7 +36,8 @@ function main() {
     return;
   }
   mkdirSync(join(frontend, 'figures'), { recursive: true });
-  copyFileSync(join(root, 'ui', 'figures', `${edition}.svg`), join(frontend, 'figures', `${edition}.svg`));
+  rmSync(join(frontend, 'figures', `${edition}.svg`), { force: true });
+  copyFileSync(join(root, 'ui', 'figures', `${edition}.png`), join(frontend, 'figures', `${edition}.png`));
   for (const file of ['license.js', 'native.css', 'native.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js']) {
     copyFileSync(join(root, 'ui', file), join(frontend, file));
   }

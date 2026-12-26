@@ -7,7 +7,7 @@ const previewEditions = [
 ].map(([id, display_name, accent_color, role, room_name, room_subtitle, room_rail, room_badge, room_prop, tagline, partner]) => ({
   id, display_name, accent_color, role, tagline, example_dialogues: [{partner}],
   edition: {room_name, room_subtitle, room_rail, room_badge, room_prop,
-    window_title: 'Pocket Bot · ' + display_name, icon_asset: 'figures/' + id + '.svg'}
+    window_title: 'Pocket Bot · ' + display_name, icon_asset: 'figures/' + id + '.png'}
 }));
 
 if (!window.pocketBridge.available) {
