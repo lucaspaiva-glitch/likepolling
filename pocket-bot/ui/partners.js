@@ -44,7 +44,6 @@ function partnerClient(api, storage = () => window.localStorage) {
 }
 
 let currentPartner = demoPartners[0];
-let remembered = [];
 let partners;
 let spokenEnabled = false;
 let speaking = 0;
@@ -58,13 +57,22 @@ function isPartnerRecallQuestion(question) {
   return /\bwhat (?:do you remember|have you saved) about me\b/i.test(question);
 }
 
+async function partnerRecallReply() {
+  const drawer = 'Open Memory to see “What I remember about you.”';
+  try {
+    const entries = await partners.list();
+    if (!entries.length) return 'I have no saved memories. ' + drawer;
+    const categories = [...new Set(entries.map(note => note.category))].sort().join(', ');
+    const count = entries.length === 1 ? '1 saved memory' : entries.length + ' saved memories';
+    return `I have ${count} (${categories}). ${drawer}`;
+  } catch {
+    return 'I couldn’t check saved memories. ' + drawer;
+  }
+}
+
 function partnerReply(question, answer) {
   if (/^where should i start[?.!]*$/i.test(question)) {
     return currentPartner.example_dialogues[0].partner;
-  }
-  if (isPartnerRecallQuestion(question)) {
-    return remembered.length ? remembered.map(note => note.content).join(' · ')
-      : 'Nothing yet. You can add a preference or rule with Memory.';
   }
   return currentPartner.tagline + ' ' + answer;
 }
@@ -126,14 +134,14 @@ window.startPartners = async function () {
   };
   const resetEdit = () => { editing = undefined; form.reset(); cancel.hidden = true; };
   const refreshMemory = async () => {
-    remembered = await partners.list();
+    const entries = await partners.list();
     list.replaceChildren();
-    if (!remembered.length) {
+    if (!entries.length) {
       const empty = document.createElement('li');
       empty.textContent = 'Nothing saved yet.';
       list.append(empty);
     }
-    for (const entry of remembered) {
+    for (const entry of entries) {
       const row = document.createElement('li'), badge = document.createElement('span');
       const text = document.createElement('p'), actions = document.createElement('div');
       badge.className = 'memory-badge';
@@ -213,8 +221,7 @@ window.startPartners = async function () {
     }
     select(cards.find(card => card.id === active) || cards[0]);
   } catch { announce('Could not open the partner picker.'); }
-  const [memory, voice] = await Promise.allSettled([partners.list(), partners.status()]);
-  if (memory.status === 'fulfilled') remembered = memory.value;
-  if (voice.status === 'fulfilled') spokenEnabled = voice.value.enabled;
+  try { spokenEnabled = (await partners.status()).enabled; }
+  catch { spokenEnabled = false; }
   renderVoiceToggle();
 };

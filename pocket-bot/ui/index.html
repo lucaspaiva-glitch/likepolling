@@ -4042,8 +4042,7 @@ function sendInput() {
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
   if (isPartnerRecallQuestion(low)) {
-    answerBrandQuestion(goal, low);
-    return;
+    return partnerRecallReply().then(reply => addThreadMessage(goal, 'bot', reply));
   }
   if (pocketBridge.available && /^undo(?: moves)?\W*$/.test(low)) {
     undoNativeChat();

@@ -399,7 +399,7 @@ test('desktop chat Undo calls the journal for the previous folder even after its
   assert.deepEqual(messages, ['No moves to undo.', '2 files restored.']);
 });
 
-test('memory questions do not become copy review or brief draft input', () => {
+test('memory questions do not become copy review or brief draft input', async () => {
   const input = {value: ''};
   const workspace = {dataset: {goal: 'personal'}, hasAttribute: name => name === 'data-book', querySelector: () => ({})};
   const answers = [];
@@ -407,23 +407,51 @@ test('memory questions do not become copy review or brief draft input', () => {
   const {sandbox} = load();
   Object.assign(sandbox, {
     document: {querySelector: () => workspace, getElementById: () => input},
-    pocketBridge: {available: false}, endVoice() {}, clearVoiceReview() {}, addThreadMessage() {},
+    pocketBridge: {available: false}, endVoice() {}, clearVoiceReview() {},
+    addThreadMessage: (goal, role, text) => { if (role === 'bot') answers.push([goal, text]); },
     decisionGoals: {}, enterpriseGoals: {},
     submitDecisionInput: (book, text) => { drafts[book.dataset.decision] = text; return true; },
-    reviewSuppliedCopy: (_form, text) => { drafts.copy = text; },
-    answerBrandQuestion: (goal, question) => answers.push([goal, question])
+    reviewSuppliedCopy: (_form, text) => { drafts.copy = text; }
   });
   vm.runInContext(read('partners.js') + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  vm.runInContext('partners = {list: async () => []}', sandbox);
   for (const dataset of [{task: 'copy'}, {decision: 'creative'}]) {
     workspace.dataset = {goal: 'personal', ...dataset};
     input.value = 'What do you remember about me?';
-    vm.runInContext('sendInput()', sandbox);
+    await vm.runInContext('sendInput()', sandbox);
   }
   assert.deepEqual(drafts, {creative: 'Keep this brief', copy: 'Keep this copy'});
-  assert.deepEqual(answers, Array(2).fill(['personal', 'what do you remember about me?']));
+  assert.equal(answers.length, 2);
+  assert(answers.every(([goal, reply]) => goal === 'personal' && reply.includes('no saved memories')));
   input.value = 'New brief text';
   vm.runInContext('sendInput()', sandbox);
   assert.equal(drafts.creative, 'New brief text');
+});
+
+test('saved recall replies only contain live counts and categories, not memory text', async () => {
+  const {sandbox} = load();
+  const input = {value: 'What have you saved about me?'};
+  const notes = [{category: 'taste', content: 'A private phrase'}, {category: 'rule', content: 'A private rule'}];
+  const messages = [];
+  Object.assign(sandbox, {
+    notes, activeBook: 'personal',
+    document: {querySelector: () => null, getElementById: () => input},
+    endVoice() {}, clearVoiceReview() {},
+    addThreadMessage: (goal, role, text, save = true) => { if (save) messages.push({goal, role, text}); }
+  });
+  vm.runInContext(read('partners.js') + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  vm.runInContext('partners = {list: async () => notes}', sandbox);
+  await vm.runInContext('sendInput()', sandbox);
+  assert.match(messages[1].text, /2 saved memories \(rule, taste\).*What I remember about you/);
+  notes.length = 0;
+  input.value = 'What do you remember about me?';
+  await vm.runInContext('sendInput()', sandbox);
+  assert.match(messages[3].text, /no saved memories/);
+  assert.doesNotMatch(JSON.stringify(messages), /A private phrase|A private rule/);
+  vm.runInContext('partners = {list: async () => { throw new Error("Agent unavailable"); }}', sandbox);
+  input.value = 'What do you remember about me?';
+  await vm.runInContext('sendInput()', sandbox);
+  assert.match(messages[5].text, /couldn’t check saved memories/);
 });
 
 test('all four v23 cues are complete 48 kHz stereo 16-bit PCM WAVs', () => {
