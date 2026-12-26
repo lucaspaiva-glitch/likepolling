@@ -462,6 +462,45 @@ mod tests {
     }
 
     #[test]
+    fn refresh_keeps_bundle_matches_for_metadata_the_feed_omits() {
+        let dir = tempfile::tempdir().unwrap();
+        let bundle = dir.path().join("bundle.sqlite");
+        let cache = dir.path().join("cache.sqlite");
+        apply(
+            &bundle,
+            vec![(
+                Feed::Music,
+                payload("Moonlit Sessions", "2026-12-22T00:00:00Z"),
+            )],
+        )
+        .unwrap();
+        refresh_db(&bundle)
+            .unwrap()
+            .execute("UPDATE documents SET body = body || '\nBrazilian jazz'", [])
+            .unwrap();
+        apply(
+            &cache,
+            vec![(
+                Feed::Music,
+                payload("Moonlit Sessions — New Cut", "2026-12-22T03:00:00Z"),
+            )],
+        )
+        .unwrap();
+        let reader = BrainReader::open(&bundle).unwrap();
+        let search = |query| {
+            reader
+                .search_with_refresh(&bundle, &cache, query, Some("rankings"), Some("US"), 10)
+                .unwrap()
+        };
+        let genre = search("Brazilian jazz");
+        assert_eq!(genre.len(), 1);
+        assert_eq!(genre[0].title, "Moonlit Sessions");
+        let common = search("Moonlit Sessions");
+        assert_eq!(common.len(), 1);
+        assert_eq!(common[0].title, "Moonlit Sessions — New Cut");
+    }
+
+    #[test]
     fn refresh_overlay_keeps_snapshots_read_only_and_works_offline() {
         let dir = tempfile::tempdir().unwrap();
         let bundle = dir.path().join("bundle.sqlite");
@@ -500,7 +539,7 @@ mod tests {
             )],
         )
         .unwrap();
-        assert!(search("lunar").is_empty());
+        assert_eq!(search("lunar")[0].title, "Lunar base");
         assert_eq!(search("oceans")[0].title, "Oceans rising");
         let feeds = immediate(collect(|_| ready(Err::<Vec<u8>, _>("offline again"))));
         apply(&cache, feeds).unwrap();
