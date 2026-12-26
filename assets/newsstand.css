@@ -54,7 +54,7 @@
 .ns-ticker.paused .ns-run, .ns-window:hover .ns-run, .ns-window:focus .ns-run { animation-play-state: paused; }
 @keyframes ns-scroll { to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) {
-  .ns-window { overflow-x: auto; }
+  .ns-window { overflow-x: auto; mask-image: none; }
   .ns-run { min-width: 100%; animation: none; }
   .ns-copy { min-width: 100%; }
   .ns-copy[aria-hidden], .ns-motion { display: none; }
