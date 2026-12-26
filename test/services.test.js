@@ -41,15 +41,28 @@ function loadI18n(lang, textNodes = []) {
   return { languages, t: window.LP_I18N.t, setLang: window.LP_I18N.setLang, switcher };
 }
 
-test('the Pocket Bot hero leads the page with the €5 one-time price and no dead checkout link', () => {
+test('the Pocket Bot hero leads with the functional benefit, price promise and no dead checkout link', () => {
   assert.match(services, /<h1 data-no-i18n>Pocket Bot\.<\/h1>/);
-  assert.match(services, /An offline-first personal assistant, built by Like Polling\./);
-  assert.match(services, /€5 once\. No subscription\./);
+  assert.match(services, /Turn PDFs and market signals into clear brand decisions — offline, on your device\./);
+  assert.match(services, /€5 once · Offline · No subscription/);
   const cta = services.match(/<span class="btn" id="pb-cta" aria-disabled="true">([^<]+)<\/span>/);
   assert.ok(cta, 'the call to action is an inert span while the Gumroad product is unpublished');
   assert.equal(cta[1], 'Launching on Gumroad');
   assert.match(scriptSource, /const POCKET_BOT_GUMROAD_URL = '';/);
   assert.ok(!/pb-cta"[^>]*href/.test(services), 'the unpublished CTA must not be a link');
+});
+
+
+test('the concept card follows the approved four-part positioning', () => {
+  const concept = services.match(/<section class="svc-section" id="concept"[\s\S]*?<\/section>/)[0];
+  assert.match(concept, /<span class="concept-step">Insight<\/span>/);
+  assert.match(concept, /<span class="concept-step">Product \+ proof<\/span>/);
+  assert.match(concept, /<span class="concept-step">Benefits<\/span>/);
+  assert.match(concept, /<span class="concept-step">End line<\/span>/);
+  assert.match(concept, /SQLite brain across 6 Like Polling domains/);
+  assert.match(concept, /Sub-1s local PDF extraction/);
+  assert.match(concept, /Feel calm and in control — your files stay with you\./);
+  assert.equal((concept.match(/€5 once · Offline · No subscription/g) || []).length, 2);
 });
 
 test('the ad spot keeps its live €20/week Gumroad checkout', () => {

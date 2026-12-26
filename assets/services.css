@@ -32,6 +32,28 @@
 .svc-sample p, .svc-ad p { margin: 4px 0 0; }
 .svc-sample > :first-child { flex: 1 1 400px; }
 .svc-ad { padding: 16px 0; border-block: 1px solid #e7e2e2; }
+
+.concept-card { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 14px; border: 1px solid #e7e2e2; border-radius: 18px; overflow: hidden; background: white; }
+.concept-part { min-width: 0; padding: 18px 16px; border-left: 1px solid #e7e2e2; }
+.concept-part:first-child { border-left: 0; }
+.concept-step { display: block; margin-bottom: 10px; color: #9b0010; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.concept-part h3 { margin: 0 0 8px; font-size: 17px; line-height: 1.28; }
+.concept-part p, .concept-part li { color: #59545a; font-size: 14px; line-height: 1.45; }
+.concept-part p { margin: 0; }
+.concept-part ul { margin: 0; padding-left: 18px; }
+.concept-part li + li { margin-top: 5px; }
+.concept-endline { background: #fbf2f3; }
+@media (max-width: 900px) {
+  .concept-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .concept-part:nth-child(odd) { border-left: 0; }
+  .concept-part:nth-child(n+3) { border-top: 1px solid #e7e2e2; }
+}
+@media (max-width: 560px) {
+  .concept-card { grid-template-columns: 1fr; }
+  .concept-part { border-left: 0; border-top: 1px solid #e7e2e2; }
+  .concept-part:first-child { border-top: 0; }
+}
+
 @media (max-width: 680px) {
   .svc-grid, .svc-signals { grid-template-columns: 1fr; }
   .svc-hero { text-align: left; }
