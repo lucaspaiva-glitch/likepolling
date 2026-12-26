@@ -10,6 +10,7 @@ const llms = require('../api/llms');
 const searchCount = require('../api/search-count');
 const report = require('../api/report');
 const visit = require('../api/visit');
+const complaint = require('../api/complaint');
 const servicesData = require('../api/services-data');
 
 const root = path.join(__dirname, '..');
@@ -19,7 +20,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const v1Route = url.pathname.match(/^\/api\/v1\/(\w+)$/);
   if (v1Route) url.searchParams.set('route', v1Route[1]);
-  const api = v1Route ? v1 : { '/api/metrics': metrics, '/api/metrics/youtube-active': youtubeActive, '/api/share-bars': shareBars, '/api/llms': llms, '/api/search-count': searchCount, '/api/report': report, '/api/visit': visit, '/api/services-data': servicesData }[url.pathname];
+  const api = v1Route ? v1 : { '/api/metrics': metrics, '/api/metrics/youtube-active': youtubeActive, '/api/share-bars': shareBars, '/api/llms': llms, '/api/search-count': searchCount, '/api/report': report, '/api/visit': visit, '/api/complaint': complaint, '/api/services-data': servicesData }[url.pathname];
   if (process.env.DEV_COUNTRY) req.headers['x-vercel-ip-country'] = process.env.DEV_COUNTRY; // try local prices, e.g. DEV_COUNTRY=BR
   if (api) {
     req.query = Object.fromEntries(url.searchParams);
@@ -28,7 +29,7 @@ http.createServer(async (req, res) => {
     res.json = (body) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); return res; };
     return api(req, res);
   }
-  const page = { '/': 'index.html', '/index.html': 'index.html', '/privacy': 'privacy.html', '/extension': 'extension.html', '/services': 'services.html', '/report': 'report.html', '/terms': 'terms.html' }[url.pathname];
+  const page = { '/': 'index.html', '/index.html': 'index.html', '/privacy': 'privacy.html', '/extension': 'extension.html', '/services': 'services.html', '/support': 'support.html', '/support.html': 'support.html', '/report': 'report.html', '/terms': 'terms.html' }[url.pathname];
   if (page) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return fs.createReadStream(path.join(root, page)).pipe(res);

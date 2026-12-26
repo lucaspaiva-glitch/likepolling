@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support · Like Polling</title>
+  <meta name="description" content="Report a website bug, ask about Pocket Bot or billing, or share feedback with Like Polling.">
+  <link rel="stylesheet" href="/assets/fonts/fonts.css">
+  <link rel="stylesheet" href="/assets/support.css">
+</head>
+<body>
+  <div class="support-shell">
+    <header class="top">
+      <a class="brand" href="/"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#b91c1c"/><polyline points="5,21 8,19 10.5,20.2 13.5,16.5 15.5,17.6 18.5,12.5 20.5,13.6 23,6" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="6" r="1.9" fill="#ffffff"/></svg>Like Polling</a>
+    </header>
+    <main class="support-card" aria-labelledby="support-title">
+      <h1 id="support-title">Support</h1>
+      <p class="support-intro">Report a problem, ask a question, or share feedback.</p>
+      <form id="support-form" action="/api/complaint" method="post" novalidate>
+        <div class="support-field">
+          <label for="support-category">Category</label>
+          <select id="support-category" name="category" required>
+            <option value="" disabled selected>Select a category</option>
+            <option value="Website bug">Website bug</option>
+            <option value="Pocket Bot">Pocket Bot</option>
+            <option value="Billing">Billing</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="support-field">
+          <label for="support-message">Message</label>
+          <textarea id="support-message" name="message" rows="4" maxlength="4000" placeholder="Tell us what happened or how we can help." aria-describedby="support-message-note" required></textarea>
+          <p id="support-message-note">Required. Do not include passwords or card details.</p>
+        </div>
+        <div class="support-field">
+          <label for="support-email">Email for reply (optional)</label>
+          <input id="support-email" name="reply_email" type="email" autocomplete="email" maxlength="254">
+        </div>
+        <div hidden aria-hidden="true">
+          <label for="support-website">Website</label>
+          <input id="support-website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <div class="support-actions">
+          <button type="submit" disabled>Send message</button>
+          <p id="support-result" role="status" aria-live="polite" aria-atomic="true"></p>
+          <noscript>Enable JavaScript to send your message.</noscript>
+        </div>
+      </form>
+    </main>
+    <footer><a href="/privacy">Privacy</a></footer>
+  </div>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/support.js" defer></script>
+</body>
+</html>
