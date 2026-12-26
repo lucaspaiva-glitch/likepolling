@@ -521,7 +521,19 @@ impl BrandStore {
         _: crate::license::VerifiedLicense,
         device_key: &LocalKey,
     ) -> Result<(), BrandStoreError> {
-        let receipt = encrypt_blob(device_key, b"unlocked", RECEIPT_CONTEXT)?;
+        self.write_license_receipt(device_key, b"unlocked")
+    }
+
+    pub fn prepare_license_receipt(&self, device_key: &LocalKey) -> Result<(), BrandStoreError> {
+        self.write_license_receipt(device_key, b"pending!")
+    }
+
+    fn write_license_receipt(
+        &self,
+        device_key: &LocalKey,
+        proof: &[u8],
+    ) -> Result<(), BrandStoreError> {
+        let receipt = encrypt_blob(device_key, proof, RECEIPT_CONTEXT)?;
         self.0
             .execute("INSERT INTO pocket_license VALUES (1, ?1) ON CONFLICT(version) DO UPDATE SET receipt = excluded.receipt", [&receipt])?;
         Ok(())

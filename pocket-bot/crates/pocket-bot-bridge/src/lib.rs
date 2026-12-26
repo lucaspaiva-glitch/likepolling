@@ -171,14 +171,25 @@ impl Bridge {
                 key
             }
         };
-        license::activate(key, |receipt| {
-            self.with_brand(|store| {
-                store
-                    .save_license_receipt(receipt, &device_key)
-                    .map_err(unavailable)
-            })
-            .map_err(|_| LicenseError::Storage)
-        })
+        license::activate(
+            key,
+            || {
+                self.with_brand(|store| {
+                    store
+                        .prepare_license_receipt(&device_key)
+                        .map_err(unavailable)
+                })
+                .map_err(|_| LicenseError::Storage)
+            },
+            |receipt| {
+                self.with_brand(|store| {
+                    store
+                        .save_license_receipt(receipt, &device_key)
+                        .map_err(unavailable)
+                })
+                .map_err(|_| LicenseError::Storage)
+            },
+        )
         .await
     }
 

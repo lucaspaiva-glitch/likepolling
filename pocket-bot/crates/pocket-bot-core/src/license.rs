@@ -56,9 +56,10 @@ fn verified_response(body: &[u8]) -> Result<VerifiedLicense, LicenseError> {
 #[cfg(feature = "network")]
 pub async fn activate(
     license_key: &str,
+    prepare: impl FnOnce() -> Result<(), LicenseError>,
     save: impl FnOnce(VerifiedLicense) -> Result<(), LicenseError>,
 ) -> Result<(), LicenseError> {
-    activate_with(license_key, verify_gumroad, save).await
+    activate_with(license_key, prepare, verify_gumroad, save).await
 }
 
 #[cfg(any(feature = "network", test))]
@@ -67,6 +68,7 @@ async fn activate_with<
     F: std::future::Future<Output = Result<VerifiedLicense, LicenseError>>,
 >(
     license_key: &'a str,
+    prepare: impl FnOnce() -> Result<(), LicenseError>,
     verify: impl FnOnce(&'a str) -> F,
     save: impl FnOnce(VerifiedLicense) -> Result<(), LicenseError>,
 ) -> Result<(), LicenseError> {
@@ -74,6 +76,7 @@ async fn activate_with<
     if license_key.is_empty() || license_key.len() > 128 || !license_key.is_ascii() {
         return Err(LicenseError::Invalid);
     }
+    prepare()?;
     save(verify(license_key).await?)
 }
 
@@ -182,6 +185,11 @@ mod tests {
         let device_key = new_local_key().unwrap();
         let store = BrandStore::open(&path, &key).unwrap();
         assert!(!store.has_license_receipt(&device_key).unwrap());
+        let prepare = || {
+            store
+                .prepare_license_receipt(&device_key)
+                .map_err(|_| LicenseError::Storage)
+        };
         let save = |receipt| {
             store
                 .save_license_receipt(receipt, &device_key)
@@ -189,6 +197,7 @@ mod tests {
         };
         let mut offline = pin!(activate_with(
             "test-key",
+            prepare,
             |_| ready(Err(LicenseError::Offline)),
             save
         ));
@@ -200,6 +209,7 @@ mod tests {
         assert!(!store.has_license_receipt(&device_key).unwrap());
         let mut online = pin!(activate_with(
             " test-key ",
+            prepare,
             |key| {
                 assert_eq!(key, "test-key");
                 ready(verified_response(
@@ -224,5 +234,35 @@ mod tests {
                 .windows(b"test-key".len())
                 .any(|window| window == b"test-key")
         );
+    }
+
+    #[test]
+    fn unwritable_storage_stops_activation_before_verification() {
+        let mut verified = false;
+        let mut saved = false;
+        {
+            let mut activation = pin!(activate_with(
+                "test-key",
+                || Err(LicenseError::Storage),
+                |_| {
+                    verified = true;
+                    ready(verified_response(
+                        br#"{"success":true,"uses":1,"purchase":{}}"#,
+                    ))
+                },
+                |_| {
+                    saved = true;
+                    Ok(())
+                }
+            ));
+            assert_eq!(
+                activation
+                    .as_mut()
+                    .poll(&mut Context::from_waker(Waker::noop())),
+                Poll::Ready(Err(LicenseError::Storage))
+            );
+        }
+        assert!(!verified);
+        assert!(!saved);
     }
 }
