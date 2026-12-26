@@ -34,6 +34,12 @@ function partnerClient(api, storage = () => window.localStorage) {
       save(next);
       return previous.length !== next.length;
     }),
+    reset: () => {
+      if (api.available) return;
+      const local = storage();
+      local.removeItem(personaKey);
+      local.removeItem(memoryKey);
+    },
     status: () => api.tts_status({}, () => ({available: false, enabled: false})),
     enable: enabled => api.tts_set_enabled({enabled}, () => {
       throw new Error('Offline spoken voice needs the native app.');
@@ -47,6 +53,7 @@ let currentPartner = demoPartners[0];
 let partners;
 let spokenEnabled = false;
 let speaking = 0;
+let resetDemoPartners;
 
 function partnerOrbLabel(label) {
   const ready = label.replace(/^Pocket Bot · /, '');
@@ -133,8 +140,7 @@ window.startPartners = async function () {
     toggle.setAttribute('aria-pressed', String(spokenEnabled));
   };
   const resetEdit = () => { editing = undefined; form.reset(); cancel.hidden = true; };
-  const refreshMemory = async () => {
-    const entries = await partners.list();
+  const renderMemory = entries => {
     list.replaceChildren();
     if (!entries.length) {
       const empty = document.createElement('li');
@@ -165,6 +171,21 @@ window.startPartners = async function () {
       row.append(badge, text, actions);
       list.append(row);
     }
+  };
+  const refreshMemory = async () => renderMemory(await partners.list());
+  resetDemoPartners = () => {
+    if (pocketBridge.available) return;
+    try { partners.reset(); }
+    catch {
+      announce('Could not clear partner data from browser storage.');
+      return;
+    }
+    select(demoPartners[0]);
+    resetEdit();
+    renderMemory([]);
+    drawer.hidden = true;
+    memoryButton.setAttribute('aria-expanded', 'false');
+    announce('');
   };
   if (!pocketBridge.available) el('partnerMemoryPrivacy').textContent = 'Browser preview · stored unencrypted in this browser only.';
   memoryButton.addEventListener('click', async () => {

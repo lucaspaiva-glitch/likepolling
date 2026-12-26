@@ -98,6 +98,58 @@ test('browser partners share local memory without claiming offline playback', as
   await assert.rejects(client.enable(true), /needs the native app/);
 });
 
+test('confirmed Reset demo clears partner controls and stored data while cancel keeps them', async () => {
+  const {api, sandbox} = load();
+  const items = new Map();
+  const storage = {
+    getItem: key => items.get(key),
+    setItem: (key, value) => items.set(key, value),
+    removeItem: key => items.delete(key)
+  };
+  const node = () => ({
+    children: [], dataset: {}, style: {setProperty() {}}, events: {},
+    addEventListener(name, callback) { this.events[name] = callback; },
+    setAttribute(name, value) { this[name] = value; },
+    append(...children) { this.children.push(...children); },
+    replaceChildren() { this.children = []; }
+  });
+  const nodes = new Map();
+  const element = id => nodes.get(id) || nodes.set(id, node()).get(id);
+  element('partnerMemory').hidden = false;
+  element('partnerMemoryForm').reset = () => { element('partnerMemoryForm').draft = ''; };
+  let confirmed = false;
+  Object.assign(sandbox.window, {localStorage: storage, confirm: () => confirmed});
+  const noop = () => {};
+  Object.assign(sandbox, {
+    pocketBridge: api, document: {getElementById: element, querySelector: () => ({}) , createElement: node},
+    initialActiveCreators: [], initialArchivedCreators: [], matchMedia: () => ({matches: false}),
+    clearTimeout: noop, addThreadMessage: noop, clearVoiceReview: noop, endVoice: noop, persistPersonal: noop,
+    runPreflightVisual: noop, setChatOpen: noop, setDevice: noop, setGumroadUnlock: noop, setLang: noop,
+    setOrb: noop, showHome: noop, stopCues: noop, stopReplay: noop, updateSoundControls: noop,
+    ui: message => message
+  });
+  vm.runInContext('let intakeController, organizeTimer;' + read('partners.js') +
+    appRange('function resetSim(', 'function setGumroadUnlock('), sandbox);
+  const client = sandbox.partnerClient(api, () => storage);
+  await client.select('carlos');
+  await client.save({id: 'one', category: 'taste', content: 'Private demo note', confidence: 1, updated_at: 1});
+  await sandbox.window.startPartners();
+  assert.equal(element('partnerPicker').children[4]['aria-pressed'], 'true');
+  vm.runInContext('resetSim()', sandbox);
+  assert.equal((await client.list()).length, 1);
+  assert.equal(await client.get(), 'carlos');
+  confirmed = true;
+  vm.runInContext('resetSim()', sandbox);
+  const reloaded = sandbox.partnerClient(api, () => storage);
+  assert.equal(await reloaded.get(), 'lucas');
+  assert.equal((await reloaded.list()).length, 0);
+  assert.equal(element('partnerPicker').children[0]['aria-pressed'], 'true');
+  assert.equal(element('partnerPicker').children[4]['aria-pressed'], 'false');
+  assert.equal(element('partnerMemory').hidden, true);
+  assert.equal(element('partnerMemoryList').children[0].textContent, 'Nothing saved yet.');
+  assert.doesNotThrow(() => sandbox.partnerClient({available: true}, assert.fail).reset());
+});
+
 test('spoken reply IPC can be stopped before playback completes', async () => {
   const commands = [];
   let finish;

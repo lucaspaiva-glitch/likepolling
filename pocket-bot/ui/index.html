@@ -1614,8 +1614,11 @@ function escapeHtml(text) {
 }
 
 function resetSim(initial = false, nativeState = null) {
-  if (!initial && !window.confirm('Reset local Pocket Bot content and preferences? This removes your Brand Book and conversation from this browser.')) return;
-  if (!initial) setGumroadUnlock(false);
+  if (!initial && !window.confirm('Reset local Pocket Bot content and preferences? This removes your Brand Book, conversation, and partner memory from this browser.')) return;
+  if (!initial) {
+    resetDemoPartners?.();
+    setGumroadUnlock(false);
+  }
   endVoice(false);
   intakeController?.abort();
   activeBook = 'personal';
