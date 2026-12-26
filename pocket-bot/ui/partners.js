@@ -113,8 +113,6 @@ function renderPocketRoom(card) {
   document.title = edition.window_title;
   el('licenseEditionTitle').textContent = card.display_name;
   el('roomName').textContent = card.display_name;
-  el('roomArt').src = 'rooms/' + card.id + '.svg';
-  el('roomArt').hidden = false;
   for (const id of ['roomEmblem', 'licenseEmblem']) {
     el(id).src = edition.icon_asset;
     el(id).parentElement.hidden = false;

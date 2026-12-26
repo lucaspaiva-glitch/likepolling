@@ -35,10 +35,8 @@ function main() {
     console.log(`Frontend: ${frontend}`);
     return;
   }
-  for (const folder of ['figures', 'rooms']) {
-    mkdirSync(join(frontend, folder), { recursive: true });
-    copyFileSync(join(root, 'ui', folder, `${edition}.svg`), join(frontend, folder, `${edition}.svg`));
-  }
+  mkdirSync(join(frontend, 'figures'), { recursive: true });
+  copyFileSync(join(root, 'ui', 'figures', `${edition}.svg`), join(frontend, 'figures', `${edition}.svg`));
   for (const file of ['license.js', 'native.css', 'native.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js']) {
     copyFileSync(join(root, 'ui', file), join(frontend, file));
   }

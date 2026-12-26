@@ -160,7 +160,8 @@ test('each preview room and installer use their own edition artwork and identity
     assert(emblem.includes(color));
     assert.match(emblem, /<radialGradient/);
     assert(read('../editions/' + id + '/icon.svg').includes(color));
-    assert.match(read('rooms/' + id + '.svg'), /<svg/);
+    assert.match(emblem, /id="lens"/);
+    assert.match(emblem, /id="tread"/);
     emblems.add(emblem);
     const config = JSON.parse(read('../editions/' + id + '/tauri.edition.conf.json'));
     assert.equal(config.app.windows[0].title, card.edition.window_title);
@@ -270,7 +271,6 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   await client.save({id: 'one', category: 'taste', content: 'Private demo note', confidence: 1, updated_at: 1});
   await sandbox.window.startPartners();
   assert.equal(element('roomName').textContent, 'Carlos');
-  assert.equal(element('roomArt').src, 'rooms/carlos.svg');
   assert.equal(element('roomProp').title, 'Hook Wall · SHIP IT');
   assert.equal(element('roomProp').dataset.prop, 'pin');
   assert.equal(element('partnerNotice').textContent, undefined);
@@ -783,9 +783,8 @@ test('locked v23 strings, 13 locales, and offline exclusions are preserved', () 
   assert(html.includes('class="room-figure"'));
   const plaque = html.match(/<header class="room-plaque"[\s\S]*?<\/header>/)[0];
   assert.match(plaque, /<h1 id="roomName">/);
-  assert.match(plaque, /id="roomArt"/);
-  assert.match(plaque, /id="roomProp"/);
-  assert.doesNotMatch(plaque, /roomSubtitle|roomRail|roomBadge/);
+  assert.doesNotMatch(plaque, /roomArt|roomProp|roomSubtitle|roomRail|roomBadge/);
+  assert.match(html, /<div class="chat-head">\s*<div class="chat-title">[\s\S]*?id="roomProp"/);
   assert.doesNotMatch(html + read('native.css'), /partnerPicker|partner-picker|orb-core|license-eye|preset-dot|data-orb=/);
   assert(html.includes('<script src="tauri-bridge.js"></script>'));
   const locales = html.match(/<select id="langSelect"[\s\S]*?<\/select>/)[0];

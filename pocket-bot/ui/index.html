@@ -774,16 +774,12 @@
       <div class="pocket-bot-stack">
         <header class="room-plaque" aria-labelledby="roomName">
           <h1 id="roomName">Pocket Bot</h1>
-          <div class="room-scene">
-            <img id="roomArt" width="480" height="100" alt="" hidden>
-            <span id="roomProp" class="room-prop" hidden></span>
-            <button type="button" id="orbWrap" class="room-figure" onclick="toggleChat()" aria-label="Toggle Pocket Bot chat" aria-controls="chatCard" aria-expanded="true">
-              <span class="worker-portrait" hidden>
-                <img id="roomEmblem" width="76" height="76" alt="">
-                <span class="worker-eyes" aria-hidden="true"></span>
-              </span>
-            </button>
-          </div>
+          <button type="button" id="orbWrap" class="room-figure" onclick="toggleChat()" aria-label="Toggle Pocket Bot chat" aria-controls="chatCard" aria-expanded="true">
+            <span class="worker-portrait" hidden>
+              <img id="roomEmblem" width="116" height="116" alt="">
+              <span class="worker-eyes" aria-hidden="true"></span>
+            </span>
+          </button>
           <div id="auraStatus" class="aura-status" role="status"><span id="statusText">Pocket Bot · Ready</span><span id="reopenHint" hidden>Tap the figure or press Ctrl+Space to reopen</span></div>
         </header>
 
@@ -791,6 +787,7 @@
           <div class="chat-head">
             <div class="chat-title">
               <span class="live-pill">Offline demo</span>
+              <span id="roomProp" class="room-prop" hidden></span>
             </div>
             <div class="chat-controls">
               <select id="langSelect" class="icon-btn" onchange="setLang(this.value)" aria-label="Language" title="Language">
