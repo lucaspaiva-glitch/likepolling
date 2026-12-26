@@ -129,3 +129,42 @@ test('normalizes Portuguese locale, falls back to message hints, and handles spa
     draft_reply: 'Got it, thanks!\nIf it keeps happening, send the link and we’ll check.',
   });
 });
+
+test('escalates duplicate payments even when the request sounds like a routine receipt question', () => {
+  for (const message of [
+    'The same payment went through twice, and I need a receipt.',
+    'I paid twice. Can I get an invoice?',
+    'The payment appeared in my banking app twice.',
+    'O pagamento apareceu duas vezes no extrato; preciso do recibo.',
+    'Fui cobrado duas vezes. Preciso de uma fatura.',
+  ]) {
+    const result = triageComplaint({ category: 'Billing', message });
+    assert.equal(result.route, 'escalate_lucas', message);
+    assert.equal(result.escalate_to_lucas, true, message);
+  }
+  assert.equal(triageComplaint({ category: 'Billing', message: 'I paid. I checked my inbox twice for the receipt.' }).route, 'auto_reply');
+});
+
+test('website PDF and download bugs get website guidance unless Pocket Bot is named', () => {
+  for (const message of ["A sample report PDF won't download.", "The free CSV won't download."]) {
+    const result = triageComplaint({ category: 'Website bug', message });
+    assert.equal(result.route, 'auto_reply');
+    assert.match(result.draft_reply, /reloading the page.*page link/);
+    assert.doesNotMatch(result.draft_reply, /Pocket Bot|Gumroad/);
+  }
+  assert.match(triageComplaint({ category: 'Website bug', message: "The Pocket Bot installer won't download." }).draft_reply, /Gumroad receipt email/);
+});
+
+test('local file rollback gets undo help while a code or production rollback escalates', () => {
+  const undo = triageComplaint({ category: 'Pocket Bot', message: 'How do I roll back the last batch of audio moves?' });
+  assert.equal(undo.icp, 'artist');
+  assert.equal(undo.route, 'auto_reply');
+  assert.equal(undo.escalate_to_lucas, false);
+  assert.match(undo.draft_reply, /Undo last moves/);
+
+  for (const message of ['Can you roll back the last production release?', 'The PR needs a rollback.', 'Please roll back the deploy.']) {
+    const result = triageComplaint({ category: 'Website bug', message });
+    assert.equal(result.route, 'escalate_lucas', message);
+    assert.equal(result.escalate_to_lucas, true, message);
+  }
+});
