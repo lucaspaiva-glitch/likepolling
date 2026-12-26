@@ -178,6 +178,17 @@ test('video momentum uses the same measurement window for hourly and daily views
   assert.deepEqual(rates(row), [1200, 28800]);
 });
 
+test('news preserves the observation time separately from the publication date', () => {
+  const fetchedAt = `${day}T12:00:00Z`;
+  for (const table of ['news_world', 'news_wire', 'news_shorts', 'news_archive']) {
+    const observation = table === 'news_archive' ? { last_seen: fetchedAt } : { fetched_at: fetchedAt };
+    const doc = normalizeRowToDocument(table, { ...rows[table], published_at: '2026-12-11', ...observation });
+    assert.equal(doc.ref_date, '2026-12-11');
+    assert.equal(JSON.parse(doc.metadata_json).fetched_at, fetchedAt);
+  }
+  assert.equal(JSON.parse(normalizeRowToDocument('news_world', rows.news_world).metadata_json).fetched_at, undefined);
+});
+
 test('offline search indexes localized summaries in title_tr.sum', sqliteOnly, (t) => {
   const outputPath = outputFile(t);
   const snapshots = {

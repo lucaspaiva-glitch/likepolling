@@ -430,6 +430,38 @@ mod tests {
     }
 
     #[test]
+    fn older_cached_news_does_not_replace_newer_bundle_coverage() {
+        let dir = tempfile::tempdir().unwrap();
+        let bundle = dir.path().join("bundle.sqlite");
+        let cache = dir.path().join("cache.sqlite");
+        let news = |title_en, updated_at| {
+            serde_json::from_value(json!({
+                "country":"US","updated_at":updated_at,
+                "items":[{"rank":1,"title":"Lunar news","title_en":title_en,
+                    "link":"https://example.com/story","published_at":"2026-12-19T00:00:00Z"}]
+            }))
+            .unwrap()
+        };
+        apply(
+            &bundle,
+            vec![(Feed::News, news("Newer reporting", "2026-12-22T03:00:00Z"))],
+        )
+        .unwrap();
+        apply(
+            &cache,
+            vec![(Feed::News, news("Older reporting", "2026-12-22T00:00:00Z"))],
+        )
+        .unwrap();
+        let reader = BrainReader::open(&bundle).unwrap();
+        let docs = reader
+            .search_with_refresh(&bundle, &cache, "lunar", Some("news"), Some("US"), 10)
+            .unwrap();
+        assert_eq!(docs.len(), 1);
+        assert!(docs[0].body.contains("Newer reporting"));
+        assert_eq!(docs[0].ref_date.as_deref(), Some("2026-12-19"));
+    }
+
+    #[test]
     fn refresh_overlay_keeps_snapshots_read_only_and_works_offline() {
         let dir = tempfile::tempdir().unwrap();
         let bundle = dir.path().join("bundle.sqlite");
