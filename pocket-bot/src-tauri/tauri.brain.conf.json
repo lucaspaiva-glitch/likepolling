@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "resources/pocket-brain.sqlite": "pocket-brain.sqlite"
+    }
+  }
+}
