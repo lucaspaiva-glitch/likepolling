@@ -128,6 +128,9 @@
 }
 [data-edition="lucas"] {
   --worker-eye: #ef9c87;
+  --optic-left: 43%;
+  --optic-top: 29%;
+  --optic-width: 30%;
   --room-site: #251c1c;
   --bench-metal: #4c3736;
   --bench-floor: #463131;
@@ -137,7 +140,9 @@
 }
 [data-edition="walt"] {
   --worker-eye: #f4d39c;
-  --optic-width: 10%;
+  --optic-left: 58.2%;
+  --optic-top: 30.5%;
+  --optic-width: 21%;
   --room-site: #242321;
   --bench-metal: #484440;
   --bench-floor: #493c31;
@@ -149,8 +154,8 @@
 }
 [data-edition="arnold"] {
   --worker-eye: #a9c5ff;
-  --optic-left: 53.9%;
-  --optic-top: 31.8%;
+  --optic-left: 58.7%;
+  --optic-top: 30.5%;
   --room-site: #20252e;
   --bench-metal: #363e50;
   --bench-floor: #373339;
@@ -162,7 +167,9 @@
 }
 [data-edition="alan"] {
   --worker-eye: #7acdb8;
-  --optic-top: 33.2%;
+  --optic-left: 55%;
+  --optic-top: 28.6%;
+  --optic-width: 25%;
   --room-site: #1e2927;
   --bench-metal: #3d4c48;
   --bench-floor: #393832;
@@ -174,7 +181,9 @@
 }
 [data-edition="carlos"] {
   --worker-eye: #cfaffb;
-  --optic-width: 12%;
+  --optic-left: 55.8%;
+  --optic-top: 28.7%;
+  --optic-width: 26%;
   --room-site: #27232d;
   --bench-metal: #443951;
   --bench-floor: #463b3d;
@@ -250,7 +259,7 @@ html[data-edition] .sim-controls { background: #f6f5f3; color: var(--ink); }
 .room-figure {
   --portrait-size: 116px;
   position: relative;
-  width: calc(var(--portrait-size) * 16 / 9);
+  width: var(--portrait-size);
   height: var(--portrait-size);
   display: grid;
   place-items: center;
@@ -267,7 +276,10 @@ html[data-edition] .sim-controls { background: #f6f5f3; color: var(--ink); }
 .worker-portrait:not([hidden]) {
   position: relative;
   display: inline-grid;
-  width: calc(var(--portrait-size, 52px) * 16 / 9);
+  width: var(--portrait-size, 52px);
+  border-radius: 20%;
+  overflow: hidden;
+  box-shadow: 0 4px 18px #0d0b0d55;
 }
 .worker-portrait img { display: block; width: 100%; height: auto; }
 .worker-eyes { position: absolute; inset: 0; pointer-events: none; }
@@ -294,8 +306,8 @@ html[data-edition] .sim-controls { background: #f6f5f3; color: var(--ink); }
 }
 [data-edition="arnold"] .worker-eyes { --worker-eye-travel: .5%; }
 [data-edition="arnold"] .worker-eyes::before {
-  width: 1.8%;
-  height: 3.2%;
+  width: 3%;
+  height: 3%;
   background: radial-gradient(circle, #f0ebff, currentColor 58%, #7388bf);
 }
 [data-edition="alan"] .worker-eyes::before { height: 1.5%; }

@@ -160,9 +160,8 @@ test('each preview room and installer use their own edition artwork and identity
     assert.equal(card.edition.icon_asset, 'figures/' + id + '.png');
     const emblem = readBytes(card.edition.icon_asset);
     assert.equal(emblem.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-    assert.equal(emblem.readUInt32BE(16), 1920);
-    assert.equal(emblem.readUInt32BE(20), 1080);
-    assert.equal(emblem[25], 6);
+    assert.equal(emblem.readUInt32BE(16), 1024);
+    assert.equal(emblem.readUInt32BE(20), 1024);
     emblems.add(emblem.toString('base64'));
     const iconPath = '../editions/' + id + '/icon.';
     assert.equal(readBytes(iconPath + 'png').subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
