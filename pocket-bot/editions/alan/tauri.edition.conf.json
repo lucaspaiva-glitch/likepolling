@@ -1,0 +1,30 @@
+{
+  "productName": "Pocket Bot Alan",
+  "identifier": "com.likepolling.pocketbot.alan",
+  "build": {
+    "frontendDist": "../target/editions/alan/ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Pocket Bot · Alan",
+        "width": 370,
+        "height": 720,
+        "minWidth": 340,
+        "minHeight": 440,
+        "transparent": true,
+        "decorations": false,
+        "dragDropEnabled": true,
+        "alwaysOnTop": true
+      }
+    ]
+  },
+  "bundle": {
+    "icon": [
+      "../editions/alan/icon.ico",
+      "../editions/alan/icon.png",
+      "../editions/alan/icon.icns"
+    ]
+  }
+}

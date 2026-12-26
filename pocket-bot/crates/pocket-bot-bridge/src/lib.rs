@@ -213,15 +213,21 @@ impl Bridge {
     }
 
     pub fn personas_list(&self) -> Vec<PartnerCard> {
-        PersonaId::all().into_iter().map(PersonaId::card).collect()
+        vec![PersonaId::locked_edition().card()]
     }
 
     pub fn persona_get(&self) -> Result<PersonaId> {
-        self.with_brand(|store| store.persona_get().map_err(unavailable))
+        Ok(PersonaId::locked_edition())
     }
 
     pub fn persona_set(&self, persona: PersonaId) -> Result<PersonaId> {
-        self.with_brand(|store| store.persona_set(persona).map_err(unavailable))?;
+        let edition = PersonaId::locked_edition();
+        if persona != edition {
+            return Err(format!(
+                "This Pocket Bot edition is locked to {}.",
+                edition.card().display_name
+            ));
+        }
         Ok(persona)
     }
 
@@ -627,7 +633,7 @@ mod tests {
     }
 
     #[test]
-    fn all_partners_keep_the_same_memory_and_brand_book() {
+    fn locked_edition_keeps_memory_and_brand_book() {
         use pocket_bot_core::{brand_book::MemoryCategory, persona::validate_no_private_data};
 
         let dir = tempfile::tempdir().unwrap();
@@ -636,7 +642,13 @@ mod tests {
         bridge
             .brand_book_save(&workspace, &BTreeMap::new())
             .unwrap();
-        assert_eq!(bridge.persona_get().unwrap(), PersonaId::Lucas);
+        let edition = PersonaId::locked_edition();
+        assert_eq!(bridge.persona_get().unwrap(), edition);
+        let cards = bridge.personas_list();
+        assert_eq!(cards.len(), 1);
+        let card = &cards[0];
+        assert_eq!(card.id, edition);
+        validate_no_private_data(card).unwrap();
         assert!(bridge.partner_memory_list().unwrap().is_empty());
         let note = PartnerMemoryEntry {
             id: "shared".into(),
@@ -646,15 +658,86 @@ mod tests {
             updated_at: 1,
         };
         bridge.partner_memory_upsert(note.clone()).unwrap();
-        for card in bridge.personas_list() {
-            validate_no_private_data(&card).unwrap();
-            assert_eq!(bridge.persona_set(card.id).unwrap(), card.id);
-            assert_eq!(bridge.persona_get().unwrap(), card.id);
+        assert_eq!(bridge.persona_set(edition).unwrap(), edition);
+        for other in PersonaId::all().into_iter().filter(|id| *id != edition) {
+            assert_eq!(
+                bridge.persona_set(other).unwrap_err(),
+                format!(
+                    "This Pocket Bot edition is locked to {}.",
+                    card.display_name
+                )
+            );
+            assert_eq!(bridge.persona_get().unwrap(), edition);
             assert_eq!(bridge.partner_memory_list().unwrap(), vec![note.clone()]);
             assert_eq!(bridge.brand_book_load().unwrap(), Some(workspace.clone()));
         }
         assert!(bridge.partner_memory_delete(&note.id).unwrap());
         assert!(bridge.partner_memory_list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn spoken_replies_use_only_the_locked_voice() {
+        use pocket_bot_core::{
+            persona::VoiceProfile,
+            voice::{KokoroBackend, TtsAudioFormat},
+        };
+
+        struct Backend;
+
+        impl KokoroBackend for Backend {
+            fn ensure_model_cached(&self, _: &Path) -> std::result::Result<(), TtsError> {
+                Ok(())
+            }
+
+            fn speak_shared(
+                &self,
+                _: &Path,
+                profile: &VoiceProfile,
+                text: &str,
+                _: TtsAudioFormat,
+                _: &AtomicBool,
+            ) -> std::result::Result<(), TtsError> {
+                let locked = PersonaId::locked_edition().card().voice_profile;
+                assert_eq!(profile.voice_id, locked.voice_id);
+                assert_eq!(profile.speaker_id, locked.speaker_id);
+                assert_eq!(profile.speed, locked.speed);
+                assert_eq!(text, "Check the voice.");
+                Ok(())
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path()).with_tts_engine(Box::new(
+            SherpaKokoroTtsBoundary::new(dir.path(), Some(Box::new(Backend))),
+        ));
+        let locked = bridge.persona_get().unwrap();
+        assert!(
+            bridge
+                .persona_set(
+                    PersonaId::all()
+                        .into_iter()
+                        .find(|id| *id != locked)
+                        .unwrap()
+                )
+                .is_err()
+        );
+        assert_eq!(
+            bridge.tts_speak("Check the voice.").unwrap_err(),
+            TtsError::Disabled.to_string()
+        );
+        bridge.tts_set_enabled(true).unwrap();
+        assert_eq!(
+            bridge.tts_speak(" ").unwrap_err(),
+            TtsError::Empty.to_string()
+        );
+        assert_eq!(
+            bridge
+                .tts_speak("Check the voice.")
+                .unwrap()
+                .unwrap()
+                .persona,
+            locked
+        );
     }
 
     #[test]

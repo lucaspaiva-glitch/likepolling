@@ -281,8 +281,8 @@ test('every voice message is translated for all 13 locales', () => {
   }
 });
 
-test('only the orb eye animates while listening', () => {
-  const rules = [...html.matchAll(/^\s*([^{}\n]*\[data-listening\][^{}\n]*)\{([^}]*)\}/gm)];
+test('only the edition figure frame animates while listening', () => {
+  const rules = [...(html + read('native.css')).matchAll(/^\s*([^{}\n]*\[data-listening\][^{}\n]*)\{([^}]*)\}/gm)];
   assert(rules.length);
-  for (const [, selector] of rules) assert.match(selector, /\.orb-core/);
+  for (const [, selector] of rules) assert.match(selector, /\.room-figure/);
 });

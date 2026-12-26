@@ -3,6 +3,7 @@ function closePocketWindow() {
 }
 
 function startPocketBot() {
+  globalThis.startPocketRoom?.();
   if (!pocketBridge.available) {
     globalThis.startPartners?.();
     return resetSim(true);

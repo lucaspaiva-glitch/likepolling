@@ -1,0 +1,60 @@
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+
+function main() {
+  const { values } = parseArgs({
+    options: {
+      edition: { type: 'string' },
+      prepare: { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
+    },
+  });
+  const edition = values.edition ?? process.env.POCKET_BOT_EDITION ?? 'lucas';
+  if (!['lucas', 'walt', 'arnold', 'alan', 'carlos'].includes(edition)) {
+    throw new Error('POCKET_BOT_EDITION must be lucas, walt, arnold, alan, or carlos.');
+  }
+  const base = join(root, 'editions', edition);
+  const config = join(base, 'tauri.edition.conf.json');
+  const frontend = join(root, 'target', 'editions', edition, 'ui');
+  const profile = JSON.parse(readFileSync(config, 'utf8'));
+  for (const icon of profile.bundle.icon) {
+    if (!existsSync(join(root, 'src-tauri', icon))) throw new Error(`Missing edition icon: ${icon}`);
+  }
+  const args = ['tauri', 'build', '--config', config];
+  const brain = join(root, 'src-tauri', 'resources', 'pocket-brain.sqlite');
+  if (existsSync(brain)) args.push('--config', join(root, 'src-tauri', 'tauri.brain.conf.json'));
+  if (values['dry-run']) {
+    console.log(`POCKET_BOT_EDITION=${edition} cargo ${args.map(arg => JSON.stringify(arg)).join(' ')}`);
+    console.log(`Frontend: ${frontend}`);
+    return;
+  }
+  mkdirSync(join(frontend, 'figures'), { recursive: true });
+  for (const file of ['license.js', 'native.css', 'native.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js']) {
+    copyFileSync(join(root, 'ui', file), join(frontend, file));
+  }
+  const html = readFileSync(join(root, 'ui', 'index.html'), 'utf8')
+    .replace('<script src="preview-editions.js"></script>', '');
+  writeFileSync(join(frontend, 'index.html'), html);
+  copyFileSync(join(base, 'icon.svg'), join(frontend, 'figures', `${edition}.svg`));
+  console.log(`Prepared ${profile.productName} at ${frontend}`);
+  if (values.prepare) return;
+  const build = spawnSync('cargo', args, {
+    cwd: root,
+    env: { ...process.env, POCKET_BOT_EDITION: edition },
+    stdio: 'inherit',
+  });
+  if (build.error) throw build.error;
+  process.exitCode = build.status ?? 1;
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

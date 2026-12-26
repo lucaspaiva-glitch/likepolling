@@ -95,7 +95,7 @@ pub async fn brand_book_load(state: State<'_, Bridge>) -> Result<Option<Value>> 
 }
 
 #[tauri::command]
-pub async fn personas_list(state: State<'_, Bridge>) -> Vec<PartnerCard> {
+pub fn personas_list(state: State<'_, Bridge>) -> Vec<PartnerCard> {
     state.personas_list()
 }
 

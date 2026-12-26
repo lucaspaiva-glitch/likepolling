@@ -20,7 +20,21 @@ Set `POCKET_BOT_GUMROAD_PRODUCT_ID` at build time to enable activation in the na
 
 ## Rust core
 
-The five partners use the same Brand Book, offline data and memory. Use **Memory** to read, edit or delete what they remember, or ask “What do you remember about me?” The native store encrypts those notes with the existing Brand Book database; the browser preview uses unencrypted local storage instead. The offline Partner Card rubric is in `eval/promptfooconfig.yaml`; run it from `pocket-bot/` with an existing Promptfoo installation and cached Cargo dependencies.
+Each installer is locked to one bot. All five editions have the same Brand Book, offline data engine and memory tools. Use **Memory** to read, edit or delete what your bot remembers, or ask “What do you remember about me?” Each native edition has its own app-data location and credential-store namespace. The native store encrypts those notes with the existing Brand Book database; the browser preview uses unencrypted local storage instead. The offline Partner Card rubric is in `eval/promptfooconfig.yaml`; run it from `pocket-bot/` with an existing Promptfoo installation and cached Cargo dependencies.
+
+### Build an edition
+
+From `pocket-bot/` on the installer’s target OS, with the Tauri v2 Cargo CLI and native prerequisites installed:
+
+```sh
+node scripts/build-edition.mjs --edition walt --dry-run
+node scripts/build-edition.mjs --edition walt --prepare
+node scripts/build-edition.mjs --edition walt
+```
+
+Choose `lucas`, `walt`, `arnold`, `alan` or `carlos` with `--edition` or `POCKET_BOT_EDITION` (default: Lucas). For a buyer build, set `POCKET_BOT_GUMROAD_PRODUCT_ID` to the Gumroad product ID for that specific edition. If `src-tauri/resources/pocket-brain.sqlite` exists, the script includes it in the installer. Preview rooms in the browser at `ui/index.html?edition=walt`; that query has no effect in the native app. The vector figures are placeholders for the approved artwork.
+
+Room packs in `assets/pocket-bot/room-packs/v1/` may update a room’s rail, short badge and predefined decorative prop independently of installer releases. Increase the pack’s `revision` when publishing changes. The app only accepts bounded display text and a built-in prop name from its edition’s HTTPS endpoint; colors, figure, title, personality and voice remain fixed. No room-pack connection is needed for the app to work.
 
 Only one desktop instance can own a local workspace at a time; this prevents stale snapshots from replacing another window's edits.
 

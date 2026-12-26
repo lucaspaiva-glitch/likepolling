@@ -1,13 +1,12 @@
 use std::{path::Path, sync::LazyLock};
 
 use regex::Regex;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
     crypto::{CryptoError, decrypt_blob, encrypt_blob},
-    persona::PersonaId,
     platform::LocalKey,
 };
 
@@ -541,7 +540,6 @@ impl BrandStore {
             "CREATE TABLE IF NOT EXISTS brand_books (id TEXT PRIMARY KEY, body TEXT NOT NULL) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS pocket_license (version INTEGER PRIMARY KEY CHECK (version = 1), receipt BLOB NOT NULL);
-             CREATE TABLE IF NOT EXISTS partner_selection (id INTEGER PRIMARY KEY CHECK (id = 1), persona TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS partner_memory (
                  id TEXT PRIMARY KEY NOT NULL,
                  category TEXT NOT NULL CHECK (category IN ('taste', 'workflow', 'rule', 'context')),
@@ -551,30 +549,6 @@ impl BrandStore {
              ) WITHOUT ROWID;"
         )?;
         Ok(Self(db))
-    }
-
-    pub fn persona_get(&self) -> Result<PersonaId, BrandStoreError> {
-        Ok(self
-            .0
-            .query_row(
-                "SELECT persona FROM partner_selection WHERE id = 1",
-                [],
-                |row| {
-                    let id: String = row.get(0)?;
-                    PersonaId::from_id(&id).ok_or(rusqlite::Error::InvalidQuery)
-                },
-            )
-            .optional()?
-            .unwrap_or_default())
-    }
-
-    pub fn persona_set(&self, persona: PersonaId) -> Result<(), BrandStoreError> {
-        self.0.execute(
-            "INSERT INTO partner_selection VALUES (1, ?1)
-             ON CONFLICT(id) DO UPDATE SET persona = excluded.persona",
-            [persona.as_str()],
-        )?;
-        Ok(())
     }
 
     pub fn partner_memory_list(&self) -> Result<Vec<PartnerMemoryEntry>, BrandStoreError> {
@@ -734,7 +708,6 @@ mod tests {
         {
             let store = BrandStore::open(&path, &key).unwrap();
             assert!(store.partner_memory_list().unwrap().is_empty());
-            assert_eq!(store.persona_get().unwrap(), PersonaId::Lucas);
             assert_eq!(
                 store
                     .partner_memory_upsert(entry.clone())
@@ -742,7 +715,6 @@ mod tests {
                     .confidence,
                 1.0
             );
-            store.persona_set(PersonaId::Carlos).unwrap();
         }
         let raw = std::fs::read(&path).unwrap();
         assert!(
@@ -750,7 +722,6 @@ mod tests {
                 .any(|bytes| bytes == entry.content.as_bytes())
         );
         let store = BrandStore::open(&path, &key).unwrap();
-        assert_eq!(store.persona_get().unwrap(), PersonaId::Carlos);
         assert_eq!(
             store.partner_memory_list().unwrap()[0].content,
             entry.content

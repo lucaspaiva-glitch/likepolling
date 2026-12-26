@@ -1,0 +1,30 @@
+{
+  "productName": "Pocket Bot Walt",
+  "identifier": "com.likepolling.pocketbot.walt",
+  "build": {
+    "frontendDist": "../target/editions/walt/ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Pocket Bot · Walt",
+        "width": 370,
+        "height": 720,
+        "minWidth": 340,
+        "minHeight": 440,
+        "transparent": true,
+        "decorations": false,
+        "dragDropEnabled": true,
+        "alwaysOnTop": true
+      }
+    ]
+  },
+  "bundle": {
+    "icon": [
+      "../editions/walt/icon.ico",
+      "../editions/walt/icon.png",
+      "../editions/walt/icon.icns"
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 mod commands;
 
 use pocket_bot_bridge::Bridge;
+use pocket_bot_core::persona::PersonaId;
 #[cfg(desktop)]
 use pocket_bot_core::platform::{DesktopKeyStore, DesktopTrash};
 #[cfg(mobile)]
@@ -39,6 +40,16 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            let edition = PersonaId::locked_edition().edition_profile();
+            if app.config().identifier != edition.bundle_identifier {
+                return Err(std::io::Error::other(
+                    "Pocket Bot's bundle does not match its locked edition.",
+                )
+                .into());
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_title(edition.window_title)?;
+            }
             let data = app.path().app_local_data_dir()?;
             let resources = app
                 .path()
@@ -47,7 +58,7 @@ pub fn run() {
                 .map(|dir| dir.join("pocket-brain.sqlite"));
             #[cfg(desktop)]
             let (keys, trash, downloads) = (
-                Box::new(DesktopKeyStore::new("com.likepolling.pocketbot")),
+                Box::new(DesktopKeyStore::new(edition.bundle_identifier)),
                 Box::new(DesktopTrash),
                 app.path().download_dir().ok(),
             );
