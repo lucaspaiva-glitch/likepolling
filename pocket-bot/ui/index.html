@@ -4226,12 +4226,18 @@ function confirmVoiceReview() {
 function releaseVoiceHold() {
   if (performance.now() - voiceSession.startedAt >= voiceTapMax) return endVoice(true);
   voiceSession.mode = 'waiting';
+  if (voiceSession.native) voiceSession = releaseNativeTap(voiceSession);
   renderVoiceState();
   voiceTapTimer = setTimeout(() => endVoice(false), voiceDoubleTapWindow);
 }
 
 function lockVoice() {
   clearTimeout(voiceTapTimer);
+  if (voiceSession.native) {
+    const {released} = voiceSession;
+    voiceSession = null;
+    return startNativeVoice('locked', null, released);
+  }
   voiceSession.mode = 'locked';
   voiceSession.pointerId = null;
   renderVoiceState();

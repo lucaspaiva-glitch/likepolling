@@ -122,11 +122,43 @@ test('a single tap is discarded and a double tap locks until the next press', as
   await h.up();
   await h.advance(5000);
   assert.equal(h.status(), 'Hands-free listening');
-  assert.deepEqual(h.names(), ['start', 'cancel', 'start']);
+  assert.deepEqual(h.names(), ['start', 'cancel', 'start', 'cancel', 'start']);
   await h.down();
   await h.up();
-  assert.deepEqual(h.names(), ['start', 'cancel', 'start', 'stop']);
+  assert.deepEqual(h.names(), ['start', 'cancel', 'start', 'cancel', 'start', 'stop']);
   assert.equal(h.input.value, 'hello there');
+});
+
+test('the microphone closes between the taps of a double tap', async () => {
+  let id = 0;
+  const h = harness({start: () => ++id});
+  await h.down();
+  await h.advance(50);
+  await h.up();
+  assert.deepEqual(h.calls, [['start'], ['cancel', {session: 1}]]);
+  await h.advance(100);
+  await h.down();
+  await h.up();
+  await h.down();
+  await h.up();
+  assert.deepEqual(h.calls.slice(2), [['start'], ['stop', {session: 2, locale: 'en'}]]);
+});
+
+test('a second tap waits for a slow microphone to close before recording again', async () => {
+  const opens = [];
+  const h = harness({start: () => new Promise(resolve => opens.push(resolve))});
+  await h.down();
+  await h.advance(50);
+  await h.up();
+  await h.down();
+  assert.deepEqual(h.names(), ['start']);
+  opens[0](1);
+  await flush();
+  assert.deepEqual(h.names(), ['start', 'cancel', 'start']);
+  assert.equal(h.listening(), false);
+  opens[1](2);
+  await flush();
+  assert.equal(h.listening(), true);
 });
 
 test('Ctrl+Space holds, double-tap locks, and a further press finishes', async () => {
@@ -145,7 +177,7 @@ test('Ctrl+Space holds, double-tap locks, and a further press finishes', async (
   await h.advance(5000);
   assert.equal(h.listening(), true);
   await h.key('keydown', ctrlSpace);
-  assert.deepEqual(h.names(), ['start', 'stop', 'start', 'stop']);
+  assert.deepEqual(h.names(), ['start', 'stop', 'start', 'cancel', 'start', 'stop']);
 });
 
 test('Esc cancels listening and discards a transcription in progress', async () => {

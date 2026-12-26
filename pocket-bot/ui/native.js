@@ -201,12 +201,13 @@ function setNativeVoice(phase, notice, detail) {
   renderVoiceState();
 }
 
-function startNativeVoice(mode, pointerId) {
+function startNativeVoice(mode, pointerId, after) {
   if (voiceSession || nativeVoice.phase !== 'idle' || !voiceMic.getClientRects().length) return;
   const session = {mode, pointerId, native: true, live: false, startedAt: performance.now()};
   voiceSession = session;
   setNativeVoice('idle');
-  session.recording = pocketBridge.voice_start().then(id => {
+  const opened = after ? after.then(() => pocketBridge.voice_start()) : pocketBridge.voice_start();
+  session.recording = opened.then(id => {
     if (voiceSession === session) {
       session.live = true;
       session.limit = setTimeout(() => { if (voiceSession === session) endVoice(true); }, voiceMaxRecording);
@@ -220,6 +221,11 @@ function startNativeVoice(mode, pointerId) {
     else setNativeVoice('idle', voiceErrors[error] || voiceErrors.microphone);
     return null;
   });
+}
+
+// A tap closes the microphone at once; a second tap records afresh.
+function releaseNativeTap(session) {
+  return {mode: 'waiting', native: true, recording: null, released: finishNativeVoice(session, false)};
 }
 
 async function finishNativeVoice(session, transcribe) {
