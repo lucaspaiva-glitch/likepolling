@@ -27,10 +27,13 @@ countryCode, limit })`. Search runs locally with FTS5. For exact queries, use
 Bank data. Join `snap_<source_table>.doc_id` to `documents.id` to get the matching
 search document.
 
-The export makes no inference calls, bundles no model or sqlite-vec extension,
-and leaves `document_embeddings` empty. An offline client with sqlite-vec
-loaded can create the optional `vec0` table and populate it with local
-Float32 embeddings. The export excludes Wikipedia tables and fields, including
+Video chart documents contain text only: titles, topics and title-derived hooks,
+rank, country or language, category, channel and observed momentum. The export
+makes no inference calls or media downloads and bundles no model or sqlite-vec
+extension. It stores local 128-dimensional token-hash Float32 vectors for video
+documents in `document_embeddings`. These are lexical vectors, not semantic
+embeddings; clients with sqlite-vec can load them into a compatible `vec0` table.
+The export excludes Wikipedia tables and fields, including
 politics names that the upstream collector replaces with canonical Wikipedia
 titles. Politics rows retain their country, rank, role, date, and headline count.
 

@@ -6,7 +6,7 @@ const { DEFAULT_PROJECT, fetchSnapshotsFromSupabase, buildBrainBundle, queryBrai
 
 const usage = 'Usage: npm run export:brain -- [--out <path>] [--limit-per-table <n>] [--verify]';
 const probes = {
-  rankings: 'youtube',
+  rankings: 'youtube rank',
   news: 'news',
   github_ai: 'github',
   gdelt: 'gdelt events',

@@ -1,7 +1,13 @@
 use std::{collections::BTreeMap, io, path::PathBuf};
 
 use pocket_bot_bridge::Bridge;
-use pocket_bot_core::{brand_book::BrandBook, license::LicenseError, platform::FilePickerAdapter};
+use pocket_bot_core::{
+    brand_book::{BrandBook, PartnerMemoryEntry},
+    license::LicenseError,
+    persona::{PartnerCard, PersonaId},
+    platform::FilePickerAdapter,
+    voice::{TtsStatus, TtsSynthesisResult},
+};
 use pocket_bot_voice::service::{VoiceService, VoiceStatus};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
@@ -89,6 +95,77 @@ pub async fn brand_book_load(state: State<'_, Bridge>) -> Result<Option<Value>> 
 }
 
 #[tauri::command]
+pub fn personas_list(state: State<'_, Bridge>) -> Vec<PartnerCard> {
+    state.personas_list()
+}
+
+#[tauri::command]
+pub async fn persona_get(state: State<'_, Bridge>) -> Result<PersonaId> {
+    state.require_license()?;
+    state.persona_get()
+}
+
+#[tauri::command]
+pub async fn persona_set(state: State<'_, Bridge>, persona: PersonaId) -> Result<PersonaId> {
+    state.require_license()?;
+    state.persona_set(persona)
+}
+
+#[tauri::command]
+pub async fn partner_memory_list(state: State<'_, Bridge>) -> Result<Vec<PartnerMemoryEntry>> {
+    state.require_license()?;
+    state.partner_memory_list()
+}
+
+#[tauri::command]
+pub async fn partner_memory_upsert(
+    state: State<'_, Bridge>,
+    entry: PartnerMemoryEntry,
+) -> Result<PartnerMemoryEntry> {
+    state.require_license()?;
+    state.partner_memory_upsert(entry)
+}
+
+#[tauri::command]
+pub async fn partner_memory_delete(state: State<'_, Bridge>, id: String) -> Result<bool> {
+    state.require_license()?;
+    state.partner_memory_delete(&id)
+}
+
+#[tauri::command]
+pub async fn tts_status(state: State<'_, Bridge>) -> Result<TtsStatus> {
+    state.require_license()?;
+    Ok(state.tts_status())
+}
+
+#[tauri::command]
+pub async fn tts_set_enabled(app: AppHandle, enabled: bool) -> Result<TtsStatus> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Bridge>();
+        state.require_license()?;
+        state.tts_set_enabled(enabled)
+    })
+    .await
+    .map_err(|_| "Could not prepare spoken voice.")?
+}
+
+#[tauri::command]
+pub async fn tts_speak(app: AppHandle, text: String) -> Result<Option<TtsSynthesisResult>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Bridge>();
+        state.require_license()?;
+        state.tts_speak(&text)
+    })
+    .await
+    .map_err(|_| "Could not play that reply.")?
+}
+
+#[tauri::command]
+pub fn tts_stop(state: State<'_, Bridge>) {
+    state.tts_stop();
+}
+
+#[tauri::command]
 pub async fn brand_book_export_md(
     state: State<'_, Bridge>,
     name: String,
@@ -154,7 +231,17 @@ pub async fn organize_trash(state: State<'_, Bridge>, root: PathBuf, path: PathB
 #[tauri::command]
 pub async fn brain_status(state: State<'_, Bridge>) -> Result<Value> {
     state.require_license()?;
+    queue_brain_refresh(&state);
     state.brain_status()
+}
+
+fn queue_brain_refresh(bridge: &Bridge) {
+    if let Some(path) = bridge.claim_brain_refresh() {
+        tauri::async_runtime::spawn(async move {
+            let apply = pocket_bot_core::brain::refresh::fetch_deltas().await;
+            tauri::async_runtime::spawn_blocking(move || apply(path));
+        });
+    }
 }
 
 #[tauri::command]
@@ -166,6 +253,7 @@ pub async fn brain_query(
     dataset: Option<String>,
 ) -> Result<Value> {
     state.require_license()?;
+    queue_brain_refresh(&state);
     state.brain_query(
         &query,
         domain.as_deref(),

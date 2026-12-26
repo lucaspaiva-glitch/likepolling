@@ -4,6 +4,7 @@ function closePocketWindow() {
 
 function startPocketBot(onReady = () => {}) {
   if (!pocketBridge.available) {
+    globalThis.startPartners?.();
     onReady();
     return resetSim(true);
   }
@@ -14,6 +15,7 @@ function startPocketBot(onReady = () => {}) {
 }
 
 function startNativeWorkspace() {
+  globalThis.startPartners?.();
   const chat = document.getElementById('chatCard');
   chat.querySelector('.live-pill').textContent = 'Offline';
   chat.addEventListener('click', event => {
@@ -209,6 +211,7 @@ function setNativeVoice(phase, notice, detail) {
 }
 
 function startNativeVoice(mode, pointerId, after) {
+  globalThis.stopPartnerSpeech?.();
   if (voiceSession || nativeVoice.phase !== 'idle' || !voiceMic.getClientRects().length) return;
   const session = {mode, pointerId, native: true, live: false, startedAt: performance.now()};
   voiceSession = session;

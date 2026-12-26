@@ -1,12 +1,13 @@
 use std::{path::Path, sync::LazyLock};
 
 use regex::Regex;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
     crypto::{CryptoError, decrypt_blob, encrypt_blob},
+    persona::PersonaId,
     platform::LocalKey,
 };
 
@@ -475,6 +476,47 @@ pub enum BrandStoreError {
     CipherUnavailable,
     #[error("Invalid license receipt: {0}")]
     LicenseReceipt(#[from] CryptoError),
+    #[error("Memory needs a non-empty ID and content, and a finite confidence.")]
+    InvalidMemory,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MemoryCategory {
+    Taste,
+    Workflow,
+    Rule,
+    Context,
+}
+
+impl MemoryCategory {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Taste => "taste",
+            Self::Workflow => "workflow",
+            Self::Rule => "rule",
+            Self::Context => "context",
+        }
+    }
+
+    fn from_str(value: &str) -> rusqlite::Result<Self> {
+        match value {
+            "taste" => Ok(Self::Taste),
+            "workflow" => Ok(Self::Workflow),
+            "rule" => Ok(Self::Rule),
+            "context" => Ok(Self::Context),
+            _ => Err(rusqlite::Error::InvalidQuery),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct PartnerMemoryEntry {
+    pub id: String,
+    pub category: MemoryCategory,
+    pub content: String,
+    pub confidence: f32,
+    pub updated_at: i64,
 }
 
 pub struct BrandStore(Connection);
@@ -498,9 +540,89 @@ impl BrandStore {
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS brand_books (id TEXT PRIMARY KEY, body TEXT NOT NULL) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS pocket_license (version INTEGER PRIMARY KEY CHECK (version = 1), receipt BLOB NOT NULL);"
+             CREATE TABLE IF NOT EXISTS pocket_license (version INTEGER PRIMARY KEY CHECK (version = 1), receipt BLOB NOT NULL);
+             CREATE TABLE IF NOT EXISTS partner_selection (id INTEGER PRIMARY KEY CHECK (id = 1), persona TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS partner_memory (
+                 id TEXT PRIMARY KEY NOT NULL,
+                 category TEXT NOT NULL CHECK (category IN ('taste', 'workflow', 'rule', 'context')),
+                 content TEXT NOT NULL,
+                 confidence REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
+                 updated_at INTEGER NOT NULL
+             ) WITHOUT ROWID;"
         )?;
         Ok(Self(db))
+    }
+
+    pub fn persona_get(&self) -> Result<PersonaId, BrandStoreError> {
+        Ok(self
+            .0
+            .query_row(
+                "SELECT persona FROM partner_selection WHERE id = 1",
+                [],
+                |row| {
+                    let id: String = row.get(0)?;
+                    PersonaId::from_id(&id).ok_or(rusqlite::Error::InvalidQuery)
+                },
+            )
+            .optional()?
+            .unwrap_or_default())
+    }
+
+    pub fn persona_set(&self, persona: PersonaId) -> Result<(), BrandStoreError> {
+        self.0.execute(
+            "INSERT INTO partner_selection VALUES (1, ?1)
+             ON CONFLICT(id) DO UPDATE SET persona = excluded.persona",
+            [persona.as_str()],
+        )?;
+        Ok(())
+    }
+
+    pub fn partner_memory_list(&self) -> Result<Vec<PartnerMemoryEntry>, BrandStoreError> {
+        let mut query = self.0.prepare(
+            "SELECT id, category, content, confidence, updated_at FROM partner_memory
+             ORDER BY updated_at DESC, id",
+        )?;
+        let entries = query.query_map([], |row| {
+            Ok(PartnerMemoryEntry {
+                id: row.get(0)?,
+                category: MemoryCategory::from_str(row.get_ref(1)?.as_str()?)?,
+                content: row.get(2)?,
+                confidence: row.get(3)?,
+                updated_at: row.get(4)?,
+            })
+        })?;
+        Ok(entries.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn partner_memory_upsert(
+        &self,
+        mut entry: PartnerMemoryEntry,
+    ) -> Result<PartnerMemoryEntry, BrandStoreError> {
+        entry.content = entry.content.trim().to_owned();
+        if entry.id.trim().is_empty() || entry.content.is_empty() || !entry.confidence.is_finite() {
+            return Err(BrandStoreError::InvalidMemory);
+        }
+        entry.confidence = entry.confidence.clamp(0.0, 1.0);
+        self.0.execute(
+            "INSERT INTO partner_memory VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO UPDATE SET category = excluded.category, content = excluded.content,
+                 confidence = excluded.confidence, updated_at = excluded.updated_at",
+            params![
+                entry.id,
+                entry.category.as_str(),
+                entry.content,
+                entry.confidence,
+                entry.updated_at
+            ],
+        )?;
+        Ok(entry)
+    }
+
+    pub fn partner_memory_delete(&self, id: &str) -> Result<bool, BrandStoreError> {
+        Ok(self
+            .0
+            .execute("DELETE FROM partner_memory WHERE id = ?1", [id])?
+            != 0)
     }
 
     pub fn has_license_receipt(&self, device_key: &LocalKey) -> Result<bool, BrandStoreError> {
@@ -596,6 +718,58 @@ impl BrandStore {
 mod tests {
     use super::*;
     use crate::crypto::new_local_key;
+
+    #[test]
+    fn partner_memory_is_encrypted_and_supports_edit_and_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("books.sqlite");
+        let key = new_local_key().unwrap();
+        let mut entry = PartnerMemoryEntry {
+            id: "first".into(),
+            category: MemoryCategory::Taste,
+            content: "A synthetic private preference".into(),
+            confidence: 1.5,
+            updated_at: 10,
+        };
+        {
+            let store = BrandStore::open(&path, &key).unwrap();
+            assert!(store.partner_memory_list().unwrap().is_empty());
+            assert_eq!(store.persona_get().unwrap(), PersonaId::Lucas);
+            assert_eq!(
+                store
+                    .partner_memory_upsert(entry.clone())
+                    .unwrap()
+                    .confidence,
+                1.0
+            );
+            store.persona_set(PersonaId::Carlos).unwrap();
+        }
+        let raw = std::fs::read(&path).unwrap();
+        assert!(
+            !raw.windows(entry.content.len())
+                .any(|bytes| bytes == entry.content.as_bytes())
+        );
+        let store = BrandStore::open(&path, &key).unwrap();
+        assert_eq!(store.persona_get().unwrap(), PersonaId::Carlos);
+        assert_eq!(
+            store.partner_memory_list().unwrap()[0].content,
+            entry.content
+        );
+        entry.category = MemoryCategory::Workflow;
+        entry.confidence = -0.5;
+        entry.updated_at += 1;
+        let saved = store.partner_memory_upsert(entry.clone()).unwrap();
+        assert_eq!(saved.confidence, 0.0);
+        assert_eq!(store.partner_memory_list().unwrap(), vec![saved.clone()]);
+        entry.content = " ".into();
+        assert!(matches!(
+            store.partner_memory_upsert(entry),
+            Err(BrandStoreError::InvalidMemory)
+        ));
+        assert!(store.partner_memory_delete(&saved.id).unwrap());
+        assert!(!store.partner_memory_delete(&saved.id).unwrap());
+        assert!(store.partner_memory_list().unwrap().is_empty());
+    }
 
     #[test]
     fn encrypted_store_round_trips_and_rejects_wrong_key() {

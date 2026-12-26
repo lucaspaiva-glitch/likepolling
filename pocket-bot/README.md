@@ -2,7 +2,7 @@
 
 ## Desktop shell
 
-The v23 browser simulation still runs from `ui/index.html`. The Tauri shell uses the system key store and encrypted app-local SQLite, opens files or folders only after native selection or a drop, and saves one-tap Markdown exports in Downloads without replacing existing files. Install an offline Like Polling export through **Choose bundle**, or place it at `pocket-brain.sqlite` in the app's local data directory. Live trends are separate and opt-in. The mobile host will need native storage and file adapters before shipping.
+The v23 browser simulation still runs from `ui/index.html`. The Tauri shell uses the system key store and encrypted app-local SQLite, opens files or folders only after native selection or a drop, and saves one-tap Markdown exports in Downloads without replacing existing files. Install an offline Like Polling export through **Choose bundle**, or place it at `pocket-brain.sqlite` in the app's local data directory. Opening or searching the licensed offline brain checks public worldwide and US feeds in the background at most once every six hours per app session. It sends no search terms or Brand Book content, keeps successful text updates in a separate app-local SQLite cache, and leaves the original bundle and its snapshot tables untouched. Manual live trends remain separate and opt-in. The mobile host will need native storage and file adapters before shipping.
 
 From `pocket-bot/`, run `cargo test --all-features` for the core and headless command layer. Check the desktop crate separately with `cargo check --manifest-path src-tauri/Cargo.toml`; on Linux it requires pkg-config, GTK 3 and WebKitGTK 4.1 development packages. The voice crate builds whisper.cpp from source, so every host also needs CMake, a C++ compiler and libclang (on Windows: Visual Studio Build Tools, CMake and LLVM with `LIBCLANG_PATH` set); Linux also needs the ALSA development package.
 
@@ -16,7 +16,9 @@ For staging, set `POCKET_BOT_UPDATER_ENDPOINT` in the installed app's environmen
 
 ## Voice
 
-Hold **Mic** or `Ctrl+Space` to talk, double-tap to lock hands-free, and press `Esc` to cancel. Text lands in the chat input for editing; Pocket Bot does not speak replies. Audio is transcribed on the device and never stored.
+Hold **Mic** or `Ctrl+Space` to talk, double-tap to lock hands-free, and press `Esc` to cancel. Text lands in the chat input for editing. Audio is transcribed on the device and never stored.
+
+The spoken-reply controls and `TtsEngine` boundary are in place, but this build does not ship a Kokoro runtime or download model assets. Standard sherpa-onnx builds bring in the BSD-3-Clause KISS FFT dependency, which is outside the strict MIT/Apache-2.0 requirement. Until a compliant backend is available, Spoken voice stays off. The interface requires 48 kHz, 16-bit stereo PCM and OS shared-mode playback only.
 
 The first Mic tap downloads a pinned [whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) model into app-local data: `ggml-small` (488 MB), or `ggml-base` (148 MB) when the computer reports less than 6 GiB of memory. The download resumes after interruption and the file is used only after its SHA-256 matches. Silero VAD v5.1.2 (MIT) ships inside the app. Recording uses the default input device at its own format; on Windows this is WASAPI shared mode, never exclusive.
 
@@ -25,6 +27,8 @@ The first Mic tap downloads a pinned [whisper.cpp](https://huggingface.co/ggerga
 Set `POCKET_BOT_GUMROAD_PRODUCT_ID` at build time to enable activation in the native app. Activation verifies a Gumroad key once, on demand, and rejects counts above two; failed attempts are not retried automatically. Gumroad counts verification requests, so a lost response or reinstall may use another activation. The native app saves only an unlock receipt in the encrypted Brand Book and reads it offline on later launches. Mobile activation remains unavailable until the host provides a secure key store. The browser simulation does not activate real keys.
 
 ## Rust core
+
+The five partners use the same Brand Book, offline data and memory. Use **Memory** to read, edit or delete what they remember, or ask “What do you remember about me?” The native store encrypts those notes with the existing Brand Book database; the browser preview uses unencrypted local storage instead. The offline Partner Card rubric is in `eval/promptfooconfig.yaml`; run it from `pocket-bot/` with an existing Promptfoo installation and cached Cargo dependencies.
 
 Only one desktop instance can own a local workspace at a time; this prevents stale snapshots from replacing another window's edits.
 

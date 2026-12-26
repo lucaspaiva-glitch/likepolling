@@ -7,18 +7,23 @@ use std::{
         Mutex,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 use pocket_bot_core::{
-    brain::{AbiData, BrainReader},
-    brand_book::{BrandBook, BrandStore, ExportMode, finish_export},
+    brain::{AbiData, BrainReader, refresh},
+    brand_book::{BrandBook, BrandStore, ExportMode, PartnerMemoryEntry, finish_export},
     crypto::new_local_key,
     ingest::{IngestOutcome, ingest_file, scan_files},
     license::{self, LicenseError},
-    net::{BrainApiClient, api_url},
+    net::{ApiError, BrainApiClient, api_url},
     organize::{MoveJournal, OrganizePlan, move_to_trash, preview},
+    persona::{PartnerCard, PersonaId},
     platform::{KeyStore, LocalKey, TrashAdapter},
-    voice::{UnavailableVoice, VoiceEngine},
+    voice::{
+        SherpaKokoroTtsBoundary, TtsEngine, TtsError, TtsStatus, TtsSynthesisResult,
+        UnavailableVoice, VoiceEngine,
+    },
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -26,6 +31,8 @@ use serde_json::{Value, json};
 const KEY_ID: &str = "brand-book-v1";
 const LICENSE_KEY_ID: &str = "license-receipt-v1";
 const BRAIN_FILE: &str = "pocket-brain.sqlite";
+const BRAIN_REFRESH_FILE: &str = "pocket-brain-refresh.sqlite";
+const BRAIN_REFRESH_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const JOURNAL_FILE: &str = "moves.sqlite";
 const MAX_FILES: usize = 128;
 const MAX_EXPORT_SIZE: usize = 16 * 1024 * 1024;
@@ -42,11 +49,13 @@ pub struct Bridge {
     keys: Box<dyn KeyStore>,
     trash: Box<dyn TrashAdapter>,
     brand: Mutex<Option<BrandStore>>,
+    tts: Box<dyn TtsEngine>,
     activating: AtomicBool,
     files: Mutex<HashSet<PathBuf>>,
     folders: Mutex<HashSet<PathBuf>>,
     plans: Mutex<BTreeMap<PathBuf, OrganizePlan>>,
     selected_brain: Mutex<Option<PathBuf>>,
+    brain_refresh_attempt: Mutex<Option<Instant>>,
     _workspace_lock: fs::File,
 }
 
@@ -78,6 +87,7 @@ impl Bridge {
         workspace_lock
             .try_lock()
             .map_err(|_| "The Pocket Bot workspace is already open.")?;
+        let tts = Box::new(SherpaKokoroTtsBoundary::new(&data, None));
         Ok(Self {
             data,
             resource_brain,
@@ -85,11 +95,13 @@ impl Bridge {
             keys,
             trash,
             brand: Mutex::new(None),
+            tts,
             activating: AtomicBool::new(false),
             files: Mutex::new(HashSet::new()),
             folders: Mutex::new(HashSet::new()),
             plans: Mutex::new(BTreeMap::new()),
             selected_brain: Mutex::new(None),
+            brain_refresh_attempt: Mutex::new(None),
             _workspace_lock: workspace_lock,
         })
     }
@@ -203,6 +215,64 @@ impl Bridge {
 
     pub fn brand_book_load(&self) -> Result<Option<Value>> {
         self.with_brand(|store| store.load_workspace().map_err(unavailable))
+    }
+
+    pub fn personas_list(&self) -> Vec<PartnerCard> {
+        PersonaId::all().into_iter().map(PersonaId::card).collect()
+    }
+
+    pub fn persona_get(&self) -> Result<PersonaId> {
+        self.with_brand(|store| store.persona_get().map_err(unavailable))
+    }
+
+    pub fn persona_set(&self, persona: PersonaId) -> Result<PersonaId> {
+        self.with_brand(|store| store.persona_set(persona).map_err(unavailable))?;
+        Ok(persona)
+    }
+
+    pub fn partner_memory_list(&self) -> Result<Vec<PartnerMemoryEntry>> {
+        self.with_brand(|store| store.partner_memory_list().map_err(unavailable))
+    }
+
+    pub fn partner_memory_upsert(&self, entry: PartnerMemoryEntry) -> Result<PartnerMemoryEntry> {
+        self.with_brand(|store| match store.partner_memory_upsert(entry) {
+            Err(error @ pocket_bot_core::brand_book::BrandStoreError::InvalidMemory) => {
+                Err(error.to_string())
+            }
+            result => result.map_err(unavailable),
+        })
+    }
+
+    pub fn partner_memory_delete(&self, id: &str) -> Result<bool> {
+        self.with_brand(|store| store.partner_memory_delete(id).map_err(unavailable))
+    }
+
+    pub fn with_tts_engine(mut self, tts: Box<dyn TtsEngine>) -> Self {
+        self.tts = tts;
+        self
+    }
+
+    pub fn tts_status(&self) -> TtsStatus {
+        self.tts.status()
+    }
+
+    pub fn tts_set_enabled(&self, enabled: bool) -> Result<TtsStatus> {
+        self.tts
+            .set_enabled(enabled)
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn tts_speak(&self, text: &str) -> Result<Option<TtsSynthesisResult>> {
+        let persona = self.persona_get()?;
+        match self.tts.synthesize_for_persona(persona, text) {
+            Ok(result) => Ok(Some(result)),
+            Err(TtsError::Stopped) => Ok(None),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    pub fn tts_stop(&self) {
+        self.tts.stop_barge_in();
     }
 
     pub fn brand_book_save(
@@ -459,16 +529,21 @@ impl Bridge {
             .map_err(|_| "Trash is unavailable for that file. Pocket Bot did not delete it.".into())
     }
 
-    fn brain(&self) -> Result<Option<BrainReader>> {
+    fn brain_path(&self) -> Result<Option<PathBuf>> {
         let selected = self.selected_brain.lock().map_err(unavailable)?.clone();
         let local = self.data.join(BRAIN_FILE);
-        let path = selected
+        Ok(selected
             .or_else(|| local.is_file().then_some(local))
-            .or_else(|| self.resource_brain.clone().filter(|p| p.is_file()));
-        path.map(|p| {
-            BrainReader::open(&p).map_err(|_| "This offline brain bundle cannot be read.".into())
-        })
-        .transpose()
+            .or_else(|| self.resource_brain.clone().filter(|p| p.is_file())))
+    }
+
+    pub fn claim_brain_refresh(&self) -> Option<PathBuf> {
+        let mut attempt = self.brain_refresh_attempt.try_lock().ok()?;
+        if attempt.is_some_and(|at| at.elapsed() < BRAIN_REFRESH_INTERVAL) {
+            return None;
+        }
+        *attempt = Some(Instant::now());
+        Some(self.data.join(BRAIN_REFRESH_FILE))
     }
 
     pub fn select_brain(&self, path: &Path) -> Result<()> {
@@ -481,10 +556,23 @@ impl Bridge {
     }
 
     pub fn brain_status(&self) -> Result<Value> {
-        let Some(brain) = self.brain()? else {
+        let path = self.brain_path()?;
+        let refresh = refresh::open_cache(&self.data.join(BRAIN_REFRESH_FILE)).ok();
+        let refreshed_at = refresh
+            .as_ref()
+            .and_then(|db| db.metadata().ok())
+            .and_then(|mut meta| meta.remove("last_updated_at").flatten());
+        let Some(path) = path else {
+            if let Some(at) = refreshed_at {
+                return Ok(json!({"available": true, "metadata": {"last_updated_at": at}}));
+            }
             return Ok(json!({"available": false}));
         };
-        Ok(json!({"available": true, "metadata": brain.metadata().map_err(unavailable)?}))
+        let mut metadata = open_brain(&path)?.metadata().map_err(unavailable)?;
+        if let Some(at) = refreshed_at {
+            metadata.insert("last_updated_at".into(), Some(at));
+        }
+        Ok(json!({"available": true, "metadata": metadata}))
     }
 
     pub fn brain_query(
@@ -494,10 +582,13 @@ impl Bridge {
         country: Option<&str>,
         dataset: Option<&str>,
     ) -> Result<Value> {
-        let Some(brain) = self.brain()? else {
-            return Ok(json!({"available": false, "documents": []}));
-        };
+        let path = self.brain_path()?;
+        let refresh_path = self.data.join(BRAIN_REFRESH_FILE);
         if let Some(dataset) = dataset {
+            let Some(path) = path else {
+                return Ok(json!({"available": false, "documents": []}));
+            };
+            let brain = open_brain(&path)?;
             let data = match dataset {
                 "mep_templates" => AbiData::MepTemplates,
                 "stage_gate_scorecards" => AbiData::StageGateScorecards,
@@ -512,27 +603,36 @@ impl Bridge {
             let rows = brain.abi_rows(data, 30).map_err(unavailable)?;
             return Ok(json!({"available": rows.is_some(), "rows": rows.unwrap_or_default()}));
         }
-        let docs = brain
-            .search(query, domain, country, 10)
-            .map_err(unavailable)?;
+        let docs = if let Some(path) = path {
+            open_brain(&path)?
+                .search_with_refresh(&path, &refresh_path, query, domain, country, 10)
+                .map_err(unavailable)?
+        } else {
+            let Ok(docs) = refresh::open_cache(&refresh_path)
+                .and_then(|db| db.search(query, domain, country, 10))
+            else {
+                return Ok(json!({"available": false, "documents": []}));
+            };
+            docs
+        };
         Ok(json!({"available": true, "documents": docs}))
     }
 }
 
+fn open_brain(path: &Path) -> Result<BrainReader> {
+    BrainReader::open(path).map_err(|_| "This offline brain bundle cannot be read.".into())
+}
+
 pub async fn net_fetch_v1(endpoint: &str) -> Result<Value> {
     api_url(endpoint).map_err(|_| "Choose a Like Polling versioned API endpoint.")?;
-    let mut response = BrainApiClient::new()
+    let body = BrainApiClient::new()
         .map_err(unavailable)?
-        .get(endpoint)
+        .get_bytes(endpoint)
         .await
-        .map_err(|_| "Live Like Polling data is unavailable. Use the offline brain.")?;
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(unavailable)? {
-        if body.len() + chunk.len() > 2 * 1024 * 1024 {
-            return Err("The live response is too large.".into());
-        }
-        body.extend_from_slice(&chunk);
-    }
+        .map_err(|err| match err {
+            ApiError::ResponseTooLarge => err.to_string(),
+            _ => "Live Like Polling data is unavailable. Use the offline brain.".into(),
+        })?;
     serde_json::from_slice(&body).map_err(|_| "The live response was not readable.".into())
 }
 
@@ -559,6 +659,37 @@ mod tests {
             Box::new(DirectoryTrash(trash)),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn all_partners_keep_the_same_memory_and_brand_book() {
+        use pocket_bot_core::{brand_book::MemoryCategory, persona::validate_no_private_data};
+
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let workspace = json!({"books": {"personal": {"items": []}}});
+        bridge
+            .brand_book_save(&workspace, &BTreeMap::new())
+            .unwrap();
+        assert_eq!(bridge.persona_get().unwrap(), PersonaId::Lucas);
+        assert!(bridge.partner_memory_list().unwrap().is_empty());
+        let note = PartnerMemoryEntry {
+            id: "shared".into(),
+            category: MemoryCategory::Rule,
+            content: "Compare against the original".into(),
+            confidence: 1.0,
+            updated_at: 1,
+        };
+        bridge.partner_memory_upsert(note.clone()).unwrap();
+        for card in bridge.personas_list() {
+            validate_no_private_data(&card).unwrap();
+            assert_eq!(bridge.persona_set(card.id).unwrap(), card.id);
+            assert_eq!(bridge.persona_get().unwrap(), card.id);
+            assert_eq!(bridge.partner_memory_list().unwrap(), vec![note.clone()]);
+            assert_eq!(bridge.brand_book_load().unwrap(), Some(workspace.clone()));
+        }
+        assert!(bridge.partner_memory_delete(&note.id).unwrap());
+        assert!(bridge.partner_memory_list().unwrap().is_empty());
     }
 
     #[test]
@@ -711,5 +842,21 @@ mod tests {
             json!({"available":false,"documents":[]})
         );
         assert_eq!(voice_status(), json!({"available":false,"milestone":2}));
+    }
+
+    #[test]
+    fn background_refresh_is_throttled_and_claims_only_the_public_cache_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        assert_eq!(
+            bridge.claim_brain_refresh(),
+            Some(bridge.data.join("pocket-brain-refresh.sqlite"))
+        );
+        assert!(bridge.claim_brain_refresh().is_none());
+        *bridge.brain_refresh_attempt.lock().unwrap() =
+            Instant::now().checked_sub(BRAIN_REFRESH_INTERVAL);
+        assert!(bridge.claim_brain_refresh().is_some());
+        assert_eq!(bridge.brain_status().unwrap(), json!({"available":false}));
+        assert!(!bridge.data.join("brand-book.sqlite").exists());
     }
 }
