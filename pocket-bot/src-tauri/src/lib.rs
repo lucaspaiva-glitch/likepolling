@@ -1,4 +1,5 @@
 mod commands;
+mod updater;
 
 use pocket_bot_bridge::Bridge;
 #[cfg(desktop)]
@@ -26,7 +27,12 @@ impl KeyStore for MobileKeyStore {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::PendingUpdate::default());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri::plugin::Builder::<_, ()>::new("local-navigation")
@@ -98,6 +104,8 @@ pub fn run() {
             commands::voice_start,
             commands::voice_cancel,
             commands::voice_stop,
+            updater::updater_check,
+            updater::updater_install,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Pocket Bot");

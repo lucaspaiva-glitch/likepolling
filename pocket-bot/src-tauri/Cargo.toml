@@ -24,4 +24,10 @@ tauri = { version = "2.13.1", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2.9.0"
 
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+base64 = "0.23"
+minisign-verify = "0.3"
 pocket-bot-core = { path = "../crates/pocket-bot-core", features = ["desktop-keyring", "desktop-trash"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+tauri-plugin-updater = "2.14.1"

@@ -7,7 +7,8 @@
     'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
     'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1', 'voice_status',
     'voice_prepare', 'voice_cancel_download', 'voice_start', 'voice_stop', 'voice_cancel',
-    'pick_sources', 'pick_source_folder', 'pick_brain', 'read_pdf', 'save_markdown'
+    'pick_sources', 'pick_source_folder', 'pick_brain', 'read_pdf', 'save_markdown',
+    'updater_check', 'updater_install'
   ];
   const bridge = { available };
   for (const command of commands) {
@@ -16,6 +17,9 @@
   }
   bridge.onFiles = async callback => {
     if (available) await window.__TAURI__?.event?.listen('pocket-bot-files', event => callback(event.payload));
+  };
+  bridge.onUpdateProgress = async callback => {
+    if (available) return window.__TAURI__?.event?.listen('pocket-bot-update-progress', event => callback(event.payload));
   };
   if (available) {
     document.documentElement.classList.add('pocket-native');

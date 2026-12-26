@@ -6,6 +6,14 @@ The v23 browser simulation still runs from `ui/index.html`. The Tauri shell uses
 
 From `pocket-bot/`, run `cargo test --all-features` for the core and headless command layer. Check the desktop crate separately with `cargo check --manifest-path src-tauri/Cargo.toml`; on Linux it requires pkg-config, GTK 3 and WebKitGTK 4.1 development packages. The voice crate builds whisper.cpp from source, so every host also needs CMake, a C++ compiler and libclang (on Windows: Visual Studio Build Tools, CMake and LLVM with `LIBCLANG_PATH` set); Linux also needs the ALSA development package.
 
+## Auto-updater & release signing
+
+1. Before shipping the first updater-enabled installer, generate the release key with `cargo tauri signer generate -w /secure/path/pocket-bot.key`. Put only the generated public key in `src-tauri/tauri.conf.json`. The placeholder disables checks. Back up the private key securely and make it and its password available only to approved release jobs as `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; never commit either.
+2. Use Tauri CLI 2.13 or later with version-aware signing. Bump both app versions together (`src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`), then build the Windows NSIS `.exe` and its `.sig` with `cargo tauri build --bundles nsis` from `pocket-bot/`. The installer signature must include the release version. In the static Tauri `latest.json`, set `version` and add `platforms.windows-x86_64-nsis` with an HTTPS `url` to that installer and a `signature` containing the text of its `.sig`. Add other platform entries only when their signed artifacts are available.
+3. Sign the finished manifest with `cargo tauri signer sign --app-version X.Y.Z latest.json` using the same release secrets. Upload the installer and its `.sig`, then publish `latest.json` and its generated `latest.json.sig` together under `https://www.likepolling.com/releases/pocket-bot/`. Do not reformat the manifest after signing. Pocket Bot verifies the manifest before showing the banner and Tauri verifies the installer before running it.
+
+For staging, set `POCKET_BOT_UPDATER_ENDPOINT` in the installed app's environment to a different HTTPS manifest URL; the signature must still come from the configured key. Keep the app identifier and Windows install scope unchanged. Before publishing, run an older signed NSIS build on Windows, update from staging, and verify it relaunches on the new version with its encrypted Brand Book, partner memory, and Gumroad unlock intact.
+
 ## Voice
 
 Hold **Mic** or `Ctrl+Space` to talk, double-tap to lock hands-free, and press `Esc` to cancel. Text lands in the chat input for editing; Pocket Bot does not speak replies. Audio is transcribed on the device and never stored.
