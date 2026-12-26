@@ -9,6 +9,7 @@ const html = read('index.html');
 const bridge = read('tauri-bridge.js');
 const native = read('native.js');
 const appScript = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const appRange = (start, end) => appScript.slice(appScript.indexOf(start), appScript.indexOf(end));
 const commands = [
   'brand_book_save', 'brand_book_load', 'brand_book_export_md',
   'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
@@ -93,6 +94,22 @@ test('live trends request an API-supported country only with consent', async () 
   await vm.runInContext('fetchNativePulse(button)', sandbox);
   await vm.runInContext("curLang = 'unknown'; fetchNativePulse(button)", sandbox);
   assert.deepEqual(requests, ['/api/v1/trending?country=PT', '/api/v1/trending?country=US']);
+});
+
+test('Brand Book Markdown includes only saved audit answers in the selected terminology', () => {
+  const sandbox = vm.createContext({
+    draft: {innovation: {1: {'stand-out': 'pass', findability: 'pass', 'weighted brand image': 'pass', 'assets match': 'no'}}},
+    context: {locks: {visual: [], colors: [], sonic: []}}
+  });
+  vm.runInContext(appRange('const decisionGates =', 'function openDecisionGoal') +
+    appRange('const plainGateLabels =', 'const gateChoices =') +
+    appRange('function innovationMarkdown(', 'function exportBrandBook('), sandbox);
+  const markdown = vm.runInContext('innovationMarkdown(draft, context)', sandbox);
+  assert.match(markdown, /Check a design — OPTIMIZE/);
+  assert.match(markdown, /Does it stand out\?[^\n]*pass/);
+  assert.doesNotMatch(markdown, /Test the idea|Not supplied|Stand-Out/);
+  assert.match(vm.runInContext('draft.enterprise = true; innovationMarkdown(draft, context)', sandbox), /Stand-Out/);
+  assert.equal(vm.runInContext('innovationMarkdown({innovation: {1: {findability: ""}}}, context)', sandbox), '');
 });
 
 test('Rust intake results become local sources without rereading samples', async () => {

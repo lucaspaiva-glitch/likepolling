@@ -3288,6 +3288,19 @@ async function buildBrandBook(goal, button) {
   showBrandBook(goal, draft, makeBookSections(draft.items));
 }
 
+function innovationMarkdown(draft, context) {
+  const plainTitles = ['Test the idea', 'Check a design', 'Check the launch', 'Track what happens'];
+  const blocks = decisionGates.flatMap(({title, inputs}, index) => {
+    const saved = draft.innovation?.[index];
+    const answers = inputs.flatMap(([key, label]) => {
+      const answer = saved?.[key]?.trim();
+      return answer ? [`- **${draft.enterprise ? label : plainGateLabels[label] || label}:** ${answer}`] : [];
+    });
+    return answers.length ? [`### ${draft.enterprise ? title : plainTitles[index]} — ${gateResult(index, saved, context).status}\n\n${answers.join('\n')}`] : [];
+  });
+  return blocks.length ? '\n\n## ' + (draft.enterprise ? '4-Gate Innovation Audit' : 'Idea and launch checks') + '\n\n' + blocks.join('\n\n') : '';
+}
+
 function exportBrandBook(goal) {
   const draft = getBrandDraft(goal);
   const context = readBrandContext(goal);
@@ -3301,7 +3314,7 @@ function exportBrandBook(goal) {
   const directions = draft.fileDirections ? `File directions (not imported): ${draft.fileDirections}\n\n` : '';
   const review = brandDraftSignals(context);
   const markdown = `**${review.status}** — ${review.reason}\n\n# Brand Book — ${name}\n\nOffline draft. No live market feed.\n\n${directions}${strategyMarkdown(context, !!draft.enterprise)}\n\n${sections}\n`;
-  downloadMarkdown(name, 'brand-book', markdown, draft.enterprise, goal);
+  downloadMarkdown(name, 'brand-book', markdown + innovationMarkdown(draft, context), draft.enterprise, goal);
 }
 
 async function downloadMarkdown(name, suffix, markdown, enterprise = false, goal) {
