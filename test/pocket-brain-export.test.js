@@ -270,3 +270,95 @@ test('CLI describes usage and rejects an invalid sample size without contacting 
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /--limit-per-table must be a positive integer/);
 });
+
+test('MEP templates and stage-gate verdicts ship in every bundle once', sqliteOnly, () => {
+  const db = new sqlite.DatabaseSync(':memory:');
+  try {
+    initBrainDb(db);
+    initBrainDb(db);
+    const fields = db.prepare('SELECT template_id, count(*) AS n FROM mep_templates GROUP BY template_id').all();
+    assert.deepEqual(Object.fromEntries(fields.map((r) => [r.template_id, r.n])),
+      { branded_content_brief: 5, creative_brief: 7, innovation_concept_card: 4, vbb: 7 });
+    const sg3 = db.prepare("SELECT verdict FROM stage_gate_scorecards WHERE gate = 'SG3' AND ? BETWEEN min_passed AND max_passed");
+    assert.deepEqual([0, 1, 2, 3].map((n) => sg3.get(n).verdict), ['REDESIGN', 'REDESIGN', 'OPTIMIZE', 'GO']);
+    const sg4 = db.prepare("SELECT label, verdict FROM stage_gate_scorecards WHERE gate = 'SG4' AND trial_level = ? AND repeat_level = ?");
+    assert.deepEqual([['HIGH', 'HIGH'], ['HIGH', 'LOW'], ['LOW', 'HIGH'], ['LOW', 'LOW']].map((levels) => Object.values(sg4.get(...levels))), [
+      ['Launch As Is', 'GO'], ['Optimize Product', 'OPTIMIZE'], ['Optimize Comms', 'OPTIMIZE'], ['Revisit Plan', 'REDESIGN'],
+    ]);
+    assert.deepEqual(db.prepare("SELECT gate FROM stage_gate_scorecards WHERE verdict = 'GO' ORDER BY gate").all().map((r) => r.gate),
+      ['SG1', 'SG2', 'SG3', 'SG4']);
+  } finally {
+    db.close();
+  }
+});
+
+test('entity volume change compares days, using the last save of each day', sqliteOnly, (t) => {
+  const outputPath = outputFile(t);
+  const metric = (id, metric_date, primary_volume) => ({ ...rows.entity_metrics, id, metric_date, primary_volume });
+  buildBrainBundle({ outputPath, snapshots: {
+    entities: [rows.entities],
+    entity_metrics: [metric(1, '2026-12-10', 100), metric(2, day, 250), metric(3, day, 300)],
+  } });
+  const db = new sqlite.DatabaseSync(outputPath, { readOnly: true });
+  try {
+    assert.deepEqual(db.prepare('SELECT metric_date, volume, previous_date, volume_change FROM v_category_tracker_entities').all().map((r) => ({ ...r })),
+      [{ metric_date: day, volume: 300, previous_date: '2026-12-10', volume_change: 200 }]);
+  } finally {
+    db.close();
+  }
+});
+
+test('engagement rate only uses videos with both views and an engagement count', sqliteOnly, (t) => {
+  const outputPath = outputFile(t);
+  const counts = [[100, 8, 2], [100, null, 10], [50, 0, 0], [1000, null, null], [null, 500, 500]];
+  buildBrainBundle({ outputPath, snapshots: {
+    youtube_trending: counts.map(([view_count, like_count, comment_count], i) =>
+      ({ ...video, rank: i + 1, category_id: '10', view_count, like_count, comment_count })),
+  } });
+  const db = new sqlite.DatabaseSync(outputPath, { readOnly: true });
+  try {
+    const { videos, views, engagement_rate } = db.prepare('SELECT * FROM v_opportunity_youtube_categories').get();
+    assert.deepEqual([videos, views, engagement_rate], [5, 1250, 20 / 250]);
+  } finally {
+    db.close();
+  }
+});
+
+test('signal views compare periods deterministically and tolerate missing data', sqliteOnly, (t) => {
+  const outputPath = outputFile(t);
+  const earlier = '2026-11-01';
+  buildBrainBundle({ outputPath, snapshots: {
+    brand_coverage_monthly: [rows.brand_coverage_monthly, { brand: 'Azul', month: earlier, share: '0.10' }],
+    entities: [rows.entities, { id: 'other', name: 'Other', category: 'music' }],
+    entity_metrics: [
+      { ...rows.entity_metrics, id: 2, primary_volume: 300 },
+      { ...rows.entity_metrics, metric_date: earlier, primary_volume: 100 },
+      { ...rows.entity_metrics, id: 3, entity_id: 'other', primary_volume: 100 },
+    ],
+    youtube_trending: [
+      { ...video, category_id: '10', view_count: 75, like_count: 5, comment_count: null },
+      { ...video, rank: 2, category_id: '20', view_count: 25 },
+    ],
+    news_coverage_monthly: [rows.news_coverage_monthly, { country_code: 'BR', month: earlier, share: 0.2 }],
+    github_new_devs_weekly: [rows.github_new_devs_weekly],
+    country_indicators: [rows.country_indicators, { country_code: 'US', indicator: 'NY.GDP.PCAP.CD', year: 2025, value: '80000' }],
+  } });
+  const db = new sqlite.DatabaseSync(outputPath, { readOnly: true });
+  const all = (view) => db.prepare(`SELECT * FROM ${view}`).all().map((r) => ({ ...r }));
+  try {
+    const brands = all('v_category_tracker_brands');
+    assert.deepEqual(brands.map((r) => [r.month, r.previous_month]), [[earlier, null], [month, earlier]]);
+    assert.ok(Math.abs(brands[1].share_change - 0.02) < 1e-9);
+    assert.deepEqual(all('v_category_tracker_entities').map((r) => [r.entity_id, r.volume, r.category_share, r.volume_change]),
+      [['studio-azul', 300, 0.75, 200], ['other', 100, 0.25, null]]);
+    assert.deepEqual(all('v_opportunity_youtube_categories').map((r) => [r.category_id, r.view_share, r.engagement_rate]),
+      [['10', 0.75, 5 / 75], ['20', 0.25, null]]);
+    const [br, us] = all('v_opportunity_countries');
+    assert.deepEqual([br.country_code, br.news_month, br.new_developers, br.population, br.gdp_per_person],
+      ['BR', month, 57, 212500000, null]);
+    assert.ok(Math.abs(br.news_share_change - 0.05) < 1e-9);
+    assert.deepEqual([us.country_code, us.news_share, us.gdp_per_person], ['US', null, 80000]);
+  } finally {
+    db.close();
+  }
+});
