@@ -35,7 +35,7 @@ pub fn api_url(endpoint: &str) -> Result<Url, ApiError> {
 pub struct BrainApiClient(reqwest::Client);
 
 #[cfg(feature = "network")]
-fn tls_config() -> Result<rustls::ClientConfig, ApiError> {
+pub(crate) fn tls_config() -> Result<rustls::ClientConfig, ApiError> {
     use rustls::crypto::aws_lc_rs::{default_provider, kx_group::X25519MLKEM768};
     use std::sync::Arc;
 

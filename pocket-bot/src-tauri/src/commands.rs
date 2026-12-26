@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, io, path::PathBuf};
 
 use pocket_bot_bridge::Bridge;
-use pocket_bot_core::{brand_book::BrandBook, platform::FilePickerAdapter};
+use pocket_bot_core::{brand_book::BrandBook, license::LicenseError, platform::FilePickerAdapter};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
@@ -25,7 +25,21 @@ impl FilePickerAdapter for NativeFiles<'_> {
 }
 
 #[tauri::command]
+pub async fn license_status(state: State<'_, Bridge>) -> std::result::Result<bool, LicenseError> {
+    state.license_status()
+}
+
+#[tauri::command]
+pub async fn license_activate(
+    state: State<'_, Bridge>,
+    key: String,
+) -> std::result::Result<(), LicenseError> {
+    state.license_activate(&key).await
+}
+
+#[tauri::command]
 pub async fn pick_sources(app: AppHandle) -> Result<Vec<PathBuf>> {
+    app.state::<Bridge>().require_license()?;
     let paths = NativeFiles(&app)
         .pick_files()
         .map_err(|_| "The file picker is unavailable.")?;
@@ -34,17 +48,17 @@ pub async fn pick_sources(app: AppHandle) -> Result<Vec<PathBuf>> {
 
 #[tauri::command]
 pub async fn pick_source_folder(app: AppHandle) -> Result<Option<PathBuf>> {
+    app.state::<Bridge>().require_license()?;
     #[cfg(desktop)]
     if let Some(FilePath::Path(path)) = app.dialog().file().blocking_pick_folder() {
         return app.state::<Bridge>().grant_folder(&path).map(Some);
     }
-    #[cfg(mobile)]
-    let _ = app;
     Ok(None)
 }
 
 #[tauri::command]
 pub async fn pick_brain(app: AppHandle) -> Result<bool> {
+    app.state::<Bridge>().require_license()?;
     let file = app
         .dialog()
         .file()
@@ -63,11 +77,13 @@ pub async fn brand_book_save(
     workspace: Value,
     books: BTreeMap<String, BrandBook>,
 ) -> Result<()> {
+    state.require_license()?;
     state.brand_book_save(&workspace, &books)
 }
 
 #[tauri::command]
 pub async fn brand_book_load(state: State<'_, Bridge>) -> Result<Option<Value>> {
+    state.require_license()?;
     state.brand_book_load()
 }
 
@@ -80,6 +96,7 @@ pub async fn brand_book_export_md(
     enterprise: bool,
     rendered: Option<String>,
 ) -> Result<String> {
+    state.require_license()?;
     state.brand_book_export_md(&name, &kind, &book, enterprise, rendered)
 }
 
@@ -90,6 +107,7 @@ pub async fn save_markdown(
     kind: String,
     text: String,
 ) -> Result<String> {
+    state.require_license()?;
     state.save_markdown(&name, &kind, &text)
 }
 
@@ -98,36 +116,43 @@ pub async fn ingest_paths(
     state: State<'_, Bridge>,
     paths: Vec<PathBuf>,
 ) -> Result<Vec<pocket_bot_bridge::IntakeItem>> {
+    state.require_license()?;
     state.ingest_paths(&paths)
 }
 
 #[tauri::command]
 pub async fn read_pdf(state: State<'_, Bridge>, path: PathBuf) -> Result<tauri::ipc::Response> {
+    state.require_license()?;
     state.read_pdf(&path).map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]
 pub async fn organize_preview(state: State<'_, Bridge>, root: PathBuf) -> Result<Value> {
+    state.require_license()?;
     state.organize_preview(&root)
 }
 
 #[tauri::command]
 pub async fn organize_apply(state: State<'_, Bridge>, root: PathBuf) -> Result<usize> {
+    state.require_license()?;
     state.organize_apply(&root)
 }
 
 #[tauri::command]
 pub async fn organize_undo(state: State<'_, Bridge>, root: PathBuf) -> Result<usize> {
+    state.require_license()?;
     state.organize_undo(&root)
 }
 
 #[tauri::command]
 pub async fn organize_trash(state: State<'_, Bridge>, root: PathBuf, path: PathBuf) -> Result<()> {
+    state.require_license()?;
     state.organize_trash(&root, &path)
 }
 
 #[tauri::command]
 pub async fn brain_status(state: State<'_, Bridge>) -> Result<Value> {
+    state.require_license()?;
     state.brain_status()
 }
 
@@ -139,6 +164,7 @@ pub async fn brain_query(
     country: Option<String>,
     dataset: Option<String>,
 ) -> Result<Value> {
+    state.require_license()?;
     state.brain_query(
         &query,
         domain.as_deref(),
@@ -148,11 +174,13 @@ pub async fn brain_query(
 }
 
 #[tauri::command]
-pub async fn net_fetch_v1(endpoint: String) -> Result<Value> {
+pub async fn net_fetch_v1(state: State<'_, Bridge>, endpoint: String) -> Result<Value> {
+    state.require_license()?;
     pocket_bot_bridge::net_fetch_v1(&endpoint).await
 }
 
 #[tauri::command]
-pub fn voice_status() -> Value {
-    pocket_bot_bridge::voice_status()
+pub fn voice_status(state: State<'_, Bridge>) -> Result<Value> {
+    state.require_license()?;
+    Ok(pocket_bot_bridge::voice_status())
 }

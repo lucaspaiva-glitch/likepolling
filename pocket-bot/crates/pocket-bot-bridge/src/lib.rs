@@ -3,7 +3,10 @@ use std::{
     fs::{self, OpenOptions},
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use pocket_bot_core::{
@@ -11,15 +14,17 @@ use pocket_bot_core::{
     brand_book::{BrandBook, BrandStore, ExportMode, finish_export},
     crypto::new_local_key,
     ingest::{IngestOutcome, ingest_file, scan_files},
+    license::{self, LicenseError},
     net::{BrainApiClient, api_url},
     organize::{MoveJournal, OrganizePlan, move_to_trash, preview},
-    platform::{KeyStore, TrashAdapter},
+    platform::{KeyStore, LocalKey, TrashAdapter},
     voice::{UnavailableVoice, VoiceEngine},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
 
 const KEY_ID: &str = "brand-book-v1";
+const LICENSE_KEY_ID: &str = "license-receipt-v1";
 const BRAIN_FILE: &str = "pocket-brain.sqlite";
 const JOURNAL_FILE: &str = "moves.sqlite";
 const MAX_FILES: usize = 128;
@@ -37,6 +42,7 @@ pub struct Bridge {
     keys: Box<dyn KeyStore>,
     trash: Box<dyn TrashAdapter>,
     brand: Mutex<Option<BrandStore>>,
+    activating: AtomicBool,
     files: Mutex<HashSet<PathBuf>>,
     folders: Mutex<HashSet<PathBuf>>,
     plans: Mutex<BTreeMap<PathBuf, OrganizePlan>>,
@@ -79,6 +85,7 @@ impl Bridge {
             keys,
             trash,
             brand: Mutex::new(None),
+            activating: AtomicBool::new(false),
             files: Mutex::new(HashSet::new()),
             folders: Mutex::new(HashSet::new()),
             plans: Mutex::new(BTreeMap::new()),
@@ -116,6 +123,71 @@ impl Bridge {
             slot.as_mut()
                 .ok_or_else(|| "The encrypted Brand Book could not be opened.".to_string())?,
         )
+    }
+
+    pub fn license_status(&self) -> std::result::Result<bool, LicenseError> {
+        let Some(key) = self.license_device_key()? else {
+            return Ok(false);
+        };
+        self.has_license_receipt(&key)
+    }
+
+    fn license_device_key(&self) -> std::result::Result<Option<LocalKey>, LicenseError> {
+        self.keys
+            .load(LICENSE_KEY_ID)
+            .map_err(|_| LicenseError::Storage)
+    }
+
+    fn has_license_receipt(&self, key: &LocalKey) -> std::result::Result<bool, LicenseError> {
+        self.with_brand(|store| store.has_license_receipt(key).map_err(unavailable))
+            .map_err(|_| LicenseError::Storage)
+    }
+
+    pub async fn license_activate(&self, key: &str) -> std::result::Result<(), LicenseError> {
+        struct ActivationGuard<'a>(&'a AtomicBool);
+        impl Drop for ActivationGuard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::Release);
+            }
+        }
+        self.activating
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .map_err(|_| LicenseError::Busy)?;
+        let _guard = ActivationGuard(&self.activating);
+        let device_key = match self.license_device_key()? {
+            Some(key) => {
+                if self.has_license_receipt(&key)? {
+                    return Ok(());
+                }
+                key
+            }
+            None => {
+                self.with_brand(|_| Ok(()))
+                    .map_err(|_| LicenseError::Storage)?;
+                let key = new_local_key().map_err(|_| LicenseError::Storage)?;
+                self.keys
+                    .store_device_local(LICENSE_KEY_ID, &key)
+                    .map_err(|_| LicenseError::Storage)?;
+                key
+            }
+        };
+        license::activate(key, |receipt| {
+            self.with_brand(|store| {
+                store
+                    .save_license_receipt(receipt, &device_key)
+                    .map_err(unavailable)
+            })
+            .map_err(|_| LicenseError::Storage)
+        })
+        .await
+    }
+
+    pub fn require_license(&self) -> Result<()> {
+        match self.license_status() {
+            Ok(true) => Ok(()),
+            Ok(false) => Err("Activate Pocket Bot first.".into()),
+            Err(_) => Err("Secure storage is unavailable on this device.".into()),
+        }
     }
 
     pub fn brand_book_load(&self) -> Result<Option<Value>> {

@@ -10,6 +10,10 @@ pub type LocalKey = Zeroizing<[u8; 32]>;
 pub trait KeyStore: Send + Sync {
     fn load(&self, id: &str) -> io::Result<Option<LocalKey>>;
     fn store(&self, id: &str, key: &LocalKey) -> io::Result<()>;
+
+    fn store_device_local(&self, id: &str, key: &LocalKey) -> io::Result<()> {
+        self.store(id, key)
+    }
 }
 
 pub trait TrashAdapter: Send + Sync {
@@ -76,6 +80,20 @@ impl KeyStore for DesktopKeyStore {
 
     fn store(&self, id: &str, key: &LocalKey) -> io::Result<()> {
         let entry = keyring::Entry::new(&self.service, id).map_err(io::Error::other)?;
+        entry.set_secret(&key[..]).map_err(io::Error::other)
+    }
+
+    #[cfg(target_os = "windows")]
+    fn store_device_local(&self, id: &str, key: &LocalKey) -> io::Result<()> {
+        keyring::Entry::store_status()
+            .as_ref()
+            .map_err(|_| io::Error::other("System key store is unavailable"))?;
+        let entry = keyring_core::Entry::new_with_modifiers(
+            &self.service,
+            id,
+            &std::collections::HashMap::from([("persistence", "Local")]),
+        )
+        .map_err(io::Error::other)?;
         entry.set_secret(&key[..]).map_err(io::Error::other)
     }
 }
