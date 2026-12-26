@@ -38,9 +38,9 @@
 .ns-head .ns-sound { margin-left: auto; border-color: var(--pb-black); background: var(--pb-white); color: var(--pb-black); }
 .ns-head .ns-sound[aria-pressed="true"] { background: var(--pb-black); color: var(--pb-white); }
 .ns-window { flex: 1; min-width: 0; overflow: hidden; }
-.ns-run { display: flex; width: max-content; min-width: 100%; animation: ns-scroll var(--duration, 24s) linear infinite; }
+.ns-run { display: flex; width: max-content; min-width: 200%; animation: ns-scroll var(--duration, 24s) linear infinite; }
 .ns-copy {
-  display: flex; flex: none; min-width: 100%; justify-content: space-around; gap: 32px;
+  display: flex; flex: none; min-width: 50%; justify-content: space-around; gap: 32px;
   margin: 0; padding: 0 16px; list-style: none; white-space: nowrap;
   font-size: 15px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
 }
