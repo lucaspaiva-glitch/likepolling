@@ -242,8 +242,8 @@ function applyNativeOrganize(button) {
     if (!window.confirm('Apply the previewed moves? You can undo the last batch here.')) return;
     button.disabled = true;
     status.textContent = 'Moving files…';
-    lastNativeMoveRoot = card.dataset.root;
     const moved = await pocketBridge.organize_apply({root: card.dataset.root});
+    if (moved > 0) lastNativeMoveRoot = card.dataset.root;
     status.textContent = `${moved} files moved. Undo is available here.`;
     card.querySelectorAll('[data-native-plan] details button').forEach(control => { control.disabled = true; });
     playCue('done');
