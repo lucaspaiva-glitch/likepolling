@@ -10,7 +10,7 @@ use serde::Serialize;
 use thiserror::Error;
 
 use crate::{
-    ingest::{IngestError, scan_files},
+    ingest::{IngestError, IngestOutcome, ingest_file, scan_files},
     platform::TrashAdapter,
 };
 
@@ -117,7 +117,8 @@ pub fn preview(root: &Path) -> Result<OrganizePlan, OrganizeError> {
     if !root.is_dir() {
         return Err(OrganizeError::UnsafePath);
     }
-    let files = scan_files(&root)?;
+    let mut files = scan_files(&root)?;
+    files.retain(|file| !matches!(ingest_file(file), IngestOutcome::Quarantined { .. }));
     let duplicate_groups = find_duplicates(&files)?;
     let mut moves = vec![];
     let mut conflicts = vec![];
@@ -205,6 +206,9 @@ pub fn move_to_trash(
     }
     let path = path.canonicalize()?;
     validate_source(&root, &path)?;
+    if matches!(ingest_file(&path), IngestOutcome::Quarantined { .. }) {
+        return Err(OrganizeError::UnsafePath);
+    }
     trash.move_to_trash(&path)?;
     Ok(())
 }
@@ -456,6 +460,22 @@ mod tests {
             [vec![a, b]]
         );
         assert!(find_duplicates(&[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn corrupt_files_are_not_offered_for_cleanup_or_sent_to_trash() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.json");
+        let second = dir.path().join("second.json");
+        fs::write(&first, "{bad").unwrap();
+        fs::write(&second, "{bad").unwrap();
+        let plan = preview(dir.path()).unwrap();
+        assert!(plan.moves.is_empty());
+        assert!(plan.duplicate_groups.is_empty());
+        let trash = RecordingTrash::default();
+        assert!(move_to_trash(dir.path(), &first, &trash).is_err());
+        assert!(trash.paths().unwrap().is_empty());
+        assert_eq!(fs::read_to_string(first).unwrap(), "{bad");
     }
 
     #[test]
