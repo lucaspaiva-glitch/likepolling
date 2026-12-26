@@ -5,5 +5,6 @@ pub mod ingest;
 pub mod license;
 pub mod net;
 pub mod organize;
+pub mod persona;
 pub mod platform;
 pub mod voice;

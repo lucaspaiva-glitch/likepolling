@@ -11,14 +11,18 @@ use std::{
 
 use pocket_bot_core::{
     brain::{AbiData, BrainReader},
-    brand_book::{BrandBook, BrandStore, ExportMode, finish_export},
+    brand_book::{BrandBook, BrandStore, ExportMode, PartnerMemoryEntry, finish_export},
     crypto::new_local_key,
     ingest::{IngestOutcome, ingest_file, scan_files},
     license::{self, LicenseError},
     net::{BrainApiClient, api_url},
     organize::{MoveJournal, OrganizePlan, move_to_trash, preview},
+    persona::{PartnerCard, PersonaId},
     platform::{KeyStore, LocalKey, TrashAdapter},
-    voice::{UnavailableVoice, VoiceEngine},
+    voice::{
+        SherpaKokoroTtsBoundary, TtsEngine, TtsError, TtsStatus, TtsSynthesisResult,
+        UnavailableVoice, VoiceEngine,
+    },
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -42,6 +46,7 @@ pub struct Bridge {
     keys: Box<dyn KeyStore>,
     trash: Box<dyn TrashAdapter>,
     brand: Mutex<Option<BrandStore>>,
+    tts: Box<dyn TtsEngine>,
     activating: AtomicBool,
     files: Mutex<HashSet<PathBuf>>,
     folders: Mutex<HashSet<PathBuf>>,
@@ -78,6 +83,7 @@ impl Bridge {
         workspace_lock
             .try_lock()
             .map_err(|_| "The Pocket Bot workspace is already open.")?;
+        let tts = Box::new(SherpaKokoroTtsBoundary::new(&data, None));
         Ok(Self {
             data,
             resource_brain,
@@ -85,6 +91,7 @@ impl Bridge {
             keys,
             trash,
             brand: Mutex::new(None),
+            tts,
             activating: AtomicBool::new(false),
             files: Mutex::new(HashSet::new()),
             folders: Mutex::new(HashSet::new()),
@@ -203,6 +210,64 @@ impl Bridge {
 
     pub fn brand_book_load(&self) -> Result<Option<Value>> {
         self.with_brand(|store| store.load_workspace().map_err(unavailable))
+    }
+
+    pub fn personas_list(&self) -> Vec<PartnerCard> {
+        PersonaId::all().into_iter().map(PersonaId::card).collect()
+    }
+
+    pub fn persona_get(&self) -> Result<PersonaId> {
+        self.with_brand(|store| store.persona_get().map_err(unavailable))
+    }
+
+    pub fn persona_set(&self, persona: PersonaId) -> Result<PersonaId> {
+        self.with_brand(|store| store.persona_set(persona).map_err(unavailable))?;
+        Ok(persona)
+    }
+
+    pub fn partner_memory_list(&self) -> Result<Vec<PartnerMemoryEntry>> {
+        self.with_brand(|store| store.partner_memory_list().map_err(unavailable))
+    }
+
+    pub fn partner_memory_upsert(&self, entry: PartnerMemoryEntry) -> Result<PartnerMemoryEntry> {
+        self.with_brand(|store| match store.partner_memory_upsert(entry) {
+            Err(error @ pocket_bot_core::brand_book::BrandStoreError::InvalidMemory) => {
+                Err(error.to_string())
+            }
+            result => result.map_err(unavailable),
+        })
+    }
+
+    pub fn partner_memory_delete(&self, id: &str) -> Result<bool> {
+        self.with_brand(|store| store.partner_memory_delete(id).map_err(unavailable))
+    }
+
+    pub fn with_tts_engine(mut self, tts: Box<dyn TtsEngine>) -> Self {
+        self.tts = tts;
+        self
+    }
+
+    pub fn tts_status(&self) -> TtsStatus {
+        self.tts.status()
+    }
+
+    pub fn tts_set_enabled(&self, enabled: bool) -> Result<TtsStatus> {
+        self.tts
+            .set_enabled(enabled)
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn tts_speak(&self, text: &str) -> Result<Option<TtsSynthesisResult>> {
+        let persona = self.persona_get()?;
+        match self.tts.synthesize_for_persona(persona, text) {
+            Ok(result) => Ok(Some(result)),
+            Err(TtsError::Stopped) => Ok(None),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    pub fn tts_stop(&self) {
+        self.tts.stop_barge_in();
     }
 
     pub fn brand_book_save(
@@ -559,6 +624,37 @@ mod tests {
             Box::new(DirectoryTrash(trash)),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn all_partners_keep_the_same_memory_and_brand_book() {
+        use pocket_bot_core::{brand_book::MemoryCategory, persona::validate_no_private_data};
+
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let workspace = json!({"books": {"personal": {"items": []}}});
+        bridge
+            .brand_book_save(&workspace, &BTreeMap::new())
+            .unwrap();
+        assert_eq!(bridge.persona_get().unwrap(), PersonaId::Lucas);
+        assert!(bridge.partner_memory_list().unwrap().is_empty());
+        let note = PartnerMemoryEntry {
+            id: "shared".into(),
+            category: MemoryCategory::Rule,
+            content: "Compare against the original".into(),
+            confidence: 1.0,
+            updated_at: 1,
+        };
+        bridge.partner_memory_upsert(note.clone()).unwrap();
+        for card in bridge.personas_list() {
+            validate_no_private_data(&card).unwrap();
+            assert_eq!(bridge.persona_set(card.id).unwrap(), card.id);
+            assert_eq!(bridge.persona_get().unwrap(), card.id);
+            assert_eq!(bridge.partner_memory_list().unwrap(), vec![note.clone()]);
+            assert_eq!(bridge.brand_book_load().unwrap(), Some(workspace.clone()));
+        }
+        assert!(bridge.partner_memory_delete(&note.id).unwrap());
+        assert!(bridge.partner_memory_list().unwrap().is_empty());
     }
 
     #[test]

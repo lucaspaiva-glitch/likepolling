@@ -8,7 +8,9 @@ From `pocket-bot/`, run `cargo test --all-features` for the core and headless co
 
 ## Voice
 
-Hold **Mic** or `Ctrl+Space` to talk, double-tap to lock hands-free, and press `Esc` to cancel. Text lands in the chat input for editing; Pocket Bot does not speak replies. Audio is transcribed on the device and never stored.
+Hold **Mic** or `Ctrl+Space` to talk, double-tap to lock hands-free, and press `Esc` to cancel. Text lands in the chat input for editing. Audio is transcribed on the device and never stored.
+
+The spoken-reply controls and `TtsEngine` boundary are in place, but this build does not ship a Kokoro runtime or download model assets. Standard sherpa-onnx builds bring in the BSD-3-Clause KISS FFT dependency, which is outside the strict MIT/Apache-2.0 requirement. Until a compliant backend is available, Spoken voice stays off. The interface requires 48 kHz, 16-bit stereo PCM and OS shared-mode playback only.
 
 The first Mic tap downloads a pinned [whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) model into app-local data: `ggml-small` (488 MB), or `ggml-base` (148 MB) when the computer reports less than 6 GiB of memory. The download resumes after interruption and the file is used only after its SHA-256 matches. Silero VAD v5.1.2 (MIT) ships inside the app. Recording uses the default input device at its own format; on Windows this is WASAPI shared mode, never exclusive.
 
@@ -17,6 +19,8 @@ The first Mic tap downloads a pinned [whisper.cpp](https://huggingface.co/ggerga
 Set `POCKET_BOT_GUMROAD_PRODUCT_ID` at build time to enable activation in the native app. Activation verifies a Gumroad key once, on demand, and rejects counts above two; failed attempts are not retried automatically. Gumroad counts verification requests, so a lost response or reinstall may use another activation. The native app saves only an unlock receipt in the encrypted Brand Book and reads it offline on later launches. Mobile activation remains unavailable until the host provides a secure key store. The browser simulation does not activate real keys.
 
 ## Rust core
+
+The five partners use the same Brand Book, offline data and memory. Use **Memory** to read, edit or delete what they remember, or ask “What do you remember about me?” The native store encrypts those notes with the existing Brand Book database; the browser preview uses unencrypted local storage instead. The offline Partner Card rubric is in `eval/promptfooconfig.yaml`; run it from `pocket-bot/` with an existing Promptfoo installation and cached Cargo dependencies.
 
 Only one desktop instance can own a local workspace at a time; this prevents stale snapshots from replacing another window's edits.
 

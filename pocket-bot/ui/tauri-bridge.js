@@ -4,6 +4,9 @@
   const commands = [
     'license_status', 'license_activate',
     'brand_book_save', 'brand_book_load', 'brand_book_export_md',
+    'personas_list', 'persona_get', 'persona_set',
+    'partner_memory_list', 'partner_memory_upsert', 'partner_memory_delete',
+    'tts_status', 'tts_set_enabled', 'tts_speak', 'tts_stop',
     'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
     'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1', 'voice_status',
     'voice_prepare', 'voice_cancel_download', 'voice_start', 'voice_stop', 'voice_cancel',

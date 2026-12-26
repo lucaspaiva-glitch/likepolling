@@ -855,6 +855,7 @@
   }
 </style>
 <script src="tauri-bridge.js"></script>
+<script src="partners.js"></script>
 <script src="license.js"></script>
 <script src="native.js"></script>
 <link rel="stylesheet" href="native.css">
@@ -982,8 +983,30 @@
               <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" />
             </div>
             <p class="chat-model"><strong>Brain:</strong> Like Polling · <strong>Knowledge:</strong> Your Brand Book</p>
+            <div id="partnerControls" class="partner-controls">
+              <div id="partnerPicker" class="partner-picker" role="group" aria-label="Choose a partner"></div>
+              <div class="partner-actions">
+                <button type="button" id="partnerMemoryButton" class="icon-btn" aria-controls="partnerMemory" aria-expanded="false">Memory</button>
+                <button type="button" id="spokenVoice" class="icon-btn" aria-pressed="false">Spoken voice · Off</button>
+                <button type="button" id="spokenStop" class="icon-btn" aria-keyshortcuts="Escape" hidden>Stop</button>
+              </div>
+              <p id="partnerNotice" role="status"></p>
+            </div>
           </div>
 
+          <section id="partnerMemory" class="partner-memory" aria-labelledby="partnerMemoryTitle" hidden>
+            <h2 id="partnerMemoryTitle">What I remember about you</h2>
+            <p id="partnerMemoryPrivacy">Shared by all five partners, on this device only.</p>
+            <ul id="partnerMemoryList"></ul>
+            <form id="partnerMemoryForm">
+              <label>Category <select name="category"><option value="taste">Taste</option><option value="workflow">Workflow</option><option value="rule">Rule</option><option value="context">Context</option></select></label>
+              <label>Memory <textarea name="content" rows="2" required></textarea></label>
+              <div class="partner-actions">
+                <button class="icon-btn" type="submit">Save memory</button>
+                <button class="icon-btn" type="button" id="partnerMemoryCancel" hidden>Cancel edit</button>
+              </div>
+            </form>
+          </section>
           <div id="pdfProgress" hidden></div>
           <div id="chatStream" class="chat-stream" aria-live="polite"></div>
 
@@ -1511,7 +1534,7 @@ function setOrbState(state, label) {
   document.getElementById('orbWrap').className = 'orb-wrap preset-' + currentOrb + (state ? ' ' + state : '');
   const status = document.getElementById('statusText');
   status.dataset.message = label || 'Pocket Bot · Ready';
-  status.textContent = ui(status.dataset.message);
+  status.textContent = partnerOrbLabel(ui(status.dataset.message));
 }
 function setDevice(mode, cue = true) {
   endVoice(false);
@@ -1591,8 +1614,11 @@ function escapeHtml(text) {
 }
 
 function resetSim(initial = false, nativeState = null) {
-  if (!initial && !window.confirm('Reset local Pocket Bot content and preferences? This removes your Brand Book and conversation from this browser.')) return;
-  if (!initial) setGumroadUnlock(false);
+  if (!initial && !window.confirm('Reset local Pocket Bot content and preferences? This removes your Brand Book, conversation, and partner memory from this browser.')) return;
+  if (!initial) {
+    resetDemoPartners?.();
+    setGumroadUnlock(false);
+  }
   endVoice(false);
   intakeController?.abort();
   activeBook = 'personal';
@@ -1887,7 +1913,7 @@ function setLang(code, cue = true) {
     }
   }
   const orbStatus = document.getElementById('statusText');
-  if (orbStatus?.dataset.message) orbStatus.textContent = ui(orbStatus.dataset.message);
+  if (orbStatus?.dataset.message) orbStatus.textContent = partnerOrbLabel(ui(orbStatus.dataset.message));
   renderVoiceState();
   if (cue) playCue('tap');
 }
@@ -4018,6 +4044,9 @@ function sendInput() {
   const workspace = document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
+  if (isPartnerRecallQuestion(low)) {
+    return partnerRecallReply().then(reply => addThreadMessage(goal, 'bot', reply));
+  }
   if (pocketBridge.available && /^undo(?: moves)?\W*$/.test(low)) {
     undoNativeChat();
     return;
@@ -4066,6 +4095,7 @@ function addThreadMessage(goal, role, text, save = true) {
   }
   const message = addMsg(role, escapeHtml(text), role === 'bot');
   message.dataset.latestMessage = '';
+  if (save && role === 'bot') speakPartnerReply(text);
 }
 
 function answerBrandQuestion(goal, question) {
@@ -4079,7 +4109,7 @@ function answerBrandQuestion(goal, question) {
     : /\b(colou?rs?|palette|swatches)\b/.test(question) ? text('colors', 'I haven’t identified a palette yet.')
     : /\b(fonts?|typography|typefaces?)\b/.test(question) ? text('typography', 'I haven’t identified typography yet.')
     : `I’m using the Brand Book for ${name}. Try asking about the audience, voice or OKR, or pick a tool above.`;
-  addThreadMessage(goal, 'bot', answer);
+  addThreadMessage(goal, 'bot', partnerReply(question, answer));
   playCue('done');
 }
 
@@ -4158,6 +4188,7 @@ function renderVoiceState() {
 }
 
 function startVoice(mode, pointerId) {
+  globalThis.stopPartnerSpeech?.();
   if (pocketBridge.available) return startNativeVoice(mode, pointerId);
   if (voiceSession || !voiceMic.getClientRects().length) return;
   clearVoiceReview();
@@ -4282,6 +4313,7 @@ voiceMic.addEventListener('click', event => {
 
 document.addEventListener('keydown', event => {
   if (document.documentElement.classList.contains('pocket-locked')) return;
+  if (event.key === 'Escape') globalThis.stopPartnerSpeech?.();
   if (event.key === 'Escape' && (voiceSession || voiceReview || nativeVoice.phase !== 'idle')) {
     event.preventDefault();
     cancelVoice();
