@@ -177,9 +177,11 @@
     if (page === 'services' && e.target.closest?.('a[data-sample-download]')) send('download', 'services');
     const a = e.target.closest && e.target.closest('a[href*="gumroad.com/l/"]');
     const id = a && (a.getAttribute('href').match(/gumroad\.com\/l\/([a-z0-9-]+)/i) || [])[1];
-    if (id && PRODUCTS[id]) {
-      send('buy', PRODUCTS[id]);
-      if (page === 'services') send('checkout', PRODUCTS[id]);
+    const pocketBot = window.LP_POCKET_BOT_URL;
+    const item = id && (pocketBot && a.getAttribute('href').startsWith(pocketBot) ? 'pocketbot' : PRODUCTS[id]);
+    if (item) {
+      send('buy', item);
+      if (page === 'services') send('checkout', item);
     }
   }, true);
 })();

@@ -734,15 +734,43 @@
   </style>
   <link rel="alternate" type="text/markdown" href="/llms.txt" title="Like Polling data for AI">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Dataset", "name": "Like Polling: what the world watches on YouTube", "description": "Estimated live YouTube viewers, YouTube Trending videos and YouTube Music top 10s, top news headlines (World News, Fashion News), and education and fashion videos for 14 countries, refreshed hourly. Live viewer figures are modelled estimates.", "url": "https://www.likepolling.com/data", "isAccessibleForFree": true, "creator": {"@type": "Organization", "name": "Like Polling", "url": "https://www.likepolling.com/"}, "keywords": ["YouTube", "trending", "music", "news", "education", "countries", "creators"], "distribution": [{"@type": "DataDownload", "encodingFormat": "text/markdown", "contentUrl": "https://www.likepolling.com/llms-full.txt"}, {"@type": "DataDownload", "encodingFormat": "text/html", "contentUrl": "https://www.likepolling.com/data"}, {"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": "https://www.likepolling.com/api/v1/worldwide"}]}</script>
+<link rel="stylesheet" href="/assets/newsstand.css">
 </head>
 <body>
   <div class="wrap">
     <div class="lp-head">
+    <a class="pb-strip" href="/services" data-pb-buy="top">
+      <span class="pb-hook">Turn PDFs and market signals into clear brand decisions — offline, on your device.</span>
+      <span class="pb-price">€5 once · Offline · No subscription</span>
+      <span class="pb-name" data-no-i18n>Pocket Bot →</span>
+    </a>
     <header class="top">
       <a class="brand" href="/" aria-label="Like Polling home"><svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="var(--red)"/><polyline points="5,21 8,19 10.5,20.2 13.5,16.5 15.5,17.6 18.5,12.5 20.5,13.6 23,6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="6" r="1.9" fill="#fff"/></svg><span class="brand-txt"><span data-no-i18n>Like Polling</span><small class="tagline">Human + AI analytics for what the world watches</small></span></a>
       <div class="live">Live data, 24/7</div>
       <div class="lp-ext-wrap"><a class="lp-ext" href="https://chromewebstore.google.com/detail/creators-+/ibajjhdapncbacoinjjcagimpcjpahbn" target="_blank" rel="noopener" aria-label="Add to Chrome"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 2v8m0 0L4.8 6.8M8 10l3.2-3.2M3 13h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Add to Chrome</span></a><button type="button" class="lp-ext-info" id="cp-link" aria-controls="cp-pop" aria-expanded="false">Free Extension</button></div>
     </header>
+    <section class="ns" id="newsstand" aria-labelledby="ns-title">
+      <div class="ns-ticker" id="ns-ticker" data-no-i18n hidden>
+        <div class="ns-bar">
+          <p class="ns-source" id="ns-source"></p>
+          <button type="button" class="ns-motion" id="ns-motion" aria-pressed="false"></button>
+        </div>
+        <div class="ns-window" tabindex="0"><div class="ns-run" id="ns-run"></div></div>
+      </div>
+      <h2 class="ns-title" id="ns-title">Futuristic Newsstand</h2>
+      <div class="ns-card">
+        <figure class="ns-proof" id="ns-proof" hidden></figure>
+        <div class="ns-offer">
+          <h3 data-no-i18n>Pocket Bot</h3>
+          <p>Clear decisions in your pocket.</p>
+          <p class="ns-price">€5 once · Offline · No subscription</p>
+        </div>
+        <div class="ns-buy">
+          <a class="ns-cta" id="ns-cta" href="/services" data-pb-buy="newsstand">Launching on Gumroad</a>
+          <p class="ns-cue">Buying on your phone? Gumroad emails the Windows PC installer (macOS/mobile coming) right away: one click on your computer. Brand owners get an automatic Gumroad VAT receipt.</p>
+        </div>
+      </div>
+    </section>
     </div>
     <section class="nw nw-front" id="news-front" aria-label="World News: top news headlines in each country"></section>
     <div class="tm-tabs" id="tm-tabs" role="tablist" aria-label="Charts"><button type="button" role="tab" aria-selected="false" data-tm="trending">Trending</button><button type="button" role="tab" aria-selected="true" data-tm="music">Music</button></div>
@@ -1452,5 +1480,7 @@ ENERGY</div>
   <script src="/assets/country-swipe.js" defer></script>
   <script src="/assets/ad-live.js" defer></script>
   <script src="/assets/interest.js" defer></script>
+  <script src="/assets/services.js" defer></script>
+  <script src="/assets/newsstand.js" defer></script>
 </body>
 </html>

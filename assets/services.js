@@ -12,7 +12,7 @@
   const link = document.createElement('a');
   link.className = 'btn';
   link.id = 'pb-cta';
-  link.href = POCKET_BOT_GUMROAD_URL;
+  link.href = `${POCKET_BOT_GUMROAD_URL}${POCKET_BOT_GUMROAD_URL.includes('?') ? '&' : '?'}utm_source=lp_services`;
   link.textContent = T('Buy Pocket Bot');
   cta.replaceWith(link);
   document.addEventListener('lp:lang', () => { link.textContent = T('Buy Pocket Bot'); });
