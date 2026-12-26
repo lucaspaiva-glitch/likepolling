@@ -89,9 +89,9 @@ function nativeBook(goal) {
     branded_content_brief: {objectives, priority, platform, ideal_and_idea: contentIdea || ideal, audience: contentAudience,
       change: contentChange, execution: contentExecution, timing_budget: contentTiming, decision_maker: contentDecider},
     innovation: {
-      concept_evidence: {observation: concept('observation') || ctx.pulse, first_why: concept('first why'), root_why: concept('root why') || get('root why'),
-        benefit: concept('benefit') || get('functional benefit'), proof: concept('rtb') || get('reasons to believe'),
-        end_line: concept('end line') || get('end line'), purchase_intent: number(concept('itp')), relevance: number(concept('relevance')),
+      concept_evidence: {observation: gates[0]?.observation ?? ctx.pulse, first_why: concept('first why'), root_why: gates[0]?.['root why'] ?? get('root why'),
+        benefit: gates[0]?.benefit ?? get('functional benefit'), proof: gates[0]?.rtb ?? get('reasons to believe'),
+        end_line: gates[0]?.['end line'] ?? get('end line'), purchase_intent: number(concept('itp')), relevance: number(concept('relevance')),
         expensiveness: number(concept('expensiveness')), differentiation: number(concept('differentiation')),
         incremental: bool(concept('incremental')), relevant: bool(concept('relevant')), different: bool(concept('different')),
         acceptors: concept('acceptors'), rejecters: concept('rejecters')},

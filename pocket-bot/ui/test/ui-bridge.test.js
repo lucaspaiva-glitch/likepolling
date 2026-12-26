@@ -112,6 +112,29 @@ test('Brand Book Markdown includes only saved audit answers in the selected term
   assert.equal(vm.runInContext('innovationMarkdown({innovation: {1: {findability: ""}}}, context)', sandbox), '');
 });
 
+test('blank form submissions clear saved answers without creating empty answers elsewhere', () => {
+  const draft = {briefInputs: {'today think': '“Old”'}, innovation: {0: {observation: 'Old'}}};
+  const sandbox = vm.createContext({
+    getBrandDraft: () => draft,
+    personalBook: () => false, renderDecisionGoal() {}, playCue() {},
+    FormData: class { constructor(form) { return form.entries; } },
+    form: {
+      workspace: {dataset: {goal: 'personal', decision: 'creative'}},
+      closest() { return this.workspace; },
+      elements: {namedItem: () => ({defaultValue: ''})},
+      entries: [['today think', ' '], ['desired feel', 'Better'], ['timing', '']]
+    }
+  });
+  vm.runInContext(appRange('function saveBriefAnswers(', 'function saveGateChoice(') +
+    appRange('function updateTaskFields(', 'const outputTactics ='), sandbox);
+  vm.runInContext('saveBriefAnswers(form)', sandbox);
+  assert.deepEqual(draft.briefInputs, {'today think': '', 'desired feel': '“Better”'});
+  vm.runInContext(`form.workspace.dataset = {goal: 'personal', decision: 'innovation', gate: '0'};
+    form.entries = [['observation', ' '], ['benefit', 'Clearer'], ['end line', '']];
+    saveGateAnswers(form)`, sandbox);
+  assert.deepEqual(draft.innovation[0], {observation: '', benefit: 'Clearer'});
+});
+
 test('Rust intake results become local sources without rereading samples', async () => {
   const { api, sandbox } = load({
     core: {

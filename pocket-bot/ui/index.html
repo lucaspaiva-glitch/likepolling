@@ -2587,7 +2587,8 @@ function readBrandContext(goal) {
     }
   }
   const values = key => Object.hasOwn(draft.briefInputs || {}, key) ? [draft.briefInputs[key]] : fields.get(key) || [];
-  const text = (key, fallback = '') => values(key).join(' · ') || fallback;
+  const text = (key, fallback = '') => Object.hasOwn(draft.briefInputs || {}, key)
+    ? draft.briefInputs[key] : values(key).join(' · ') || fallback;
   const evidence = (section, fallback) => {
     const index = { identity: 0, market: 1, voice: 2 }[section];
     const item = draft.items.find(item => sourcePillars(item).includes(index) && item.text.trim() && !readSourceFields(item.text).length);
@@ -2778,7 +2779,7 @@ const decisionGates = [
 ];
 
 function gateResult(index, inputs, context) {
-  const value = key => inputs[key] || '';
+  const value = (key, fallback = '') => inputs[key] ?? fallback;
   const yesNo = key => /^(?:yes|pass)$/i.test(value(key)) ? true : /^(?:no|fail)$/i.test(value(key)) ? false : undefined;
   const number = (key, min = 0, max = Infinity) => {
     const str = value(key).trim();
@@ -2789,13 +2790,13 @@ function gateResult(index, inputs, context) {
   const pair = (label, field) => [label, value(field) || noData];
   if (index === 0) {
     const concept = [
-      ['Insight', value('root why') || context.text('root why')],
-      ['Benefit', value('benefit') || context.text('functional benefit')],
-      ['RTB · proof', value('rtb') || context.text('reasons to believe')],
-      ['End Line', value('end line') || context.text('end line')]
+      ['Insight', value('root why', context.text('root why'))],
+      ['Benefit', value('benefit', context.text('functional benefit'))],
+      ['RTB · proof', value('rtb', context.text('reasons to believe'))],
+      ['End Line', value('end line', context.text('end line'))]
     ];
-    const observation = value('observation') || context.text('observation', context.pulse);
-    const why = value('first why') || context.text('first why');
+    const observation = value('observation', context.text('observation', context.pulse));
+    const why = value('first why', context.text('first why'));
     const indexValue = number('itp');
     const scores = [['Relevance','relevance'], ['Expensiveness','expensiveness'], ['Differentiation','differentiation']];
     const tests = ['incremental', 'relevant', 'different'].map(yesNo);
@@ -3018,14 +3019,19 @@ function exportDecisionBrief(goal, mode) {
 
 function saveBriefAnswers(form) {
   const workspace = form.closest('[data-book]');
-  const entries = [...new FormData(form)].filter(([, value]) => value.trim());
+  const stored = getBrandDraft(workspace.dataset.goal).briefInputs || {};
+  const entries = [...new FormData(form)].map(([key, value]) => [key, value.trim()])
+    .filter(([key, value]) => value || Object.hasOwn(stored, key) || form.elements.namedItem(key)?.defaultValue.trim());
   const quotes = /^(?:today|desired) (?:think|feel|do)$/;
   updateTaskFields(workspace, entries.map(([key, value]) => [key,
-    quotes.test(key) && !/^["“]/.test(value.trim()) ? '“' + value.trim() + '”' : value.trim()]));
+    value && quotes.test(key) && !/^["“]/.test(value) ? '“' + value + '”' : value]));
 }
 
 function saveGateAnswers(form) {
-  updateTaskFields(form.closest('[data-book]'), [...new FormData(form)].filter(([, value]) => value.trim()));
+  const workspace = form.closest('[data-book]');
+  const stored = getBrandDraft(workspace.dataset.goal).innovation?.[workspace.dataset.gate] || {};
+  const entries = [...new FormData(form)].map(([key, value]) => [key, value.trim()]);
+  updateTaskFields(workspace, entries.filter(([key, value]) => value || Object.hasOwn(stored, key)));
 }
 
 function saveGateChoice(button, key, value) {
