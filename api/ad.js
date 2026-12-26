@@ -1,5 +1,6 @@
 'use strict';
 const { logGemini, isNoCredit } = require('../lib/gemini-usage');
+const { createRateLimiter } = require('../lib/public-api-rate-limit');
 // Automatic ad spot. Up to 6 paid wagons and 10 paid plane brands at a time, 7 days each, queued by activation time.
 //   GET  /api/ad                         live paid cards (up to 6 wagons, 10 planes), free spots, and when the next one frees up
 //   POST /api/ad {key, brand, kind, website, tagline?, instagram?, video?}   activate a paid Gumroad key
@@ -211,10 +212,12 @@ async function activate(env, fetchImpl, q, body, now) {
 }
 
 function createHandler(deps = {}) {
+  const rateLimited = createRateLimiter('ad');
   return async function handler(req, res) {
     const env = deps.env || process.env, fetchImpl = deps.fetch || fetch;
     const now = deps.now ? deps.now() : Date.now();
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (req.method === 'POST' && rateLimited(req, res, env)) return;
     try {
       if (!env.SUPABASE_URL || !env.SUPABASE_KEY) throw fail(503, 'Not configured');
       const q = db(env, fetchImpl);
