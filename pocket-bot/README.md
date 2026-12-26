@@ -8,6 +8,8 @@ From `pocket-bot/`, run `cargo test --all-features` for the core and headless co
 
 ## Rust core
 
+Only one desktop instance can own a local workspace at a time; this prevents stale snapshots from replacing another window's edits.
+
 `pocket-bot-core` does not depend on Tauri, a WebView or a Windows path convention. Use it from a host that owns permissions, app-data paths and desktop or mobile UI. Ordinarily the app enables `desktop-keyring,desktop-trash` on supported desktop builds. Mobile hosts supply their own native `KeyStore`, `TrashAdapter` and `FilePickerAdapter` (including any picker grant lifetime) or keep unavailable actions disabled. Never use the `test-adapters` feature in a release.
 
 - Pass the Brand Book its key from the platform's credential store. Keep the encrypted database and move journal under app-private storage; use a journal outside the folder being organized. A shipped Like Polling brain is a separate, read-only bundle. Optional ABI relations are queried only when present.

@@ -41,6 +41,7 @@ pub struct Bridge {
     folders: Mutex<HashSet<PathBuf>>,
     plans: Mutex<BTreeMap<PathBuf, OrganizePlan>>,
     selected_brain: Mutex<Option<PathBuf>>,
+    _workspace_lock: fs::File,
 }
 
 #[derive(Serialize)]
@@ -60,6 +61,16 @@ impl Bridge {
     ) -> Result<Self> {
         fs::create_dir_all(&data).map_err(unavailable)?;
         let data = data.canonicalize().map_err(unavailable)?;
+        let workspace_lock = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(data.join("workspace.lock"))
+            .map_err(unavailable)?;
+        workspace_lock
+            .try_lock()
+            .map_err(|_| "The Pocket Bot workspace is already open.")?;
         Ok(Self {
             data,
             resource_brain,
@@ -71,6 +82,7 @@ impl Bridge {
             folders: Mutex::new(HashSet::new()),
             plans: Mutex::new(BTreeMap::new()),
             selected_brain: Mutex::new(None),
+            _workspace_lock: workspace_lock,
         })
     }
 
@@ -455,6 +467,27 @@ mod tests {
             Box::new(DirectoryTrash(trash)),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn workspace_has_one_owner_until_the_bridge_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = bridge_for(dir.path());
+        let open = || {
+            Bridge::new(
+                dir.path().join("app"),
+                None,
+                None,
+                Box::new(MemoryKeyStore::default()),
+                Box::new(DirectoryTrash(dir.path().join("trash"))),
+            )
+        };
+        assert_eq!(
+            open().err().as_deref(),
+            Some("The Pocket Bot workspace is already open.")
+        );
+        drop(first);
+        assert!(open().is_ok());
     }
 
     #[test]
