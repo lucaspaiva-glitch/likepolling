@@ -12,6 +12,7 @@ function main() {
       edition: { type: 'string' },
       prepare: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
+      'no-sign': { type: 'boolean' },
     },
   });
   const edition = values.edition ?? process.env.POCKET_BOT_EDITION ?? 'lucas';
@@ -28,6 +29,7 @@ function main() {
   const args = ['tauri', 'build', '--config', config];
   const brain = join(root, 'src-tauri', 'resources', 'pocket-brain.sqlite');
   if (existsSync(brain)) args.push('--config', join(root, 'src-tauri', 'tauri.brain.conf.json'));
+  if (values['no-sign']) args.push('--no-sign');
   if (values['dry-run']) {
     console.log(`POCKET_BOT_EDITION=${edition} cargo ${args.map(arg => JSON.stringify(arg)).join(' ')}`);
     console.log(`Frontend: ${frontend}`);
