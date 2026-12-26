@@ -4,7 +4,7 @@ use std::{
 };
 
 use cpal::{
-    Device, FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig,
+    Device, FromSample, I24, Sample, SampleFormat, SizedSample, Stream, StreamConfig, U24,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -75,6 +75,8 @@ fn open(sink: Arc<Mutex<Vec<i16>>>) -> Result<(Stream, u32), String> {
         SampleFormat::I16 => build::<i16>(&device, config, sink),
         SampleFormat::U16 => build::<u16>(&device, config, sink),
         SampleFormat::I32 => build::<i32>(&device, config, sink),
+        SampleFormat::I24 => build::<I24>(&device, config, sink),
+        SampleFormat::U24 => build::<U24>(&device, config, sink),
         other => Err(format!("unsupported sample format {other}")),
     }?;
     stream.play().map_err(|e| e.to_string())?;
@@ -158,5 +160,15 @@ mod tests {
         assert_eq!(out, [200, -200, i16::MAX]);
         append_mono(&mut out, &[5_i16], 1, 3);
         assert_eq!(out.len(), 3);
+    }
+
+    #[test]
+    fn twenty_four_bit_samples_become_16_bit() {
+        let mut out = vec![];
+        let signed = [0, 1 << 22, -(1 << 23)].map(|s| I24::new(s).unwrap());
+        append_mono(&mut out, &signed, 1, 10);
+        let unsigned = [1 << 23, 3 << 22, 0].map(|s| U24::new(s).unwrap());
+        append_mono(&mut out, &unsigned, 1, 10);
+        assert_eq!(out, [0, 16384, i16::MIN, 0, 16384, i16::MIN]);
     }
 }
