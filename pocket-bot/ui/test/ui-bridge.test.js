@@ -478,6 +478,15 @@ test('memory questions do not become copy review or brief draft input', async ()
   input.value = 'New brief text';
   vm.runInContext('sendInput()', sandbox);
   assert.equal(drafts.creative, 'New brief text');
+  const quotedDraft = 'This campaign asks: “What do you remember about me?”';
+  input.value = quotedDraft;
+  await vm.runInContext('sendInput()', sandbox);
+  assert.equal(drafts.creative, quotedDraft);
+  workspace.dataset = {goal: 'personal', task: 'copy'};
+  input.value = quotedDraft;
+  await vm.runInContext('sendInput()', sandbox);
+  assert.equal(drafts.copy, quotedDraft);
+  assert.equal(answers.length, 2);
 });
 
 test('saved recall replies only contain live counts and categories, not memory text', async () => {

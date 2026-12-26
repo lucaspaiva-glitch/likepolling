@@ -61,7 +61,7 @@ function partnerOrbLabel(label) {
 }
 
 function isPartnerRecallQuestion(question) {
-  return /\bwhat (?:do you remember|have you saved) about me\b/i.test(question);
+  return /^what (?:do you remember|have you saved) about me[?.!]*$/i.test(String(question || '').trim());
 }
 
 async function partnerRecallReply() {
