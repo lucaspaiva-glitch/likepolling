@@ -215,19 +215,17 @@ pub async fn voice_start(bridge: State<'_, Bridge>, voice: State<'_, VoiceServic
 }
 
 #[tauri::command]
-pub async fn voice_cancel(
-    bridge: State<'_, Bridge>,
-    voice: State<'_, VoiceService>,
-    session: u64,
-) -> Result<()> {
-    bridge.require_license()?;
+pub async fn voice_cancel(voice: State<'_, VoiceService>, session: u64) -> Result<()> {
     voice.cancel(session);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn voice_stop(app: AppHandle, session: u64, locale: String) -> Result<String> {
-    app.state::<Bridge>().require_license()?;
+    if let Err(err) = app.state::<Bridge>().require_license() {
+        app.state::<VoiceService>().cancel(session);
+        return Err(err);
+    }
     tauri::async_runtime::spawn_blocking(move || app.state::<VoiceService>().stop(session, &locale))
         .await
         .map_err(|_| "transcribe")?
