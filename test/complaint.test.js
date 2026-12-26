@@ -164,7 +164,10 @@ test('dispatches after insert without waiting, with an optional secret and no co
     assert.equal(webhook.method, 'POST');
     assert.equal(webhook.redirect, 'error');
     assert.equal(webhook.headers['X-Webhook-Secret'], secret);
-    assert.deepEqual(webhook.body, { event: 'complaint.created', id: insert.body.id, category: valid.category });
+    const { triage, ...event } = webhook.body;
+    assert.deepEqual(event, { event: 'complaint.created', id: insert.body.id, category: valid.category });
+    assert.equal(triage.route, 'auto_reply');
+    assert.equal(JSON.stringify(webhook.body).includes(valid.message.trim()), false);
     resolve({ ok: true });
     await deferred[0];
   }

@@ -3,6 +3,7 @@
 const { createHmac, randomUUID } = require('node:crypto');
 const { isIP } = require('node:net');
 const { waitUntil } = require('@vercel/functions');
+const { triageComplaint } = require('../lib/complaint-triage');
 
 const CATEGORIES = new Set(['Website bug', 'Pocket Bot', 'Billing', 'Other']);
 const EMAIL = /^[^\s@]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
@@ -61,7 +62,7 @@ function clientIp(req, env) {
   return isIP(ip) === 4 ? ip : 'unknown';
 }
 
-async function notify(fetchImpl, env, { id, category }) {
+async function notify(fetchImpl, env, id, data) {
   const url = env.ARNOLD_COMPLAINT_WEBHOOK_URL?.trim();
   if (!url) return;
   const headers = { 'Content-Type': 'application/json' };
@@ -69,7 +70,7 @@ async function notify(fetchImpl, env, { id, category }) {
   if (secret) headers['X-Webhook-Secret'] = secret;
   const response = await fetchImpl(url, {
     method: 'POST', headers, redirect: 'error', signal: AbortSignal.timeout(5000),
-    body: JSON.stringify({ event: 'complaint.created', id, category }),
+    body: JSON.stringify({ event: 'complaint.created', id, category: data.category, triage: triageComplaint(data) }),
   });
   if (!response.ok) throw new Error('Webhook failed');
 }
@@ -113,7 +114,7 @@ function createHandler({ env = process.env, fetchImpl = fetch, defer = waitUntil
     }
 
     if (env.ARNOLD_COMPLAINT_WEBHOOK_URL?.trim()) {
-      const notification = notify(fetchImpl, env, { id, category: data.category }).catch(() => {
+      const notification = notify(fetchImpl, env, id, data).catch(() => {
         console.error('[complaint] Arnold webhook failed');
       });
       defer(notification);
