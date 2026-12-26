@@ -1961,7 +1961,9 @@ function toggleEnterprise(goal) {
 }
 
 let nativeSave = Promise.resolve();
+let nativeWorkspaceLoaded = false;
 function persistPersonal() {
+  if (pocketBridge.available && !nativeWorkspaceLoaded) return;
   try {
     const books = Object.fromEntries(Object.entries(brandDrafts).filter(([goal, draft]) =>
       personalBook(goal) && (draft.built || draft.items.length || draft.thread?.length)));

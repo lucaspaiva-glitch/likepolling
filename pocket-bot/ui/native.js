@@ -20,7 +20,10 @@ function startPocketBot() {
     });
   });
   chat.inert = true;
-  pocketBridge.brand_book_load().then(state => resetSim(true, state)).catch(() => {
+  pocketBridge.brand_book_load().then(state => {
+    resetSim(true, state);
+    nativeWorkspaceLoaded = true;
+  }).catch(() => {
     resetSim(true);
     document.getElementById('storageStatus').textContent = 'Could not open the encrypted Brand Book.';
   }).finally(() => { chat.inert = false; });
