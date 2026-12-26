@@ -145,7 +145,11 @@ impl BrainReader {
             String::new()
         } else {
             let comparison = if schema == "main" { ">" } else { ">=" };
-            format!("AND NOT EXISTS (SELECT 1 FROM {other}.documents f WHERE f.doc_key = d.doc_key
+            format!("AND NOT EXISTS (SELECT 1 FROM {other}.documents f
+                WHERE (f.doc_key = d.doc_key OR (
+                    f.source_table = d.source_table AND f.country_code IS d.country_code
+                    AND json_extract(f.metadata_json, '$.video_id') = json_extract(d.metadata_json, '$.video_id')
+                ))
                 AND f.id IN (SELECT rowid FROM {other}.documents_fts WHERE documents_fts MATCH ?1)
                 AND julianday(COALESCE(json_extract(f.metadata_json, '$.fetched_at'), f.ref_date)) {comparison}
                     COALESCE(julianday(COALESCE(json_extract(d.metadata_json, '$.fetched_at'), d.ref_date)), 0))")

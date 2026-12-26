@@ -501,6 +501,65 @@ mod tests {
     }
 
     #[test]
+    fn promoted_video_appears_only_at_its_new_rank_in_the_same_chart_and_country() {
+        let dir = tempfile::tempdir().unwrap();
+        let bundle = dir.path().join("bundle.sqlite");
+        let cache = dir.path().join("cache.sqlite");
+        let mut old = payload("Moonlit Sessions", "2026-12-22T00:00:00Z");
+        old.items[0].rank = 18;
+        apply(
+            &bundle,
+            vec![
+                (Feed::Trending, old),
+                (
+                    Feed::Music,
+                    payload("Moonlit Sessions", "2026-12-22T00:00:00Z"),
+                ),
+            ],
+        )
+        .unwrap();
+        refresh_db(&bundle).unwrap().execute(
+            "INSERT INTO documents(doc_key, domain, source_table, country_code, ref_date, title, body, url, metadata_json)
+             SELECT 'youtube_trending:[\"GB\",18]', domain, source_table, 'GB', ref_date, title, body, url, metadata_json
+             FROM documents WHERE source_table = 'youtube_trending'",
+            [],
+        ).unwrap();
+        apply(
+            &cache,
+            vec![(
+                Feed::Trending,
+                payload("Moonlit Sessions", "2026-12-22T03:00:00Z"),
+            )],
+        )
+        .unwrap();
+        let reader = BrainReader::open(&bundle).unwrap();
+        let docs = reader
+            .search_with_refresh(
+                &bundle,
+                &cache,
+                "Moonlit Sessions",
+                Some("rankings"),
+                None,
+                10,
+            )
+            .unwrap();
+        assert_eq!(docs.len(), 3);
+        assert_eq!(docs[0].source_table, "youtube_trending");
+        assert_eq!(docs[0].country_code.as_deref(), Some("US"));
+        let meta: serde_json::Value =
+            serde_json::from_str(docs[0].metadata_json.as_deref().unwrap()).unwrap();
+        assert_eq!(meta["rank"], 1);
+        assert!(
+            docs.iter()
+                .any(|doc| doc.source_table == "youtube_music_chart")
+        );
+        assert!(
+            docs.iter()
+                .any(|doc| doc.country_code.as_deref() == Some("GB"))
+        );
+    }
+
+    #[test]
     fn refresh_overlay_keeps_snapshots_read_only_and_works_offline() {
         let dir = tempfile::tempdir().unwrap();
         let bundle = dir.path().join("bundle.sqlite");
