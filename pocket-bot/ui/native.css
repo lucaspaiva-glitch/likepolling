@@ -404,7 +404,17 @@ html[data-edition] .chat-head :focus-visible {
   outline: 2px solid var(--bench-light);
   outline-offset: 2px;
 }
-html[data-edition] .chat-composer :is(.voice-status, #voiceReview) { color: #fff8ed; }
+html[data-edition] .chat-card > :is(.partner-memory, #pdfProgress, .update-banner) {
+  background: var(--bench-paper);
+  color: #191b1e;
+}
+html[data-edition] .chat-composer .voice-status { color: #fff8ed; }
+html[data-edition] .chat-composer #voiceReview {
+  background: var(--bench-paper);
+  color: #191b1e;
+  border-radius: 10px;
+  padding: 8px;
+}
 .pocket-bot-stack:has(.room-figure:is(.thinking, .absorbing, [data-thinking], [data-listening])) .live-pill::before {
   animation: benchActivity 1s ease-in-out infinite alternate;
 }
