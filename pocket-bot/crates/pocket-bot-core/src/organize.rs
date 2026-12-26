@@ -129,7 +129,7 @@ pub fn preview(root: &Path) -> Result<OrganizePlan, OrganizeError> {
             continue;
         }
         let to = dir.join(from.file_name().ok_or(OrganizeError::UnsafePath)?);
-        if !absent(&to)? || !reserved.insert(to.clone()) {
+        if !absent(&to)? || !reserved.insert(to.to_string_lossy().to_lowercase()) {
             conflicts.push(from);
             continue;
         }
@@ -476,6 +476,20 @@ mod tests {
         assert!(move_to_trash(dir.path(), &first, &trash).is_err());
         assert!(trash.paths().unwrap().is_empty());
         assert_eq!(fs::read_to_string(first).unwrap(), "{bad");
+    }
+
+    #[test]
+    fn preview_does_not_reserve_case_only_destination_variants() {
+        let dir = tempfile::tempdir().unwrap();
+        for (folder, name) in [("a", "Notes.txt"), ("b", "notes.txt")] {
+            let folder = dir.path().join(folder);
+            fs::create_dir(&folder).unwrap();
+            fs::write(folder.join(name), name).unwrap();
+        }
+        let plan = preview(dir.path()).unwrap();
+        assert_eq!(plan.moves.len(), 1);
+        assert_eq!(plan.conflicts.len(), 1);
+        assert!(plan.conflicts[0].ends_with("b/notes.txt"));
     }
 
     #[test]
