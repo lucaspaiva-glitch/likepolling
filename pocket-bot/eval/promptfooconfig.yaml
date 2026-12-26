@@ -1,0 +1,24 @@
+description: Offline Partner Card consistency and privacy rubric
+prompts:
+  - "{{partner}}"
+providers:
+  - id: "exec:cargo run --offline --quiet -p pocket-bot-core --example partner_card --"
+defaultTest:
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        const card = JSON.parse(output);
+        const { partner, accent, voice, advice, challenge } = context.vars;
+        return card.id === partner && card.spec === "partner_card_v3" &&
+          card.accent_color === accent && card.voice_profile.voice_id === voice &&
+          card.example_dialogues[0].partner.includes(advice) &&
+          card.pushback_rules.some(rule => rule.includes(challenge)) &&
+          card.tone_rules.length > 0 && card.emotion_rules.length > 0 &&
+          !/@|\b(?:IBAN|SSN|NIF|Merrill)\b/i.test(output);
+tests:
+  - vars: { partner: lucas, accent: "#b91c1c", voice: am_adam, advice: "one thing a buyer needs", challenge: "unnecessary steps" }
+  - vars: { partner: walt, accent: "#e85325", voice: bm_george, advice: "one owner", challenge: "conflicts" }
+  - vars: { partner: arnold, accent: "#4f6ef7", voice: am_michael, advice: "what you can verify", challenge: "missing evidence" }
+  - vars: { partner: alan, accent: "#1f7a68", voice: bm_daniel, advice: "change on a copy", challenge: "Preserve the source" }
+  - vars: { partner: carlos, accent: "#8b5cf6", voice: am_fenrir, advice: "promise you can actually prove", challenge: "measurable result" }

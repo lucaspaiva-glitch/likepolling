@@ -13,6 +13,9 @@ const appRange = (start, end) => appScript.slice(appScript.indexOf(start), appSc
 const commands = [
   'license_status', 'license_activate',
   'brand_book_save', 'brand_book_load', 'brand_book_export_md',
+  'personas_list', 'persona_get', 'persona_set',
+  'partner_memory_list', 'partner_memory_upsert', 'partner_memory_delete',
+  'tts_status', 'tts_set_enabled', 'tts_speak', 'tts_stop',
   'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
   'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1', 'voice_status',
   'voice_prepare', 'voice_cancel_download', 'voice_start', 'voice_stop', 'voice_cancel',
@@ -64,6 +67,63 @@ test('missing or partial Tauri uses browser fallback with no exceptions', async 
 test('native errors do not fall back to browser storage or simulations', async () => {
   const { api } = load({ core: { invoke: async () => { throw new Error('IPC unavailable'); } } });
   await assert.rejects(api.brand_book_save({}, assert.fail), /IPC unavailable/);
+});
+
+test('browser partners share local memory without claiming offline playback', async () => {
+  const {api, sandbox} = load();
+  vm.runInContext(read('partners.js'), sandbox);
+  const saved = new Map();
+  const storage = {getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value)};
+  const client = sandbox.partnerClient(api, () => storage);
+  const cards = await client.cards();
+  assert.equal(JSON.stringify(cards.map(card => [card.id, card.accent_color])),
+    JSON.stringify([['lucas', '#b91c1c'], ['walt', '#e85325'], ['arnold', '#4f6ef7'], ['alan', '#1f7a68'], ['carlos', '#8b5cf6']]));
+  assert.equal(await client.get(), 'lucas');
+  assert.equal((await client.list()).length, 0);
+  const entry = {id: 'one', category: 'taste', content: '  Plain language  ', confidence: 1.5, updated_at: 1};
+  const item = await client.save(entry);
+  assert.equal(item.content, 'Plain language');
+  assert.equal(item.confidence, 1);
+  for (const card of cards) assert.equal(await client.select(card.id), card.id);
+  assert.equal(await client.get(), 'carlos');
+  assert.equal((await client.list())[0].content, item.content);
+  await client.save({...item, category: 'rule', updated_at: 2});
+  assert.equal((await client.list())[0].category, 'rule');
+  await assert.rejects(client.select('unknown'), /Unknown partner/);
+  await assert.rejects(client.save({...entry, content: ' '}), /Invalid memory/);
+  assert.equal(await client.remove(item.id), true);
+  assert.equal(await client.remove(item.id), false);
+  assert.equal((await client.list()).length, 0);
+  assert.equal((await client.status()).enabled, false);
+  await assert.rejects(client.enable(true), /needs the native app/);
+});
+
+test('spoken reply IPC can be stopped before playback completes', async () => {
+  const commands = [];
+  let finish;
+  const {api, sandbox} = load({core: {invoke(command, args) {
+    commands.push({command, args});
+    return command === 'tts_speak' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve({enabled: true});
+  }}});
+  const stop = {hidden: true};
+  sandbox.document.getElementById = () => stop;
+  sandbox.api = api;
+  vm.runInContext(read('partners.js'), sandbox);
+  const playback = vm.runInContext(`partners = partnerClient(api, () => { throw new Error('No browser storage'); });
+    partners.enable(true).then(status => {
+      spokenEnabled = status.enabled;
+      return speakPartnerReply('A reply');
+    });`, sandbox);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(stop.hidden, false);
+  vm.runInContext('stopPartnerSpeech()', sandbox);
+  assert.equal(stop.hidden, true);
+  finish();
+  await playback;
+  assert.equal(commands.map(item => item.command).join(', '), 'tts_set_enabled, tts_speak, tts_stop');
+  assert.equal(commands[1].args.text, 'A reply');
+  assert.match(appRange('function startVoice(', 'function endVoice('), /stopPartnerSpeech\?\.\(\)/);
+  assert.match(appScript, /event\.key === 'Escape'\) globalThis\.stopPartnerSpeech\?\.\(\)/);
 });
 
 function loadLicense(bridge) {

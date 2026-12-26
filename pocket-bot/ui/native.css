@@ -58,3 +58,51 @@
 #licenseError:empty { display: none; }
 .pocket-native .voice-controls { flex-wrap: wrap; justify-content: flex-end; }
 .pocket-native .voice-status { flex: 1 0 100%; }
+
+.partner-controls { flex: 1 0 100%; display: grid; gap: 6px; }
+.partner-picker, .partner-actions { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+.partner-picker { gap: 3px; }
+.chat-card .partner-picker .icon-btn { display: inline-flex; gap: 3px; align-items: center; padding-inline: 5px; }
+.partner-picker .icon-btn::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--partner-accent);
+}
+.partner-picker .icon-btn[aria-pressed=true] { border-color: var(--partner-accent); }
+#auraStatus .aura-dot, #orbWrap .orb-core { background: var(--partner-accent, var(--ink)); }
+#orbWrap .orb-shell { outline: 1px solid var(--partner-accent, var(--line)); }
+#partnerNotice { margin: 0; font-size: 12px; }
+#partnerNotice:empty { display: none; }
+.partner-memory {
+  flex: 0 0 auto;
+  max-height: min(320px, 39dvh);
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--reading-glass);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.partner-memory h2 { margin: 0 0 3px; font-size: 14px; }
+.partner-memory p { margin: 0; overflow-wrap: anywhere; }
+.partner-memory ul { margin: 6px 0; padding: 0; list-style: none; }
+.partner-memory li + li { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.partner-memory li .partner-actions { margin-top: 3px; }
+.memory-badge { padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; }
+.partner-memory form { display: grid; gap: 5px; }
+.partner-memory label { display: grid; gap: 3px; }
+.partner-memory label:first-child { display: flex; gap: 6px; align-items: center; }
+.partner-memory :is(select, textarea) {
+  min-width: 0;
+  padding: 4px 7px;
+  background: var(--glass-surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: inherit;
+}
+.partner-memory textarea { resize: vertical; }
