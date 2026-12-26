@@ -488,9 +488,18 @@ mod tests {
         let mut store = crate::brand_book::BrandStore::open(&private, &key).unwrap();
         store
             .save_workspace(
-                &json!({"partner_memory":"private brand strategy"}),
+                &json!({"books":{"private":"private brand strategy"}}),
                 &Default::default(),
             )
+            .unwrap();
+        let memory = store
+            .partner_memory_upsert(crate::brand_book::PartnerMemoryEntry {
+                id: "first".into(),
+                category: crate::brand_book::MemoryCategory::Taste,
+                content: "private channel preferences".into(),
+                confidence: 0.5,
+                updated_at: 10,
+            })
             .unwrap();
         let before = std::fs::read(&private).unwrap();
         let feed = || {
@@ -516,11 +525,18 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        assert!(
+            reader
+                .search(&memory.content, None, None, 10)
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(std::fs::read(&private).unwrap(), before);
         assert_eq!(
-            store.load_workspace().unwrap().unwrap()["partner_memory"],
+            store.load_workspace().unwrap().unwrap()["books"]["private"],
             "private brand strategy"
         );
+        assert_eq!(store.partner_memory_list().unwrap(), vec![memory]);
         assert!(open_cache(&private).is_err());
     }
 }
