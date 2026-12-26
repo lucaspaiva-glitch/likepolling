@@ -4,7 +4,15 @@
 
 The v23 browser simulation still runs from `ui/index.html`. The Tauri shell uses the system key store and encrypted app-local SQLite, opens files or folders only after native selection or a drop, and saves one-tap Markdown exports in Downloads without replacing existing files. Install an offline Like Polling export through **Choose bundle**, or place it at `pocket-brain.sqlite` in the app's local data directory. Live trends are separate and opt-in. The mobile host will need native storage and file adapters before shipping.
 
-From `pocket-bot/`, run `cargo test --all-features` for the core and headless command layer. Check the desktop crate separately with `cargo check --manifest-path src-tauri/Cargo.toml`; on Linux it requires pkg-config, GTK 3 and WebKitGTK 4.1 development packages. Voice remains unavailable until Milestone 2.
+From `pocket-bot/`, run `cargo test --all-features` for the core and headless command layer. Check the desktop crate separately with `cargo check --manifest-path src-tauri/Cargo.toml`; on Linux it requires pkg-config, GTK 3 and WebKitGTK 4.1 development packages. The voice crate builds whisper.cpp from source, so every host also needs CMake, a C++ compiler and libclang (on Windows: Visual Studio Build Tools, CMake and LLVM with `LIBCLANG_PATH` set); Linux also needs the ALSA development package.
+
+## Voice
+
+Hold **Mic** or `Ctrl+Space` to talk, double-tap to lock hands-free, and press `Esc` to cancel. Text lands in the chat input for editing; Pocket Bot does not speak replies. Audio is transcribed on the device and never stored.
+
+The first Mic tap downloads a pinned [whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) model into app-local data: `ggml-small` (488 MB), or `ggml-base` (148 MB) when the computer reports less than 6 GiB of memory. The download resumes after interruption and the file is used only after its SHA-256 matches. Silero VAD v5.1.2 (MIT) ships inside the app. Recording uses the default input device at its own format; on Windows this is WASAPI shared mode, never exclusive.
+
+`pocket-bot-voice` implements the `VoiceEngine` trait from `pocket-bot-core`, so another engine such as sherpa-onnx can replace whisper.cpp. `.cargo/config.toml` turns off `GGML_NATIVE` so builds do not depend on the build machine's CPU. On x86, voice needs AVX2, FMA, F16C and BMI2 (most processors since 2013); on others Pocket Bot says so instead of running whisper.cpp. To also transcribe the test fixture with a real model, set `POCKET_BOT_WHISPER_MODEL=/path/to/ggml-base.bin` when running the tests.
 
 Set `POCKET_BOT_GUMROAD_PRODUCT_ID` at build time to enable activation in the native app. Activation verifies a Gumroad key once, on demand, and rejects counts above two; failed attempts are not retried automatically. Gumroad counts verification requests, so a lost response or reinstall may use another activation. The native app saves only an unlock receipt in the encrypted Brand Book and reads it offline on later launches. Mobile activation remains unavailable until the host provides a secure key store. The browser simulation does not activate real keys.
 
@@ -20,4 +28,4 @@ Only one desktop instance can own a local workspace at a time; this prevents sta
 - Optional `network` uses Rust TLS 1.3 with the AWS-LC hybrid group only, requests only the Like Polling `/api/v1/` origin, and disables redirects. If the server cannot negotiate the hybrid group, use the offline brain instead. Do not pass imported private files or Brand Book content into API query parameters.
 - The reviewed dependency choices require permissive licenses beyond MIT/Apache: X-Wing pulls in BSD-3-Clause X25519 code, and AWS-LC includes ISC/BSD terms. See [dependency vetting](CRATES_VETTING.md); do not ship under a strict MIT/Apache-only policy without resolving those exceptions.
 
-Run `cargo test -p pocket-bot-core` for the offline core alone. No model, voice engine or network access is needed to run the tests after obtaining the dependencies.
+Run `cargo test -p pocket-bot-core` for the offline core alone. No downloaded model, microphone or network access is needed to run the tests after obtaining the dependencies.

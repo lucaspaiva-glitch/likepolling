@@ -1,0 +1,4 @@
+# whisper.cpp must not tune itself to the build machine's CPU, or installers crash on older ones.
+# x86 builds still need AVX2; voice is refused at run time on processors without it.
+[env]
+GGML_NATIVE = "OFF"
