@@ -213,6 +213,36 @@ test('all four v23 cues are complete 48 kHz stereo 16-bit PCM WAVs', () => {
   }
 });
 
+test('native cue volume and mute round trip with an empty workspace', async () => {
+  const controls = new Map();
+  const getElementById = id => {
+    if (!controls.has(id)) controls.set(id, {classList: {toggle() {}}, setAttribute() {}});
+    return controls.get(id);
+  };
+  let saved;
+  const sandbox = vm.createContext({
+    document: {getElementById, querySelectorAll: () => []},
+    pocketBridge: {available: true, brand_book_save: async ({workspace}) => { saved = workspace; }},
+    brandDrafts: {}, activeBook: 'personal', personalBook: () => true,
+    playingCues: new Set(), playCue: assert.fail
+  });
+  vm.runInContext('let cueGain = {gain: {value: 1}}, cueVolume = 100, muted = false, audioGeneration = 0, lastAbsorb = 0;' +
+    appRange('function stopCues(', '// --- rrweb') +
+    appRange('let nativeSave =', 'function getBrandDraft('), sandbox);
+  await vm.runInContext('setCueVolume(37); toggleMute(); nativeSave;', sandbox);
+  assert.equal(saved.sound.volume, 37);
+  assert.equal(saved.sound.muted, true);
+  assert.deepEqual(Object.keys(saved.books), []);
+  sandbox.saved = saved;
+  vm.runInContext('restorePersonal(null); restorePersonal(saved);', sandbox);
+  assert.equal(getElementById('chatMuteBtn').textContent, 'Sound off');
+  assert.equal(getElementById('cueVolume').value, 37);
+  assert.equal(vm.runInContext('cueGain.gain.value', sandbox), 0.37);
+  vm.runInContext('restorePersonal({sound: {muted: "true", volume: "invalid"}});', sandbox);
+  assert.equal(getElementById('chatMuteBtn').textContent, 'Sound on');
+  assert.equal(getElementById('cueVolume').value, 100);
+});
+
 test('locked v23 strings, 13 locales, and offline exclusions are preserved', () => {
   assert(html.includes('100% local · your files stay on this device'));
   assert(html.includes('€5 once · Offline · No subscription'));

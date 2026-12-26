@@ -12,6 +12,10 @@ pub enum AbiData {
     StageGateScorecards,
     CategoryTracker,
     OpportunityMapping,
+    CategoryTrackerBrands,
+    CategoryTrackerEntities,
+    OpportunityYoutubeCategories,
+    OpportunityCountries,
 }
 
 impl AbiData {
@@ -29,6 +33,10 @@ impl AbiData {
                 "opportunity_mapping",
                 "v_abi_opportunity_mapping",
             ],
+            Self::CategoryTrackerBrands => &["v_category_tracker_brands"],
+            Self::CategoryTrackerEntities => &["v_category_tracker_entities"],
+            Self::OpportunityYoutubeCategories => &["v_opportunity_youtube_categories"],
+            Self::OpportunityCountries => &["v_opportunity_countries"],
         }
     }
 }
@@ -215,6 +223,10 @@ mod tests {
                 AbiData::StageGateScorecards,
                 AbiData::CategoryTracker,
                 AbiData::OpportunityMapping,
+                AbiData::CategoryTrackerBrands,
+                AbiData::CategoryTrackerEntities,
+                AbiData::OpportunityYoutubeCategories,
+                AbiData::OpportunityCountries,
             ] {
                 assert!(reader.abi_rows(dataset, 10).unwrap().is_none());
             }
@@ -264,5 +276,41 @@ mod tests {
         );
         writer.execute_batch("DROP VIEW abi_category_tracker; CREATE VIEW abi_category_tracker AS SELECT missing FROM nowhere;").unwrap();
         assert!(reader.abi_rows(AbiData::CategoryTracker, 1).is_err());
+    }
+
+    #[test]
+    fn reads_each_exported_abi_view_independently() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("brain.sqlite");
+        let writer = Connection::open(&path).unwrap();
+        writer.execute_batch(
+            "CREATE TABLE snap_brand_coverage_monthly(ref_date, row_json);
+             INSERT INTO snap_brand_coverage_monthly VALUES ('2026-12-01', '{\"brand\":\"Studio Azul\"}');
+             CREATE VIEW v_category_tracker_brands AS
+               SELECT json_extract(row_json, '$.brand') AS brand FROM snap_brand_coverage_monthly;
+             CREATE VIEW v_category_tracker_entities AS SELECT 'Studio Azul' AS name;
+             CREATE VIEW v_opportunity_youtube_categories AS SELECT '10' AS category_id;
+             CREATE VIEW v_opportunity_countries AS SELECT 'BR' AS country_code WHERE 0;"
+        ).unwrap();
+        let reader = BrainReader::open(&path).unwrap();
+        for (dataset, column, expected) in [
+            (AbiData::CategoryTrackerBrands, "brand", "Studio Azul"),
+            (AbiData::CategoryTrackerEntities, "name", "Studio Azul"),
+            (AbiData::OpportunityYoutubeCategories, "category_id", "10"),
+        ] {
+            assert_eq!(
+                reader.abi_rows(dataset, 1).unwrap().unwrap()[0][column],
+                expected
+            );
+        }
+        assert!(
+            reader
+                .abi_rows(AbiData::OpportunityCountries, 1)
+                .unwrap()
+                .unwrap()
+                .is_empty()
+        );
+        writer.execute_batch("DROP VIEW v_opportunity_countries; CREATE VIEW v_opportunity_countries AS SELECT missing FROM nowhere;").unwrap();
+        assert!(reader.abi_rows(AbiData::OpportunityCountries, 1).is_err());
     }
 }

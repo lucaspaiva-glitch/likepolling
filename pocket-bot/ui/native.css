@@ -1,4 +1,6 @@
 .native-window { display: none; }
+.native-volume { display: none; }
+.pocket-native .native-volume { display: inline-block; width: 56px; accent-color: var(--ink); }
 .pocket-native, .pocket-native body, .pocket-native .sim-bar,
 .pocket-native :is(.stage, #deviceFrame, .desktop-area) { background: transparent; }
 .pocket-native :is(.sim-brand, .tester-menu, .desktop-area::before) { display: none; }
