@@ -157,12 +157,17 @@ async function searchNativeBrain(form) {
   } catch { results.textContent = 'Could not search this offline bundle.'; }
 }
 
+function trendsCountry(locale) {
+  return ({'en-GB': 'GB', pt: 'BR', 'pt-PT': 'PT', es: 'ES', fr: 'FR', de: 'DE',
+    ru: 'RU', uk: 'UA', zh: 'CN', hi: 'IN', ko: 'KR', ja: 'JP'})[locale] || 'US';
+}
+
 async function fetchNativePulse(button) {
   if (!window.confirm('Check public Like Polling trends online? No files or Brand Book content will be sent.')) return;
   const results = button.closest('aside').querySelector('[data-brain-results]');
   results.textContent = 'Checking Like Polling…';
   try {
-    const data = await pocketBridge.net_fetch_v1({endpoint: '/api/v1/trending'});
+    const data = await pocketBridge.net_fetch_v1({endpoint: '/api/v1/trending?country=' + trendsCountry(curLang)});
     const names = (Array.isArray(data) ? data : data.results || data.items || data.data || []);
     results.innerHTML = Array.isArray(names) ? decisionRows(names.slice(0, 6).map(row =>
       [String(row?.title || row?.name || row?.channel_name || row?.channel_title || 'Public result'), ''])) : '';

@@ -8,6 +8,7 @@ const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 const html = read('index.html');
 const bridge = read('tauri-bridge.js');
 const native = read('native.js');
+const appScript = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const commands = [
   'brand_book_save', 'brand_book_load', 'brand_book_export_md',
   'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
@@ -72,6 +73,26 @@ test('native file drops dispatch only the host payload', async () => {
     }
   });
   await api.onFiles(paths => assert.deepEqual(paths, ['test.csv']));
+});
+
+test('live trends request an API-supported country only with consent', async () => {
+  const requests = [];
+  let consent = false;
+  const results = {textContent: ''};
+  const sandbox = vm.createContext({
+    curLang: 'pt-PT',
+    window: {confirm: () => consent},
+    pocketBridge: {net_fetch_v1: async args => { requests.push(args.endpoint); return {items: []}; }},
+    decisionRows: () => ''
+  });
+  sandbox.button = {closest: () => ({querySelector: () => results})};
+  vm.runInContext(native, sandbox);
+  await vm.runInContext('fetchNativePulse(button)', sandbox);
+  assert.deepEqual(requests, []);
+  consent = true;
+  await vm.runInContext('fetchNativePulse(button)', sandbox);
+  await vm.runInContext("curLang = 'unknown'; fetchNativePulse(button)", sandbox);
+  assert.deepEqual(requests, ['/api/v1/trending?country=PT', '/api/v1/trending?country=US']);
 });
 
 test('Rust intake results become local sources without rereading samples', async () => {
