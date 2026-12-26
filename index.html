@@ -734,15 +734,67 @@
   </style>
   <link rel="alternate" type="text/markdown" href="/llms.txt" title="Like Polling data for AI">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Dataset", "name": "Like Polling: what the world watches on YouTube", "description": "Estimated live YouTube viewers, YouTube Trending videos and YouTube Music top 10s, top news headlines (World News, Fashion News), and education and fashion videos for 14 countries, refreshed hourly. Live viewer figures are modelled estimates.", "url": "https://www.likepolling.com/data", "isAccessibleForFree": true, "creator": {"@type": "Organization", "name": "Like Polling", "url": "https://www.likepolling.com/"}, "keywords": ["YouTube", "trending", "music", "news", "education", "countries", "creators"], "distribution": [{"@type": "DataDownload", "encodingFormat": "text/markdown", "contentUrl": "https://www.likepolling.com/llms-full.txt"}, {"@type": "DataDownload", "encodingFormat": "text/html", "contentUrl": "https://www.likepolling.com/data"}, {"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": "https://www.likepolling.com/api/v1/worldwide"}]}</script>
+<link rel="stylesheet" href="/assets/newsstand.css">
 </head>
 <body>
   <div class="wrap">
     <div class="lp-head">
+    <a class="pb-strip" href="/services" data-pb-buy="top">
+      <span class="pb-orb" aria-hidden="true"></span>
+      <b class="pb-name" data-no-i18n>Pocket Bot</b>
+      <span class="pb-hook">Drop your files. Clear brand decisions offline.</span>
+      <span class="pb-price">€5 once</span>
+      <span class="pb-go"><span>Get Pocket Bot</span> <b aria-hidden="true">→</b></span>
+    </a>
     <header class="top">
       <a class="brand" href="/" aria-label="Like Polling home"><svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="var(--red)"/><polyline points="5,21 8,19 10.5,20.2 13.5,16.5 15.5,17.6 18.5,12.5 20.5,13.6 23,6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="6" r="1.9" fill="#fff"/></svg><span class="brand-txt"><span data-no-i18n>Like Polling</span><small class="tagline">Human + AI analytics for what the world watches</small></span></a>
       <div class="live">Live data, 24/7</div>
       <div class="lp-ext-wrap"><a class="lp-ext" href="https://chromewebstore.google.com/detail/creators-+/ibajjhdapncbacoinjjcagimpcjpahbn" target="_blank" rel="noopener" aria-label="Add to Chrome"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 2v8m0 0L4.8 6.8M8 10l3.2-3.2M3 13h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Add to Chrome</span></a><button type="button" class="lp-ext-info" id="cp-link" aria-controls="cp-pop" aria-expanded="false">Free Extension</button></div>
     </header>
+    <section class="ns" id="newsstand" aria-labelledby="ns-title">
+      <div class="ns-head" id="ns-head">
+        <h2 class="ns-title" id="ns-title">Newsstand</h2>
+        <span class="ns-badge">Live · Pocket Bot</span>
+      </div>
+      <div class="ns-ticker" id="ns-ticker" data-no-i18n hidden>
+        <div class="ns-led">
+          <span class="ns-dot" aria-hidden="true"></span>
+          <div class="ns-window" tabindex="0"><div class="ns-run" id="ns-run"></div></div>
+          <button type="button" class="ns-motion" id="ns-motion" aria-pressed="false"></button>
+          <button type="button" class="ns-sound" id="ns-sound" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path class="ns-muted" d="m10.5 6 4 4m0-4-4 4"/><path class="ns-on" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.3 6.3 0 0 1 0 9"/></svg><span>Sound</span></button>
+        </div>
+        <p class="ns-source" id="ns-source"></p>
+      </div>
+      <div class="ns-show">
+        <div class="ns-visual">
+          <figure class="ns-proof" id="ns-proof" hidden></figure>
+          <button type="button" class="ns-tap" id="ns-tap" aria-pressed="false">
+            <span class="ns-float"><span class="ns-orb" aria-hidden="true"></span></span>
+            <span class="ns-hear">Tap to hear</span>
+          </button>
+          <div class="ns-flow" aria-live="polite">
+            <p data-flow="youtubers">Drop script or clip → Hook + thumbnail brief</p>
+            <p data-flow="artists" hidden>Drop tracks or folder → Clean + undo + release kit</p>
+            <p data-flow="brands" hidden>Drop company PDF → Copy check + 1-page brief</p>
+          </div>
+        </div>
+        <div class="ns-action">
+          <div class="ns-name">
+            <h3 data-no-i18n>Pocket Bot</h3>
+            <span class="ns-tag">Offline brand manager</span>
+          </div>
+          <p class="ns-hook">Drop your files. Get clear brand decisions in seconds.</p>
+          <div class="ns-pills">
+            <button type="button" data-persona="youtubers" aria-pressed="true">YouTubers</button>
+            <button type="button" data-persona="artists" aria-pressed="false">Artists</button>
+            <button type="button" data-persona="brands" aria-pressed="false">Brand Owners</button>
+          </div>
+          <p class="ns-price">€5 once · Offline · No subscription</p>
+          <a class="ns-cta" id="ns-cta" href="/services" data-pb-buy="newsstand">Get Pocket Bot · €5</a>
+          <p class="ns-cue">Windows PC installer emailed immediately · Instant VAT receipt</p>
+        </div>
+      </div>
+    </section>
     </div>
     <section class="nw nw-front" id="news-front" aria-label="World News: top news headlines in each country"></section>
     <div class="tm-tabs" id="tm-tabs" role="tablist" aria-label="Charts"><button type="button" role="tab" aria-selected="false" data-tm="trending">Trending</button><button type="button" role="tab" aria-selected="true" data-tm="music">Music</button></div>
@@ -1452,5 +1504,7 @@ ENERGY</div>
   <script src="/assets/country-swipe.js" defer></script>
   <script src="/assets/ad-live.js" defer></script>
   <script src="/assets/interest.js" defer></script>
+  <script src="/assets/services.js" defer></script>
+  <script src="/assets/newsstand.js" defer></script>
 </body>
 </html>

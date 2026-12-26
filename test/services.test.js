@@ -98,7 +98,7 @@ test('the CTA becomes a real checkout link once the Gumroad URL is configured', 
     },
   };
   runInNewContext(withUrl, context);
-  assert.equal(anchor.href, 'https://lucaspoll.gumroad.com/l/pocket-bot');
+  assert.equal(anchor.href, 'https://lucaspoll.gumroad.com/l/pocket-bot?utm_source=lp_services');
   assert.equal(anchor.textContent, 'tr:Buy Pocket Bot');
   assert.equal(span.link, anchor);
 });
