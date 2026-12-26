@@ -63,6 +63,17 @@ impl SileroVad {
     }
 }
 
+/// The x86 build of whisper.cpp uses these instructions and crashes without them.
+pub fn processor_supported() -> bool {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    return std::arch::is_x86_feature_detected!("avx2")
+        && std::arch::is_x86_feature_detected!("fma")
+        && std::arch::is_x86_feature_detected!("f16c")
+        && std::arch::is_x86_feature_detected!("bmi2");
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    true
+}
+
 pub struct WhisperEngine {
     context: WhisperContext,
     vad: Mutex<SileroVad>,
@@ -71,6 +82,9 @@ pub struct WhisperEngine {
 impl WhisperEngine {
     /// `model` must already be verified against its checksum.
     pub fn load(model: &Path) -> Result<Self, VoiceError> {
+        if !processor_supported() {
+            return Err(VoiceError::Unavailable);
+        }
         quiet();
         let dir = model.parent().ok_or(VoiceError::Model)?;
         let context = WhisperContext::new_with_params(model, WhisperContextParameters::default())

@@ -251,6 +251,10 @@ test('offline, download, checksum, microphone and speech errors are shown inline
   await denied.down();
   assert.match(denied.status(), /Microphone unavailable/);
   assert.equal(denied.listening(), false);
+  const old = harness({start: () => Promise.reject('processor')});
+  await old.down();
+  assert.equal(old.status(), 'This processor is too old for voice.');
+  assert.deepEqual(old.names(), ['start']);
   const silent = harness({stop: () => Promise.reject('no-speech')});
   await silent.down();
   await silent.advance(800);

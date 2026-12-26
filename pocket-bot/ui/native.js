@@ -190,7 +190,8 @@ const voiceErrors = {
   microphone: 'Microphone unavailable. Check the device and its permission.',
   'no-speech': 'No speech heard. Try again.',
   model: 'The voice model could not be loaded. Restart Pocket Bot.',
-  transcribe: 'Couldn’t transcribe that. Try again.'
+  transcribe: 'Couldn’t transcribe that. Try again.',
+  processor: 'This processor is too old for voice.'
 };
 const voiceMaxRecording = 5 * 60 * 1000;
 let nativeVoice = {phase: 'idle'};

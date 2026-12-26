@@ -14,7 +14,7 @@ use serde::Serialize;
 use crate::{
     capture::{Microphone, Recording, SystemMicrophone},
     models::{self, ModelSpec},
-    whisper::WhisperEngine,
+    whisper::{WhisperEngine, processor_supported},
 };
 
 type Loader = Box<dyn Fn(&Path) -> Result<Box<dyn VoiceEngine>, VoiceError> + Send + Sync>;
@@ -47,6 +47,7 @@ pub struct VoiceService {
     recording: Mutex<Option<(u64, Box<dyn Recording>)>>,
     sessions: AtomicU64,
     download: Arc<Mutex<Download>>,
+    supported: bool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -90,6 +91,7 @@ impl VoiceService {
             recording: Mutex::new(None),
             sessions: AtomicU64::new(0),
             download: Arc::default(),
+            supported: processor_supported(),
         }
     }
 
@@ -105,7 +107,7 @@ impl VoiceService {
             "missing"
         };
         VoiceStatus {
-            available: true,
+            available: self.supported,
             state,
             error: download.error.filter(|_| state == "error"),
             received: download.received,
@@ -146,6 +148,9 @@ impl VoiceService {
 
     /// Opens the microphone and returns the session to stop or cancel.
     pub fn start(&self) -> Result<u64, &'static str> {
+        if !self.supported {
+            return Err("processor");
+        }
         if !models::installed(&self.dir, &self.model) {
             return Err("model");
         }
@@ -189,5 +194,19 @@ impl VoiceService {
             .ok_or("model")?
             .transcribe_pcm(&audio.mono, audio.sample_rate, locale)
             .map_err(code)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unsupported_processor_is_refused_before_any_download() {
+        let dir = PathBuf::from("unused");
+        let mut service = VoiceService::new(dir);
+        service.supported = false;
+        assert!(!service.status().available);
+        assert_eq!(service.start(), Err("processor"));
     }
 }
