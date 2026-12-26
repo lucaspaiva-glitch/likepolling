@@ -167,6 +167,17 @@ test('video charts index tiny source-backed ranking, topic, hook and momentum re
   }
 });
 
+test('video momentum uses the same measurement window for hourly and daily views', () => {
+  const row = { ...video, view_count: 2400, published_at: day, fetched_at: `${day}T02:00:00Z` };
+  const rates = (r) => {
+    const { views_per_hour, views_per_day } = JSON.parse(normalizeRowToDocument('education_videos', r).metadata_json);
+    return [views_per_hour, views_per_day];
+  };
+  assert.deepEqual(rates({ ...row, views_per_hour: 75.5 }), [75.5, 1812]);
+  assert.deepEqual(rates({ ...row, views_per_hour: 0 }), [0, 0]);
+  assert.deepEqual(rates(row), [1200, 28800]);
+});
+
 test('offline search indexes localized summaries in title_tr.sum', sqliteOnly, (t) => {
   const outputPath = outputFile(t);
   const snapshots = {
