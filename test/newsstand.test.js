@@ -115,6 +115,8 @@ test('sound is muted on load, the orb always answers a tap, and other cues wait 
 test('persona pills swap the preview line and default to YouTubers', async () => {
   assert.match(homepage, /data-flow="youtubers">Drop script or clip → Hook \+ thumbnail brief</);
   assert.match(homepage, /data-persona="youtubers" aria-pressed="true"/);
+  assert.match(homepage, /data-flow="artists" hidden>Drop tracks or folder → Clean \+ undo \+ release kit</);
+  assert.match(homepage, /data-flow="brands" hidden>Drop company PDF → Copy check \+ 1-page brief</);
   const page = await run();
   await page.click(page.pills[1]);
   assert.deepEqual(page.flows.map((f) => f.hidden), [true, false, true]);
@@ -165,8 +167,8 @@ test('every new homepage string is translated in all languages', () => {
     'Tap to hear',
     'Sound',
     'Drop script or clip → Hook + thumbnail brief',
-    'Drop stems or pack → UCS search + release kit',
-    'Drop deck or voice note → 1-page brand brief',
+    'Drop tracks or folder → Clean + undo + release kit',
+    'Drop company PDF → Copy check + 1-page brief',
     '€5 once · Offline · No subscription',
   ]) {
     const row = dictionary.match(new RegExp(`^\\s*"${key.replace(/[.?()+]/g, '\\$&')}": (\\[.*\\]),?$`, 'm'));
