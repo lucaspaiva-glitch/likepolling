@@ -11,6 +11,7 @@ const native = read('native.js');
 const appScript = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const appRange = (start, end) => appScript.slice(appScript.indexOf(start), appScript.indexOf(end));
 const commands = [
+  'license_status', 'license_activate',
   'brand_book_save', 'brand_book_load', 'brand_book_export_md',
   'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
   'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1', 'voice_status',
@@ -35,6 +36,7 @@ test('all native commands route to Tauri with their names and arguments', async 
   const { api, classes } = load({ core });
   assert.equal(api.available, true);
   assert(classes.has('pocket-native'));
+  assert(classes.has('pocket-locked'));
   for (const command of commands) {
     const args = { example: command };
     assert.deepEqual(await api[command](args, assert.fail), { command, args });
@@ -61,6 +63,146 @@ test('missing or partial Tauri uses browser fallback with no exceptions', async 
 test('native errors do not fall back to browser storage or simulations', async () => {
   const { api } = load({ core: { invoke: async () => { throw new Error('IPC unavailable'); } } });
   await assert.rejects(api.brand_book_save({}, assert.fail), /IPC unavailable/);
+});
+
+function loadLicense(bridge) {
+  const elements = Object.fromEntries(
+    ['licenseGate', 'licenseForm', 'licenseKey', 'licenseLabel', 'licenseSubmit', 'licenseError']
+      .map(id => [id, {}])
+  );
+  elements.licenseGate.hidden = true;
+  elements.licenseSubmit.disabled = true;
+  elements.licenseKey.focus = () => {};
+  const classes = new Set(['pocket-locked']);
+  let submit;
+  elements.licenseForm.addEventListener = (name, handler) => {
+    assert.equal(name, 'submit');
+    submit = handler;
+  };
+  const sandbox = vm.createContext({
+    curLang: 'en',
+    pocketBridge: bridge,
+    document: {
+      getElementById: id => elements[id],
+      documentElement: {classList: {remove: name => classes.delete(name)}}
+    }
+  });
+  vm.runInContext(read('license.js'), sandbox);
+  return {
+    sandbox, elements, classes,
+    start: callback => sandbox.startLicenseGate(callback),
+    submit: () => submit({preventDefault() {}})
+  };
+}
+
+test('local activation state unlocks Pocket Bot without verifying again', async () => {
+  const {start, elements, classes} = loadLicense({
+    license_status: async () => true,
+    license_activate: assert.fail
+  });
+  let starts = 0;
+  await start(() => starts++);
+  assert.equal(starts, 1);
+  assert(elements.licenseGate.hidden);
+  assert(!classes.has('pocket-locked'));
+});
+
+test('the locked native window keeps its drag region and working Close button', async () => {
+  const nativeChrome = html.match(/<div class="native-window"[\s\S]*?<\/div>/)[0];
+  assert.match(nativeChrome, /data-tauri-drag-region/);
+  assert.match(nativeChrome, /onclick="closePocketWindow\(\)"/);
+  assert(html.indexOf(nativeChrome) < html.indexOf('<main id="licenseGate"'));
+  const lockedHidden = Array.from(
+    read('native.css').matchAll(/^\.pocket-locked (.*?)\s*\{[^}]*display:\s*none/gm),
+    match => match[1]
+  );
+  assert.deepEqual(lockedHidden, ['#pocketWorkspace']);
+
+  const {sandbox} = loadLicense({license_status: async () => false});
+  let closes = 0;
+  sandbox.nativeSave = Promise.resolve();
+  sandbox.window = {__TAURI__: {window: {getCurrentWindow: () => ({close: () => closes++})}}};
+  vm.runInContext(native, sandbox);
+  await sandbox.startLicenseGate(assert.fail);
+  await sandbox.closePocketWindow();
+  assert.equal(closes, 1);
+});
+
+test('locked workspace selector outranks the narrow layout that displays the stage', () => {
+  assert.match(html, /id="pocketWorkspace" class="stage"/);
+  assert.match(html, /@media \(max-width: 600px\)[\s\S]*?body:not\(:has\(\.tester-menu\[open\]\)\) :is\(\.stage, \.device-frame\.phone,[^\n]*\{\s*display: flex/);
+  assert.match(read('native.css'), /\.pocket-locked #pocketWorkspace\s*\{\s*display: none/);
+});
+
+test('locked UI verifies only on explicit submission, with no automatic retries or parallel requests', async () => {
+  const requests = [];
+  let reject;
+  let starts = 0;
+  const {start, elements, classes, submit} = loadLicense({
+    license_status: async () => false,
+    license_activate: ({key}) => {
+      requests.push(key);
+      return requests.length === 1 ? new Promise((_, fail) => { reject = fail; }) : Promise.resolve();
+    }
+  });
+  await start(() => starts++);
+  assert.deepEqual(requests, []);
+  assert(!elements.licenseGate.hidden);
+  elements.licenseKey.value = 'example-key';
+  const first = submit();
+  await submit();
+  assert.deepEqual(requests, ['example-key']);
+  reject('offline');
+  await first;
+  assert.match(elements.licenseError.textContent, /Could not reach Gumroad/);
+  assert.deepEqual(requests, ['example-key']);
+  assert(classes.has('pocket-locked'));
+  assert.equal(starts, 0);
+  await submit();
+  assert.deepEqual(requests, ['example-key', 'example-key']);
+  assert.equal(elements.licenseKey.value, '');
+  assert(elements.licenseGate.hidden);
+  assert(!classes.has('pocket-locked'));
+  assert.equal(starts, 1);
+});
+
+test('missing native secure storage is visible and never triggers verification', async () => {
+  const {start, elements, classes} = loadLicense({
+    license_status: async () => { throw 'storage'; },
+    license_activate: assert.fail
+  });
+  await start(assert.fail);
+  assert(!elements.licenseGate.hidden);
+  assert(elements.licenseSubmit.disabled);
+  assert(classes.has('pocket-locked'));
+  assert.match(elements.licenseError.textContent, /Secure storage is unavailable/);
+});
+
+test('all 13 application locales have every activation label and error', async () => {
+  const {start, elements, sandbox, submit} = loadLicense({
+    license_status: async () => false,
+    license_activate: async () => { throw sandbox.errorCode; }
+  });
+  const localeOptions = html.match(/<select id="langSelect"[\s\S]*?<\/select>/)[0];
+  const locales = Array.from(localeOptions.matchAll(/<option value="([^"]+)"/g), match => match[1]);
+  const errors = ['invalid', 'device_limit', 'refunded', 'offline', 'storage', 'not_configured', 'busy'];
+  assert.equal(locales.length, 13);
+  assert.deepEqual(Array.from(vm.runInContext('Object.keys(licenseLocales)', sandbox)), locales);
+  await start(assert.fail);
+  for (const locale of locales) {
+    sandbox.curLang = locale;
+    const messages = new Set();
+    for (const code of errors) {
+      sandbox.errorCode = code;
+      elements.licenseSubmit.disabled = false;
+      await submit();
+      assert(elements.licenseLabel.textContent.trim(), locale);
+      assert(elements.licenseSubmit.textContent.trim(), locale);
+      assert(elements.licenseError.textContent.trim(), locale + ':' + code);
+      messages.add(elements.licenseError.textContent);
+    }
+    assert.equal(messages.size, errors.length, locale);
+  }
 });
 
 test('native file drops dispatch only the host payload', async () => {
@@ -224,6 +366,7 @@ function nativeSoundHarness(brand_book_load) {
   const saves = [];
   const sandbox = vm.createContext({
     document: {getElementById, querySelectorAll: () => []},
+    startLicenseGate: onUnlocked => onUnlocked(),
     pocketBridge: {
       available: true, brand_book_load, onFiles: async () => {},
       brand_book_save: async ({workspace}) => { saves.push(workspace); }

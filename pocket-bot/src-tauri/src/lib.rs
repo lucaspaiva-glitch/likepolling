@@ -62,6 +62,9 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
                 if let Some(bridge) = window.try_state::<Bridge>() {
+                    if bridge.require_license().is_err() {
+                        return;
+                    }
                     if let Ok(paths) = bridge.grant_files(paths.iter().cloned()) {
                         let _ = window.emit_to(window.label(), "pocket-bot-files", paths);
                     }
@@ -69,6 +72,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::license_status,
+            commands::license_activate,
             commands::pick_sources,
             commands::pick_source_folder,
             commands::pick_brain,

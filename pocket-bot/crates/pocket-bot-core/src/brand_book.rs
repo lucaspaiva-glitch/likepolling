@@ -5,7 +5,10 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::platform::LocalKey;
+use crate::{
+    crypto::{CryptoError, decrypt_blob, encrypt_blob},
+    platform::LocalKey,
+};
 
 mod gates;
 pub use gates::{Benchmark, ConceptEvidence, GateVerdict, LaunchEvidence};
@@ -470,9 +473,13 @@ pub enum BrandStoreError {
     Data(#[from] serde_json::Error),
     #[error("Encrypted SQLite is unavailable")]
     CipherUnavailable,
+    #[error("Invalid license receipt: {0}")]
+    LicenseReceipt(#[from] CryptoError),
 }
 
 pub struct BrandStore(Connection);
+
+const RECEIPT_CONTEXT: &[u8] = b"Pocket Bot license receipt v1";
 
 impl BrandStore {
     pub fn open(path: &Path, key: &LocalKey) -> Result<Self, BrandStoreError> {
@@ -490,9 +497,46 @@ impl BrandStore {
         db.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))?;
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS brand_books (id TEXT PRIMARY KEY, body TEXT NOT NULL) WITHOUT ROWID;
-             CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL);"
+             CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS pocket_license (version INTEGER PRIMARY KEY CHECK (version = 1), receipt BLOB NOT NULL);"
         )?;
         Ok(Self(db))
+    }
+
+    pub fn has_license_receipt(&self, device_key: &LocalKey) -> Result<bool, BrandStoreError> {
+        let mut query = self
+            .0
+            .prepare("SELECT receipt FROM pocket_license WHERE version = 1")?;
+        let mut rows = query.query([])?;
+        let Some(row) = rows.next()? else {
+            return Ok(false);
+        };
+        let receipt: Vec<u8> = row.get(0)?;
+        Ok(decrypt_blob(device_key, &receipt, RECEIPT_CONTEXT)
+            .is_ok_and(|plain| plain.as_slice() == b"unlocked"))
+    }
+
+    pub fn save_license_receipt(
+        &self,
+        _: crate::license::VerifiedLicense,
+        device_key: &LocalKey,
+    ) -> Result<(), BrandStoreError> {
+        self.write_license_receipt(device_key, b"unlocked")
+    }
+
+    pub fn prepare_license_receipt(&self, device_key: &LocalKey) -> Result<(), BrandStoreError> {
+        self.write_license_receipt(device_key, b"pending!")
+    }
+
+    fn write_license_receipt(
+        &self,
+        device_key: &LocalKey,
+        proof: &[u8],
+    ) -> Result<(), BrandStoreError> {
+        let receipt = encrypt_blob(device_key, proof, RECEIPT_CONTEXT)?;
+        self.0
+            .execute("INSERT INTO pocket_license VALUES (1, ?1) ON CONFLICT(version) DO UPDATE SET receipt = excluded.receipt", [&receipt])?;
+        Ok(())
     }
 
     pub fn save(&self, id: &str, book: &BrandBook) -> Result<(), BrandStoreError> {

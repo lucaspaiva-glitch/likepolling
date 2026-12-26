@@ -855,6 +855,7 @@
   }
 </style>
 <script src="tauri-bridge.js"></script>
+<script src="license.js"></script>
 <script src="native.js"></script>
 <link rel="stylesheet" href="native.css">
 </head>
@@ -891,7 +892,17 @@
   </details>
 </div>
 
-<div class="stage">
+<main id="licenseGate" hidden>
+  <form id="licenseForm" class="license-glass">
+    <span class="license-eye" aria-hidden="true"></span>
+    <label id="licenseLabel" for="licenseKey"></label>
+    <input id="licenseKey" type="password" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="none" required>
+    <button id="licenseSubmit" type="submit" disabled></button>
+    <p id="licenseError" role="status"></p>
+  </form>
+</main>
+
+<div id="pocketWorkspace" class="stage">
   <div id="deviceFrame" class="device-frame desktop">
     <div class="os-bar" id="osBar">
       <div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
@@ -1408,6 +1419,7 @@ const storyList = ['goals', 'brand_builder', 'brand_book', 'b2b_kit', 'cap_full'
 let storyIdx = -1;
 
 function recordInputTrail(e) {
+  if (e.target.closest('#licenseGate')) return;
   const target = e.target.closest('button, input, select, textarea, summary') || e.target;
   const field = target.matches('input, textarea, select');
   const label = (field ? e.type + ': ' + (target.getAttribute('aria-label') || target.name || target.id)
@@ -1839,6 +1851,7 @@ function setLang(code, cue = true) {
   curLang = Object.hasOwn(I18N, code) ? code : 'en';
   const t = I18N[curLang];
   document.documentElement.lang = curLang;
+  localizeLicenseGate();
   document.getElementById('langSelect').value = curLang;
   document.getElementById('chatInput').placeholder = ui('Link or message');
   document.querySelector('.send-btn').textContent = t.ask;
@@ -4238,6 +4251,7 @@ voiceMic.addEventListener('click', event => {
 });
 
 document.addEventListener('keydown', event => {
+  if (document.documentElement.classList.contains('pocket-locked')) return;
   if (event.key === 'Escape' && (voiceSession || voiceReview)) {
     event.preventDefault();
     endVoice(false);

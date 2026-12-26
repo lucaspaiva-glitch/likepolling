@@ -2,6 +2,7 @@
   const core = window.__TAURI__?.core;
   const available = typeof core?.invoke === 'function';
   const commands = [
+    'license_status', 'license_activate',
     'brand_book_save', 'brand_book_load', 'brand_book_export_md',
     'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
     'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1', 'voice_status',
@@ -15,6 +16,9 @@
   bridge.onFiles = async callback => {
     if (available) await window.__TAURI__?.event?.listen('pocket-bot-files', event => callback(event.payload));
   };
-  if (available) document.documentElement.classList.add('pocket-native');
+  if (available) {
+    document.documentElement.classList.add('pocket-native');
+    document.documentElement.classList.add('pocket-locked');
+  }
   window.pocketBridge = Object.freeze(bridge);
 })();

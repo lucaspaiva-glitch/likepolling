@@ -4,6 +4,10 @@ function closePocketWindow() {
 
 function startPocketBot() {
   if (!pocketBridge.available) return resetSim(true);
+  return startLicenseGate(startNativeWorkspace);
+}
+
+function startNativeWorkspace() {
   const chat = document.getElementById('chatCard');
   chat.querySelector('.live-pill').textContent = 'Offline';
   chat.addEventListener('click', event => {

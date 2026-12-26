@@ -6,6 +6,8 @@ The v23 browser simulation still runs from `ui/index.html`. The Tauri shell uses
 
 From `pocket-bot/`, run `cargo test --all-features` for the core and headless command layer. Check the desktop crate separately with `cargo check --manifest-path src-tauri/Cargo.toml`; on Linux it requires pkg-config, GTK 3 and WebKitGTK 4.1 development packages. Voice remains unavailable until Milestone 2.
 
+Set `POCKET_BOT_GUMROAD_PRODUCT_ID` at build time to enable activation in the native app. Activation verifies a Gumroad key once, on demand, and rejects counts above two; failed attempts are not retried automatically. Gumroad counts verification requests, so a lost response or reinstall may use another activation. The native app saves only an unlock receipt in the encrypted Brand Book and reads it offline on later launches. Mobile activation remains unavailable until the host provides a secure key store. The browser simulation does not activate real keys.
+
 ## Rust core
 
 Only one desktop instance can own a local workspace at a time; this prevents stale snapshots from replacing another window's edits.

@@ -16,3 +16,43 @@
 .pocket-native #deviceFrame .desktop-area { padding: 4px 8px; }
 .pocket-native #deviceFrame .pocket-bot-stack { align-self: center; max-width: 344px; }
 .pocket-native .chat-card { overflow-wrap: anywhere; }
+.pocket-locked #pocketWorkspace { display: none; }
+#licenseGate:not([hidden]) {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+.license-glass {
+  width: min(100%, 340px);
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid rgba(0, 0, 0, .16);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, .8);
+  backdrop-filter: blur(20px);
+  color: #000;
+  font: 700 14px/1.45 ui-monospace, monospace;
+}
+.license-eye {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #e00022;
+  justify-self: center;
+}
+.license-glass :is(input, button) {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid rgba(0, 0, 0, .3);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .6);
+  padding: 8px 12px;
+  font: inherit;
+  color: inherit;
+}
+.license-glass input { font-size: 16px; }
+.license-glass button:disabled { opacity: .5; }
+#licenseError { margin: 0; overflow-wrap: anywhere; }
+#licenseError:empty { display: none; }
