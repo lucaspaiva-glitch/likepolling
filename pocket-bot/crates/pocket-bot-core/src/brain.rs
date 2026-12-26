@@ -4,6 +4,10 @@ use rusqlite::{Connection, OpenFlags, params, types::ValueRef};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+#[cfg(any(feature = "network", test))]
+#[path = "brain_refresh.rs"]
+pub mod refresh;
+
 const MAX_ROWS: u32 = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,7 +62,13 @@ pub struct BrainReader(Connection);
 
 impl BrainReader {
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
-        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let db = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+                | OpenFlags::SQLITE_OPEN_URI
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        db.busy_timeout(std::time::Duration::ZERO)?;
         db.execute_batch("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;")?;
         Ok(Self(db))
     }
@@ -77,6 +87,50 @@ impl BrainReader {
         country: Option<&str>,
         limit: u32,
     ) -> rusqlite::Result<Vec<BrainDocument>> {
+        self.search_index(query, domain, country, limit, ("main", ""))
+    }
+
+    #[cfg(any(feature = "network", test))]
+    pub fn search_with_refresh(
+        &self,
+        bundle_path: &Path,
+        refresh_path: &Path,
+        query: &str,
+        domain: Option<&str>,
+        country: Option<&str>,
+        limit: u32,
+    ) -> rusqlite::Result<Vec<BrainDocument>> {
+        let combined = (|| {
+            let refresh = refresh::open_cache(refresh_path)?;
+            let mut bundle_uri =
+                url::Url::from_file_path(bundle_path).map_err(|_| rusqlite::Error::InvalidQuery)?;
+            bundle_uri.set_query(Some("mode=ro"));
+            refresh
+                .0
+                .execute("ATTACH DATABASE ?1 AS bundle", [bundle_uri.as_str()])?;
+            let mut docs =
+                refresh.search_index(query, domain, country, limit, ("main", "bundle"))?;
+            let remaining = limit.min(MAX_ROWS).saturating_sub(docs.len() as u32);
+            docs.extend(refresh.search_index(
+                query,
+                domain,
+                country,
+                remaining,
+                ("bundle", "main"),
+            )?);
+            Ok::<_, rusqlite::Error>(docs)
+        })();
+        combined.or_else(|_| self.search(query, domain, country, limit))
+    }
+
+    fn search_index(
+        &self,
+        query: &str,
+        domain: Option<&str>,
+        country: Option<&str>,
+        limit: u32,
+        (schema, other): (&str, &str),
+    ) -> rusqlite::Result<Vec<BrainDocument>> {
         let words = query
             .split(|c: char| !c.is_alphanumeric())
             .filter(|word| !word.is_empty())
@@ -87,13 +141,27 @@ impl BrainReader {
             return Ok(vec![]);
         }
         let terms = words.join(" ");
-        self.0.prepare(
+        let exclude = if other.is_empty() {
+            String::new()
+        } else {
+            let comparison = if schema == "main" { ">" } else { ">=" };
+            format!("AND NOT EXISTS (SELECT 1 FROM {other}.documents f
+                WHERE (f.doc_key = d.doc_key OR (
+                    f.source_table = d.source_table AND f.country_code IS d.country_code
+                    AND json_extract(f.metadata_json, '$.video_id') = json_extract(d.metadata_json, '$.video_id')
+                ))
+                AND f.id IN (SELECT rowid FROM {other}.documents_fts WHERE documents_fts MATCH ?1)
+                AND julianday(COALESCE(json_extract(f.metadata_json, '$.fetched_at'), f.ref_date)) {comparison}
+                    COALESCE(julianday(COALESCE(json_extract(d.metadata_json, '$.fetched_at'), d.ref_date)), 0))")
+        };
+        self.0.prepare(&format!(
             "SELECT d.id, d.domain, d.source_table, d.country_code, d.ref_date, d.title, d.body, d.url, d.metadata_json
-             FROM documents_fts JOIN documents d ON d.id = documents_fts.rowid
+             FROM {schema}.documents_fts JOIN {schema}.documents d ON d.id = documents_fts.rowid
              WHERE documents_fts MATCH ?1 AND (?2 IS NULL OR d.domain = ?2)
              AND (?3 IS NULL OR d.country_code = ?3 OR (d.source_table = 'gdelt_pairs_daily' AND json_extract(d.metadata_json, '$.actor2_cc') = ?3))
+             {exclude}
              ORDER BY bm25(documents_fts, 4, 1), d.id LIMIT ?4"
-        )?.query_map(params![terms, domain, country.map(str::to_ascii_uppercase), limit.min(MAX_ROWS)], |row| {
+        ))?.query_map(params![terms, domain, country.map(str::to_ascii_uppercase), limit.min(MAX_ROWS)], |row| {
             Ok(BrainDocument { id: row.get(0)?, domain: row.get(1)?, source_table: row.get(2)?, country_code: row.get(3)?,
                 ref_date: row.get(4)?, title: row.get(5)?, body: row.get(6)?, url: row.get(7)?, metadata_json: row.get(8)? })
         })?.collect()
