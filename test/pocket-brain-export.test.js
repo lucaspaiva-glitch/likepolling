@@ -292,6 +292,22 @@ test('MEP templates and stage-gate verdicts ship in every bundle once', sqliteOn
   }
 });
 
+test('entity volume change compares days, using the last save of each day', sqliteOnly, (t) => {
+  const outputPath = outputFile(t);
+  const metric = (id, metric_date, primary_volume) => ({ ...rows.entity_metrics, id, metric_date, primary_volume });
+  buildBrainBundle({ outputPath, snapshots: {
+    entities: [rows.entities],
+    entity_metrics: [metric(1, '2026-12-10', 100), metric(2, day, 250), metric(3, day, 300)],
+  } });
+  const db = new sqlite.DatabaseSync(outputPath, { readOnly: true });
+  try {
+    assert.deepEqual(db.prepare('SELECT metric_date, volume, previous_date, volume_change FROM v_category_tracker_entities').all().map((r) => ({ ...r })),
+      [{ metric_date: day, volume: 300, previous_date: '2026-12-10', volume_change: 200 }]);
+  } finally {
+    db.close();
+  }
+});
+
 test('signal views compare periods deterministically and tolerate missing data', sqliteOnly, (t) => {
   const outputPath = outputFile(t);
   const earlier = '2026-11-01';
