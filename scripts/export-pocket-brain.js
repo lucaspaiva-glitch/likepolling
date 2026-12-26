@@ -2,7 +2,7 @@
 'use strict';
 
 const { parseArgs } = require('node:util');
-const { DEFAULT_PROJECT, fetchSnapshotsFromSupabase, buildBrainBundle, queryBrainOffline } = require('../lib/pocket-brain-export');
+const { DEFAULT_PROJECT, fetchSnapshotsFromSupabase, buildBrainBundle, queryBrainOffline, countMepRows } = require('../lib/pocket-brain-export');
 
 const usage = 'Usage: npm run export:brain -- [--out <path>] [--limit-per-table <n>] [--verify]';
 const probes = {
@@ -40,6 +40,7 @@ async function main() {
       const { results, elapsedMs } = queryBrainOffline(summary.outputPath, { domain, query });
       return { domain, query, hits: results.length, elapsedMs };
     });
+    summary.mepRows = countMepRows(summary.outputPath);
   }
   console.log(JSON.stringify(summary, null, 2));
 }

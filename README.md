@@ -33,3 +33,11 @@ loaded can create the optional `vec0` table and populate it with local
 Float32 embeddings. The export excludes Wikipedia tables and fields, including
 politics names that the upstream collector replaces with canonical Wikipedia
 titles. Politics rows retain their country, rank, role, date, and headline count.
+
+The bundle also holds `mep_templates` (VBB, 1-page creative brief, branded
+content brief, innovation concept card), `stage_gate_scorecards` (SG1-SG4
+measures and `GO`/`OPTIMIZE`/`REDESIGN` rules), and the views
+`v_category_tracker_brands`, `v_category_tracker_entities`,
+`v_opportunity_youtube_categories` and `v_opportunity_countries`. The views are
+public proxies, not surveyed awareness, penetration or frequency, and cover only
+the exported rows, so a `--limit-per-table` sample gives partial shares.
