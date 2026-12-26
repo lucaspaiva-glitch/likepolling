@@ -3,6 +3,7 @@
   "productName": "Pocket Bot Lucas",
   "version": "0.1.0",
   "identifier": "com.likepolling.pocketbot.lucas",
+  "mainBinaryName": "pocket-bot-lucas",
   "build": { "frontendDist": "../ui" },
   "app": {
     "withGlobalTauri": true,
@@ -26,6 +27,15 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "icon": ["../editions/lucas/icon.ico", "../editions/lucas/icon.png", "../editions/lucas/icon.icns"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE_WITH_POCKET_BOT_TAURI_PUBLIC_KEY",
+      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/lucas/latest.json"],
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
   }
 }

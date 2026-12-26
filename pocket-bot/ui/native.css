@@ -3,11 +3,11 @@
 .pocket-native .native-volume { display: inline-block; width: 56px; accent-color: var(--ink); }
 .pocket-native, .pocket-native .sim-bar,
 .pocket-native :is(.stage, #deviceFrame, .desktop-area) { background: transparent; }
-.pocket-native :is(.sim-brand, .tester-menu, .desktop-area::before) { display: none; }
+.pocket-native :is(.tester-menu, .desktop-area::before) { display: none; }
 .pocket-native .native-window {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   width: 100%;
 }
 .pocket-native .sim-bar { border: 0; backdrop-filter: none; }
@@ -52,6 +52,38 @@
 #licenseError:empty { display: none; }
 .pocket-native .voice-controls { flex-wrap: wrap; justify-content: flex-end; }
 .pocket-native .voice-status { flex: 1 0 100%; }
+
+.update-banner:not([hidden]) {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin: 8px 10px 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(0, 0, 0, .12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .72);
+  backdrop-filter: blur(16px);
+  color: #000;
+  font: 13px/1.45 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.update-actions:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.update-actions button {
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: #202020;
+  color: #fff;
+  font: 600 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+#updateLater { background: transparent; color: #444; }
+.update-actions button:focus-visible { outline: 2px solid #444; outline-offset: 2px; }
+.update-banner progress { flex: 1 0 100%; width: 100%; height: 6px; accent-color: #303030; }
 
 .partner-controls { flex: 1 0 100%; display: grid; gap: 6px; }
 .partner-actions { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
@@ -103,6 +135,7 @@
   --room-glow: color-mix(in srgb, var(--edition-accent) 34%, transparent);
 }
 [data-edition="lucas"] {
+  --worker-eye: #ffd29b;
   --room-site: #151110;
   --room-light: rgb(255 219 168 / .16);
   --room-detail:
@@ -110,6 +143,7 @@
     linear-gradient(174deg, transparent 73%, var(--room-line) 73% calc(73% + 1px), transparent calc(73% + 1px));
 }
 [data-edition="walt"] {
+  --worker-eye: #ffda9c;
   --room-site: #211f1c;
   --room-light: rgb(255 193 128 / .2);
   --room-detail:
@@ -117,16 +151,19 @@
     linear-gradient(180deg, transparent 70%, rgb(0 0 0 / .22) 70%);
 }
 [data-edition="arnold"] {
+  --worker-eye: #c0edff;
   --room-site: #e1e6eb;
   --room-detail:
     linear-gradient(122deg, transparent 54%, rgb(255 255 255 / .65) 54% 70%, transparent 70%),
     repeating-linear-gradient(90deg, transparent 0 55px, rgb(35 58 101 / .1) 55px 56px);
 }
 [data-edition="alan"] {
+  --worker-eye: #c7ffee;
   --room-site: #d9e4e1;
   --room-detail: repeating-linear-gradient(90deg, rgb(9 54 48 / .09) 0 2px, transparent 2px 18px);
 }
 [data-edition="carlos"] {
+  --worker-eye: #ffe5ff;
   --room-site: #1d1728;
   --room-light: rgb(255 255 255 / .09);
   --room-detail:
@@ -157,82 +194,121 @@ html[data-edition] .sim-controls { background: #f6f5f3; color: var(--ink); }
   color: var(--room-ink);
   width: min(100%, 486px);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 9px 15px;
-  margin: 10px 0 12px;
+  justify-items: center;
+  gap: 3px;
+  margin: 8px 0 10px;
   padding: 0 2px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   flex: none;
 }
-.room-rail {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 25px;
-  border-bottom: 1px solid var(--edition-accent);
-  padding-bottom: 5px;
-  font: 700 10px/1.2 var(--font);
-  letter-spacing: .08em;
-  text-transform: uppercase;
+.room-plaque h1 {
+  font-size: clamp(22px, 5vw, 34px);
+  line-height: 1.1;
+  letter-spacing: -.045em;
 }
-.room-rail::before {
-  content: '';
-  flex: none;
-  width: 17px;
-  height: 10px;
+.room-scene {
+  position: relative;
+  width: 100%;
+  height: 100px;
+  display: grid;
+  place-items: center;
+}
+.room-scene img#roomArt {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+.room-prop {
+  position: absolute;
+  inset: auto 44% 2px auto;
+  width: 16px;
+  height: 8px;
   color: var(--edition-accent);
 }
-.room-rail[data-prop=slate]::before {
+.room-prop[data-prop=slate] {
   border: 1px solid currentColor;
   background: linear-gradient(180deg, transparent 35%, var(--room-ink) 35% 46%, transparent 46%),
     repeating-linear-gradient(120deg, currentColor 0 2px, transparent 2px 4px) top / 100% 42% no-repeat;
 }
-.room-rail[data-prop=desk]::before {
+.room-prop[data-prop=desk] {
   border-top: 2px solid currentColor;
   background: linear-gradient(90deg, transparent 15%, currentColor 15% 22%, transparent 22% 78%, currentColor 78% 85%, transparent 85%);
 }
-.room-rail[data-prop=grid]::before {
+.room-prop[data-prop=grid] {
   border: 1px solid currentColor;
   background: linear-gradient(90deg, transparent 45%, currentColor 45% 55%, transparent 55%),
     linear-gradient(180deg, transparent 45%, currentColor 45% 55%, transparent 55%);
 }
-.room-rail[data-prop=meters]::before {
+.room-prop[data-prop=meters] {
   background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px);
   clip-path: polygon(0 70%, 20% 70%, 20% 36%, 45% 36%, 45% 0, 74% 0, 74% 44%, 100% 44%, 100% 100%, 0 100%);
 }
-.room-rail[data-prop=pin]::before {
+.room-prop[data-prop=pin] {
   background: currentColor;
   clip-path: polygon(24% 0, 76% 0, 63% 43%, 80% 67%, 55% 67%, 50% 100%, 45% 67%, 20% 67%, 37% 43%);
 }
-.room-rail[data-prop=none]::before { display: none; }
-#roomRailLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-badge {
-  margin-inline-start: auto;
-  padding: 3px 5px;
-  border: 1px solid var(--edition-accent);
-  border-radius: 3px;
-  white-space: nowrap;
-  letter-spacing: .04em;
-}
 .room-figure {
+  --portrait-size: 76px;
   position: relative;
-  width: 76px;
-  height: 76px;
+  width: 82px;
+  height: 82px;
   display: grid;
   place-items: center;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--edition-accent) 65%, var(--room-line));
-  border-radius: 20px;
+  border-radius: 24px;
   color: inherit;
-  background: linear-gradient(145deg, rgb(255 255 255 / .19), rgb(255 255 255 / .03));
-  box-shadow: 0 8px 24px var(--room-glow);
+  background: linear-gradient(145deg, rgb(255 255 255 / .16), rgb(255 255 255 / .02));
+  box-shadow: inset 0 1px rgb(255 255 255 / .16), 0 8px 24px var(--room-glow);
   cursor: pointer;
   transition: transform .18s ease;
 }
 .room-figure:hover { transform: translateY(-2px); }
 .room-figure:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.worker-portrait:not([hidden]) {
+  position: relative;
+  display: inline-grid;
+  width: var(--portrait-size, 52px);
+}
+.worker-portrait img { display: block; width: 100%; height: auto; }
+.worker-eyes { position: absolute; inset: 0; pointer-events: none; }
+.worker-eyes::before, .worker-eyes::after {
+  content: '';
+  position: absolute;
+  top: 45%;
+  left: 38.5%;
+  width: 4%;
+  height: 9%;
+  border-radius: 999px;
+  color: var(--worker-eye, #fff);
+  background: currentColor;
+  box-shadow: 0 0 4px currentColor;
+  animation: workerBlink 5.4s ease-in-out infinite;
+}
+.worker-eyes::after { left: 57.25%; }
+[data-edition=walt] .worker-eyes::before, [data-edition=walt] .worker-eyes::after {
+  top: 47%;
+  width: 7%;
+  height: 5%;
+}
+.license-glass .worker-portrait { animation: workerHover 4s ease-in-out infinite; }
+.room-figure:is(.thinking, .absorbing, [data-thinking], [data-listening]) .worker-eyes {
+  animation: workerScan 2.25s ease-in-out infinite;
+}
+@keyframes workerBlink {
+  0%, 90%, 96%, 100% { transform: scaleY(1); }
+  93% { transform: scaleY(.15); }
+}
+@keyframes workerScan {
+  0%, 100% { transform: translate(0); }
+  25%, 40% { transform: translate(-4%, -3%); }
+  65%, 80% { transform: translate(4%, 1%); }
+}
+@keyframes workerHover {
+  50% { transform: translateY(-2px); }
+}
 [data-edition=alan] .room-figure::after {
   content: '';
   position: absolute;
@@ -245,14 +321,16 @@ html[data-edition] .sim-controls { background: #f6f5f3; color: var(--ink); }
   50% { box-shadow: 0 0 0 3px var(--edition-accent), 0 0 20px var(--edition-accent); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .license-glass .worker-portrait,
+  .room-figure:is(.thinking, .absorbing, [data-thinking], [data-listening]) .worker-eyes,
+  .worker-eyes::before, .worker-eyes::after { animation: none; }
   .room-figure[data-listening] { animation: none; outline: 2px solid var(--edition-accent); }
 }
-.room-copy h1 { font-size: clamp(20px, 4vw, 30px); line-height: 1.08; letter-spacing: -.035em; }
-.room-copy p { margin-top: 5px; font-size: 13px; line-height: 1.3; }
-.room-plaque .aura-status { grid-column: 1 / -1; color: var(--room-ink); margin: 0; font: 600 11px/1.35 var(--font); }
+.room-plaque .aura-status { color: var(--room-ink); margin: 0; font: 600 11px/1.35 var(--font); }
+#statusText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 html[data-edition] .chat-card {
   width: min(100%, 486px);
-  max-height: max(235px, calc(100dvh - 192px));
+  max-height: max(235px, calc(100dvh - 202px));
   color: #111;
   background: rgb(251 250 248 / .96);
   border-color: var(--room-line);
@@ -262,14 +340,13 @@ html[data-edition] .chat-title { border-inline-start: 3px solid var(--edition-ac
 @media (max-width: 600px) {
   html[data-edition] .chat-head { gap: 6px; padding: 8px 10px; }
   html[data-edition] .chat-stream { padding: 8px 10px; }
-  .room-plaque { max-width: 366px; gap: 7px 12px; margin: 8px 0; padding-inline: 5px; }
-  .room-figure { width: 61px; height: 61px; border-radius: 16px; }
-  .room-figure img { width: 52px; height: 52px; }
+  .room-plaque { max-width: 366px; margin: 8px 0; padding-inline: 5px; }
+  .room-scene { height: 78px; }
+  .room-figure { --portrait-size: 61px; width: 66px; height: 66px; border-radius: 18px; }
 }
 @media (max-height: 560px) {
-  .room-plaque { gap: 5px 10px; margin-block: 4px; }
-  .room-figure { width: 48px; height: 48px; border-radius: 13px; }
-  .room-figure img { width: 42px; height: 42px; }
-  .room-copy h1 { font-size: 18px; }
-  .room-copy p { font-size: 11px; }
+  .room-plaque { margin-block: 4px; }
+  .room-plaque h1 { font-size: 20px; }
+  .room-scene { height: 55px; }
+  .room-figure { --portrait-size: 42px; width: 48px; height: 48px; border-radius: 13px; }
 }

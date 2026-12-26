@@ -1,6 +1,7 @@
 {
   "productName": "Pocket Bot Alan",
   "identifier": "com.likepolling.pocketbot.alan",
+  "mainBinaryName": "pocket-bot-alan",
   "build": {
     "frontendDist": "../target/editions/alan/ui"
   },
@@ -19,6 +20,11 @@
         "alwaysOnTop": true
       }
     ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/alan/latest.json"]
+    }
   },
   "bundle": {
     "icon": [

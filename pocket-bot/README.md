@@ -2,9 +2,17 @@
 
 ## Desktop shell
 
-The v23 browser simulation still runs from `ui/index.html`. The Tauri shell uses the system key store and encrypted app-local SQLite, opens files or folders only after native selection or a drop, and saves one-tap Markdown exports in Downloads without replacing existing files. Install an offline Like Polling export through **Choose bundle**, or place it at `pocket-brain.sqlite` in the app's local data directory. Live trends are separate and opt-in. The mobile host will need native storage and file adapters before shipping.
+The v23 browser simulation still runs from `ui/index.html`. The Tauri shell uses the system key store and encrypted app-local SQLite, opens files or folders only after native selection or a drop, and saves one-tap Markdown exports in Downloads without replacing existing files. Install an offline Like Polling export through **Choose bundle**, or place it at `pocket-brain.sqlite` in the app's local data directory. Opening or searching the licensed offline brain checks public worldwide and US feeds in the background at most once every six hours per app session. It sends no search terms or Brand Book content, keeps successful text updates in a separate app-local SQLite cache, and leaves the original bundle and its snapshot tables untouched. Manual live trends remain separate and opt-in. The mobile host will need native storage and file adapters before shipping.
 
 From `pocket-bot/`, run `cargo test --all-features` for the core and headless command layer. Check the desktop crate separately with `cargo check --manifest-path src-tauri/Cargo.toml`; on Linux it requires pkg-config, GTK 3 and WebKitGTK 4.1 development packages. The voice crate builds whisper.cpp from source, so every host also needs CMake, a C++ compiler and libclang (on Windows: Visual Studio Build Tools, CMake and LLVM with `LIBCLANG_PATH` set); Linux also needs the ALSA development package.
+
+## Auto-updater & release signing
+
+1. Before shipping the first updater-enabled installer, generate the release key with `cargo tauri signer generate -w /secure/path/pocket-bot.key`. Put only the generated public key in `src-tauri/tauri.conf.json`. The placeholder disables checks. Back up the private key securely and make it and its password available only to approved release jobs as `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; never commit either.
+2. Use Tauri CLI 2.13 or later with version-aware signing. Bump both app versions together (`src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`), then run `node scripts/build-edition.mjs --edition <edition>` from `pocket-bot/` on Windows with the approved signing secrets. Use that edition's Windows NSIS `.exe` and `.sig`; the installer signature must include the release version. In the static Tauri `latest.json`, set `edition` to the lowercase edition ID, set `version`, and add `platforms.windows-x86_64-nsis` with an HTTPS `url` to that installer and a `signature` containing the text of its `.sig`. Add other platform entries only when their signed artifacts are available.
+3. Sign the finished manifest with `cargo tauri signer sign --app-version X.Y.Z latest.json` using the same release secrets. Upload the installer and its `.sig`, then publish `latest.json` and its generated `latest.json.sig` together under `https://www.likepolling.com/releases/pocket-bot/<edition>/`. Do not reformat the manifest after signing. Pocket Bot verifies the manifest and requires its edition to match before showing the banner; Tauri verifies the installer before running it.
+
+For staging, set `POCKET_BOT_UPDATER_ENDPOINT` in the installed app's environment to a different HTTPS manifest URL; the signature must still come from the configured key. Keep the app identifier and Windows install scope unchanged. Before publishing, run an older signed NSIS build on Windows, update from staging, and verify it relaunches on the new version with its encrypted Brand Book, partner memory, and Gumroad unlock intact.
 
 ## Voice
 
@@ -34,7 +42,7 @@ node scripts/build-edition.mjs --edition walt
 
 Choose `lucas`, `walt`, `arnold`, `alan` or `carlos` with `--edition` or `POCKET_BOT_EDITION` (default: Lucas). For a buyer build, set `POCKET_BOT_GUMROAD_PRODUCT_ID` to the Gumroad product ID for that specific edition. If `src-tauri/resources/pocket-brain.sqlite` exists, the script includes it in the installer. Preview rooms in the browser at `ui/index.html?edition=walt`; that query has no effect in the native app. The vector figures are placeholders for the approved artwork.
 
-Room packs in `assets/pocket-bot/room-packs/v1/` may update a room’s rail, short badge and predefined decorative prop independently of installer releases. Increase the pack’s `revision` when publishing changes. The app only accepts bounded display text and a built-in prop name from its edition’s HTTPS endpoint; colors, figure, title, personality and voice remain fixed. No room-pack connection is needed for the app to work.
+Room packs in `assets/pocket-bot/room-packs/v1/` may update a room’s predefined decorative prop and its short hover label independently of installer releases. Increase the pack’s `revision` when publishing changes. The app only accepts bounded display text and a built-in prop name from its edition’s HTTPS endpoint; colors, figure, title, personality and voice remain fixed. No room-pack connection is needed for the app to work.
 
 Only one desktop instance can own a local workspace at a time; this prevents stale snapshots from replacing another window's edits.
 

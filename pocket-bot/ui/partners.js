@@ -53,11 +53,6 @@ let spokenEnabled = false;
 let speaking = 0;
 let resetDemoPartners;
 
-function partnerOrbLabel(label) {
-  const ready = label.replace(/^Pocket Bot · /, '');
-  return currentPartner ? currentPartner.display_name + ' · ' + ready : ready;
-}
-
 function isPartnerRecallQuestion(question) {
   return /^what (?:do you remember|have you saved) about me[?.!]*$/i.test(String(question || '').trim());
 }
@@ -116,23 +111,19 @@ function renderPocketRoom(card) {
   document.documentElement.dataset.edition = card.id;
   document.documentElement.style.setProperty('--edition-accent', card.accent_color);
   document.title = edition.window_title;
-  for (const id of ['previewEditionTitle', 'nativeEditionTitle', 'licenseEditionTitle', 'chatEditionTitle']) {
-    el(id).textContent = edition.window_title;
-  }
-  el('roomName').textContent = edition.room_name;
-  el('roomSubtitle').textContent = edition.room_subtitle;
+  el('licenseEditionTitle').textContent = card.display_name;
+  el('roomName').textContent = card.display_name;
+  el('roomArt').src = 'rooms/' + card.id + '.svg';
+  el('roomArt').hidden = false;
   for (const id of ['roomEmblem', 'licenseEmblem']) {
     el(id).src = edition.icon_asset;
-    el(id).hidden = false;
+    el(id).parentElement.hidden = false;
   }
-  el('statusText').textContent = partnerOrbLabel(ui(el('statusText').dataset.message || 'Pocket Bot · Ready'));
-  const rail = el('roomRail');
+  const prop = el('roomProp');
   startRoomPack(card, pack => {
-    rail.dataset.prop = pack.prop;
-    el('roomRailLabel').textContent = pack.rail;
-    el('roomBadge').textContent = pack.badge;
-    el('roomBadge').hidden = !pack.badge;
-    rail.hidden = false;
+    prop.dataset.prop = pack.prop;
+    prop.title = [pack.rail, pack.badge].filter(Boolean).join(' · ');
+    prop.hidden = pack.prop === 'none';
   });
 }
 

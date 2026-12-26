@@ -20,7 +20,8 @@ const commands = [
   'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
   'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1', 'voice_status',
   'voice_prepare', 'voice_cancel_download', 'voice_start', 'voice_stop', 'voice_cancel',
-  'pick_sources', 'pick_source_folder', 'pick_brain', 'read_pdf', 'save_markdown'
+  'pick_sources', 'pick_source_folder', 'pick_brain', 'read_pdf', 'save_markdown',
+  'updater_check', 'updater_install'
 ];
 
 function load(tauri, search = '') {
@@ -59,11 +60,28 @@ test('missing or partial Tauri uses browser fallback with no exceptions', async 
       assert.equal(await api[command]({}, () => command), command);
     }
     await api.onFiles(assert.fail);
+    await api.onUpdateProgress(assert.fail);
     sandbox.pocketBridge = api;
     sandbox.resetSim = initial => initial;
     vm.runInContext(native, sandbox);
     assert.equal(vm.runInContext('startPocketBot()', sandbox), true);
   }
+});
+
+test('update progress forwards only the payload and returns the unsubscribe callback', async () => {
+  const payload = {downloaded: 42, total: 100, percent: 42};
+  const unlisten = () => {};
+  const {api} = load({
+    core: {invoke: assert.fail},
+    event: {listen: async (name, receive) => {
+      assert.equal(name, 'pocket-bot-update-progress');
+      receive({event: name, payload});
+      return unlisten;
+    }}
+  });
+  const updates = [];
+  assert.equal(await api.onUpdateProgress(progress => updates.push(progress)), unlisten);
+  assert.deepEqual(updates, [payload]);
 });
 
 test('native errors do not fall back to browser storage or simulations', async () => {
@@ -122,7 +140,7 @@ test('native edition ignores the preview query and never sends a switch request'
   await assert.rejects(sandbox.partnerClient(missing).cards(), /Could not load the locked/);
 });
 
-test('each preview room and installer share their edition emblem and identity', () => {
+test('each preview room and installer use their own edition artwork and identity', () => {
   const profiles = [
     ['lucas', '#b91c1c', 'Founder’s Creative Loft', 'Idea Stack', ''],
     ['walt', '#e85325', 'CEO Strategy Study', 'Next Move', 'DECISION LOCKED'],
@@ -140,12 +158,18 @@ test('each preview room and installer share their edition emblem and identity', 
     assert.equal(card.edition.room_badge, badge);
     const emblem = read(card.edition.icon_asset);
     assert(emblem.includes(color));
-    assert.equal(emblem, read('../editions/' + id + '/icon.svg'));
+    assert.match(emblem, /<radialGradient/);
+    assert(read('../editions/' + id + '/icon.svg').includes(color));
+    assert.match(read('rooms/' + id + '.svg'), /<svg/);
     emblems.add(emblem);
     const config = JSON.parse(read('../editions/' + id + '/tauri.edition.conf.json'));
     assert.equal(config.app.windows[0].title, card.edition.window_title);
     assert.equal(config.identifier, 'com.likepolling.pocketbot.' + id);
+    assert.equal(config.mainBinaryName, 'pocket-bot-' + id);
     assert.equal(config.productName, 'Pocket Bot ' + card.display_name);
+    assert.deepEqual(config.plugins.updater.endpoints, [
+      'https://www.likepolling.com/releases/pocket-bot/' + id + '/latest.json'
+    ]);
     for (const icon of config.bundle.icon) {
       assert(read('..' + icon.slice(2)).length > 0);
     }
@@ -223,6 +247,8 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   });
   const nodes = new Map();
   const element = id => nodes.get(id) || nodes.set(id, node()).get(id);
+  element('roomEmblem').parentElement = {hidden: true};
+  element('licenseEmblem').parentElement = {hidden: true};
   element('partnerMemory').hidden = false;
   element('partnerMemoryForm').reset = () => { element('partnerMemoryForm').draft = ''; };
   let confirmed = false;
@@ -243,8 +269,10 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   await client.select('carlos');
   await client.save({id: 'one', category: 'taste', content: 'Private demo note', confidence: 1, updated_at: 1});
   await sandbox.window.startPartners();
-  assert.equal(element('roomName').textContent, 'Creative War Room');
-  assert.equal(element('roomBadge').textContent, 'SHIP IT');
+  assert.equal(element('roomName').textContent, 'Carlos');
+  assert.equal(element('roomArt').src, 'rooms/carlos.svg');
+  assert.equal(element('roomProp').title, 'Hook Wall · SHIP IT');
+  assert.equal(element('roomProp').dataset.prop, 'pin');
   assert.equal(element('partnerNotice').textContent, undefined);
   vm.runInContext('resetSim()', sandbox);
   assert.equal((await client.list()).length, 1);
@@ -254,7 +282,7 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   const reloaded = sandbox.partnerClient(api, () => storage);
   assert.equal(await reloaded.get(), 'carlos');
   assert.equal((await reloaded.list()).length, 0);
-  assert.equal(element('roomName').textContent, 'Creative War Room');
+  assert.equal(element('roomName').textContent, 'Carlos');
   assert.equal(element('roomEmblem').src, 'figures/carlos.svg');
   assert.equal(element('partnerMemory').hidden, true);
   assert.equal(element('partnerMemoryList').children[0].textContent, 'Nothing saved yet.');
@@ -287,6 +315,27 @@ test('spoken reply IPC can be stopped before playback completes', async () => {
   assert.equal(commands[1].args.text, 'A reply');
   assert.match(appRange('function startVoice(', 'function endVoice('), /stopPartnerSpeech\?\.\(\)/);
   assert.match(appScript, /event\.key === 'Escape'\) globalThis\.stopPartnerSpeech\?\.\(\)/);
+});
+
+test('the worker keeps scanning until overlapping requests settle, including rejected requests', async () => {
+  const states = [];
+  const sandbox = vm.createContext({
+    document: {
+      getElementById(id) {
+        assert.equal(id, 'orbWrap');
+        return {toggleAttribute(name, value) { states.push([name, value]); }};
+      }
+    }
+  });
+  vm.runInContext(native, sandbox);
+  let resolve;
+  const first = sandbox.withPocketThinking(() => new Promise(done => { resolve = done; }));
+  const second = sandbox.withPocketThinking(() => { throw new Error('Unavailable'); });
+  await assert.rejects(second, /Unavailable/);
+  assert.deepEqual(states, [['data-thinking', true]]);
+  resolve('ready');
+  assert.equal(await first, 'ready');
+  assert.deepEqual(states, [['data-thinking', true], ['data-thinking', false]]);
 });
 
 function loadLicense(bridge) {
@@ -732,7 +781,11 @@ test('locked v23 strings, 13 locales, and offline exclusions are preserved', () 
   assert(html.includes('€5 once · Offline · No subscription'));
   assert(html.includes('Export (.md)'));
   assert(html.includes('class="room-figure"'));
-  assert(html.includes('id="roomRail"'));
+  const plaque = html.match(/<header class="room-plaque"[\s\S]*?<\/header>/)[0];
+  assert.match(plaque, /<h1 id="roomName">/);
+  assert.match(plaque, /id="roomArt"/);
+  assert.match(plaque, /id="roomProp"/);
+  assert.doesNotMatch(plaque, /roomSubtitle|roomRail|roomBadge/);
   assert.doesNotMatch(html + read('native.css'), /partnerPicker|partner-picker|orb-core|license-eye|preset-dot|data-orb=/);
   assert(html.includes('<script src="tauri-bridge.js"></script>'));
   const locales = html.match(/<select id="langSelect"[\s\S]*?<\/select>/)[0];

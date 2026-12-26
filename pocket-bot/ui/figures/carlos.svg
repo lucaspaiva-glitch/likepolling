@@ -1,5 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <rect x="8" y="8" width="240" height="240" rx="52" fill="#8b5cf6"/>
-  <rect x="20" y="20" width="216" height="216" rx="43" fill="none" stroke="#fff" stroke-opacity=".36" stroke-width="2"/>
-  <path d="M72 181c15-25 37-33 56-33s41 8 56 33l-10 14H82l-10-14Z" fill="#fff"/><path d="M85 86l18-17h50l18 17v41l-15 15h-56l-15-15V86Z" fill="#fff"/><path d="M103 106l8-4 8 4m18 0 8-4 8 4m-25 54v24m-12-12h24" stroke="#8b5cf6" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M183 67v22m-11-11h22" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="body" cx=".36" cy=".23" r=".78"><stop stop-color="#c6a9ff"/><stop offset=".57" stop-color="#8b5cf6"/><stop offset="1" stop-color="#3d2579"/></radialGradient>
+    <linearGradient id="steel" x2="0" y2="1"><stop stop-color="#f7fbff"/><stop offset=".5" stop-color="#a4adb9"/><stop offset="1" stop-color="#4b535e"/></linearGradient>
+    <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#3c4654"/><stop offset="1" stop-color="#12191f"/></linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>
+  </defs>
+  <ellipse cx="64" cy="113" rx="40" ry="6" fill="#000" opacity=".48" filter="url(#soft)"/>
+  <path d="M47 98v12h-9m43-12v12h9M33 76l-10 9-3 12m75-21 10 9 3 12" fill="none" stroke="url(#steel)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="33" y="25" width="62" height="80" rx="31" fill="url(#body)" stroke="#3d2579" stroke-width="2"/>
+  <path d="M45 41q8-12 22-12" fill="none" stroke="#fff" opacity=".36" stroke-width="3" stroke-linecap="round"/>
+  <rect x="31" y="46" width="66" height="36" rx="18" fill="url(#steel)" stroke="#3d2579" stroke-width="2"/>
+  <rect x="36" y="51" width="56" height="26" rx="13" fill="url(#glass)"/>
+  <path d="M60 86q4 3 8 0" fill="none" stroke="#fff" opacity=".67" stroke-width="2" stroke-linecap="round"/>
+  <path d="M64 25v-8l-9-5" fill="none" stroke="#b7a5d6" stroke-width="3"/><path d="m52 9 1 3 4 1-4 1-1 4-1-4-4-1 4-1Z" fill="#ffe5ff"/><path d="m43 52 11-3m20 3 11-3" stroke="#fff" stroke-opacity=".4" stroke-width="2"/><path d="m86 91 10-2 12-7v22l-12-6h-10Zm6 6 2 8" fill="#e8d6ff" stroke="#492b83" stroke-width="2" stroke-linejoin="round"/>
 </svg>

@@ -1,6 +1,7 @@
 {
   "productName": "Pocket Bot Arnold",
   "identifier": "com.likepolling.pocketbot.arnold",
+  "mainBinaryName": "pocket-bot-arnold",
   "build": {
     "frontendDist": "../target/editions/arnold/ui"
   },
@@ -19,6 +20,11 @@
         "alwaysOnTop": true
       }
     ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/arnold/latest.json"]
+    }
   },
   "bundle": {
     "icon": [

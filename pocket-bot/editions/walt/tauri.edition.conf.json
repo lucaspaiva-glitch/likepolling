@@ -1,6 +1,7 @@
 {
   "productName": "Pocket Bot Walt",
   "identifier": "com.likepolling.pocketbot.walt",
+  "mainBinaryName": "pocket-bot-walt",
   "build": {
     "frontendDist": "../target/editions/walt/ui"
   },
@@ -19,6 +20,11 @@
         "alwaysOnTop": true
       }
     ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/walt/latest.json"]
+    }
   },
   "bundle": {
     "icon": [

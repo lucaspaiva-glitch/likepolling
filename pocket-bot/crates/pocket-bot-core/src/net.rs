@@ -13,6 +13,9 @@ pub enum ApiError {
     #[cfg(feature = "network")]
     #[error("Like Polling request failed: {0}")]
     Request(#[from] reqwest::Error),
+    #[cfg(feature = "network")]
+    #[error("The live response is too large.")]
+    ResponseTooLarge,
 }
 
 pub fn api_url(endpoint: &str) -> Result<Url, ApiError> {
@@ -72,6 +75,18 @@ impl BrainApiClient {
             .await?
             .error_for_status()?;
         Ok(response)
+    }
+
+    pub async fn get_bytes(&self, endpoint: &str) -> Result<Vec<u8>, ApiError> {
+        let mut response = self.get(endpoint).await?;
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            if body.len() + chunk.len() > 2 * 1024 * 1024 {
+                return Err(ApiError::ResponseTooLarge);
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(body)
     }
 }
 
