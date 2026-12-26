@@ -807,6 +807,7 @@
               </select>
               <button class="icon-btn" id="goalsBtn" onclick="playCue('tap'); showHome()">My book</button>
               <button class="icon-btn" id="chatMuteBtn" onclick="toggleMute()" aria-pressed="false">Sound on</button>
+              <button type="button" class="icon-btn" id="roomToneBtn" onclick="toggleRoomTone()" aria-pressed="false" hidden>Room tone</button>
               <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" />
             </div>
             <div id="partnerControls" class="partner-controls">
@@ -1188,25 +1189,71 @@ const playingCues = new Set();
 let audioCtx = null, muted = false, audioGeneration = 0;
 let cueGain = null, cueVolume = 100;
 let lastAbsorb = -Infinity;
+let roomSound = null, roomTone = null, roomToneRequest = null, roomEntryGeneration = 0;
 
-async function playCue(slot) {
+window.setPocketRoomSound = function (sound) {
+  if (sound?.room_tone !== roomSound?.room_tone) stopRoomTone();
+  roomSound = sound;
+  updateRoomToneControl();
+};
+
+function updateRoomToneControl() {
+  const button = document.getElementById('roomToneBtn');
+  button.hidden = !roomSound?.room_tone;
+  button.disabled = muted;
+  button.setAttribute('aria-pressed', String(!!roomTone));
+}
+
+function stopRoomTone() {
+  roomToneRequest = null;
+  if (roomTone) {
+    playingCues.delete(roomTone);
+    roomTone.stop();
+    roomTone = null;
+  }
+  updateRoomToneControl();
+}
+
+async function toggleRoomTone() {
+  if (roomTone || roomToneRequest) {
+    stopRoomTone();
+    return;
+  }
+  if (muted || !roomSound?.room_tone) return;
+  const request = roomToneRequest = {};
+  const source = await playCue('wake', roomSound.room_tone, {
+    loop: true, isCurrent: () => roomToneRequest === request
+  });
+  if (roomToneRequest === request) {
+    roomToneRequest = null;
+    roomTone = source;
+    updateRoomToneControl();
+  } else if (source && playingCues.delete(source)) {
+    source.stop();
+  }
+}
+
+async function playCue(slot, asset = null, { loop = false, isCurrent = () => true } = {}) {
   if (muted || !Object.hasOwn(cueData, slot)) return;
   const generation = audioGeneration;
+  const key = asset || slot;
   try {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!Context) throw new Error('Audio playback unavailable');
     const ctx = audioCtx ||= new Context();
     const ready = ctx.state === 'suspended' ? ctx.resume() : undefined;
-    if (!cueBuffers.has(slot)) {
-      const bytes = Uint8Array.from(atob(cueData[slot].split(',')[1]), char => char.charCodeAt(0));
-      cueBuffers.set(slot, ctx.decodeAudioData(bytes.buffer));
+    if (!cueBuffers.has(key)) {
+      const bytes = asset ? fetchRoomSound(asset) : Promise.resolve(
+        Uint8Array.from(atob(cueData[slot].split(',')[1]), char => char.charCodeAt(0)).buffer);
+      cueBuffers.set(key, bytes.then(buffer => ctx.decodeAudioData(buffer)));
     }
-    const [buffer] = await Promise.all([cueBuffers.get(slot), ready]);
-    if (muted || generation !== audioGeneration) return;
+    const [buffer] = await Promise.all([cueBuffers.get(key), ready]);
+    if (muted || generation !== audioGeneration || !isCurrent()) return;
     if (slot === 'absorb' && performance.now() - lastAbsorb < 120) return;
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
+    source.loop = loop;
     if (slot === 'absorb') source.playbackRate.value = 2 ** ((Math.random() * 3 - 1.5) / 12);
     if (!cueGain) {
       cueGain = ctx.createGain();
@@ -1218,8 +1265,13 @@ async function playCue(slot) {
     source.start();
     playingCues.add(source);
     if (slot === 'absorb') lastAbsorb = performance.now();
+    return source;
   } catch {
-    cueBuffers.delete(slot);
+    cueBuffers.delete(key);
+    if (asset) {
+      if (!loop && !muted && generation === audioGeneration && isCurrent()) return playCue(slot, null, {isCurrent});
+      return;
+    }
     const status = document.getElementById('btnMute');
     if (status) status.title = 'Audio could not play. Try another cue after interacting with the page.';
   }
@@ -1228,6 +1280,7 @@ async function playCue(slot) {
 function stopCues() {
   audioGeneration++;
   lastAbsorb = -Infinity;
+  stopRoomTone();
   for (const source of playingCues) source.stop();
   playingCues.clear();
 }
@@ -1261,6 +1314,7 @@ function updateSoundControls() {
   document.getElementById('btnMute').classList.toggle('muted', muted);
   document.getElementById('chatMuteBtn').textContent = muted ? 'Sound off' : 'Sound on';
   for (const id of ['btnMute', 'chatMuteBtn']) document.getElementById(id).setAttribute('aria-pressed', String(muted));
+  updateRoomToneControl();
   document.querySelectorAll('.side-panel .cue-btn').forEach(button => {
     button.disabled = muted;
     button.title = muted ? 'Turn Sound on to play this cue' : '';
@@ -1371,6 +1425,8 @@ function setDevice(mode, cue = true) {
 }
 function setChatOpen(open) {
   if (!open) {
+    roomEntryGeneration++;
+    stopRoomTone();
     endVoice(false);
     clearVoiceReview();
   }
@@ -1382,7 +1438,11 @@ function setChatOpen(open) {
 function toggleChat() {
   const opening = document.getElementById('chatCard').hidden;
   setChatOpen(opening);
-  playCue(opening ? 'wake' : 'tap');
+  if (opening) {
+    const entered = ++roomEntryGeneration;
+    playCue('wake', roomSound?.entry_chime, {isCurrent: () => entered === roomEntryGeneration});
+  }
+  else playCue('tap');
 }
 
 // --- Guided Goal State ---

@@ -3,5 +3,6 @@
   "revision": 1,
   "rail": "Evidence Desk",
   "badge": "ALL CLEAR",
-  "prop": "grid"
+  "prop": "grid",
+  "room_sound": null
 }

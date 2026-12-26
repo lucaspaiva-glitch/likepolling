@@ -122,6 +122,7 @@ function renderPocketRoom(card) {
     prop.dataset.prop = pack.prop;
     prop.title = [pack.rail, pack.badge].filter(Boolean).join(' · ');
     prop.hidden = pack.prop === 'none';
+    window.setPocketRoomSound?.(pack.room_sound);
   });
 }
 

@@ -42,7 +42,9 @@ node scripts/build-edition.mjs --edition walt
 
 Choose `lucas`, `walt`, `arnold`, `alan` or `carlos` with `--edition` or `POCKET_BOT_EDITION` (default: Lucas). For a buyer build, set `POCKET_BOT_GUMROAD_PRODUCT_ID` to the Gumroad product ID for that specific edition. If `src-tauri/resources/pocket-brain.sqlite` exists, the script includes it in the installer. Preview rooms in the browser at `ui/index.html?edition=walt`; that query has no effect in the native app. The vector figures are placeholders for the approved artwork.
 
-Room packs in `assets/pocket-bot/room-packs/v1/` may update a room’s predefined decorative prop and its short hover label independently of installer releases. Increase the pack’s `revision` when publishing changes. The app only accepts bounded display text and a built-in prop name from its edition’s HTTPS endpoint; colors, figure, title, personality and voice remain fixed. No room-pack connection is needed for the app to work.
+Room packs in `assets/pocket-bot/room-packs/v1/` may update a room’s predefined decorative prop, its short hover label, and its optional sound independently of installer releases. Increase the pack’s `revision` when publishing changes. Colors, figure, title, personality and voice remain fixed. No room-pack connection is needed for the app to work.
+
+Leave `room_sound` as `null` to keep the built-in cues and no ambience. To add sound, place edition-prefixed WAVs (up to 2 MiB each) beside the manifest and set `room_sound` to an object with either or both fields, for example `{"entry_chime":"alan-entry-v1.wav","room_tone":"alan-tone-v1.wav"}`. Use a roughly 0.6 s chime and a seamless loop mastered to −34 dB RMS. The chime replaces the wake cue when reopening chat; a **Room tone** toggle appears only when a loop is configured. Tone starts off and stops when chat closes or sound is muted. Both use Pocket Bot’s existing cue volume, and the normal wake cue still works if the WAV is unavailable.
 
 Only one desktop instance can own a local workspace at a time; this prevents stale snapshots from replacing another window's edits.
 

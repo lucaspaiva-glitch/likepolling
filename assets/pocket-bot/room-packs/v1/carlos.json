@@ -3,5 +3,6 @@
   "revision": 1,
   "rail": "Hook Wall",
   "badge": "SHIP IT",
-  "prop": "pin"
+  "prop": "pin",
+  "room_sound": null
 }

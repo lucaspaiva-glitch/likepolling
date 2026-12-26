@@ -175,7 +175,7 @@ test('each preview room and installer use their own edition artwork and identity
       assert(read('..' + icon.slice(2)).length > 0);
     }
     const manifest = JSON.parse(read('../../assets/pocket-bot/room-packs/v1/' + id + '.json'));
-    assert.deepEqual(manifest, {edition: id, revision: 1, rail, badge, prop: card.edition.room_prop});
+    assert.deepEqual(manifest, {edition: id, revision: 1, rail, badge, prop: card.edition.room_prop, room_sound: null});
   }
   assert.equal(emblems.size, profiles.length);
   assert.equal(load().sandbox.window.previewEdition.id, 'lucas');
@@ -193,7 +193,7 @@ test('room packs apply once online, return quietly offline, and reject foreign o
   const {sandbox} = load(undefined, '?edition=walt');
   Object.assign(sandbox, {AbortSignal, TextDecoder});
   vm.runInContext(read('room-packs.js'), sandbox);
-  const saved = new Map(), applied = [];
+  const saved = new Map(), applied = [], sounds = [];
   const storage = () => ({getItem: key => saved.get(key), setItem: (key, text) => saved.set(key, text)});
   let refresh, online = false, requests = 0, response;
   const network = {storage, online: () => online, onOnline: callback => { refresh = callback; },
@@ -206,14 +206,18 @@ test('room packs apply once online, return quietly offline, and reject foreign o
       return new Response(JSON.stringify(response));
     }};
   const card = sandbox.window.previewEdition;
-  const apply = pack => applied.push(pack.rail);
+  const apply = pack => {
+    applied.push(pack.rail);
+    sounds.push(pack.room_sound);
+  };
   await sandbox.startRoomPack(card, apply, network);
   assert.deepEqual(applied, ['Next Move']);
   assert.equal(requests, 0);
 
   online = true;
   await refresh();
-  response = {edition: 'walt', revision: 2, rail: 'Decision Desk', badge: 'READY', prop: 'desk'};
+  response = {edition: 'walt', revision: 2, rail: 'Decision Desk', badge: 'READY', prop: 'desk',
+    room_sound: {entry_chime: 'walt-entry.wav', room_tone: 'walt-tone.wav'}};
   await refresh();
   assert.deepEqual(applied, ['Next Move', 'Decision Desk']);
   assert(saved.has('pocket-bot-room-pack-v1-walt'));
@@ -228,6 +232,14 @@ test('room packs apply once online, return quietly offline, and reject foreign o
   online = false;
   await sandbox.startRoomPack(card, apply, network);
   assert.deepEqual(applied, ['Next Move', 'Decision Desk', 'Decision Desk']);
+  assert.equal(sounds[0], null);
+  for (const sound of sounds.slice(1)) {
+    assert.equal(sound.entry_chime, 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/walt-entry.wav');
+    assert.equal(sound.room_tone, 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/walt-tone.wav');
+  }
+  for (const entry_chime of ['lucas-test.wav', 'https://example.com/walt-entry.wav', 'walt-../entry.wav', 'walt-entry.mp3']) {
+    assert.equal(sandbox.validRoomSound({entry_chime}, 'walt'), null);
+  }
   assert.equal(requests, 7);
 });
 
@@ -703,6 +715,7 @@ function nativeSoundHarness(brand_book_load) {
   };
   const saves = [];
   const sandbox = vm.createContext({
+    window: {},
     document: {getElementById, querySelectorAll: () => []},
     startLicenseGate: onUnlocked => onUnlocked(),
     pocketBridge: {
@@ -713,11 +726,72 @@ function nativeSoundHarness(brand_book_load) {
     playingCues: new Set(), playCue: assert.fail
   });
   vm.runInContext('let cueGain = {gain: {value: 1}}, cueVolume = 100, muted = false, audioGeneration = 0, lastAbsorb = 0;' +
+    appRange('let roomSound =', 'async function playCue(') +
     appRange('function stopCues(', '// --- rrweb') +
     appRange('let nativeSave =', 'function getBrandDraft('), sandbox);
   vm.runInContext(native + '\nfunction resetSim(initial, state = null) { restorePersonal(state); }\nstartPocketBot();', sandbox);
   return {sandbox, getElementById, saves};
 }
+
+test('optional room audio uses the cue volume, starts only on demand, and falls back quietly offline', async () => {
+  const calls = [], sources = [];
+  let gain;
+  const nodes = new Map();
+  const element = id => {
+    if (!nodes.has(id)) nodes.set(id, {hidden: id === 'chatCard', setAttribute(name, value) { this[name] = value; },
+      classList: {toggle() {}}});
+    return nodes.get(id);
+  };
+  const sandbox = vm.createContext({
+    document: {getElementById: element, querySelectorAll: () => []},
+    endVoice() {}, clearVoiceReview() {}, performance, atob, AbortSignal, TextDecoder,
+    pocketBridge: {available: false},
+    window: {
+      async fetch(url, options) {
+        calls.push(url);
+        assert.equal(options.credentials, 'omit');
+        assert.equal(options.redirect, 'error');
+        return url.endsWith('entry.wav') ? new Response(null, {status: 404}) : new Response(new Uint8Array([9, 8]));
+      },
+      AudioContext: class {
+        decodeAudioData(data) { return data.byteLength; }
+        createGain() { return gain = {gain: {}, connect() {}}; }
+        createBufferSource() {
+          return {connect(bus) { assert.equal(bus, gain); },
+            start() { sources.push(this); }, stop() { this.stopped = true; }};
+        }
+      }
+    }
+  });
+  vm.runInContext(read('room-packs.js') + '\nconst cueData = {wake:"data:,AA==",tap:"data:,AA=="};\n' +
+    appRange('const cueBuffers =', '// --- rrweb') + appRange('function setChatOpen(', '// --- Guided Goal State'), sandbox);
+  const run = script => vm.runInContext(script, sandbox);
+  run('window.setPocketRoomSound(null)');
+  assert.equal(element('roomToneBtn').hidden, true);
+  run('window.setPocketRoomSound(validRoomSound({entry_chime: "walt-entry.wav", room_tone: "walt-tone.wav"}, "walt")); setCueVolume(37)');
+  assert.equal(element('roomToneBtn').hidden, false);
+  assert.equal(element('roomToneBtn')['aria-pressed'], 'false');
+  assert.equal(calls.length, 0);
+  await run('playCue("wake", roomSound.entry_chime)');
+  assert.equal(sources[0].buffer, 1);
+  assert.equal(sources[0].loop, false);
+  run('setChatOpen(true)');
+  await run('toggleRoomTone()');
+  assert.equal(sources[1].buffer, 2);
+  assert.equal(sources[1].loop, true);
+  assert.equal(gain.gain.value, .37);
+  assert.equal(element('roomToneBtn')['aria-pressed'], 'true');
+  run('setChatOpen(false)');
+  assert.equal(sources[1].stopped, true);
+  run('setChatOpen(true)');
+  const cancelled = run('toggleRoomTone()');
+  run('toggleMute()');
+  await cancelled;
+  assert.equal(sources.length, 2);
+  assert.equal(element('roomToneBtn').disabled, true);
+  assert.equal(element('roomToneBtn')['aria-pressed'], 'false');
+  assert.equal(calls.length, 2);
+});
 
 test('native cue volume and mute round trip with an empty workspace', async () => {
   const {sandbox, getElementById, saves} = nativeSoundHarness(async () => null);
