@@ -858,6 +858,7 @@
 <script src="partners.js"></script>
 <script src="license.js"></script>
 <script src="native.js"></script>
+<script src="updater.js"></script>
 <link rel="stylesheet" href="native.css">
 </head>
 <body>
@@ -1008,6 +1009,14 @@
             </form>
           </section>
           <div id="pdfProgress" hidden></div>
+          <div id="updateBanner" class="update-banner" hidden>
+            <strong id="updateStatus" role="status" aria-live="polite"></strong>
+            <div id="updateActions" class="update-actions">
+              <button type="button" id="updateInstall">Update &amp; restart</button>
+              <button type="button" id="updateLater">Later</button>
+            </div>
+            <progress id="updateProgress" max="100" aria-label="Update download" hidden></progress>
+          </div>
           <div id="chatStream" class="chat-stream" aria-live="polite"></div>
 
           <div class="chat-composer">
@@ -4344,7 +4353,7 @@ const localeObserver = new MutationObserver(() => localizeWorkspace(localeRoot))
 localeObserver.observe(localeRoot, {childList: true, subtree: true});
 const browserLocale = Intl.getCanonicalLocales(navigator.language)[0];
 setLang(Object.hasOwn(I18N, browserLocale) ? browserLocale : browserLocale.split('-')[0], false);
-startPocketBot();
+startPocketBot(startPocketUpdater);
 </script>
 <!-- Mozilla PDF.js 5.4.296, Apache-2.0
 

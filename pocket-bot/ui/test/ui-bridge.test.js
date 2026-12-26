@@ -19,7 +19,8 @@ const commands = [
   'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
   'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1', 'voice_status',
   'voice_prepare', 'voice_cancel_download', 'voice_start', 'voice_stop', 'voice_cancel',
-  'pick_sources', 'pick_source_folder', 'pick_brain', 'read_pdf', 'save_markdown'
+  'pick_sources', 'pick_source_folder', 'pick_brain', 'read_pdf', 'save_markdown',
+  'updater_check', 'updater_install'
 ];
 
 function load(tauri) {
@@ -57,11 +58,28 @@ test('missing or partial Tauri uses browser fallback with no exceptions', async 
       assert.equal(await api[command]({}, () => command), command);
     }
     await api.onFiles(assert.fail);
+    await api.onUpdateProgress(assert.fail);
     sandbox.pocketBridge = api;
     sandbox.resetSim = initial => initial;
     vm.runInContext(native, sandbox);
     assert.equal(vm.runInContext('startPocketBot()', sandbox), true);
   }
+});
+
+test('update progress forwards only the payload and returns the unsubscribe callback', async () => {
+  const payload = {downloaded: 42, total: 100, percent: 42};
+  const unlisten = () => {};
+  const {api} = load({
+    core: {invoke: assert.fail},
+    event: {listen: async (name, receive) => {
+      assert.equal(name, 'pocket-bot-update-progress');
+      receive({event: name, payload});
+      return unlisten;
+    }}
+  });
+  const updates = [];
+  assert.equal(await api.onUpdateProgress(progress => updates.push(progress)), unlisten);
+  assert.deepEqual(updates, [payload]);
 });
 
 test('native errors do not fall back to browser storage or simulations', async () => {

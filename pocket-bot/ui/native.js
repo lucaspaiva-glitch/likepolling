@@ -2,12 +2,16 @@ function closePocketWindow() {
   return nativeSave.then(() => window.__TAURI__.window.getCurrentWindow().close()).catch(() => {});
 }
 
-function startPocketBot() {
+function startPocketBot(onReady = () => {}) {
   if (!pocketBridge.available) {
     globalThis.startPartners?.();
+    onReady();
     return resetSim(true);
   }
-  return startLicenseGate(startNativeWorkspace);
+  return startLicenseGate(() => {
+    startNativeWorkspace();
+    onReady();
+  });
 }
 
 function startNativeWorkspace() {
