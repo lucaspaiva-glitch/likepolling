@@ -5,6 +5,7 @@ use pocket_bot_bridge::Bridge;
 use pocket_bot_core::platform::{DesktopKeyStore, DesktopTrash};
 #[cfg(mobile)]
 use pocket_bot_core::platform::{KeyStore, LocalKey, UnavailableTrash};
+use pocket_bot_voice::service::VoiceService;
 #[cfg(mobile)]
 use std::io;
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
@@ -53,6 +54,7 @@ pub fn run() {
             #[cfg(mobile)]
             let (keys, trash, downloads) =
                 (Box::new(MobileKeyStore), Box::new(UnavailableTrash), None);
+            app.manage(VoiceService::new(data.join("models")));
             app.manage(
                 Bridge::new(data, resources, downloads, keys, trash)
                     .map_err(std::io::Error::other)?,
@@ -91,6 +93,11 @@ pub fn run() {
             commands::brain_query,
             commands::net_fetch_v1,
             commands::voice_status,
+            commands::voice_prepare,
+            commands::voice_cancel_download,
+            commands::voice_start,
+            commands::voice_cancel,
+            commands::voice_stop,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Pocket Bot");

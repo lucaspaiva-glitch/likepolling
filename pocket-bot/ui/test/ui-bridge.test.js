@@ -15,6 +15,7 @@ const commands = [
   'brand_book_save', 'brand_book_load', 'brand_book_export_md',
   'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
   'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1', 'voice_status',
+  'voice_prepare', 'voice_cancel_download', 'voice_start', 'voice_stop', 'voice_cancel',
   'pick_sources', 'pick_source_folder', 'pick_brain', 'read_pdf', 'save_markdown'
 ];
 

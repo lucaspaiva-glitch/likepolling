@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, io, path::PathBuf};
 
 use pocket_bot_bridge::Bridge;
 use pocket_bot_core::{brand_book::BrandBook, license::LicenseError, platform::FilePickerAdapter};
+use pocket_bot_voice::service::{VoiceService, VoiceStatus};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
@@ -180,7 +181,55 @@ pub async fn net_fetch_v1(state: State<'_, Bridge>, endpoint: String) -> Result<
 }
 
 #[tauri::command]
-pub fn voice_status(state: State<'_, Bridge>) -> Result<Value> {
-    state.require_license()?;
-    Ok(pocket_bot_bridge::voice_status())
+pub async fn voice_status(
+    bridge: State<'_, Bridge>,
+    voice: State<'_, VoiceService>,
+) -> Result<VoiceStatus> {
+    bridge.require_license()?;
+    Ok(voice.status())
+}
+
+#[tauri::command]
+pub async fn voice_prepare(
+    bridge: State<'_, Bridge>,
+    voice: State<'_, VoiceService>,
+) -> Result<VoiceStatus> {
+    bridge.require_license()?;
+    Ok(voice.prepare())
+}
+
+#[tauri::command]
+pub async fn voice_cancel_download(
+    bridge: State<'_, Bridge>,
+    voice: State<'_, VoiceService>,
+) -> Result<()> {
+    bridge.require_license()?;
+    voice.cancel_download();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn voice_start(bridge: State<'_, Bridge>, voice: State<'_, VoiceService>) -> Result<u64> {
+    bridge.require_license()?;
+    Ok(voice.start()?)
+}
+
+#[tauri::command]
+pub async fn voice_cancel(
+    bridge: State<'_, Bridge>,
+    voice: State<'_, VoiceService>,
+    session: u64,
+) -> Result<()> {
+    bridge.require_license()?;
+    voice.cancel(session);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn voice_stop(app: AppHandle, session: u64, locale: String) -> Result<String> {
+    app.state::<Bridge>().require_license()?;
+    tauri::async_runtime::spawn_blocking(move || app.state::<VoiceService>().stop(session, &locale))
+        .await
+        .map_err(|_| "transcribe")?
+        .map_err(Into::into)
 }

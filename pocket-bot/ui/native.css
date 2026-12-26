@@ -56,3 +56,5 @@
 .license-glass button:disabled { opacity: .5; }
 #licenseError { margin: 0; overflow-wrap: anywhere; }
 #licenseError:empty { display: none; }
+.pocket-native .voice-controls { flex-wrap: wrap; justify-content: flex-end; }
+.pocket-native .voice-status { flex: 1 0 100%; }

@@ -29,3 +29,17 @@ Checked 2026-12-26 against the [crates.io sparse index](https://index.crates.io/
 - **Encryption and export:** The 1-tap `.md` deliverable and recipient-encrypted portable wrapping are separate concerns. TLS key exchange is not a portable file format. The listed primitives do not settle an export envelope; select a maintained, reviewed hybrid envelope implementation with an explicit format and interoperability tests, rather than concatenating shared secrets or inventing a protocol.
 - **Offline brain:** The current exporter writes `brain_meta`, `documents`, `documents_fts`, `document_embeddings` and `snap_*`. The last is a family of source snapshots; `document_embeddings` is a regular table, not evidence of a prebuilt `vec0` index. Add read-only capability checks for Arnold's `mep_templates`, `stage_gate_scorecards` and ABI Category Tracker / Opportunity Mapping views and use the final names/columns from that PR. Absence is normal for an older bundle; keep base reading/search available, but distinguish malformed data or query errors from a missing optional capability.
 - **What ran:** A standalone Linux x86-64 Cargo smoke test linked the selected local crates and confirmed SQLCipher, FTS5 and static sqlite-vec together. This does not validate encrypted persistence, OS keyrings, TLS negotiation, Installer/WebView behavior, mobile linkage or model loading. The shell has only the Linux Rust target and is missing `pkg-config`, CMake and the mobile toolchains. Verify the final locked graph, native builds and runtime behavior per target (including Windows installer and scoped mobile file APIs); recheck transitive and bundled model/asset licenses.
+
+## Milestone 2 voice
+
+| Dependency | Version | License | Note |
+| --- | --- | --- | --- |
+| `whisper-rs` / `whisper-rs-sys` (bundles whisper.cpp) | 0.16.0 / 0.15.0 | Unlicense (whisper.cpp: MIT) | Native CMake build; CPU only. Only Linux x86-64 has been built. |
+| `cpal` | 0.18.2 | Apache-2.0 | Shared-mode capture on Windows; no ASIO feature. |
+| `sysinfo` | 0.40.5 | MIT | Total memory, to pick the model. |
+| `sha2` | 0.11.3 | MIT OR Apache-2.0 | Model checksum. |
+| `webpki-roots` | 1.x | CDLA-Permissive-2.0 | Model download trust roots, as used by the `network` feature. |
+| Silero VAD v5.1.2 (ggml) | SHA-256 `29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf` | MIT | Committed asset from `ggml-org/whisper-vad`. |
+| Whisper `small` / `base` weights | pinned revision | MIT | Downloaded on first use, not distributed. |
+
+The test fixture `jfk.wav` is the public-domain sample shipped with whisper.cpp.

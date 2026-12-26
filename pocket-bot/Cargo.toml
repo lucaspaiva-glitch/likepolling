@@ -1,4 +1,4 @@
 [workspace]
-members = ["crates/pocket-bot-core", "crates/pocket-bot-bridge", "src-tauri"]
-default-members = ["crates/pocket-bot-core", "crates/pocket-bot-bridge"]
+members = ["crates/pocket-bot-core", "crates/pocket-bot-bridge", "crates/pocket-bot-voice", "src-tauri"]
+default-members = ["crates/pocket-bot-core", "crates/pocket-bot-bridge", "crates/pocket-bot-voice"]
 resolver = "3"

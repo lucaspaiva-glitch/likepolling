@@ -182,9 +182,110 @@ async function fetchNativePulse(button) {
   } catch { results.textContent = 'Live data is unavailable. You can still use the offline brain.'; }
 }
 
-async function showNativeVoiceStatus() {
-  const voice = await pocketBridge.voice_status().catch(() => null);
-  voiceStatus.textContent = voice?.available ? 'Local voice ready.' : 'Local voice is not available in this build.';
+const voiceErrors = {
+  offline: 'You’re offline. Connect once to download voice, then tap Mic again.',
+  download: 'The voice download failed. Tap Mic to try again.',
+  checksum: 'The voice model was damaged and removed. Tap Mic to download it again.',
+  disk: 'Couldn’t save the voice model. Free some space, then tap Mic.',
+  microphone: 'Microphone unavailable. Check the device and its permission.',
+  'no-speech': 'No speech heard. Try again.',
+  model: 'The voice model could not be loaded. Restart Pocket Bot.',
+  transcribe: 'Couldn’t transcribe that. Try again.'
+};
+const voiceMaxRecording = 5 * 60 * 1000;
+let nativeVoice = {phase: 'idle'};
+let voiceTranscription = 0;
+
+function setNativeVoice(phase, notice, detail) {
+  nativeVoice = {phase, notice, detail};
+  renderVoiceState();
+}
+
+function startNativeVoice(mode, pointerId) {
+  if (voiceSession || nativeVoice.phase !== 'idle' || !voiceMic.getClientRects().length) return;
+  const session = {mode, pointerId, native: true, live: false, startedAt: performance.now()};
+  voiceSession = session;
+  setNativeVoice('idle');
+  session.recording = pocketBridge.voice_start().then(id => {
+    if (voiceSession === session) {
+      session.live = true;
+      session.limit = setTimeout(() => { if (voiceSession === session) endVoice(true); }, voiceMaxRecording);
+      renderVoiceState();
+      playCue('tap');
+    }
+    return id;
+  }, error => {
+    if (voiceSession === session) endVoice(false);
+    if (error === 'model') prepareNativeVoice();
+    else setNativeVoice('idle', voiceErrors[error] || voiceErrors.microphone);
+    return null;
+  });
+}
+
+async function finishNativeVoice(session, transcribe) {
+  clearTimeout(session.limit);
+  const request = transcribe ? ++voiceTranscription : 0;
+  if (transcribe) setNativeVoice('transcribing');
+  const id = await session.recording;
+  if (id == null) {
+    if (nativeVoice.phase === 'transcribing') setNativeVoice('idle', nativeVoice.notice);
+    return;
+  }
+  if (!transcribe || request !== voiceTranscription) {
+    await pocketBridge.voice_cancel({session: id});
+    return;
+  }
+  try {
+    const text = await pocketBridge.voice_stop({session: id, locale: curLang});
+    if (request !== voiceTranscription) return;
+    const input = document.getElementById('chatInput');
+    input.value = [input.value.trimEnd(), text].filter(Boolean).join(' ');
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+    input.focus();
+    setNativeVoice('idle');
+    playCue('absorb');
+  } catch (error) {
+    if (request === voiceTranscription) setNativeVoice('idle', voiceErrors[error] || voiceErrors.transcribe);
+  }
+}
+
+async function prepareNativeVoice() {
+  if (nativeVoice.phase === 'downloading') return;
+  setNativeVoice('downloading');
+  try {
+    let status = await pocketBridge.voice_prepare();
+    while (status.state === 'downloading') {
+      const percent = Math.floor(100 * status.received / status.total);
+      setNativeVoice('downloading', null, ` ${percent}% · ${Math.round(status.total / 1e6)} MB`);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      status = await pocketBridge.voice_status();
+    }
+    setNativeVoice('idle', status.state === 'ready' ? 'Voice is ready. Hold Mic to talk.' :
+      status.state === 'error' ? voiceErrors[status.error] || voiceErrors.download : undefined);
+  } catch {
+    setNativeVoice('idle', voiceErrors.download);
+  }
+}
+
+function cancelVoice() {
+  if (voiceSession) endVoice(false);
+  else if (nativeVoice.phase === 'transcribing') {
+    voiceTranscription++;
+    setNativeVoice('idle');
+  } else if (nativeVoice.phase === 'downloading') pocketBridge.voice_cancel_download();
+}
+
+function renderNativeVoice(active, locked) {
+  const {phase, notice, detail = ''} = nativeVoice;
+  const message = active ? (locked ? 'Hands-free listening' : 'Listening on this device') :
+    phase === 'downloading' ? 'Downloading the voice model…' :
+    phase === 'transcribing' ? 'Transcribing on this device…' : notice || 'Hold Mic or Ctrl+Space to talk';
+  voiceStatus.textContent = ui(message) + (active ? '' : detail);
+  if (active) voiceStatus.setAttribute('data-stt-language', curLang.split('-')[0]);
+  else voiceStatus.removeAttribute('data-stt-language');
+  const cancel = document.getElementById('cancelListening');
+  cancel.hidden = !active && phase === 'idle';
+  cancel.textContent = ui(phase === 'downloading' ? 'Cancel download' : 'Cancel listening');
 }
 
 async function openNativeOrganize(goal) {
