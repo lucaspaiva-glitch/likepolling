@@ -107,6 +107,27 @@ test('local activation state unlocks Pocket Bot without verifying again', async 
   assert(!classes.has('pocket-locked'));
 });
 
+test('the locked native window keeps its drag region and working Close button', async () => {
+  const nativeChrome = html.match(/<div class="native-window"[\s\S]*?<\/div>/)[0];
+  assert.match(nativeChrome, /data-tauri-drag-region/);
+  assert.match(nativeChrome, /onclick="closePocketWindow\(\)"/);
+  assert(html.indexOf(nativeChrome) < html.indexOf('<main id="licenseGate"'));
+  const lockedHidden = Array.from(
+    read('native.css').matchAll(/^\.pocket-locked (.*?)\s*\{[^}]*display:\s*none/gm),
+    match => match[1]
+  );
+  assert.deepEqual(lockedHidden, ['.stage']);
+
+  const {sandbox} = loadLicense({license_status: async () => false});
+  let closes = 0;
+  sandbox.nativeSave = Promise.resolve();
+  sandbox.window = {__TAURI__: {window: {getCurrentWindow: () => ({close: () => closes++})}}};
+  vm.runInContext(native, sandbox);
+  await sandbox.startLicenseGate(assert.fail);
+  await sandbox.closePocketWindow();
+  assert.equal(closes, 1);
+});
+
 test('locked UI verifies only on explicit submission, with no automatic retries or parallel requests', async () => {
   const requests = [];
   let reject;

@@ -16,9 +16,9 @@
 .pocket-native #deviceFrame .desktop-area { padding: 4px 8px; }
 .pocket-native #deviceFrame .pocket-bot-stack { align-self: center; max-width: 344px; }
 .pocket-native .chat-card { overflow-wrap: anywhere; }
-.pocket-locked :is(.sim-bar, .stage) { display: none; }
+.pocket-locked .stage { display: none; }
 #licenseGate:not([hidden]) {
-  min-height: 100dvh;
+  flex: 1;
   display: grid;
   place-items: center;
   padding: 12px;
