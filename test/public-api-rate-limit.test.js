@@ -61,3 +61,23 @@ test('ignores forwarded headers off-platform and leaves requests without a valid
   for (let i = 0; i < 10; i++) assert.equal(ad(req('127.0.0.1'), response(), env), false);
   assert.equal(ad(req('127.0.0.1', { 'x-vercel-forwarded-for': '192.0.2.1' }), response(), env), true);
 });
+
+test('tracks unlisted IPs in a shared overflow bucket when the window reaches capacity', () => {
+  let time = 0;
+  const warnings = [];
+  const ad = createRateLimiter('ad', { now: () => time, warn: (...args) => warnings.push(args) });
+  const env = { PUBLIC_API_RATE_LIMIT_ENFORCE: '1' };
+  const res = response();
+  for (let i = 0; i < 5000; i++) {
+    assert.equal(ad(req(`2001:db8::${i.toString(16)}`), res, env), false);
+  }
+  for (let i = 0; i < 10; i++) {
+    assert.equal(ad(req(`192.0.2.${i + 1}`), res, env), false);
+  }
+  assert.equal(ad(req('192.0.2.11'), res, env), true);
+  assert.equal(res.statusCode, 429);
+  assert.equal(warnings.length, 1);
+  assert.equal(ad(req('2001:db8::1'), response(), env), false);
+  time = 60_000;
+  assert.equal(ad(req('192.0.2.11'), response(), env), false);
+});
