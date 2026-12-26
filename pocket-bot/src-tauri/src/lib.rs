@@ -1,0 +1,92 @@
+mod commands;
+
+use pocket_bot_bridge::Bridge;
+#[cfg(desktop)]
+use pocket_bot_core::platform::{DesktopKeyStore, DesktopTrash};
+#[cfg(mobile)]
+use pocket_bot_core::platform::{KeyStore, LocalKey, UnavailableTrash};
+#[cfg(mobile)]
+use std::io;
+use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
+
+#[cfg(mobile)]
+struct MobileKeyStore;
+
+#[cfg(mobile)]
+impl KeyStore for MobileKeyStore {
+    fn load(&self, _: &str) -> io::Result<Option<LocalKey>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    fn store(&self, _: &str, _: &LocalKey) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri::plugin::Builder::new("local-navigation")
+                .on_navigation(|_, url| {
+                    matches!(
+                        (url.scheme(), url.host_str()),
+                        ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
+                    )
+                })
+                .build(),
+        )
+        .setup(|app| {
+            let data = app.path().app_local_data_dir()?;
+            let resources = app
+                .path()
+                .resource_dir()
+                .ok()
+                .map(|dir| dir.join("pocket-brain.sqlite"));
+            #[cfg(desktop)]
+            let (keys, trash, downloads) = (
+                Box::new(DesktopKeyStore::new("com.likepolling.pocketbot")),
+                Box::new(DesktopTrash),
+                app.path().download_dir().ok(),
+            );
+            #[cfg(mobile)]
+            let (keys, trash, downloads) =
+                (Box::new(MobileKeyStore), Box::new(UnavailableTrash), None);
+            app.manage(
+                Bridge::new(data, resources, downloads, keys, trash)
+                    .map_err(std::io::Error::other)?,
+            );
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+                if let Some(bridge) = window.try_state::<Bridge>() {
+                    if let Ok(paths) = bridge.grant_files(paths.iter().cloned()) {
+                        let _ = window.emit_to(window.label(), "pocket-bot-files", paths);
+                    }
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::pick_sources,
+            commands::pick_source_folder,
+            commands::pick_brain,
+            commands::brand_book_save,
+            commands::brand_book_load,
+            commands::brand_book_export_md,
+            commands::save_markdown,
+            commands::ingest_paths,
+            commands::read_pdf,
+            commands::organize_preview,
+            commands::organize_apply,
+            commands::organize_undo,
+            commands::organize_trash,
+            commands::brain_status,
+            commands::brain_query,
+            commands::net_fetch_v1,
+            commands::voice_status,
+        ])
+        .run(tauri::generate_context!())
+        .expect("failed to start Pocket Bot");
+}

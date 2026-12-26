@@ -1,0 +1,16 @@
+.native-window { display: none; }
+.pocket-native, .pocket-native body, .pocket-native .sim-bar,
+.pocket-native :is(.stage, #deviceFrame, .desktop-area) { background: transparent; }
+.pocket-native :is(.sim-brand, .tester-menu, .desktop-area::before) { display: none; }
+.pocket-native .native-window {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.pocket-native .sim-bar { border: 0; backdrop-filter: none; }
+.pocket-native #deviceFrame { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.pocket-native .stage { padding: 0; }
+.pocket-native #deviceFrame .desktop-area { padding: 4px 8px; }
+.pocket-native #deviceFrame .pocket-bot-stack { align-self: center; max-width: 344px; }
+.pocket-native .chat-card { overflow-wrap: anywhere; }

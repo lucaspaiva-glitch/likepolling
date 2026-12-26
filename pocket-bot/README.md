@@ -1,0 +1,19 @@
+# Pocket Bot
+
+## Desktop shell
+
+The v23 browser simulation still runs from `ui/index.html`. The Tauri shell uses the system key store and encrypted app-local SQLite, opens files or folders only after native selection or a drop, and saves one-tap Markdown exports in Downloads without replacing existing files. Install an offline Like Polling export through **Choose bundle**, or place it at `pocket-brain.sqlite` in the app's local data directory. Live trends are separate and opt-in. The mobile host will need native storage and file adapters before shipping.
+
+From `pocket-bot/`, run `cargo test --all-features` for the core and headless command layer. Check the desktop crate separately with `cargo check --manifest-path src-tauri/Cargo.toml`; on Linux it requires pkg-config, GTK 3 and WebKitGTK 4.1 development packages. Voice remains unavailable until Milestone 2.
+
+## Rust core
+
+`pocket-bot-core` does not depend on Tauri, a WebView or a Windows path convention. Use it from a host that owns permissions, app-data paths and desktop or mobile UI. Ordinarily the app enables `desktop-keyring,desktop-trash` on supported desktop builds. Mobile hosts supply their own native `KeyStore`, `TrashAdapter` and `FilePickerAdapter` (including any picker grant lifetime) or keep unavailable actions disabled. Never use the `test-adapters` feature in a release.
+
+- Pass the Brand Book its key from the platform's credential store. Keep the encrypted database and move journal under app-private storage; use a journal outside the folder being organized. A shipped Like Polling brain is a separate, read-only bundle. Optional ABI relations are queried only when present.
+- The default Markdown download is a local, plain-language document. Optional recipient-encrypted packs use version `PBP\x01` followed by the fixed-width X-Wing encapsulation and HPKE ciphertext with authentication tag. The suite uses HPKE base mode (no sender authentication), X-Wing (ML-KEM-768 + X25519), HKDF-SHA256 and AES-256-GCM. It has no OS credential, file path or keychain identifier in the envelope. Treat the version byte as part of the format contract and recheck draft-suite interoperability before shipping.
+- Excluded or corrupt files stay in place. Apply only a preview explicitly confirmed by the user. Retain the original Rust plan in the host; do not take a file move plan back from the frontend. Moves use an exclusive rename and fail rather than replace a file or copy/unlink across filesystems. Trash depends on platform support and does not fall back to deletion.
+- Optional `network` uses Rust TLS 1.3 with the AWS-LC hybrid group only, requests only the Like Polling `/api/v1/` origin, and disables redirects. If the server cannot negotiate the hybrid group, use the offline brain instead. Do not pass imported private files or Brand Book content into API query parameters.
+- The reviewed dependency choices require permissive licenses beyond MIT/Apache: X-Wing pulls in BSD-3-Clause X25519 code, and AWS-LC includes ISC/BSD terms. See [dependency vetting](CRATES_VETTING.md); do not ship under a strict MIT/Apache-only policy without resolving those exceptions.
+
+Run `cargo test -p pocket-bot-core` for the offline core alone. No model, voice engine or network access is needed to run the tests after obtaining the dependencies.

@@ -1,0 +1,264 @@
+function closePocketWindow() {
+  return nativeSave.then(() => window.__TAURI__.window.getCurrentWindow().close()).catch(() => {});
+}
+
+function startPocketBot() {
+  if (!pocketBridge.available) return resetSim(true);
+  const chat = document.getElementById('chatCard');
+  chat.querySelector('.live-pill').textContent = 'Offline';
+  chat.addEventListener('click', event => {
+    const input = event.target.closest('.source-picker')?.querySelector('input[type=file]');
+    if (!input) return;
+    event.preventDefault();
+    nativeFileAction(null, async () => {
+      const paths = await pocketBridge.pick_sources();
+      if (!paths.length || !input.isConnected) return;
+      const [file] = await nativeFiles(paths.slice(0, 1));
+      if (!file || !input.isConnected) return;
+      if (input.form) await reviewCopyFile(input.form, file);
+      else await addTaskSource(input, file);
+    });
+  });
+  chat.inert = true;
+  pocketBridge.brand_book_load().then(state => resetSim(true, state)).catch(() => {
+    resetSim(true);
+    document.getElementById('storageStatus').textContent = 'Could not open the encrypted Brand Book.';
+  }).finally(() => { chat.inert = false; });
+  pocketBridge.onFiles(paths => nativeFileAction(document.querySelector('[data-born], [data-editor]'), async () => {
+    if (chat.inert || chat.hidden || !paths.length) return;
+    const files = await nativeFiles(paths);
+    if (!chat.hidden) receiveChatDrop({pocketFiles: files, preventDefault() {}});
+  })).catch(() => {});
+}
+
+async function nativeFileAction(workspace, action) {
+  try { await action(); }
+  catch {
+    const status = workspace?.querySelector('[data-born-status]') || document.getElementById('storageStatus');
+    status.textContent = 'Could not read those files. The originals were not changed.';
+  }
+}
+
+async function nativeFiles(paths) {
+  const files = await pocketBridge.ingest_paths({paths});
+  return files.map(({path, name, outcome}) => {
+    const source = outcome.Extracted;
+    let pocketSource = {text: '', fileStatus: 'Reference only · add a note with key details'};
+    if (source) {
+      let text = source.Text ?? (source.Json != null ? JSON.stringify(source.Json, null, 2) : '');
+      if (source.Audio) text = Object.entries(source.Audio).filter(([, value]) => value)
+        .map(([key, value]) => key + ': ' + value).join('\n');
+      if (source.SampleIndex) text = source.SampleIndex.slice(0, 128)
+        .map(sample => [sample.file, sample.ucs, sample.bpm == null ? '' : sample.bpm + ' BPM', sample.pack].filter(Boolean).join(' · ')).join('\n');
+      pocketSource = {text: text.trim(), fileStatus: text.trim() ? 'Read on this device' : 'No text found'};
+    } else if (outcome.Quarantined) {
+      pocketSource.fileStatus = 'Could not read this file · original kept';
+    }
+    return {
+      name, type: /\.pdf$/i.test(name) ? 'application/pdf' : '', pocketSource, pocketPath: path,
+      size: new Blob([pocketSource.text]).size, text: async () => pocketSource.text,
+      arrayBuffer: () => pocketBridge.read_pdf({path})
+    };
+  });
+}
+
+function nativeBook(goal) {
+  const ctx = readBrandContext(goal);
+  const get = key => ctx.text(key);
+  const ideal = [get('brand ideal'), get('core creative idea')].filter(Boolean).join(' · ');
+  const brief = type => briefDocument(ctx, type, true).rows.map(([, value]) => value);
+  const [why, audience, ideal_and_idea, insight, change, proof, execution, timing_budget, decision_maker] = brief('creative');
+  const [objectives, priority, platform, contentIdea, contentAudience, contentChange, contentExecution, contentTiming, contentDecider] = brief('creator');
+  const shift = when => ({think: get(when + ' think'), feel: get(when + ' feel'), do_next: get(when + ' do')});
+  const gates = getBrandDraft(goal).innovation || {};
+  const fields = index => key => gates[index]?.[key] || '';
+  const concept = fields(0), pack = fields(1), launch = fields(2), market = fields(3);
+  const bool = value => /^(yes|pass)$/i.test(value) ? true : /^(no|fail)$/i.test(value) ? false : null;
+  const number = value => value.trim() && Number.isFinite(Number(value.replace(/%$/, ''))) ? Number(value.replace(/%$/, '')) : null;
+  const benchmark = value => ({high: 'High', low: 'Low'})[value.toLowerCase()] || null;
+  return {
+    name: ctx.name,
+    dna: {roper_values: get('consumer values'), brand_ideal: get('brand ideal'), personality: get('brand personality')},
+    positioning: {demand_segment: ctx.text('demand segment', get('audience')), functional_benefit: get('functional benefit'),
+      reasons_to_believe: get('reasons to believe'), emotional_benefit: get('emotional benefit')},
+    narrative: {creative_idea: get('core creative idea'), consumer_insight: ctx.text('root why', get('consumer insight'))},
+    identity: {brand_assets: [...ctx.locks.visual, ...ctx.locks.colors, ...ctx.locks.sonic].join(' · '), banned_claims: ctx.locks.banned.join(' · ')},
+    today: shift('today'),
+    desired: shift('desired'),
+    creative_brief: {why, audience, ideal_and_idea, insight, change, proof, execution, timing_budget, decision_maker},
+    branded_content_brief: {objectives, priority, platform, ideal_and_idea: contentIdea || ideal, audience: contentAudience,
+      change: contentChange, execution: contentExecution, timing_budget: contentTiming, decision_maker: contentDecider},
+    innovation: {
+      concept_evidence: {observation: concept('observation') || ctx.pulse, first_why: concept('first why'), root_why: concept('root why') || get('root why'),
+        benefit: concept('benefit') || get('functional benefit'), proof: concept('rtb') || get('reasons to believe'),
+        end_line: concept('end line') || get('end line'), purchase_intent: number(concept('itp')), relevance: number(concept('relevance')),
+        expensiveness: number(concept('expensiveness')), differentiation: number(concept('differentiation')),
+        incremental: bool(concept('incremental')), relevant: bool(concept('relevant')), different: bool(concept('different')),
+        acceptors: concept('acceptors'), rejecters: concept('rejecters')},
+      pack_and_visual: {shelf_standout: bool(pack('stand-out')), findability: bool(pack('findability')),
+        brand_image: bool(pack('weighted brand image')), brand_assets_match: bool(pack('assets match'))},
+      launch_evidence: {trial: benchmark(launch('trial')), repeat: benchmark(launch('repeat')), forecast_percent: number(launch('forecast')),
+        within_category_percent: number(launch('within-category')), outside_category_percent: number(launch('outside-category')),
+        price_change_percent: number(launch('price change')), price_elasticity: number(launch('elasticity')),
+        baseline_volume: number(launch('base volume')), cannibalization_percent: number(launch('cannibalization'))},
+      market_evidence: {period: market('period'), awareness: market('awareness'), penetration: market('penetration'), frequency: market('frequency'),
+        occasions: market('occasions'), source_of_volume: market('source of volume'), barriers: market('barriers')}
+    }
+  };
+}
+
+function nativeBrainCard() {
+  return `<aside class="book-section">
+    <h4>Like Polling · Offline brain</h4>
+    <p role="status" data-brain-status></p>
+    <form onsubmit="event.preventDefault(); searchNativeBrain(this)">
+      <label class="brand-field">Search public data<input name="query" maxlength="160" required></label>
+      <div class="inline-actions">
+        <button class="act-btn">Search offline</button>
+        <button class="act-btn" type="button" onclick="selectNativeBrain(this)">Choose bundle</button>
+        <button class="act-btn" type="button" onclick="fetchNativePulse(this)">Check live trends</button>
+      </div>
+    </form>
+    <div data-brain-results></div>
+  </aside>`;
+}
+
+async function refreshNativeBrain(card) {
+  const status = card.querySelector('[data-brain-status]');
+  try {
+    const brain = await pocketBridge.brain_status();
+    status.textContent = brain.available ? 'Offline bundle ready.' : 'No offline bundle yet. Choose a downloaded Like Polling bundle.';
+  } catch { status.textContent = 'Could not read this offline bundle.'; }
+}
+
+async function selectNativeBrain(button) {
+  const card = button.closest('aside');
+  try {
+    if (await pocketBridge.pick_brain()) {
+      card.querySelector('[data-brain-results]').replaceChildren();
+      await refreshNativeBrain(card);
+    }
+  } catch { card.querySelector('[data-brain-status]').textContent = 'Choose a valid Like Polling offline bundle.'; }
+}
+
+async function searchNativeBrain(form) {
+  const card = form.closest('aside');
+  const results = card.querySelector('[data-brain-results]');
+  const query = String(new FormData(form).get('query') || '').trim();
+  if (!query) return;
+  results.textContent = 'Searching locally…';
+  try {
+    const {available, documents} = await pocketBridge.brain_query({query});
+    if (!available || !documents.length) {
+      results.textContent = available ? 'No matching records.' : 'Choose an offline bundle first.';
+      return;
+    }
+    results.innerHTML = decisionRows(documents.map(doc => [doc.title, doc.body.slice(0, 500)]));
+  } catch { results.textContent = 'Could not search this offline bundle.'; }
+}
+
+async function fetchNativePulse(button) {
+  if (!window.confirm('Check public Like Polling trends online? No files or Brand Book content will be sent.')) return;
+  const results = button.closest('aside').querySelector('[data-brain-results]');
+  results.textContent = 'Checking Like Polling…';
+  try {
+    const data = await pocketBridge.net_fetch_v1({endpoint: '/api/v1/trending'});
+    const names = (Array.isArray(data) ? data : data.results || data.items || data.data || []);
+    results.innerHTML = Array.isArray(names) ? decisionRows(names.slice(0, 6).map(row =>
+      [String(row?.title || row?.name || row?.channel_name || row?.channel_title || 'Public result'), ''])) : '';
+    if (!results.textContent.trim()) results.textContent = 'No trends returned.';
+  } catch { results.textContent = 'Live data is unavailable. You can still use the offline brain.'; }
+}
+
+async function showNativeVoiceStatus() {
+  const voice = await pocketBridge.voice_status().catch(() => null);
+  voiceStatus.textContent = voice?.available ? 'Local voice ready.' : 'Local voice is not available in this build.';
+}
+
+async function openNativeOrganize(goal) {
+  if (document.querySelector('.organize-card')?.dataset.busy === 'true') return;
+  playCue('tap');
+  const workspace = document.querySelector('[data-book]');
+  if (workspace?.dataset.goal === goal) startBookTask(workspace, 'organize', 'Previewing file cleanup');
+  document.querySelector('.organize-card')?.remove();
+  const card = addMsg('bot organize-card', `
+    <strong>Tidy my files</strong>
+    <p>Choose a folder to preview moves. Files only move after you confirm.</p>
+    <p role="status" data-organize-status></p>
+    <div class="inline-actions"><button class="act-btn" onclick="pickNativeOrganize(this)">Choose folder</button>
+      <button class="act-btn" onclick="closeOrganize()">Close</button></div>
+    <div data-native-plan></div>`);
+  card.dataset.goal = goal;
+  scrollBrandPanel(card);
+}
+
+async function pickNativeOrganize(button) {
+  const card = button.closest('.organize-card');
+  await nativeOrganizeAction(card, async status => {
+    const root = await pocketBridge.pick_source_folder();
+    if (!root) return;
+    card.dataset.root = root;
+    const host = card.querySelector('[data-native-plan]');
+    host.replaceChildren();
+    const plan = await pocketBridge.organize_preview({root});
+    const duplicates = [...new Set(plan.duplicate_groups.flat())];
+    const basename = path => path.split(/[\\/]/).pop();
+    const relative = path => path.slice(root.length).replace(/^[\\/]/, '');
+    host.innerHTML = `
+      <div class="inline-actions"><button class="act-btn primary" data-move onclick="applyNativeOrganize(this)">Move files</button>
+        <button class="act-btn undo" onclick="undoNativeOrganize(this)">Undo last moves</button></div>
+      <div class="card-block">${plan.moves.map(move => `<div class="row-item"><div><div class="row-main">${escapeHtml(relative(move.from))}</div>
+        <div class="row-sub">→ ${escapeHtml(relative(move.to))}</div></div></div>`).join('')}</div>
+      ${plan.conflicts.length ? `<p>${plan.conflicts.length} name conflicts left untouched.</p>` : ''}
+      ${duplicates.length ? `<details><summary>Duplicate files · review first</summary>${duplicates.map(path =>
+        `<div class="row-item"><span>${escapeHtml(relative(path))}</span><button class="act-btn" type="button">Move to Trash</button></div>`).join('')}</details>` : ''}`;
+    host.querySelector('[data-move]').disabled = !plan.moves.length;
+    host.querySelectorAll('details button').forEach((control, i) => {
+      control.onclick = () => trashNativeFile(card, control, duplicates[i], basename(duplicates[i]));
+    });
+    status.textContent = plan.moves.length ? `${plan.moves.length} moves ready to preview.` : 'No moves to suggest.';
+  });
+}
+
+async function nativeOrganizeAction(card, action) {
+  if (card.dataset.busy === 'true') return;
+  card.dataset.busy = 'true';
+  const status = card.querySelector('[data-organize-status]');
+  try { await action(status); }
+  catch (error) { status.textContent = typeof error === 'string' ? error : 'Could not finish this local action.'; }
+  finally { delete card.dataset.busy; }
+}
+
+function applyNativeOrganize(button) {
+  const card = button.closest('.organize-card');
+  return nativeOrganizeAction(card, async status => {
+    if (!window.confirm('Apply the previewed moves? You can undo the last batch here.')) return;
+    button.disabled = true;
+    status.textContent = 'Moving files…';
+    const moved = await pocketBridge.organize_apply({root: card.dataset.root});
+    status.textContent = `${moved} files moved. Undo is available here.`;
+    card.querySelectorAll('[data-native-plan] details button').forEach(control => { control.disabled = true; });
+    playCue('done');
+  });
+}
+
+function undoNativeOrganize(button) {
+  const card = button.closest('.organize-card');
+  return nativeOrganizeAction(card, async status => {
+    const restored = await pocketBridge.organize_undo({root: card.dataset.root});
+    status.textContent = restored ? `${restored} files restored.` : 'No moves to undo.';
+    card.querySelector('[data-move]').disabled = true;
+    card.querySelectorAll('[data-native-plan] details button').forEach(control => { control.disabled = true; });
+    if (restored) playCue('done');
+  });
+}
+
+function trashNativeFile(card, button, path, name) {
+  return nativeOrganizeAction(card, async status => {
+    if (!window.confirm('Move ' + name + ' to the system Trash?')) return;
+    await pocketBridge.organize_trash({root: card.dataset.root, path});
+    button.disabled = true;
+    card.querySelector('[data-move]').disabled = true;
+    status.textContent = 'Moved to system Trash. Choose the folder again to refresh the preview.';
+  });
+}

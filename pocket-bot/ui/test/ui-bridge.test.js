@@ -1,0 +1,131 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
+const html = read('index.html');
+const bridge = read('tauri-bridge.js');
+const native = read('native.js');
+const commands = [
+  'brand_book_save', 'brand_book_load', 'brand_book_export_md',
+  'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
+  'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1', 'voice_status',
+  'pick_sources', 'pick_source_folder', 'pick_brain', 'read_pdf', 'save_markdown'
+];
+
+function load(tauri) {
+  const window = tauri === undefined ? {} : { __TAURI__: tauri };
+  const classes = new Set();
+  const sandbox = vm.createContext({ window, document: { documentElement: { classList: classes } } });
+  vm.runInContext(bridge, sandbox);
+  return { api: window.pocketBridge, classes, sandbox };
+}
+
+test('all native commands route to Tauri with their names and arguments', async () => {
+  const core = {
+    invoke(command, args) {
+      assert.equal(this, core);
+      return Promise.resolve({ command, args });
+    }
+  };
+  const { api, classes } = load({ core });
+  assert.equal(api.available, true);
+  assert(classes.has('pocket-native'));
+  for (const command of commands) {
+    const args = { example: command };
+    assert.deepEqual(await api[command](args, assert.fail), { command, args });
+  }
+});
+
+test('missing or partial Tauri uses browser fallback with no exceptions', async () => {
+  for (const tauri of [undefined, {}, { core: {} }]) {
+    const { api, classes, sandbox } = load(tauri);
+    assert.equal(api.available, false);
+    assert.equal(classes.size, 0);
+    for (const command of commands) {
+      assert.equal(await api[command](), undefined);
+      assert.equal(await api[command]({}, () => command), command);
+    }
+    await api.onFiles(assert.fail);
+    sandbox.pocketBridge = api;
+    sandbox.resetSim = initial => initial;
+    vm.runInContext(native, sandbox);
+    assert.equal(vm.runInContext('startPocketBot()', sandbox), true);
+  }
+});
+
+test('native errors do not fall back to browser storage or simulations', async () => {
+  const { api } = load({ core: { invoke: async () => { throw new Error('IPC unavailable'); } } });
+  await assert.rejects(api.brand_book_save({}, assert.fail), /IPC unavailable/);
+});
+
+test('native file drops dispatch only the host payload', async () => {
+  const { api } = load({
+    core: { invoke: assert.fail },
+    event: {
+      async listen(name, callback) {
+        assert.equal(name, 'pocket-bot-files');
+        callback({ payload: ['test.csv'] });
+      }
+    }
+  });
+  await api.onFiles(paths => assert.deepEqual(paths, ['test.csv']));
+});
+
+test('Rust intake results become local sources without rereading samples', async () => {
+  const { api, sandbox } = load({
+    core: {
+      async invoke(command, {paths}) {
+        assert.equal(command, 'ingest_paths');
+        assert.deepEqual(Array.from(paths), ['picked']);
+        return [
+          {path: 'one', name: '00 - Sample Index.csv', outcome: {Extracted: {SampleIndex: [
+            {file: 'one.wav', ucs: 'AMBIENCE', bpm: 124, pack: 'Example'}
+          ]}}},
+          {path: 'two', name: 'bad.json', outcome: {Quarantined: {reason: 'invalid JSON'}}}
+        ];
+      }
+    }
+  });
+  sandbox.pocketBridge = api;
+  sandbox.Blob = Blob;
+  vm.runInContext(native, sandbox);
+  const [sample, bad] = await vm.runInContext("nativeFiles(['picked'])", sandbox);
+  assert.equal(await sample.text(), 'one.wav · AMBIENCE · 124 BPM · Example');
+  assert.equal(await bad.text(), '');
+  assert.match(bad.pocketSource.fileStatus, /original kept/);
+});
+
+test('all four v23 cues are complete 48 kHz stereo 16-bit PCM WAVs', () => {
+  const cues = [...html.matchAll(/^\s*(wake|absorb|done|tap): 'data:audio\/wav;base64,([^']+)'/gm)];
+  assert.deepEqual(cues.map(([, name]) => name).sort(), ['absorb', 'done', 'tap', 'wake']);
+  for (const [, name, base64] of cues) {
+    const wav = Buffer.from(base64, 'base64');
+    const word = (start, end) => wav.toString('ascii', start, end);
+    assert.equal(word(0, 4), 'RIFF', name);
+    assert.equal(wav.readUInt32LE(4) + 8, wav.length, name);
+    assert.equal(word(8, 16), 'WAVEfmt ', name);
+    assert.equal(wav.readUInt16LE(20), 1, name);
+    assert.equal(wav.readUInt16LE(22), 2, name);
+    assert.equal(wav.readUInt32LE(24), 48000, name);
+    assert.equal(wav.readUInt16LE(34), 16, name);
+    assert.equal(word(36, 40), 'data', name);
+    assert.equal(wav.readUInt32LE(40) + 44, wav.length, name);
+  }
+});
+
+test('locked v23 strings, 13 locales, and offline exclusions are preserved', () => {
+  assert(html.includes('100% local · your files stay on this device'));
+  assert(html.includes('€5 once · Offline · No subscription'));
+  assert(html.includes('Export (.md)'));
+  assert(html.includes('class="ambient-bot"'));
+  assert(html.includes('class="orb-wrap preset-dot"'));
+  assert(html.includes('<script src="tauri-bridge.js"></script>'));
+  const locales = html.match(/<select id="langSelect"[\s\S]*?<\/select>/)[0];
+  assert.deepEqual([...locales.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]),
+    ['en', 'en-GB', 'pt', 'pt-PT', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']);
+  assert.doesNotMatch(html + bridge + native, /\/api\/metrics|wikipedia\.org|role=["'](?:tab|tablist)["']/i);
+  for (const [, script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(script);
+});

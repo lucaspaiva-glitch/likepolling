@@ -1,0 +1,583 @@
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs::{self, OpenOptions},
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+
+use pocket_bot_core::{
+    brain::{AbiData, BrainReader},
+    brand_book::{BrandBook, BrandStore, ExportMode, finish_export},
+    crypto::new_local_key,
+    ingest::{IngestOutcome, ingest_file, scan_files},
+    net::{BrainApiClient, api_url},
+    organize::{MoveJournal, OrganizePlan, move_to_trash, preview},
+    platform::{KeyStore, TrashAdapter},
+    voice::{UnavailableVoice, VoiceEngine},
+};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+const KEY_ID: &str = "brand-book-v1";
+const BRAIN_FILE: &str = "pocket-brain.sqlite";
+const JOURNAL_FILE: &str = "moves.sqlite";
+const MAX_FILES: usize = 128;
+const MAX_EXPORT_SIZE: usize = 16 * 1024 * 1024;
+type Result<T> = std::result::Result<T, String>;
+
+fn unavailable<T>(_: T) -> String {
+    "Could not finish that local action.".into()
+}
+
+pub struct Bridge {
+    data: PathBuf,
+    resource_brain: Option<PathBuf>,
+    downloads: Option<PathBuf>,
+    keys: Box<dyn KeyStore>,
+    trash: Box<dyn TrashAdapter>,
+    brand: Mutex<Option<BrandStore>>,
+    files: Mutex<HashSet<PathBuf>>,
+    folders: Mutex<HashSet<PathBuf>>,
+    plans: Mutex<BTreeMap<PathBuf, OrganizePlan>>,
+    selected_brain: Mutex<Option<PathBuf>>,
+}
+
+#[derive(Serialize)]
+pub struct IntakeItem {
+    pub path: PathBuf,
+    pub name: String,
+    pub outcome: IngestOutcome,
+}
+
+impl Bridge {
+    pub fn new(
+        data: PathBuf,
+        resource_brain: Option<PathBuf>,
+        downloads: Option<PathBuf>,
+        keys: Box<dyn KeyStore>,
+        trash: Box<dyn TrashAdapter>,
+    ) -> Result<Self> {
+        fs::create_dir_all(&data).map_err(unavailable)?;
+        let data = data.canonicalize().map_err(unavailable)?;
+        Ok(Self {
+            data,
+            resource_brain,
+            downloads,
+            keys,
+            trash,
+            brand: Mutex::new(None),
+            files: Mutex::new(HashSet::new()),
+            folders: Mutex::new(HashSet::new()),
+            plans: Mutex::new(BTreeMap::new()),
+            selected_brain: Mutex::new(None),
+        })
+    }
+
+    fn with_brand<T>(&self, action: impl FnOnce(&mut BrandStore) -> Result<T>) -> Result<T> {
+        let mut slot = self.brand.lock().map_err(unavailable)?;
+        if slot.is_none() {
+            let path = self.data.join("brand-book.sqlite");
+            let key = match self
+                .keys
+                .load(KEY_ID)
+                .map_err(|_| "System key store is unavailable.")?
+            {
+                Some(key) => key,
+                None if path.exists() => {
+                    return Err("The encrypted Brand Book key is unavailable.".into());
+                }
+                None => {
+                    let key = new_local_key().map_err(unavailable)?;
+                    self.keys
+                        .store(KEY_ID, &key)
+                        .map_err(|_| "System key store is unavailable.")?;
+                    key
+                }
+            };
+            let store = BrandStore::open(&path, &key)
+                .map_err(|_| "The encrypted Brand Book could not be opened.")?;
+            *slot = Some(store);
+        }
+        action(
+            slot.as_mut()
+                .ok_or_else(|| "The encrypted Brand Book could not be opened.".to_string())?,
+        )
+    }
+
+    pub fn brand_book_load(&self) -> Result<Option<Value>> {
+        self.with_brand(|store| store.load_workspace().map_err(unavailable))
+    }
+
+    pub fn brand_book_save(
+        &self,
+        workspace: &Value,
+        books: &BTreeMap<String, BrandBook>,
+    ) -> Result<()> {
+        self.with_brand(|store| store.save_workspace(workspace, books).map_err(unavailable))
+    }
+
+    pub fn brand_book_export_md(
+        &self,
+        name: &str,
+        kind: &str,
+        book: &BrandBook,
+        enterprise: bool,
+        rendered: Option<String>,
+    ) -> Result<String> {
+        let mode = if enterprise {
+            ExportMode::Enterprise
+        } else {
+            ExportMode::Default
+        };
+        let generated = match kind {
+            "brand-book" => BrandBook::export_markdown,
+            "creative-brief" => BrandBook::export_creative_brief,
+            "creator-brief" => BrandBook::export_branded_content_brief,
+            _ => return Err("That export type is unavailable.".into()),
+        };
+        let text = rendered.map_or_else(
+            || generated(book, mode),
+            |rendered| finish_export(rendered, mode),
+        );
+        self.save_markdown(name, kind, &text)
+    }
+
+    pub fn save_markdown(&self, name: &str, kind: &str, text: &str) -> Result<String> {
+        let dir = self
+            .downloads
+            .as_ref()
+            .ok_or("Downloads is unavailable on this device.")?;
+        if text.len() > MAX_EXPORT_SIZE {
+            return Err("That export is too large.".into());
+        }
+        let slug = |value: &str| -> String {
+            value
+                .chars()
+                .take(70)
+                .flat_map(char::to_lowercase)
+                .map(|c| {
+                    if c.is_alphanumeric() || c == '-' {
+                        c
+                    } else {
+                        '-'
+                    }
+                })
+                .collect::<String>()
+                .trim_matches('-')
+                .to_owned()
+        };
+        let name = slug(name);
+        let kind = slug(kind);
+        let stem = format!(
+            "{}-{}",
+            if name.is_empty() {
+                "your-project"
+            } else {
+                &name
+            },
+            if kind.is_empty() { "export" } else { &kind }
+        );
+        for i in 1..=1000 {
+            let filename = if i == 1 {
+                format!("{stem}.md")
+            } else {
+                format!("{stem}-{i}.md")
+            };
+            match OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(dir.join(&filename))
+            {
+                Ok(mut file) => {
+                    file.write_all(text.as_bytes()).map_err(unavailable)?;
+                    return Ok(filename);
+                }
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(err) => return Err(unavailable(err)),
+            }
+        }
+        Err("There are too many exports with this name.".into())
+    }
+
+    /// Only call for paths supplied by the host's native picker or drag/drop.
+    pub fn grant_files(&self, paths: impl IntoIterator<Item = PathBuf>) -> Result<Vec<PathBuf>> {
+        let mut grants = self.files.lock().map_err(unavailable)?;
+        let mut approved = vec![];
+        for path in paths.into_iter().take(MAX_FILES) {
+            if let Ok(path) = self.selected_path(&path, false) {
+                grants.insert(path.clone());
+                approved.push(path);
+            }
+        }
+        Ok(approved)
+    }
+
+    /// Only call for a folder chosen in the host's native picker.
+    pub fn grant_folder(&self, path: &Path) -> Result<PathBuf> {
+        let path = self.selected_path(path, true)?;
+        if self.data.starts_with(&path) {
+            return Err("Choose a folder that does not contain Pocket Bot's own data.".into());
+        }
+        self.folders
+            .lock()
+            .map_err(unavailable)?
+            .insert(path.clone());
+        Ok(path)
+    }
+
+    fn selected_path(&self, path: &Path, is_folder: bool) -> Result<PathBuf> {
+        let meta = fs::symlink_metadata(path).map_err(unavailable)?;
+        let canonical = path.canonicalize().map_err(unavailable)?;
+        if canonical.starts_with(&self.data)
+            || if is_folder {
+                !meta.is_dir()
+            } else {
+                !meta.is_file()
+            }
+        {
+            return Err("That path is not available to Pocket Bot.".into());
+        }
+        Ok(canonical)
+    }
+
+    fn require_folder(&self, root: &Path) -> Result<PathBuf> {
+        let root = self.selected_path(root, true)?;
+        if !self.folders.lock().map_err(unavailable)?.contains(&root) {
+            return Err("Choose this folder before using its files.".into());
+        }
+        Ok(root)
+    }
+
+    fn require_file(&self, path: &Path) -> Result<PathBuf> {
+        let canonical = self.selected_path(path, false)?;
+        let granted = self.files.lock().map_err(unavailable)?.contains(&canonical)
+            || self
+                .folders
+                .lock()
+                .map_err(unavailable)?
+                .iter()
+                .any(|dir| canonical.starts_with(dir));
+        if !granted {
+            return Err("Choose this file before opening it.".into());
+        }
+        Ok(canonical)
+    }
+
+    pub fn ingest_paths(&self, paths: &[PathBuf]) -> Result<Vec<IntakeItem>> {
+        let mut picks = vec![];
+        for path in paths.iter().take(MAX_FILES) {
+            if path.is_dir() {
+                let root = self.require_folder(path)?;
+                picks.extend(
+                    scan_files(&root)
+                        .map_err(unavailable)?
+                        .into_iter()
+                        .take(MAX_FILES - picks.len()),
+                );
+            } else {
+                picks.push(self.require_file(path)?);
+            }
+            if picks.len() == MAX_FILES {
+                break;
+            }
+        }
+        Ok(picks
+            .into_iter()
+            .map(|path| {
+                let name = path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
+                let outcome = ingest_file(&path);
+                IntakeItem {
+                    path,
+                    name,
+                    outcome,
+                }
+            })
+            .collect())
+    }
+
+    pub fn read_pdf(&self, path: &Path) -> Result<Vec<u8>> {
+        let path = self.require_file(path)?;
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+        {
+            return Err("Choose a PDF file.".into());
+        }
+        let mut bytes = vec![];
+        fs::File::open(path)
+            .map_err(unavailable)?
+            .take(MAX_EXPORT_SIZE as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(unavailable)?;
+        if bytes.len() > MAX_EXPORT_SIZE {
+            return Err("This PDF is too large to preview.".into());
+        }
+        Ok(bytes)
+    }
+
+    pub fn organize_preview(&self, root: &Path) -> Result<Value> {
+        let root = self.require_folder(root)?;
+        let plan = preview(&root).map_err(unavailable)?;
+        let result = serde_json::to_value(&plan).map_err(unavailable)?;
+        self.plans.lock().map_err(unavailable)?.insert(root, plan);
+        Ok(result)
+    }
+
+    pub fn organize_apply(&self, root: &Path) -> Result<usize> {
+        let root = self.require_folder(root)?;
+        let plan = self
+            .plans
+            .lock()
+            .map_err(unavailable)?
+            .remove(&root)
+            .ok_or("Preview this folder before applying moves.")?;
+        MoveJournal::open(&self.data.join(JOURNAL_FILE), &root)
+            .map_err(unavailable)?
+            .apply(&plan)
+            .map_err(|_| {
+                "Could not complete the moves. Use Undo to restore any moves that finished.".into()
+            })
+    }
+
+    pub fn organize_undo(&self, root: &Path) -> Result<usize> {
+        let root = self.require_folder(root)?;
+        self.plans.lock().map_err(unavailable)?.remove(&root);
+        MoveJournal::open(&self.data.join(JOURNAL_FILE), &root)
+            .map_err(unavailable)?
+            .undo_last_batch()
+            .map_err(|_| "Could not undo the moves. No files were overwritten.".into())
+    }
+
+    pub fn organize_trash(&self, root: &Path, path: &Path) -> Result<()> {
+        let root = self.require_folder(root)?;
+        move_to_trash(&root, path, self.trash.as_ref())
+            .map_err(|_| "Trash is unavailable for that file. Pocket Bot did not delete it.".into())
+    }
+
+    fn brain(&self) -> Result<Option<BrainReader>> {
+        let selected = self.selected_brain.lock().map_err(unavailable)?.clone();
+        let local = self.data.join(BRAIN_FILE);
+        let path = selected
+            .or_else(|| local.is_file().then_some(local))
+            .or_else(|| self.resource_brain.clone().filter(|p| p.is_file()));
+        path.map(|p| {
+            BrainReader::open(&p).map_err(|_| "This offline brain bundle cannot be read.".into())
+        })
+        .transpose()
+    }
+
+    pub fn select_brain(&self, path: &Path) -> Result<()> {
+        let path = self.selected_path(path, false)?;
+        BrainReader::open(&path)
+            .and_then(|brain| brain.metadata())
+            .map_err(|_| "This is not a Like Polling offline brain bundle.")?;
+        *self.selected_brain.lock().map_err(unavailable)? = Some(path);
+        Ok(())
+    }
+
+    pub fn brain_status(&self) -> Result<Value> {
+        let Some(brain) = self.brain()? else {
+            return Ok(json!({"available": false}));
+        };
+        Ok(json!({"available": true, "metadata": brain.metadata().map_err(unavailable)?}))
+    }
+
+    pub fn brain_query(
+        &self,
+        query: &str,
+        domain: Option<&str>,
+        country: Option<&str>,
+        dataset: Option<&str>,
+    ) -> Result<Value> {
+        let Some(brain) = self.brain()? else {
+            return Ok(json!({"available": false, "documents": []}));
+        };
+        if let Some(dataset) = dataset {
+            let data = match dataset {
+                "mep_templates" => AbiData::MepTemplates,
+                "stage_gate_scorecards" => AbiData::StageGateScorecards,
+                "abi_category_tracker" => AbiData::CategoryTracker,
+                "abi_opportunity_mapping" => AbiData::OpportunityMapping,
+                _ => return Err("That offline dataset is unavailable.".into()),
+            };
+            let rows = brain.abi_rows(data, 30).map_err(unavailable)?;
+            return Ok(json!({"available": rows.is_some(), "rows": rows.unwrap_or_default()}));
+        }
+        let docs = brain
+            .search(query, domain, country, 10)
+            .map_err(unavailable)?;
+        Ok(json!({"available": true, "documents": docs}))
+    }
+}
+
+pub async fn net_fetch_v1(endpoint: &str) -> Result<Value> {
+    api_url(endpoint).map_err(|_| "Choose a Like Polling versioned API endpoint.")?;
+    let mut response = BrainApiClient::new()
+        .map_err(unavailable)?
+        .get(endpoint)
+        .await
+        .map_err(|_| "Live Like Polling data is unavailable. Use the offline brain.")?;
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(unavailable)? {
+        if body.len() + chunk.len() > 2 * 1024 * 1024 {
+            return Err("The live response is too large.".into());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&body).map_err(|_| "The live response was not readable.".into())
+}
+
+pub fn voice_status() -> Value {
+    json!({"available": UnavailableVoice.available(), "milestone": 2})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pocket_bot_core::{
+        ingest::Extracted,
+        platform::testing::{DirectoryTrash, MemoryKeyStore},
+    };
+
+    fn bridge_for(root: &Path) -> Bridge {
+        let trash = root.join("trash");
+        fs::create_dir_all(&trash).unwrap();
+        Bridge::new(
+            root.join("app"),
+            None,
+            Some(root.to_owned()),
+            Box::new(MemoryKeyStore::default()),
+            Box::new(DirectoryTrash(trash)),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn workspace_round_trips_encrypted_and_exports_even_without_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        assert_eq!(bridge.brand_book_load().unwrap(), None);
+        let workspace =
+            json!({"books":{"personal":{"items":[],"private":"draft not in plaintext"}}});
+        let book = BrandBook {
+            name: "A Brand".into(),
+            ..Default::default()
+        };
+        bridge
+            .brand_book_save(
+                &workspace,
+                &BTreeMap::from([("personal".into(), book.clone())]),
+            )
+            .unwrap();
+        assert_eq!(bridge.brand_book_load().unwrap(), Some(workspace));
+        let db = fs::read(dir.path().join("app/brand-book.sqlite")).unwrap();
+        assert!(
+            !db.windows(22)
+                .any(|bytes| bytes == b"draft not in plaintext")
+        );
+        assert!(!db.starts_with(b"SQLite format 3"));
+
+        let first = bridge
+            .brand_book_export_md(
+                "../A Brand",
+                "brand-book",
+                &book,
+                false,
+                Some("Diagnosis · RTB".into()),
+            )
+            .unwrap();
+        let second = bridge
+            .brand_book_export_md(
+                "../A Brand",
+                "brand-book",
+                &book,
+                true,
+                Some("Diagnosis · RTB".into()),
+            )
+            .unwrap();
+        assert_ne!(first, second);
+        assert_eq!(
+            fs::read_to_string(dir.path().join(first)).unwrap(),
+            "project context · proof point"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join(second)).unwrap(),
+            "Diagnosis · RTB"
+        );
+        assert!(
+            bridge
+                .brand_book_export_md("A Brand", "unknown", &book, false, None)
+                .is_err()
+        );
+        bridge
+            .brand_book_save(&json!({"books":{}}), &BTreeMap::new())
+            .unwrap();
+        assert_eq!(bridge.brand_book_load().unwrap(), Some(json!({"books":{}})));
+        assert!(
+            bridge
+                .with_brand(|store| Ok(store.load("personal").unwrap().is_none()))
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn local_files_require_permission_and_moves_can_be_undone_or_sent_to_trash() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let root = dir.path().join("picks");
+        fs::create_dir(&root).unwrap();
+        let index = root.join("00 - Sample Index.csv");
+        fs::write(&index, "Filename,UCS,BPM,Pack\nOne.wav,AMBIENCE,124,Test\n").unwrap();
+        assert!(bridge.ingest_paths(std::slice::from_ref(&index)).is_err());
+        assert!(bridge.ingest_paths(&[]).unwrap().is_empty());
+        assert!(bridge.organize_preview(&root).is_err());
+        assert!(bridge.grant_folder(dir.path()).is_err());
+
+        let root = bridge.grant_folder(&root).unwrap();
+        let sources = bridge.ingest_paths(std::slice::from_ref(&root)).unwrap();
+        assert!(matches!(
+            sources[0].outcome,
+            IngestOutcome::Extracted(Extracted::SampleIndex(_))
+        ));
+        assert!(bridge.organize_apply(&root).is_err());
+        assert_eq!(
+            bridge.organize_preview(&root).unwrap()["moves"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(index.is_file());
+        assert_eq!(bridge.organize_apply(&root).unwrap(), 1);
+        assert!(root.join("Documents/00 - Sample Index.csv").is_file());
+        assert_eq!(bridge.organize_undo(&root).unwrap(), 1);
+        assert_eq!(bridge.organize_undo(&root).unwrap(), 0);
+        assert!(
+            bridge
+                .organize_trash(&root, &dir.path().join("outside.txt"))
+                .is_err()
+        );
+        bridge.organize_trash(&root, &index).unwrap();
+        assert!(dir.path().join("trash/00 - Sample Index.csv").is_file());
+    }
+
+    #[test]
+    fn brain_missing_is_not_an_error_and_invalid_bundle_is_not_selected() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        assert_eq!(bridge.brain_status().unwrap(), json!({"available":false}));
+        let invalid = dir.path().join("invalid.sqlite");
+        fs::write(&invalid, "not a SQLite file").unwrap();
+        assert!(bridge.select_brain(&invalid).is_err());
+        assert_eq!(
+            bridge.brain_query("offline", None, None, None).unwrap(),
+            json!({"available":false,"documents":[]})
+        );
+        assert_eq!(voice_status(), json!({"available":false,"milestone":2}));
+    }
+}
