@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
@@ -8,7 +9,7 @@ const vm = require('node:vm');
 const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 const packs = path.join(__dirname, '../../../assets/pocket-bot/room-packs/v1');
 const origin = 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/';
-const appScript = read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
+const appScript = read('index.html').replace(/\r\n/g, '\n').match(/<script>([\s\S]*?)<\/script>/)[1];
 const appRange = (start, end) => {
   const from = appScript.indexOf(start), to = appScript.indexOf(end, from);
   assert(from >= 0 && to > from, `missing app range ${start}`);
@@ -92,7 +93,65 @@ test('each revision 3 manifest wires its own entry, reply and file-drop cues', (
   assert.equal(sandbox.validRoomSound({reply: 'walt-reply-v1.wav', file_drop: 'https://example.com/a.wav'}, 'alan'), null);
 });
 
-function harness({offline = false} = {}) {
+test('a bundled room pack provides local cues offline, ignoring stale or invalid packs', async () => {
+  const manifest = readFileSync(path.join(packs, 'alan.json'), 'utf8');
+  const sandbox = vm.createContext({window: {pocketBundledRoomPack: manifest}});
+  vm.runInContext(read('room-packs.js'), sandbox);
+  const card = {id: 'alan', edition: {room_rail: 'Default', room_badge: '', room_prop: 'meters'}};
+  const results = [];
+  const start = cached => sandbox.startRoomPack(card, pack => results.push(pack), {
+    storage: () => ({getItem: () => cached}), online: () => false, onOnline: () => {}
+  });
+  await start(null);
+  await start(manifest.replace('"revision": 3', '"revision": 2'));
+  await start('{invalid');
+  sandbox.window.pocketBundledRoomPack = manifest.replace('"alan"', '"walt"');
+  await start(null);
+
+  for (const pack of results.slice(0, 3)) {
+    assert.equal(pack.revision, 3);
+    assert.deepEqual({...pack.room_sound}, {
+      entry_chime: 'room-kit/alan-entry-v1.wav',
+      room_tone: null,
+      reply: 'room-kit/alan-reply-v1.wav',
+      file_drop: 'room-kit/alan-file-drop-v1.wav'
+    });
+  }
+  assert.equal(results[3].room_sound, null);
+});
+
+test('all Windows editions stage byte-identical 3D art and play all three cues with zero remote fetches', async () => {
+  const root = path.resolve(__dirname, '../..');
+  for (const edition of Object.keys(approvedEntries)) {
+    execFileSync(process.execPath, ['scripts/build-edition.mjs', '--edition', edition, '--prepare'], {cwd: root});
+    const frontend = path.join(root, 'target', 'editions', edition, 'ui');
+    const staged = file => readFileSync(path.join(frontend, file));
+    const html = staged('index.html').toString();
+    assert.match(html, /<script src="room-kit\/manifest\.js"><\/script>\s*<script src="room-packs\.js">/);
+    const audio = harness({localAsset: url => {
+      assert.match(url, /^room-kit\//);
+      return new Response(staged(url));
+    }});
+    await audio.run(staged('room-kit/manifest.js').toString());
+    await audio.run(`startRoomPack(
+      {id: ${JSON.stringify(edition)}, edition: {}},
+      pack => window.setPocketRoomSound(pack.room_sound),
+      {online: () => false, onOnline: () => {}}
+    )`);
+    const assets = ['entry', 'reply', 'file-drop'].map(cue => `${edition}-${cue}-v1.wav`);
+    for (const asset of ['room-plate', 'hardware'].map(suffix => `${edition}-${suffix}.webp`)) {
+      assert.deepEqual(staged('rooms/' + asset), readFileSync(path.join(root, 'ui', 'rooms', asset)));
+    }
+    for (const asset of assets) assert.deepEqual(staged('room-kit/' + asset), readFileSync(path.join(packs, asset)));
+    await audio.run('playCue("wake", roomSound.entry_chime)');
+    await audio.run('playCue("tap")');
+    await audio.run('playCue("absorb", roomSound.file_drop)');
+    assert.deepEqual(audio.fetched, assets.map(asset => 'room-kit/' + asset));
+    assert.deepEqual(audio.heard(), assets.map(asset => createHash('sha256').update(staged('room-kit/' + asset)).digest('hex')));
+  }
+});
+
+function harness({offline = false, localAsset} = {}) {
   const fetched = [], played = [], spoken = [], motion = [];
   const node = () => ({dataset: {}, classList: {add() {}, toggle() {}}, setAttribute() {}, append() {}, scrollTo() {},
     querySelector: () => null});
@@ -109,12 +168,15 @@ function harness({offline = false} = {}) {
       pocketOffice: {pulse: (kind, text) => motion.push([kind, text, played.at(-1)?.buffer])},
       async fetch(url) {
         fetched.push(url);
+        if (localAsset) return localAsset(url);
         if (offline) throw new Error('Offline');
         return new Response(new TextEncoder().encode(url.slice(url.lastIndexOf('/') + 1)));
       },
       AudioContext: class {
         currentTime = 2;
-        decodeAudioData(data) { return new TextDecoder().decode(data); }
+        decodeAudioData(data) {
+          return localAsset ? createHash('sha256').update(new Uint8Array(data)).digest('hex') : new TextDecoder().decode(data);
+        }
         createGain() {
           const automation = [];
           return {automation, connect() {}, disconnect() {}, gain: {

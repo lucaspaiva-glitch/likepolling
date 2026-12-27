@@ -36,14 +36,15 @@ const roomHardware = {
   }
 };
 
-function validRoomSound(sound, edition) {
+function validRoomSound(sound, edition, origin = roomPackOrigin, bundledSound = null) {
   if (!sound || typeof sound !== 'object') return null;
   const filename = new RegExp('^' + edition + '-[a-z0-9][a-z0-9-]{0,47}\\.wav$');
-  const url = value => typeof value === 'string' && filename.test(value) ? roomPackOrigin + value : null;
-  const entry_chime = url(sound.entry_chime);
-  const room_tone = url(sound.room_tone);
-  const reply = url(sound.reply);
-  const file_drop = url(sound.file_drop);
+  const url = (key, value) => typeof value === 'string' && filename.test(value)
+    ? (bundledSound?.[key] === value ? 'room-kit/' : origin) + value : null;
+  const entry_chime = url('entry_chime', sound.entry_chime);
+  const room_tone = url('room_tone', sound.room_tone);
+  const reply = url('reply', sound.reply);
+  const file_drop = url('file_drop', sound.file_drop);
   return entry_chime || room_tone || reply || file_drop ? { entry_chime, room_tone, reply, file_drop } : null;
 }
 
@@ -105,9 +106,13 @@ function startRoomPack(card, apply, {
   if (!roomPackEditions.includes(id)) return;
   const cacheKey = 'pocket-bot-room-pack-v1-' + id;
   const { room_rail: rail, room_badge: badge, room_prop: prop } = card.edition;
-  let active = { revision: 0, rail, badge, prop, room_sound: null };
-  try { active = validRoomPack(storage().getItem(cacheKey), id) ?? active; } catch {}
-  const applyPack = pack => apply({...pack, room_sound: validRoomSound(pack.room_sound, id)});
+  const bundled = validRoomPack(window.pocketBundledRoomPack, id);
+  let active = bundled ?? { revision: 0, rail, badge, prop, room_sound: null };
+  try {
+    const cached = validRoomPack(storage().getItem(cacheKey), id);
+    if (cached && cached.revision > active.revision) active = cached;
+  } catch {}
+  const applyPack = pack => apply({...pack, room_sound: validRoomSound(pack.room_sound, id, pack === bundled ? 'room-kit/' : roomPackOrigin, bundled?.room_sound)});
   applyPack(active);
 
   const refresh = async () => {
