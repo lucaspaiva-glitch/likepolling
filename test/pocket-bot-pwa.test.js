@@ -171,7 +171,9 @@ test('a numbered receipt persists in localStorage when IndexedDB is unavailable 
 });
 
 test('restoring a numbered receipt distinguishes an empty workspace from an unreadable one', async () => {
-  for (const [workspace, readFails] of [[{saved: true}, false], [undefined, false], [undefined, true]]) {
+  for (const [workspace, readFails, fallback] of [
+    [{saved: true}, false, false], [undefined, false, false], [undefined, true, false], [undefined, true, true],
+  ]) {
     const elements = new Map();
     const classes = new Set(['pocket-locked']);
     const document = {
@@ -184,27 +186,35 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
     };
     classes.remove = name => classes.delete(name);
     const card = {id: 'alan', edition: {window_title: 'Alan'}};
+    const receipt = {edition: 'alan', copy_number: 1};
+    const writes = [];
     const window = {
       document, navigator: {userAgent: '', platform: ''},
       location: new URL('https://example.com/pocket-bot/app?bot=alan'),
       matchMedia: () => ({matches: false}),
-      localStorage: {getItem: () => null},
+      localStorage: {getItem: key => key === 'pocket-bot-pwa:unlock:alan' ? JSON.stringify(receipt) : null},
       pocketOffice: {renderEditionStamp() {}},
-      indexedDB: {open() {
+      indexedDB: fallback ? undefined : {open() {
         const request = {result: {transaction() {
-          const tx = {objectStore: () => ({get(key) {
-            const read = {result: key === 'unlock:alan' ? {edition: 'alan', copy_number: 1} : workspace};
-            queueMicrotask(() => {
-              if (key === 'workspace:alan' && readFails) {
-                tx.error = Error('read failed');
-                tx.onabort();
-              } else {
-                read.onsuccess();
-                tx.oncomplete();
-              }
-            });
-            return read;
-          }})};
+          const tx = {objectStore: () => ({
+            get(key) {
+              const read = {result: key === 'unlock:alan' ? receipt : workspace};
+              queueMicrotask(() => {
+                if (key === 'workspace:alan' && readFails) {
+                  tx.error = Error('read failed');
+                  tx.onabort();
+                } else {
+                  read.onsuccess();
+                  tx.oncomplete();
+                }
+              });
+              return read;
+            },
+            put(value, key) {
+              writes.push([key, value]);
+              queueMicrotask(() => tx.oncomplete());
+            },
+          })};
           return tx;
         }}};
         queueMicrotask(() => request.onsuccess());
@@ -218,10 +228,13 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
     vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
     const calls = [];
     await window.pocketPwa.start((...args) => calls.push(args));
-    assert.deepEqual(calls, readFails ? [] : [[card, workspace, 1]]);
-    assert.equal(context.licenseError, readFails ? 'storage' : '');
-    assert.equal(classes.has('pocket-locked'), readFails);
-    assert.equal(elements.get('licenseGate').hidden, !readFails);
+    assert.deepEqual(calls, [[card, workspace, 1]]);
+    assert.equal(context.licenseError, '');
+    assert.equal(classes.has('pocket-locked'), false);
+    assert.equal(elements.get('licenseGate').hidden, true);
+    const changed = {sound: {muted: true}};
+    await window.pocketPwa.saveWorkspace(changed);
+    assert.deepEqual(writes, readFails ? [] : [['workspace:alan', changed]]);
   }
 });
 

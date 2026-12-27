@@ -127,6 +127,7 @@
     const initialUrl = new URL(window.location.href);
     const requestedEdition = initialUrl.searchParams.get('bot');
     let activeEdition;
+    let workspaceLoaded = false;
 
     function applyEdition(card) {
       const meta = (name, content) => {
@@ -199,7 +200,12 @@
         };
         const unlock = async selected => {
           const receipt = await store.get('unlock:' + selected.id);
-          const workspace = await store.get('workspace:' + selected.id);
+          let workspace;
+          workspaceLoaded = false;
+          try {
+            workspace = await store.get('workspace:' + selected.id);
+            workspaceLoaded = true;
+          } catch {}
           activeEdition = selected.id;
           await onReady(selected, workspace, receipt?.copy_number);
           input.value = '';
@@ -254,7 +260,7 @@
           setBusy(false);
         };
       },
-      saveWorkspace: workspace => store.set('workspace:' + activeEdition, workspace),
+      saveWorkspace: workspace => workspaceLoaded ? store.set('workspace:' + activeEdition, workspace) : Promise.resolve(),
       saveFiles: files => store.saveFiles(activeEdition, files),
     };
   }
