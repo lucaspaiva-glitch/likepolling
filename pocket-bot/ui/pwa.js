@@ -199,7 +199,7 @@
         };
         const unlock = async selected => {
           const receipt = await store.get('unlock:' + selected.id);
-          const workspace = await store.get('workspace:' + selected.id).catch(() => undefined);
+          const workspace = await store.get('workspace:' + selected.id);
           activeEdition = selected.id;
           await onReady(selected, workspace, receipt?.copy_number);
           input.value = '';
