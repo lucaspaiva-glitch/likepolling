@@ -22,6 +22,7 @@ test('homepage has one strip and one unified Newsstand card with safe fallbacks 
   assert.doesNotMatch(head, /<form|<input|<iframe|wikipedia|Launching on Gumroad/i);
   assert.doesNotMatch(homepage, /gumroad\.com\/js|gumroad\.js/);
   assert.ok(homepage.indexOf('/assets/services.js') < homepage.indexOf('/assets/newsstand.js'));
+  assert.match(homepage, /<script src="\/assets\/services\.js\?v=20261227-pocket-bot" defer><\/script>/);
 });
 
 test('the Newsstand styles stay inside the red, white, black and neutral gray palette', () => {
