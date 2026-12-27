@@ -680,7 +680,7 @@ test('short, narrow Brand Book intake makes room for the privacy helper without 
   assert.match(html, /\[data-born-status\]:empty \{ display: none; }/);
 });
 
-test('native chat uses offline SQLite search for public data before Brand Book input handling', async () => {
+test('native chat searches offline from Brand Book intake and chat but preserves active task input', async () => {
   const calls = [];
   let search;
   const {api, sandbox} = load({core: {invoke: async (command, args) => {
@@ -688,11 +688,15 @@ test('native chat uses offline SQLite search for public data before Brand Book i
     return search();
   }}});
   const input = {value: ''};
-  const workspace = {dataset: {goal: 'personal'}, hasAttribute: () => true};
+  const copyForm = {};
+  const workspace = {dataset: {goal: 'personal'}, hasAttribute: name => name === (intake ? 'data-born' : 'data-book'),
+    querySelector: () => copyForm};
+  let intake = false;
   let state, cardTitle;
   const lookingUp = [];
   const messages = [];
   const answers = [];
+  const taskInput = [];
   Object.assign(sandbox, {
     pocketBridge: api, endVoice() {}, clearVoiceReview() {}, scrollBrandPanel() {},
     decisionGoals: {}, enterpriseGoals: {},
@@ -704,7 +708,15 @@ test('native chat uses offline SQLite search for public data before Brand Book i
     },
     addThreadMessage: (_goal, role, text) => messages.push([role, text]),
     answerBrandQuestion: (_goal, text) => answers.push(text),
-    submitDecisionInput: assert.fail, reviewSuppliedCopy: assert.fail, finishBorn: assert.fail,
+    submitDecisionInput: (book, text) => {
+      taskInput.push([book.dataset.decision, text]);
+      return true;
+    },
+    reviewSuppliedCopy: (form, text) => {
+      assert.equal(form, copyForm);
+      taskInput.push(['copy', text]);
+    },
+    finishBorn: assert.fail,
     addMsg(role, markup) {
       assert.equal(role, 'bot');
       cardTitle = markup.match(/<h4>(.*?)<\/h4>/)[1];
@@ -728,17 +740,27 @@ test('native chat uses offline SQLite search for public data before Brand Book i
     search = result;
     await vm.runInContext('sendInput()', sandbox);
     assert.deepEqual(messages.at(-1), ['user', question]);
-    return state['[data-brain-results]'];
+    return state?.['[data-brain-results]'];
   };
 
-  let result = await ask('Brazil GDP', {decision: 'creative'}, () => ({
+  await ask('Audience: viewers tracking Brazil GDP', {decision: 'creative'}, assert.fail);
+  await ask('Our latest U.S. GDP analysis is out now.', {task: 'copy'}, assert.fail);
+  assert.deepEqual(taskInput, [
+    ['creative', 'Audience: viewers tracking Brazil GDP'],
+    ['copy', 'Our latest U.S. GDP analysis is out now.']
+  ]);
+  assert.equal(calls.length, 0);
+
+  intake = true;
+  let result = await ask('Brazil GDP', {}, () => ({
     available: true, documents: [{title: 'Brazil: Economy size (GDP)', body: 'World Bank: <value>'}]
   }));
   assert.match(cardTitle, /Live Data \/ GDP/);
   assert.match(result.innerHTML, /Brazil: Economy size \(GDP\).*World Bank: &lt;value&gt;/);
   assert.deepEqual(calls.at(-1), ['brain_query', {query: 'Brazil GDP', domain: 'world_bank'}]);
 
-  result = await ask("What's the latest U.S. GDP?", {task: 'copy'}, () => ({available: true, documents: []}));
+  intake = false;
+  result = await ask("What's the latest U.S. GDP?", {}, () => ({available: true, documents: []}));
   assert.equal(result.textContent, 'No matching records.');
   assert.deepEqual(calls.at(-1), ['brain_query', {query: 'United States GDP', domain: 'world_bank'}]);
 

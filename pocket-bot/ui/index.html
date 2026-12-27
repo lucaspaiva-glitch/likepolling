@@ -3947,8 +3947,6 @@ function sendInput() {
     undoNativeChat();
     return;
   }
-  const brainQuery = pocketBridge.available && nativeBrainChatQuery(text);
-  if (brainQuery) return showNativeBrainChat(brainQuery);
   if (workspace?.hasAttribute('data-book')) {
     const mode = Object.keys(decisionGoals).find(key => [decisionGoals[key], enterpriseGoals[key]].some(label => label.toLowerCase() === low.replace(/[.!?]+$/, '')));
     if (mode) { openDecisionGoal(goal, mode); return; }
@@ -3958,6 +3956,8 @@ function sendInput() {
       return;
     }
   }
+  const brainQuery = pocketBridge.available && nativeBrainChatQuery(text);
+  if (brainQuery) return showNativeBrainChat(brainQuery);
   if (/\b(?:what should go into|what should i include in|what belongs in|how (?:do|can) i (?:build|start))\b.*\bbrand book\b/.test(low)) {
     answerBrandQuestion(goal, low);
   } else if (workspace?.hasAttribute('data-born') && !/^(?:what|how|who|why|where|when|can|could|does|do|is|are)\b.*\?$/i.test(text)) {
