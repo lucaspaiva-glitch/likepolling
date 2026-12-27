@@ -885,7 +885,7 @@
           <button class="cue-btn" onclick="playCue('wake')"><span>bubble_wake.wav</span><span>0.48s</span></button>
           <button class="cue-btn" onclick="playCue('absorb')"><span>bubble_absorb.wav</span><span>0.48s</span></button>
           <button class="cue-btn" onclick="playCue('done')"><span>bubble_done.wav</span><span>0.72s</span></button>
-          <button class="cue-btn" onclick="playCue('tap')"><span>bubble_tap.wav</span><span>0.36s</span></button>
+          <button class="cue-btn" onclick="playCue('tap', null)"><span>bubble_tap.wav</span><span>0.36s</span></button>
         </div>
 
         <div class="glass-panel">
@@ -1257,7 +1257,8 @@ function stopCue(source) {
   source.stop(end);
 }
 
-async function playCue(slot, asset = null, { loop = false, isCurrent = () => true } = {}) {
+// A tap is the room's reply click; pass a null asset to force the built-in cue.
+async function playCue(slot, asset = slot === 'tap' ? roomSound?.reply : null, { loop = false, isCurrent = () => true } = {}) {
   if (muted || !Object.hasOwn(cueData, slot)) return;
   const generation = audioGeneration;
   const key = asset || slot;
@@ -1278,7 +1279,7 @@ async function playCue(slot, asset = null, { loop = false, isCurrent = () => tru
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = loop;
-    if (slot === 'absorb') source.playbackRate.value = 2 ** ((Math.random() * 3 - 1.5) / 12);
+    if (slot === 'absorb' && !asset) source.playbackRate.value = 2 ** ((Math.random() * 3 - 1.5) / 12);
     if (!cueGain) {
       cueGain = ctx.createGain();
       cueGain.gain.value = cueVolume / 100;
@@ -2083,7 +2084,7 @@ async function finishBorn(workspace, files = [], links = [], samples = [], notes
   const draft = getBrandDraft(goal);
   workspace.setAttribute('aria-busy', 'true');
   workspace.querySelector('[data-born-status]').textContent = 'Reading and organizing your sources…';
-  playCue('absorb');
+  playCue('absorb', files.length || samples.length ? roomSound?.file_drop : null);
   for (const url of new Set(links)) if (!draft.items.some(item => item.label === url)) draft.items.push({
     id: ++nextContextId, kind: 'file', section: 'identity', label: url, text: '', fileStatus: 'Link saved as a reference · not opened offline'
   });
@@ -2344,7 +2345,7 @@ function undoRemoveContext(goal) {
 
 async function addBrandFiles(goal, files, workspace = document.querySelector('.brand-workspace')) {
   if (!files.length || intakeController) return;
-  playCue('absorb');
+  playCue('absorb', roomSound?.file_drop);
   const targets = await intakeFiles(goal, files);
   if (targets.some(target => target !== goal) && workspace.isConnected) {
     const target = targets.find(target => target !== goal);
@@ -3081,6 +3082,7 @@ function parseTaskNotes(raw, brief) {
 async function addTaskSource(input, file = input.files[0]) {
   const workspace = input.closest('[data-book]');
   if (!file) return;
+  playCue('absorb', roomSound?.file_drop);
   try {
     if (file.size > 1024 * 1024 || !/\.(txt|md)$/i.test(file.name)) throw new Error();
     const text = await file.text();
@@ -3599,6 +3601,7 @@ function receiveCopyDrop(event, form) {
 
 async function reviewCopyFile(form, file) {
   if (!file) return;
+  playCue('absorb', roomSound?.file_drop);
   try {
     if (file.size > 1024 * 1024 || !/\.(txt|md)$/i.test(file.name)) throw new Error();
     const text = await file.text();
@@ -3773,7 +3776,7 @@ function simulateDrop() {
         text: 'History: Started as a small pilot with our community.', sample: true, fileStatus: 'Demo text added'});
       syncBrandContext(goal, workspace);
       if (personalBook(goal)) persistPersonal();
-      playCue('absorb');
+      playCue('absorb', roomSound?.file_drop);
     }
     return;
   }
@@ -4012,7 +4015,10 @@ function addThreadMessage(goal, role, text, save = true) {
   const message = addMsg(role, escapeHtml(text), role === 'bot');
   message.classList.add('thread-text');
   message.dataset.latestMessage = '';
-  if (save && role === 'bot') speakPartnerReply(text);
+  if (save && role === 'bot') {
+    playCue('done', roomSound?.reply);
+    speakPartnerReply(text);
+  }
 }
 
 function answerBrandQuestion(goal, question, original = question) {
@@ -4031,7 +4037,6 @@ function answerBrandQuestion(goal, question, original = question) {
   }
   const answer = offlineBrain.reply({persona, question: original, items: draft.items, context: {name: context.name, facts}, state});
   addThreadMessage(goal, 'bot', answer);
-  playCue('done');
 }
 
 const voiceSamples = {

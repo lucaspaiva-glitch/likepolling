@@ -187,8 +187,8 @@ test('each preview room and installer use their own edition artwork and identity
       assert(read('..' + icon.slice(2)).length > 0);
     }
     const manifest = JSON.parse(read('../../assets/pocket-bot/room-packs/v1/' + id + '.json'));
-    assert.deepEqual(manifest, {edition: id, revision: 2, rail, badge, prop: card.edition.room_prop,
-      room_sound: {entry_chime: id + '-entry-v1.wav'}});
+    assert.deepEqual(manifest, {edition: id, revision: 3, rail, badge, prop: card.edition.room_prop,
+      room_sound: {entry_chime: id + '-entry-v1.wav', reply: id + '-reply-v1.wav', file_drop: id + '-file-drop-v1.wav'}});
   }
   assert.equal(emblems.size, profiles.length);
   assert.equal(load().sandbox.window.previewEdition.id, 'lucas');
