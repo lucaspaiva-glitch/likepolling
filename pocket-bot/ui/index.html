@@ -2428,17 +2428,18 @@ function receivePdf(goal, file, info, status) {
   return target;
 }
 
-async function intakeFiles(goal, files) {
+async function intakeFiles(goal, fileList) {
+  const files = Array.from(fileList || []);
   if (globalThis.window?.pocketPwa && files.length) {
     const notice = document.getElementById('pwaFileStatus');
     notice.hidden = true;
-    try { await window.pocketPwa.saveFiles([...files]); } catch {
+    try { await window.pocketPwa.saveFiles(files); } catch {
       notice.textContent = 'Could not keep a local copy of the selected files. Make space on this device and try again.';
       notice.hidden = false;
     }
   }
-  const documents = [...files].filter(file => file.type === 'application/pdf' || /\.pdf$/i.test(file.name));
-  const other = [...files].filter(file => !documents.includes(file));
+  const documents = files.filter(file => file.type === 'application/pdf' || /\.pdf$/i.test(file.name));
+  const other = files.filter(file => !documents.includes(file));
   const draft = getBrandDraft(goal);
   const targets = new Set();
   storeBrandFiles(draft, other);

@@ -11,6 +11,33 @@ const ui = read('pocket-bot/ui/index.html');
 const deviceId = '1a2b3c4d-1234-4abc-8def-0123456789ab';
 const generated = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
+test('file intake keeps the picker selection after the live list is cleared, even if local storage fails', async () => {
+  const file = new File(['notes'], 'notes.txt', {type: 'text/plain'});
+  for (const fails of [false, true]) {
+    const liveFiles = [file];
+    const draft = {items: []};
+    const notice = {};
+    const intakeFiles = vm.runInNewContext(
+      '(' + ui.slice(ui.indexOf('async function intakeFiles(')).split('\n}')[0] + '\n})', {
+        window: {pocketPwa: {saveFiles: async files => {
+          assert.equal(files[0], file);
+          await Promise.resolve();
+          if (fails) throw Error('write failed');
+        }}},
+        document: {getElementById: () => notice},
+        getBrandDraft: () => draft,
+        storeBrandFiles: (target, files) => { target.items.push(...files); },
+        personalBook: () => false,
+      });
+    const intake = intakeFiles('personal', liveFiles);
+    liveFiles.length = 0;
+    assert.deepEqual(Array.from(await intake), ['personal']);
+    assert.deepEqual(draft.items, [file]);
+    assert.equal(notice.hidden, !fails);
+    assert.deepEqual(Array.from(await intakeFiles('personal')), []);
+  }
+});
+
 test('both direct-only routes serve the shared workspace and scope a JavaScript service worker', () => {
   for (const route of ['/pocket-bot/app', '/pocket-bot/ios']) {
     assert.equal(rewrites.find(rewrite => rewrite.source === route).destination, '/pocket-bot/ui/index.html');
