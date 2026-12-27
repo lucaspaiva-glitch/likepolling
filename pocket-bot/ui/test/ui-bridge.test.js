@@ -793,6 +793,30 @@ test('offline YouTube ranking queries preserve market and topic terms', () => {
   }
 });
 
+test('offline GDP rows show the newest data first and format legacy World Bank amounts', async () => {
+  const results = {};
+  const sandbox = vm.createContext({
+    document: {getElementById: () => ({toggleAttribute() {}})},
+    pocketBridge: {brain_query: async () => ({
+      available: true,
+      documents: [
+        {title: 'Brazil GDP', ref_date: '2015', body: 'World Bank indicator NY.GDP.MKTP.CD: 1800000000000'},
+        {title: 'Brazil GDP', ref_date: '2024', body: 'World Bank indicator NY.GDP.MKTP.CD: 2185821610689.31'},
+        {title: 'Brazil GDP', ref_date: '1990', body: 'World Bank indicator NY.GDP.MKTP.CD: 450200000000'}
+      ]
+    })},
+    card: {querySelector: () => results},
+    decisionRows: rows => JSON.stringify(rows)
+  });
+  vm.runInContext(native, sandbox);
+  await vm.runInContext("renderNativeBrainResults(card, {query: 'Brazil GDP', domain: 'world_bank'})", sandbox);
+  assert.deepEqual(JSON.parse(results.innerHTML), [
+    ['Brazil GDP · 2024', 'World Bank indicator NY.GDP.MKTP.CD: $2.19T'],
+    ['Brazil GDP · 2015', 'World Bank indicator NY.GDP.MKTP.CD: $1.80T'],
+    ['Brazil GDP · 1990', 'World Bank indicator NY.GDP.MKTP.CD: $450.2B']
+  ]);
+});
+
 test('memory questions do not become copy review or brief draft input', async () => {
   const input = {value: ''};
   const workspace = {dataset: {goal: 'personal'}, hasAttribute: name => name === 'data-book', querySelector: () => ({})};

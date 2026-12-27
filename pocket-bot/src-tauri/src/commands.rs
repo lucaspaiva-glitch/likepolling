@@ -15,19 +15,55 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 
 type Result<T> = std::result::Result<T, String>;
 
+fn with_file_dialog<T>(
+    app: &AppHandle,
+    show: impl FnOnce(tauri_plugin_dialog::FileDialogBuilder<tauri::Wry>) -> T,
+) -> Result<T> {
+    let dialog = app.dialog().file();
+    #[cfg(target_os = "windows")]
+    {
+        static PICKER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _lock = PICKER
+            .try_lock()
+            .map_err(|_| "The file picker is already open.")?;
+        let window = app
+            .get_webview_window("main")
+            .ok_or("The Pocket Bot window is unavailable.")?;
+        let was_on_top = window
+            .is_always_on_top()
+            .map_err(|_| "Could not check the window position.")?;
+        struct RestoreTopmost(tauri::WebviewWindow);
+        impl Drop for RestoreTopmost {
+            fn drop(&mut self) {
+                let _ = self.0.set_always_on_top(true);
+            }
+        }
+        let _restore = if was_on_top {
+            window
+                .set_always_on_top(false)
+                .map_err(|_| "Could not bring the file picker forward.")?;
+            Some(RestoreTopmost(window.clone()))
+        } else {
+            None
+        };
+        Ok(show(dialog.set_parent(&window)))
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(show(dialog))
+}
+
 struct NativeFiles<'a>(&'a AppHandle);
 
 impl FilePickerAdapter for NativeFiles<'_> {
     fn pick_files(&self) -> io::Result<Vec<PathBuf>> {
-        Ok(self
-            .0
-            .dialog()
-            .file()
-            .blocking_pick_files()
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|file| file.into_path().ok())
-            .collect())
+        Ok(
+            with_file_dialog(self.0, |dialog| dialog.blocking_pick_files())
+                .map_err(io::Error::other)?
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|file| file.into_path().ok())
+                .collect(),
+        )
     }
 }
 
@@ -57,7 +93,9 @@ pub async fn pick_sources(app: AppHandle) -> Result<Vec<PathBuf>> {
 pub async fn pick_source_folder(app: AppHandle) -> Result<Option<PathBuf>> {
     app.state::<Bridge>().require_license()?;
     #[cfg(desktop)]
-    if let Some(FilePath::Path(path)) = app.dialog().file().blocking_pick_folder() {
+    if let Some(FilePath::Path(path)) =
+        with_file_dialog(&app, |dialog| dialog.blocking_pick_folder())?
+    {
         return app.state::<Bridge>().grant_folder(&path).map(Some);
     }
     Ok(None)
@@ -66,11 +104,11 @@ pub async fn pick_source_folder(app: AppHandle) -> Result<Option<PathBuf>> {
 #[tauri::command]
 pub async fn pick_brain(app: AppHandle) -> Result<bool> {
     app.state::<Bridge>().require_license()?;
-    let file = app
-        .dialog()
-        .file()
-        .add_filter("Offline Like Polling brain", &["sqlite", "sqlite3", "db"])
-        .blocking_pick_file();
+    let file = with_file_dialog(&app, |dialog| {
+        dialog
+            .add_filter("Offline Like Polling brain", &["sqlite", "sqlite3", "db"])
+            .blocking_pick_file()
+    })?;
     if let Some(FilePath::Path(path)) = file {
         app.state::<Bridge>().select_brain(&path)?;
         return Ok(true);
@@ -202,6 +240,12 @@ pub async fn ingest_paths(
 pub async fn read_pdf(state: State<'_, Bridge>, path: PathBuf) -> Result<tauri::ipc::Response> {
     state.require_license()?;
     state.read_pdf(&path).map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+pub async fn read_audio(state: State<'_, Bridge>, path: PathBuf) -> Result<tauri::ipc::Response> {
+    state.require_license()?;
+    state.read_audio(&path).map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]

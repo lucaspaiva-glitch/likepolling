@@ -4,7 +4,11 @@ use std::{
 };
 
 use ignore::WalkBuilder;
-use lofty::{file::TaggedFileExt, prelude::Accessor, probe::Probe};
+use lofty::{
+    file::{AudioFile, TaggedFileExt},
+    prelude::Accessor,
+    probe::Probe,
+};
 use serde::Serialize;
 use thiserror::Error;
 
@@ -117,6 +121,10 @@ pub struct AudioTags {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub album: Option<String>,
+    pub sample_rate: Option<u32>,
+    pub bit_depth: Option<u8>,
+    pub channels: Option<u8>,
+    pub duration: f64,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -193,7 +201,7 @@ fn extract(path: &Path) -> Result<Option<Extracted>, IngestError> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     match extension.as_str() {
-        "txt" | "md" | "markdown" => Ok(Some(Extracted::Text(
+        "txt" | "md" | "markdown" | "csv" => Ok(Some(Extracted::Text(
             String::from_utf8(read_bounded(path)?)
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?,
         ))),
@@ -204,10 +212,15 @@ fn extract(path: &Path) -> Result<Option<Extracted>, IngestError> {
         | "mp4" => {
             let audio = Probe::open(path)?.guess_file_type()?.read()?;
             let tag = audio.primary_tag().or_else(|| audio.first_tag());
+            let properties = audio.properties();
             Ok(Some(Extracted::Audio(AudioTags {
                 title: tag.and_then(Accessor::title).map(|v| v.into_owned()),
                 artist: tag.and_then(Accessor::artist).map(|v| v.into_owned()),
                 album: tag.and_then(Accessor::album).map(|v| v.into_owned()),
+                sample_rate: properties.sample_rate(),
+                bit_depth: properties.bit_depth(),
+                channels: properties.channels(),
+                duration: properties.duration().as_secs_f64(),
             })))
         }
         _ => Ok(None),
@@ -217,6 +230,40 @@ fn extract(path: &Path) -> Result<Option<Extracted>, IngestError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_plain_ledger_csv_and_pcm_wav_properties() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = dir.path().join("ledger.csv");
+        let csv = "type,amount\nrevenue,1200";
+        std::fs::write(&ledger, csv).unwrap();
+        assert_eq!(
+            ingest_file(&ledger),
+            IngestOutcome::Extracted(Extracted::Text(csv.into()))
+        );
+
+        let path = dir.path().join("tone.wav");
+        let mut wave = b"RIFF".to_vec();
+        wave.extend(16_036_u32.to_le_bytes());
+        wave.extend(b"WAVEfmt ");
+        wave.extend(16_u32.to_le_bytes());
+        wave.extend([1, 0, 1, 0]);
+        wave.extend(8_000_u32.to_le_bytes());
+        wave.extend(16_000_u32.to_le_bytes());
+        wave.extend([2, 0, 16, 0]);
+        wave.extend(b"data");
+        wave.extend(16_000_u32.to_le_bytes());
+        wave.resize(16_044, 0);
+        std::fs::write(&path, wave).unwrap();
+        let IngestOutcome::Extracted(Extracted::Audio(metadata)) = ingest_file(&path) else {
+            panic!("WAV not read");
+        };
+        assert_eq!(
+            (metadata.sample_rate, metadata.bit_depth, metadata.channels),
+            (Some(8_000), Some(16), Some(1))
+        );
+        assert_eq!(metadata.duration, 1.0);
+    }
 
     #[test]
     fn sample_index_is_read_directly_and_searches_all_fields() {

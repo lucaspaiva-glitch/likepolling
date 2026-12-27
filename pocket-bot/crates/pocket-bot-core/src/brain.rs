@@ -61,6 +61,12 @@ pub struct BrainDocument {
 pub struct BrainReader(Connection);
 
 impl BrainReader {
+    fn latest_gdp(query: &str, domain: Option<&str>) -> bool {
+        domain == Some("world_bank")
+            && query
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|word| word.eq_ignore_ascii_case("gdp"))
+    }
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
         let db = Connection::open_with_flags(
             path,
@@ -110,7 +116,12 @@ impl BrainReader {
                 .execute("ATTACH DATABASE ?1 AS bundle", [bundle_uri.as_str()])?;
             let mut docs =
                 refresh.search_index(query, domain, country, limit, ("main", "bundle"))?;
-            let remaining = limit.min(MAX_ROWS).saturating_sub(docs.len() as u32);
+            let latest_gdp = Self::latest_gdp(query, domain);
+            let remaining = if latest_gdp {
+                limit
+            } else {
+                limit.min(MAX_ROWS).saturating_sub(docs.len() as u32)
+            };
             docs.extend(refresh.search_index(
                 query,
                 domain,
@@ -118,6 +129,10 @@ impl BrainReader {
                 remaining,
                 ("bundle", "main"),
             )?);
+            if latest_gdp {
+                docs.sort_by(|a, b| b.ref_date.cmp(&a.ref_date));
+                docs.truncate(limit.min(MAX_ROWS) as usize);
+            }
             Ok::<_, rusqlite::Error>(docs)
         })();
         combined.or_else(|_| self.search(query, domain, country, limit))
@@ -141,6 +156,11 @@ impl BrainReader {
             return Ok(vec![]);
         }
         let terms = words.join(" ");
+        let order = if Self::latest_gdp(query, domain) {
+            "d.ref_date DESC, d.id"
+        } else {
+            "bm25(documents_fts, 4, 1), d.id"
+        };
         let exclude = if other.is_empty() {
             String::new()
         } else {
@@ -160,7 +180,7 @@ impl BrainReader {
              WHERE documents_fts MATCH ?1 AND (?2 IS NULL OR d.domain = ?2)
              AND (?3 IS NULL OR d.country_code = ?3 OR (d.source_table = 'gdelt_pairs_daily' AND json_extract(d.metadata_json, '$.actor2_cc') = ?3))
              {exclude}
-             ORDER BY bm25(documents_fts, 4, 1), d.id LIMIT ?4"
+             ORDER BY {order} LIMIT ?4"
         ))?.query_map(params![terms, domain, country.map(str::to_ascii_uppercase), limit.min(MAX_ROWS)], |row| {
             Ok(BrainDocument { id: row.get(0)?, domain: row.get(1)?, source_table: row.get(2)?, country_code: row.get(3)?,
                 ref_date: row.get(4)?, title: row.get(5)?, body: row.get(6)?, url: row.get(7)?, metadata_json: row.get(8)? })
@@ -262,7 +282,9 @@ mod tests {
              CREATE TABLE snap_rankings(row_json);
              INSERT INTO snap_rankings VALUES ('{}');
              INSERT INTO documents VALUES (1, 'rankings', 'rankings', 'BR', NULL, 'Brazil music', 'Trend', NULL, NULL);
-             INSERT INTO documents_fts(rowid, title, body) VALUES (1, 'Brazil music', 'Trend');"
+             INSERT INTO documents VALUES (2, 'world_bank', 'country_indicators', 'BR', '2015', 'Brazil GDP', 'Older record', NULL, NULL);
+             INSERT INTO documents VALUES (3, 'world_bank', 'country_indicators', 'BR', '2024', 'Brazil GDP', 'Newer record', NULL, NULL);
+             INSERT INTO documents_fts(rowid, title, body) VALUES (1, 'Brazil music', 'Trend'), (2, 'Brazil GDP', 'Older record'), (3, 'Brazil GDP', 'Newer record');"
         ).unwrap();
         {
             let reader = BrainReader::open(&path).unwrap();
@@ -278,6 +300,14 @@ mod tests {
                 "Brazil music"
             );
             assert!(reader.search("???", None, None, 3).unwrap().is_empty());
+            assert_eq!(
+                reader
+                    .search("Brazil GDP", Some("world_bank"), Some("br"), 1)
+                    .unwrap()[0]
+                    .ref_date
+                    .as_deref(),
+                Some("2024")
+            );
             assert_eq!(reader.snapshot_sources().unwrap(), ["rankings"]);
             assert_eq!(
                 reader.snapshots("rankings", 1).unwrap().unwrap()[0]["row_json"],
