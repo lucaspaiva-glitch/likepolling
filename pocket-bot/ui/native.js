@@ -183,17 +183,21 @@ function nativeBrainChatQuery(text) {
   const rankings = /\byoutube\b/i.test(input) && /\b(?:top|trend(?:ing|s)?|rank(?:s|ed|ings?)?|charts?)\b/i.test(input);
   if (!publicData && !economy && !rankings) return;
 
+  const searchTerms = query => (query.match(/[\p{L}\p{N}]+/gu) || []).filter(word =>
+    !/^(?:what|whats|is|are|the|of|for|in|on|a|an|show|me|tell|about|give|latest|current|please|data|and|from)$/i.test(word));
   if (economy) {
     const query = input.replace(/\bgross domestic product\b/gi, 'GDP')
       .replace(/\b(?:U\.?S\.?A?\.?|United States of America)\b/gi, 'United States')
       .replace(/\b(?:U\.?K\.?|Great Britain)\b/gi, 'United Kingdom')
       .replace(/\bper capita\b/gi, 'per person')
       .replace(/\b(?:like polling|world bank)\b/gi, '');
-    const terms = query.match(/[\p{L}\p{N}]+/gu)?.filter(word =>
-      !/^(?:what|whats|is|the|of|for|in|on|a|an|show|me|tell|about|give|latest|current|please|data|and|from)$/i.test(word));
-    return {query: terms?.join(' ') || 'World Bank', domain: 'world_bank'};
+    return {query: searchTerms(query).join(' ') || 'World Bank', domain: 'world_bank'};
   }
-  if (rankings) return {query: 'YouTube Rank', domain: 'rankings'};
+  if (rankings) {
+    const terms = searchTerms(input.replace(/\blike polling\b/gi, '')).filter(word =>
+      !/^(?:youtube|top|trend(?:ing|s)?|rank(?:s|ed|ings?)?|charts?|videos?)$/i.test(word));
+    return {query: ['YouTube', ...(terms.length ? terms : ['Rank'])].join(' '), domain: 'rankings'};
+  }
   const query = input.replace(/\blike polling\b/gi, '')
     .replace(/^\s*(?:show me|look up|search for)\s+/i, '').replace(/^\W+|\W+$/g, '');
   return {query: query || 'Like Polling'};

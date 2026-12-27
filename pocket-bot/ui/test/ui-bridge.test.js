@@ -781,6 +781,18 @@ test('native chat searches offline from Brand Book intake and chat but preserves
   assert.equal(calls.length, 4);
 });
 
+test('offline YouTube ranking queries preserve market and topic terms', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(native, sandbox);
+  for (const [text, query] of [
+    ['top YouTube videos in Brazil', 'YouTube Brazil'],
+    ['What are the trending YouTube music videos in Brazil?', 'YouTube music Brazil'],
+    ['top YouTube', 'YouTube Rank']
+  ]) {
+    assert.deepEqual({...sandbox.nativeBrainChatQuery(text)}, {query, domain: 'rankings'});
+  }
+});
+
 test('memory questions do not become copy review or brief draft input', async () => {
   const input = {value: ''};
   const workspace = {dataset: {goal: 'personal'}, hasAttribute: name => name === 'data-book', querySelector: () => ({})};
