@@ -1,8 +1,8 @@
 {
   "edition": "arnold",
-  "revision": 2,
+  "revision": 3,
   "rail": "Evidence Desk",
   "badge": "ALL CLEAR",
   "prop": "grid",
-  "room_sound": { "entry_chime": "arnold-entry-v1.wav" }
+  "room_sound": { "entry_chime": "arnold-entry-v1.wav", "reply": "arnold-reply-v1.wav", "file_drop": "arnold-file-drop-v1.wav" }
 }

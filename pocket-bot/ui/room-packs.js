@@ -9,7 +9,9 @@ function validRoomSound(sound, edition) {
   const url = value => typeof value === 'string' && filename.test(value) ? roomPackOrigin + value : null;
   const entry_chime = url(sound.entry_chime);
   const room_tone = url(sound.room_tone);
-  return entry_chime || room_tone ? { entry_chime, room_tone } : null;
+  const reply = url(sound.reply);
+  const file_drop = url(sound.file_drop);
+  return entry_chime || room_tone || reply || file_drop ? { entry_chime, room_tone, reply, file_drop } : null;
 }
 
 async function readRoomAsset(response, maxBytes) {

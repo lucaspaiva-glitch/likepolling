@@ -1,8 +1,8 @@
 {
   "edition": "alan",
-  "revision": 2,
+  "revision": 3,
   "rail": "Mix Desk",
   "badge": "Studio Safe",
   "prop": "meters",
-  "room_sound": { "entry_chime": "alan-entry-v1.wav" }
+  "room_sound": { "entry_chime": "alan-entry-v1.wav", "reply": "alan-reply-v1.wav", "file_drop": "alan-file-drop-v1.wav" }
 }
