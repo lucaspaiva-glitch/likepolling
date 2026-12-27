@@ -13,10 +13,29 @@ const androidAbis = {
   x86_64: ['x86_64', 'x86_64-linux-android', 'x86_64-linux-android'],
 };
 
-function run(command, args, env) {
-  const build = spawnSync(command, args, { cwd: root, env, stdio: 'inherit' });
+function run(command, args, env, options = {}) {
+  const build = spawnSync(command, args, { cwd: root, env, stdio: 'inherit', ...options });
   if (build.error) throw build.error;
   if (build.status !== 0) throw new Error(`${command} ${args.slice(0, 2).join(' ')} failed (${build.status ?? build.signal})`);
+}
+
+function runApkSigner(args, env) {
+  const windows = process.platform === 'win32';
+  const signer = join(env.ANDROID_HOME, 'build-tools', '36.0.0', windows ? 'apksigner.bat' : 'apksigner');
+  if (!windows) return run(signer, args, env);
+  env = { ...env };
+  const command = [signer, ...args].map((argument, i) => {
+    if (/["\r\n]/.test(argument)) throw new Error('Invalid Windows APK signing argument.');
+    const name = `POCKET_BOT_APKSIGNER_ARG_${i}`;
+    env[name] = argument;
+    return `"%${name}%"`;
+  }).join(' ');
+  run('cmd.exe', ['/d', '/v:off', '/s', '/c', `"${command}"`], env, { windowsVerbatimArguments: true });
+}
+
+function androidApkPath(edition, targets) {
+  const suffix = targets.length === 1 && targets[0] !== 'aarch64' ? `-${targets[0]}` : '';
+  return join(root, 'target', 'editions', edition, `pocket-bot-${edition}-android${suffix}.apk`);
 }
 
 function buildAndroid({ cli, config, edition, profile, brainAssets, target, env }) {
@@ -61,7 +80,8 @@ function buildAndroid({ cli, config, edition, profile, brainAssets, target, env 
   mkdirSync(native, { recursive: true });
   copyFileSync(join(root, 'src-tauri', 'android', 'PocketBotPlugin.kt'), join(native, 'PocketBotPlugin.kt'));
   const manifest = join(src, 'AndroidManifest.xml');
-  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('<application', '<application android:allowBackup="false"'));
+  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('<application',
+    '<uses-permission android:name="android.permission.RECORD_AUDIO" />\n\n    <application android:allowBackup="false"'));
   const gradle = join(app, 'build.gradle.kts');
   writeFileSync(gradle, readFileSync(gradle, 'utf8')
     .replace(/compileSdk = \d+/, 'compileSdk = 36')
@@ -73,13 +93,12 @@ function buildAndroid({ cli, config, edition, profile, brainAssets, target, env 
   const apkDir = join(app, 'build', 'outputs', 'apk');
   const apks = readdirSync(apkDir, { recursive: true }).filter(file => file.endsWith('.apk'));
   if (apks.length !== 1) throw new Error(`Expected one APK, found ${apks.length} in ${apkDir}`);
-  const output = join(root, 'target', 'editions', edition, `pocket-bot-${edition}-android.apk`);
+  const output = androidApkPath(edition, targets);
   const built = join(apkDir, apks[0]);
   if (signed) {
-    const signer = join(env.ANDROID_HOME, 'build-tools', '36.0.0', process.platform === 'win32' ? 'apksigner.bat' : 'apksigner');
-    run(signer, ['sign', '--ks', env.POCKET_BOT_ANDROID_KEYSTORE, '--ks-key-alias', env.POCKET_BOT_ANDROID_KEY_ALIAS,
+    runApkSigner(['sign', '--ks', env.POCKET_BOT_ANDROID_KEYSTORE, '--ks-key-alias', env.POCKET_BOT_ANDROID_KEY_ALIAS,
       '--ks-pass', 'env:POCKET_BOT_ANDROID_STORE_PASSWORD', '--key-pass', 'env:POCKET_BOT_ANDROID_KEY_PASSWORD', '--out', output, built], env);
-    run(signer, ['verify', output], env);
+    runApkSigner(['verify', output], env);
   } else {
     copyFileSync(built, output);
   }
@@ -131,7 +150,10 @@ function main() {
     const command = android ? [cli, 'android', 'build', '--ci', '--apk', '--config', config, '--target', ...target.split(',')] : ['cargo', ...args];
     console.log(`POCKET_BOT_EDITION=${edition} ${command[0]} ${command.slice(1).map(arg => JSON.stringify(arg)).join(' ')}`);
     console.log(`Frontend: ${frontend}`);
-    if (android) console.log(`Android brain: ${mobileBrain}`);
+    if (android) {
+      console.log(`Android brain: ${mobileBrain}`);
+      console.log(`APK: ${androidApkPath(edition, target.split(','))}`);
+    }
     return;
   }
   if (android) {

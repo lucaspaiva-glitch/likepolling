@@ -341,8 +341,16 @@ pub async fn voice_cancel_download(
 }
 
 #[tauri::command]
-pub async fn voice_start(bridge: State<'_, Bridge>, voice: State<'_, VoiceService>) -> Result<u64> {
+pub async fn voice_start(
+    _app: AppHandle,
+    bridge: State<'_, Bridge>,
+    voice: State<'_, VoiceService>,
+) -> Result<u64> {
     bridge.require_license()?;
+    #[cfg(target_os = "android")]
+    _app.state::<crate::android::AndroidHost>()
+        .require_microphone()
+        .await?;
     Ok(voice.start()?)
 }
 

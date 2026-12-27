@@ -1,13 +1,17 @@
 package com.likepolling.pocketbot.mobile
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
@@ -35,8 +39,22 @@ class ApkArgs {
     lateinit var url: String
 }
 
-@TauriPlugin
+@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone")])
 class PocketBotPlugin(private val activity: Activity) : Plugin(activity) {
+    @Command
+    fun requestMicrophone(invoke: Invoke) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) {
+            microphonePermissionResult(invoke)
+        } else {
+            requestPermissionForAlias("microphone", invoke, "microphonePermissionResult")
+        }
+    }
+
+    @PermissionCallback
+    fun microphonePermissionResult(invoke: Invoke) {
+        invoke.resolve(JSObject().put("granted", getPermissionState("microphone") == PermissionState.GRANTED))
+    }
+
     private fun keyFile(id: String): AtomicFile {
         require(id.matches(Regex("[a-zA-Z0-9_-]{1,64}")))
         return AtomicFile(File(activity.noBackupFilesDir, "pocket-key-$id"))

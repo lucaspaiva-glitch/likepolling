@@ -184,8 +184,18 @@ test('Android stages each locked edition with its original rooms, three WAVs and
   const dry = execFileSync(process.execPath, ['scripts/build-edition.mjs', '--platform', 'android', '--edition', 'alan',
     '--target', 'aarch64,x86_64', '--dry-run'], {cwd: root, encoding: 'utf8'});
   assert.match(dry, /POCKET_BOT_EDITION=alan tauri "android" "build".*"--apk".*"aarch64" "x86_64"/);
+  assert.match(dry, /^APK: .*pocket-bot-alan-android\.apk$/m);
   writeFileSync(brain, '');
   assert.throws(() => execFileSync(process.execPath, args, {cwd: root, stdio: 'pipe'}), /must be an offline SQLite bundle/);
+});
+
+test('non-ARM64 single-target APKs get a separate artifact path', () => {
+  const root = path.resolve(__dirname, '../..');
+  const args = ['scripts/build-edition.mjs', '--platform', 'android', '--edition', 'alan', '--dry-run'];
+  for (const [target, suffix] of [['aarch64', ''], ['x86_64', '-x86_64'], ['armv7', '-armv7']]) {
+    const dry = execFileSync(process.execPath, [...args, '--target', target], {cwd: root, encoding: 'utf8'});
+    assert.ok(dry.trimEnd().endsWith(`pocket-bot-alan-android${suffix}.apk`));
+  }
 });
 
 function harness({offline = false, localAsset} = {}) {

@@ -107,6 +107,25 @@ test('normalizes all allowlisted tables with stable primary-key identities', () 
   assert.doesNotMatch(JSON.stringify(normalizeRowToDocument('politics_trending', rows.politics_trending)), /Wikipedia|wiki_title/);
 });
 
+test('compact archive ranks fractional timestamps after the start of the same second', sqliteOnly, (t) => {
+  const outputPath = outputFile(t);
+  const story = (id, published_at, first_seen) => ({
+    ...rows.news_archive, link: `https://news.example/${id}`, published_at, first_seen,
+  });
+  const archive = [
+    story('whole', '2026-12-27T12:00:00Z'),
+    story('fraction', '2026-12-27T12:00:00.500Z'),
+    story('fallback', null, '2026-12-27T12:00:00.500Z'),
+    story('undated', 'invalid'),
+    ...Array.from({ length: 999 }, (_, index) => story(index, '2026-12-27T12:00:01Z')),
+  ];
+  const summary = buildBrainBundle({ outputPath, snapshots: { news_archive: archive }, compact: true });
+  assert.equal(summary.tableCounts.news_archive, 1000);
+  const kept = new Set(readBrainSnapshots(outputPath).snapshots.news_archive.map(row => row.link));
+  assert.equal(kept.has('https://news.example/fraction'), true);
+  for (const id of ['whole', 'fallback', 'undated']) assert.equal(kept.has(`https://news.example/${id}`), false);
+});
+
 test('exports exactly one compact DB and reopens it for searches and exact queries without any network', sqliteOnly, (t) => {
   const outputPath = outputFile(t);
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('No network allowed'); });
