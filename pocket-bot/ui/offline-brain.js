@@ -85,8 +85,8 @@ const offlineBrain = (() => {
   }
 
   const financeKeys = {
-    revenue: 'revenue|sales|net sales', cogs: 'cogs|cost of goods sold', burn: 'burn|operating (?:burn|expenses)|opex',
-    deficit: 'net (?:cash )?burn|(?:operating )?deficit',
+    revenue: 'revenue|sales|net sales', cogs: 'cogs|cost of goods sold', burn: '(?<!\\bnet\\s+(?:cash\\s+)?)burn|operating (?:burn|expenses)|opex',
+    deficit: 'net\\s+(?:cash\\s+)?burn|(?:operating )?deficit',
     cash: 'cash balance|cash on hand|cash|cash reserves', units: 'units sold|units|volume',
     price: 'unit price|price per unit|selling price|retail price|price',
     unitCost: 'unit cost|cost per unit|cogs per unit', fees: 'fees per unit|unit fees', budget: 'budget|spend cap'

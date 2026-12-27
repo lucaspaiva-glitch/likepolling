@@ -192,6 +192,18 @@ test('Arnold recalculates runway after operating inputs change, not after a cash
   assert.match(ask('Runway: annual burn $2000.'), /Reporting periods don’t match/);
 });
 
+test('Arnold never reuses net burn as operating expenses', () => {
+  for (const metric of ['net burn', 'NET cash  burn']) {
+    const state = {};
+    const ask = question => reply({persona: 'arnold', question, state});
+    assert.match(ask('Runway: monthly ' + metric + ' $1000 and cash $6000.'), /\$1,000\.00 monthly deficit = 6 months/);
+    assert.match(ask('Operating burn?'), /Use operating burn excluding COGS/);
+    assert.match(ask('Runway: monthly revenue $1000 and monthly COGS $500.'), /need cash on hand plus a monthly operating deficit/);
+    assert.match(ask('Runway: monthly burn $700.'), /\$200\.00 monthly deficit = 30 months/);
+    assert.match(ask('Operating burn with monthly ' + metric + ' $900?'), /less operating burn \$700\.00 = -\$200\.00 deficit/);
+  }
+});
+
 test('Arnold does not borrow a period or amount from another ledger line or clause', () => {
   const ask = text => reply({persona: 'arnold', question: 'Gross profit?', items: [{label: 'brief.txt', text}]});
   for (const separator of ['\n', '\r\n', '; ']) {
