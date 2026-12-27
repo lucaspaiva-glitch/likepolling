@@ -1,8 +1,8 @@
 {
   "edition": "carlos",
-  "revision": 1,
+  "revision": 2,
   "rail": "Hook Wall",
   "badge": "SHIP IT",
   "prop": "pin",
-  "room_sound": null
+  "room_sound": { "entry_chime": "carlos-entry-v1.wav" }
 }

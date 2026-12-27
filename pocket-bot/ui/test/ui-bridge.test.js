@@ -179,7 +179,8 @@ test('each preview room and installer use their own edition artwork and identity
       assert(read('..' + icon.slice(2)).length > 0);
     }
     const manifest = JSON.parse(read('../../assets/pocket-bot/room-packs/v1/' + id + '.json'));
-    assert.deepEqual(manifest, {edition: id, revision: 1, rail, badge, prop: card.edition.room_prop, room_sound: null});
+    assert.deepEqual(manifest, {edition: id, revision: 2, rail, badge, prop: card.edition.room_prop,
+      room_sound: {entry_chime: id + '-entry-v1.wav'}});
   }
   assert.equal(emblems.size, profiles.length);
   assert.equal(load().sandbox.window.previewEdition.id, 'lucas');
@@ -191,6 +192,43 @@ test('each preview room and installer use their own edition artwork and identity
   const invalid = spawnSync(process.execPath, ['scripts/build-edition.mjs', '--edition', 'test', '--dry-run'], {cwd: root});
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr.toString(), /POCKET_BOT_EDITION must be/);
+});
+
+test('each shipped room pack points to a short stereo PCM entry chime', () => {
+  const {sandbox} = load();
+  vm.runInContext(read('room-packs.js'), sandbox);
+  const directory = '../../assets/pocket-bot/room-packs/v1/';
+  const origin = 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/';
+  for (const edition of ['lucas', 'walt', 'arnold', 'alan', 'carlos']) {
+    const pack = sandbox.validRoomPack(read(directory + edition + '.json'), edition);
+    assert.ok(pack, edition + ' room pack');
+    const sound = sandbox.validRoomSound(pack.room_sound, edition);
+    const filename = edition + '-entry-v1.wav';
+    assert.equal(sound?.entry_chime, origin + filename);
+    assert.equal(sound.room_tone, null);
+    const wav = readBytes(directory + filename);
+    assert.ok(wav.length < 2 * 1024 * 1024);
+    assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(wav.readUInt32LE(4), wav.length - 8);
+    assert.equal(wav.toString('ascii', 8, 16), 'WAVEfmt ');
+    assert.equal(wav.readUInt32LE(16), 16);
+    assert.equal(wav.readUInt16LE(20), 1);
+    assert.equal(wav.readUInt16LE(22), 2);
+    assert.equal(wav.readUInt32LE(24), 48000);
+    assert.equal(wav.readUInt32LE(28), 192000);
+    assert.equal(wav.readUInt16LE(32), 4);
+    assert.equal(wav.readUInt16LE(34), 16);
+    assert.equal(wav.toString('ascii', 36, 40), 'data');
+    assert.equal(wav.readUInt32LE(40), wav.length - 44);
+    assert.equal(wav.readUInt32LE(40), 28800 * 4);
+    assert.equal(wav.readUInt32LE(44), 0);
+    assert.equal(wav.readUInt32LE(wav.length - 4), 0);
+    let peak = 0;
+    for (let offset = 44; offset < wav.length; offset += 2) {
+      peak = Math.max(peak, Math.abs(wav.readInt16LE(offset)));
+    }
+    assert.ok(peak > 0 && peak / 32768 <= 10 ** (-10 / 20), filename + ' peak');
+  }
 });
 
 test('room packs apply once online, return quietly offline, and reject foreign or stale updates', async () => {
@@ -727,7 +765,7 @@ function nativeSoundHarness(brand_book_load) {
       brand_book_save: async ({workspace}) => { saves.push(workspace); }
     },
     brandDrafts: {}, activeBook: 'personal', personalBook: () => true,
-    playingCues: new Set(), playCue: assert.fail
+    playingCues: new Map(), playCue: assert.fail
   });
   vm.runInContext('let cueGain = {gain: {value: 1}}, cueVolume = 100, muted = false, audioGeneration = 0, lastAbsorb = 0;' +
     appRange('let roomSound =', 'async function playCue(') +
@@ -739,6 +777,7 @@ function nativeSoundHarness(brand_book_load) {
 
 test('optional room audio uses the cue volume, starts only on demand, and falls back quietly offline', async () => {
   const calls = [], sources = [];
+  const destination = {};
   let gain;
   const nodes = new Map();
   const element = id => {
@@ -758,11 +797,27 @@ test('optional room audio uses the cue volume, starts only on demand, and falls 
         return url.endsWith('entry.wav') ? new Response(null, {status: 404}) : new Response(new Uint8Array([9, 8]));
       },
       AudioContext: class {
+        currentTime = 1;
+        destination = destination;
         decodeAudioData(data) { return data.byteLength; }
-        createGain() { return gain = {gain: {}, connect() {}}; }
+        createGain() {
+          const automation = [];
+          const node = {
+            automation,
+            gain: {
+              setValueAtTime(value, time) { automation.push(['set', value, time]); },
+              linearRampToValueAtTime(value, time) { automation.push(['ramp', value, time]); }
+            },
+            connect(bus) { assert.equal(bus, this === gain ? destination : gain); },
+            disconnect() { this.disconnected = true; }
+          };
+          gain ??= node;
+          return node;
+        }
         createBufferSource() {
-          return {connect(bus) { assert.equal(bus, gain); },
-            start() { sources.push(this); }, stop() { this.stopped = true; }};
+          return {connect(voice) { this.voice = voice; },
+            disconnect() { this.disconnected = true; },
+            start() { sources.push(this); }, stop(time) { this.stopped = true; this.stopTime = time; }};
         }
       }
     }
@@ -795,6 +850,11 @@ test('optional room audio uses the cue volume, starts only on demand, and falls 
   assert.equal(element('roomToneBtn').disabled, true);
   assert.equal(element('roomToneBtn')['aria-pressed'], 'false');
   assert.equal(calls.length, 2);
+  assert.deepEqual(sources[0].voice.automation, [['set', 1, 1], ['ramp', 0, 1.012]]);
+  assert.equal(sources[0].stopTime, 1.012);
+  sources[0].onended();
+  assert.equal(sources[0].disconnected, true);
+  assert.equal(sources[0].voice.disconnected, true);
 });
 
 test('native cue volume and mute round trip with an empty workspace', async () => {
