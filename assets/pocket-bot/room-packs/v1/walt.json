@@ -1,8 +1,8 @@
 {
   "edition": "walt",
-  "revision": 1,
+  "revision": 2,
   "rail": "Next Move",
   "badge": "DECISION LOCKED",
   "prop": "desk",
-  "room_sound": null
+  "room_sound": { "entry_chime": "walt-entry-v1.wav" }
 }
