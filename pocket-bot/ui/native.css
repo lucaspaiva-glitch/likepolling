@@ -204,6 +204,7 @@ html[data-edition] .sim-controls { background: var(--studio); color: var(--ink);
   display: grid;
   justify-items: center;
   flex: none;
+  width: 100%;
   gap: 5px;
   margin: 8px 0;
   font-family: var(--studio-font);
@@ -223,6 +224,25 @@ html[data-edition] .sim-controls { background: var(--studio); color: var(--ink);
   line-height: 1.05;
   letter-spacing: -.045em;
 }
+.room-stage {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 100%;
+}
+.studio-prop {
+  --prop-inset: clamp(3px, calc((100% - 278px) / 2), 72px);
+  position: absolute;
+  inset-block-end: 0;
+  width: min(clamp(56px, 20vw, 86px), 27%);
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  pointer-events: none;
+}
+.studio-prop-left { inset-inline-start: var(--prop-inset); }
+.studio-prop-right { inset-inline-end: var(--prop-inset); }
 .room-prop {
   flex: none;
   width: 19px;
@@ -520,6 +540,7 @@ html[data-edition].pocket-native #deviceFrame .pocket-bot-stack { align-self: st
   html[data-edition] body:has(.tester-menu[open]) .device-frame.desktop .pocket-bot-stack { height: 100%; }
 }
 @media (min-width: 900px) {
+  .studio-prop { --prop-inset: 2px; }
   html[data-edition] body:not(:has(.tester-menu[open])) :is(.device-frame.desktop, .pocket-native #deviceFrame) .pocket-bot-stack {
     display: grid;
     grid-template-columns: minmax(220px, 1fr) minmax(320px, 532px);

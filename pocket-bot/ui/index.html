@@ -777,12 +777,16 @@
       <div class="pocket-bot-stack">
         <header class="room-plaque" aria-labelledby="roomName">
           <h1 id="roomName">Pocket Bot</h1>
-          <button type="button" id="orbWrap" class="room-figure" onclick="toggleChat()" aria-label="Toggle Pocket Bot chat" aria-controls="chatCard" aria-expanded="true">
-            <span class="worker-figure" hidden>
-              <img id="roomEmblem" width="720" height="774" alt="">
-              <span class="worker-eyes" aria-hidden="true"><span></span><span></span></span>
-            </span>
-          </button>
+          <div class="room-stage">
+            <img id="studioPropLeft" class="studio-prop studio-prop-left" width="320" height="320" alt="" aria-hidden="true" hidden>
+            <button type="button" id="orbWrap" class="room-figure" onclick="toggleChat()" aria-label="Toggle Pocket Bot chat" aria-controls="chatCard" aria-expanded="true">
+              <span class="worker-figure" hidden>
+                <img id="roomEmblem" width="720" height="774" alt="">
+                <span class="worker-eyes" aria-hidden="true"><span></span><span></span></span>
+              </span>
+            </button>
+            <img id="studioPropRight" class="studio-prop studio-prop-right" width="320" height="320" alt="" aria-hidden="true" hidden>
+          </div>
           <div id="auraStatus" class="aura-status" role="status"><span id="statusText">Pocket Bot · Ready</span><span id="reopenHint" hidden>Tap the figure or press Ctrl+Space to reopen</span></div>
         </header>
 

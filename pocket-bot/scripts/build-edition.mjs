@@ -37,11 +37,11 @@ function main() {
   }
   mkdirSync(join(frontend, 'figures'), { recursive: true });
   rmSync(join(frontend, 'figures', `${edition}.svg`), { force: true });
-  for (const suffix of ['.png', '-body.webp']) {
+  for (const suffix of ['.png', '-body.webp', '-prop-left.webp', '-prop-right.webp']) {
     const asset = `${edition}${suffix}`;
     copyFileSync(join(root, 'ui', 'figures', asset), join(frontend, 'figures', asset));
   }
-  for (const file of ['license.js', 'native.css', 'native.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js']) {
+  for (const file of ['license.js', 'native.css', 'native.js', 'offline-brain.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js']) {
     copyFileSync(join(root, 'ui', file), join(frontend, file));
   }
   const html = readFileSync(join(root, 'ui', 'index.html'), 'utf8')

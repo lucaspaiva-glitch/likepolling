@@ -110,6 +110,11 @@ function renderPocketRoom(card) {
     el(id).src = figure;
     el(id).parentElement.hidden = false;
   }
+  for (const side of ['Left', 'Right']) {
+    const image = el('studioProp' + side);
+    image.src = `figures/${card.id}-prop-${side.toLowerCase()}.webp`;
+    image.hidden = false;
+  }
   const prop = el('roomProp');
   startRoomPack(card, pack => {
     prop.dataset.prop = pack.prop;
