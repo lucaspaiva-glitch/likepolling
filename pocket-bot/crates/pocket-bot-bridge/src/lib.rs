@@ -484,14 +484,34 @@ impl Bridge {
         {
             return Err("Choose a PDF file.".into());
         }
+        Self::read_preview(&path, MAX_EXPORT_SIZE, "This PDF is too large to preview.")
+    }
+
+    pub fn read_audio(&self, path: &Path) -> Result<Vec<u8>> {
+        let path = self.require_file(path)?;
+        if !path.extension().is_some_and(|ext| {
+            ["wav", "mp3", "flac"]
+                .iter()
+                .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+        }) {
+            return Err("Choose a WAV, MP3 or FLAC file.".into());
+        }
+        Self::read_preview(
+            &path,
+            64 * 1024 * 1024,
+            "This audio file is too large to measure.",
+        )
+    }
+
+    fn read_preview(path: &Path, limit: usize, too_large: &str) -> Result<Vec<u8>> {
         let mut bytes = vec![];
         fs::File::open(path)
             .map_err(unavailable)?
-            .take(MAX_EXPORT_SIZE as u64 + 1)
+            .take(limit as u64 + 1)
             .read_to_end(&mut bytes)
             .map_err(unavailable)?;
-        if bytes.len() > MAX_EXPORT_SIZE {
-            return Err("This PDF is too large to preview.".into());
+        if bytes.len() > limit {
+            return Err(too_large.into());
         }
         Ok(bytes)
     }
