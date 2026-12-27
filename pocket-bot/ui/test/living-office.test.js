@@ -99,7 +99,7 @@ test('the conversation wall clears the instruments that border it', () => {
   assert(1495 - (border('carlos', 'right', 0, 1038)) <= 1225);
 });
 
-test('both chat roles let each room show through while keeping WCAG AA text contrast', () => {
+test('both chat roles let each room show through while keeping at least 7:1 text contrast', () => {
   const css = read('living-office.css').toString();
   const glass = css.match(/\.office-room \.msg\.thread-text\s*\{([^}]+)\}/)[1];
   assert.match(glass, /background:\s*rgb\(var\(--message-tint\) \/ var\(--message-alpha\)\);/);
@@ -113,16 +113,118 @@ test('both chat roles let each room show through while keeping WCAG AA text cont
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   }).reduce((sum, channel, i) => sum + channel * [0.2126, 0.7152, 0.0722][i], 0);
   const ink = glass.match(/\n\s*color:\s*#([\da-f]{6});/)[1].match(/../g).map(channel => parseInt(channel, 16));
+  assert.deepEqual(ink, [20, 18, 16]);
   for (const edition of editions) {
     const tint = css.match(new RegExp(`\\[data-edition=${edition}\\] \\.office-room\\s*\\{\\s*--message-tint:\\s*([\\d ]+);`))[1]
       .split(' ').map(Number);
     for (const alpha of alphas) {
       assert(alpha > 0 && alpha < 1);
+      assert(alpha >= .66 && alpha <= .72);
       const darkestGlass = luminance(tint.map(channel => channel * alpha));
       const contrast = (darkestGlass + 0.05) / (luminance(ink) + 0.05);
-      assert(contrast >= 4.5, `${edition} at alpha ${alpha}: ${contrast.toFixed(2)}:1 over black`);
+      assert(contrast >= 7, `${edition} at alpha ${alpha}: ${contrast.toFixed(2)}:1 over black`);
     }
   }
+});
+
+function chatHarness(reduced = false) {
+  const elements = [];
+  const scheduled = [];
+  const card = {dataset: {}, toggleAttribute(name, value) { this[name] = value; }};
+  const stream = {
+    insertBefore(bubble, before) { elements.splice(before ? elements.indexOf(before) : elements.length, 0, bubble); },
+    querySelector() { return elements.find(bubble => 'chatTyping' in bubble.dataset); },
+    scrollTo() {}
+  };
+  const document = {
+    getElementById: id => id === 'chatCard' ? card : stream,
+    createElement: () => ({
+      dataset: {}, style: {setProperty(name, value) { this[name] = value; }},
+      setAttribute(name, value) { this[name] = value; },
+      append(...children) { this.children = children; },
+      remove() { if (this.isConnected) elements.splice(elements.indexOf(this), 1); },
+      get isConnected() { return elements.includes(this); }
+    })
+  };
+  const window = {};
+  let now = 0;
+  vm.runInNewContext(read('living-office.js').toString(), {
+    document, window, performance: {now: () => now}, matchMedia: query => {
+      assert.equal(query, '(prefers-reduced-motion: reduce)');
+      return {matches: reduced};
+    },
+    setTimeout: (resolve, delay) => scheduled.push({resolve, delay})
+  });
+  return {chat: window.pocketChat, card, elements, scheduled, advance: ms => { now += ms; }};
+}
+
+test('composer focus, filled Ask button, spring entrance and the staggered typing wave share the motion override', () => {
+  const css = read('living-office.css').toString();
+  assert.match(css, /\.composer-well:is\(:focus-within, :has\(#chatInput:not\(:placeholder-shown\)\)\)[\s\S]*?var\(--composer-glow\)/);
+  const motion = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'), css.indexOf('@keyframes chat-breathe'));
+  assert.match(motion, /\.composer-well:focus-within[^\n]+\{\s*animation: chat-breathe/);
+  assert.match(motion, /#chatInput:not\(:placeholder-shown\)\) > \.send-btn\s*\{\s*animation: chat-wake/);
+  assert.match(motion, /\.msg\[data-chat-arriving\] \{\s*animation: chat-spring/);
+  assert.match(motion, /\[data-chat-typing\] > span:nth-child\(2\) \{ animation-delay: 110ms/);
+  assert.match(motion, /\[data-chat-typing\] > span:nth-child\(3\) \{ animation-delay: 220ms/);
+  assert.match(motion, /\.chat-reveal \{ animation: chat-ink [^;]+ both;/);
+});
+
+test('the thinking bubble follows a pending reply and text reveals in brisk, lossless chunks', async () => {
+  const {chat, card, elements, scheduled, advance} = chatHarness();
+  const shown = [];
+  let complete;
+  const pending = chat.reply(() => new Promise(resolve => { complete = resolve; }), text => shown.push(text));
+  assert.equal(card['data-office-thinking'], true);
+  assert.equal(elements[0]['aria-hidden'], 'true');
+  assert.equal(elements[0].children.length, 3);
+  advance(560);
+  complete('A quick answer. Then a second line.');
+  await pending;
+  assert.equal(elements.length, 0);
+  assert.equal(card['data-office-thinking'], false);
+  assert.equal(scheduled.length, 0, 'do not delay an already slow response');
+  const message = {replaceChildren(...chunks) { this.chunks = chunks; }};
+  const text = ' A quick answer.\nThen a second line. ' + 'More words. '.repeat(35);
+  chat.reveal(message, text);
+  assert.equal(message.chunks.map(chunk => chunk.textContent).join(''), text);
+  assert(message.chunks.length > 1 && message.chunks.length <= 12);
+  const delays = message.chunks.map(chunk => parseInt(chunk.style['--chat-reveal-delay'], 10));
+  assert.equal(delays[0], 0);
+  assert(delays[1] > 0 && delays.at(-1) < 1200);
+  chat.reveal({replaceChildren: assert.fail}, '');
+  assert.equal(shown[0], 'A quick answer. Then a second line.');
+});
+
+test('fast replies briefly show dots; reduced motion renders all text immediately', async () => {
+  const regular = chatHarness();
+  const shown = [];
+  const pending = regular.chat.reply(() => 'Full answer', text => shown.push(text));
+  assert.equal(regular.elements.length, 1);
+  assert.deepEqual(shown, []);
+  assert.equal(regular.scheduled[0].delay, 420);
+  regular.scheduled[0].resolve();
+  await pending;
+  assert.deepEqual(shown, ['Full answer']);
+  assert.equal(regular.elements.length, 0);
+  const reduced = chatHarness(true);
+  reduced.chat.reply(() => 'Full reduced-motion answer', text => shown.push(text));
+  assert.equal(shown.at(-1), 'Full reduced-motion answer');
+  assert.equal(reduced.elements.length, 0);
+  assert.equal(reduced.scheduled.length, 0);
+  reduced.chat.reveal({replaceChildren: assert.fail}, 'Full reduced-motion answer');
+});
+
+test('failed or cleared replies do not leave dots behind or render stale text', async () => {
+  const {chat, card, elements, scheduled} = chatHarness();
+  await assert.rejects(chat.reply(() => Promise.reject(new Error('Unavailable')), assert.fail), /Unavailable/);
+  assert.equal(elements.length, 0);
+  assert.equal(card['data-office-thinking'], false);
+  const pending = chat.reply(() => 'Previous book', assert.fail);
+  elements[0].remove();
+  scheduled[0].resolve();
+  await pending;
+  assert.equal(card['data-office-thinking'], false);
 });
 
 test('the split-flap boards use SVG text and keep their edition-specific labels and counters', () => {

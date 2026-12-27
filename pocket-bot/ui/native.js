@@ -225,7 +225,10 @@ function showNativeBrainChat(args) {
   card.querySelector('[data-brain-status]').textContent = 'Results from the offline brain.';
   card.insertBefore(card.querySelector('[data-brain-results]'), card.querySelector('form'));
   scrollBrandPanel(message);
-  return renderNativeBrainResults(card, args).then(complete => {
+  const chat = globalThis.window?.pocketChat;
+  if (chat) message.dataset.chatArriving = '';
+  const finish = chat?.thinking(message.parentElement, message);
+  return renderNativeBrainResults(card, args).finally(finish).then(complete => {
     if (complete && card.isConnected && window.pocketOffice) playOfficeCue('reply', roomSound?.reply);
   });
 }
