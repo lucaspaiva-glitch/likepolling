@@ -1,0 +1,275 @@
+name: Pocket Bot release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version (defaults to the checked-in Pocket Bot version)
+        type: string
+        required: false
+      draft:
+        description: Keep the release unpublished (only clear after approval)
+        type: boolean
+        default: true
+      prerelease:
+        description: Mark as a prerelease, outside the stable updater channel
+        type: boolean
+        default: false
+      notes:
+        description: Release notes
+        type: string
+        required: false
+  push:
+    tags: ['pocket-bot-v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pocket-bot-release
+  cancel-in-progress: false
+
+env:
+  TAURI_CLI_VERSION: '2.13.1'
+
+jobs:
+  prepare-brain:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+      draft: ${{ steps.release.outputs.draft }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Validate release metadata and updater config
+        id: release
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          RELEASE_DRAFT: ${{ github.event_name != 'workflow_dispatch' || inputs.draft }}
+          RELEASE_PRERELEASE: ${{ inputs.prerelease }}
+          TAURI_PUBLIC_KEY: ${{ vars.POCKET_BOT_TAURI_PUBLIC_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          import { compareSemver, validateUpdaterConfigs } from './pocket-bot/scripts/generate-release-feeds.mjs';
+
+          const base = JSON.parse(readFileSync('pocket-bot/src-tauri/tauri.conf.json', 'utf8'));
+          const push = process.env.GITHUB_EVENT_NAME === 'push';
+          const version = (push ? process.env.GITHUB_REF_NAME.slice('pocket-bot-v'.length)
+            : process.env.REQUESTED_VERSION.trim() || base.version).replace(/^v/, '');
+          compareSemver(version, version);
+          const tag = `pocket-bot-v${version}`;
+          if (push && tag !== process.env.GITHUB_REF_NAME) throw new Error('Tag must be pocket-bot-v<version>');
+          const { pubkeyConfigured } = validateUpdaterConfigs(process.cwd());
+          if (!pubkeyConfigured && !process.env.TAURI_PUBLIC_KEY.trim()) {
+            throw new Error('Set repository variable POCKET_BOT_TAURI_PUBLIC_KEY to the matching Tauri updater public key');
+          }
+          const prerelease = process.env.RELEASE_PRERELEASE === 'true' || version.split('+')[0].includes('-');
+          appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ntag=${tag}\ndraft=${process.env.RELEASE_DRAFT}\nprerelease=${prerelease}\n`);
+          NODE
+      - run: npm ci
+      - name: Export and verify offline brain
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.SUPABASE_KEY }}
+        run: |
+          npm run export:brain -- --out pocket-bot/src-tauri/resources/pocket-brain.sqlite --verify
+          test -s pocket-bot/src-tauri/resources/pocket-brain.sqlite
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocket-brain
+          path: pocket-bot/src-tauri/resources/pocket-brain.sqlite
+          if-no-files-found: error
+
+  build-desktop:
+    needs: prepare-brain
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [lucas, walt, arnold, alan, carlos]
+        os: [windows-latest, macos-latest]
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            rust-targets: x86_64-pc-windows-msvc
+            bundles: nsis
+          - os: macos-latest
+            target: universal-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            bundles: app,dmg
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: pocket-brain
+          path: pocket-bot/src-tauri/resources
+      - name: Install Tauri CLI
+        shell: bash
+        run: cargo install tauri-cli --version "=$TAURI_CLI_VERSION" --locked
+      - name: Locate libclang on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_ENV -Value "LIBCLANG_PATH=C:\Program Files\LLVM\bin"
+      - name: Set release version and updater public key
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare-brain.outputs.version }}
+          TAURI_PUBLIC_KEY: ${{ vars.POCKET_BOT_TAURI_PUBLIC_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'pocket-bot/src-tauri/tauri.conf.json';
+          const config = JSON.parse(readFileSync(path, 'utf8'));
+          config.version = process.env.RELEASE_VERSION;
+          config.plugins.updater.pubkey = process.env.TAURI_PUBLIC_KEY.trim() || config.plugins.updater.pubkey;
+          writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
+
+          const cargoPath = 'pocket-bot/src-tauri/Cargo.toml';
+          const cargo = readFileSync(cargoPath, 'utf8');
+          const versionLine = /^version = "[^"]+"(?=\r?$)/m;
+          if (!versionLine.test(cargo)) throw new Error('Could not update Pocket Bot Cargo version');
+          writeFileSync(cargoPath, cargo.replace(versionLine, `version = "${config.version}"`));
+          NODE
+      - name: Build signed installer and updater bundle
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            echo "::error::Configure TAURI_SIGNING_PRIVATE_KEY before building release artifacts."
+            exit 1
+          fi
+          node pocket-bot/scripts/build-edition.mjs --edition ${{ matrix.edition }} --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Collect release assets
+        shell: bash
+        env:
+          EDITION: ${{ matrix.edition }}
+          BUILD_TARGET: ${{ matrix.target }}
+        run: |
+          shopt -s nullglob
+          root="pocket-bot/target/$BUILD_TARGET/release/bundle"
+          prefix="pocket-bot-$EDITION"
+          mkdir release-assets
+          copy_asset() {
+            local destination=$1
+            shift
+            if [[ $# -ne 1 || ! -f "$1" ]]; then
+              echo "::error::Expected one bundle for $destination under $root."
+              exit 1
+            fi
+            cp "$1" "release-assets/$destination"
+          }
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            copy_asset "$prefix-windows-x86_64-nsis.exe" "$root"/nsis/*.exe
+            copy_asset "$prefix-windows-x86_64-nsis.exe.sig" "$root"/nsis/*.exe.sig
+          else
+            copy_asset "$prefix-darwin-universal.dmg" "$root"/dmg/*.dmg
+            copy_asset "$prefix-darwin-universal.app.tar.gz" "$root"/macos/*.app.tar.gz
+            copy_asset "$prefix-darwin-universal.app.tar.gz.sig" "$root"/macos/*.app.tar.gz.sig
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocket-bot-${{ matrix.edition }}-${{ matrix.os }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish-release:
+    needs: [prepare-brain, build-desktop]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare-brain.outputs.version }}
+      TAG: ${{ needs.prepare-brain.outputs.tag }}
+      DRAFT: ${{ needs.prepare-brain.outputs.draft }}
+      PRERELEASE: ${{ needs.prepare-brain.outputs.prerelease }}
+      RELEASE_NOTES: ${{ inputs.notes }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Tauri CLI and manifest verifier
+        run: |
+          cargo install tauri-cli --version "=$TAURI_CLI_VERSION" --locked
+          sudo apt-get update
+          sudo apt-get install -y minisign
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pocket-bot-*
+          path: release-assets
+      - name: Generate updater and Android feeds
+        env:
+          ANDROID_APK_URL_TEMPLATE: ${{ vars.POCKET_BOT_ANDROID_APK_URL_TEMPLATE }}
+        run: |
+          android=()
+          if [[ -n "$ANDROID_APK_URL_TEMPLATE" ]]; then
+            android+=(--android-apk-url-template="$ANDROID_APK_URL_TEMPLATE")
+          fi
+          node pocket-bot/scripts/generate-release-feeds.mjs \
+            --version "$VERSION" --tag "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --artifacts-dir release-assets --out-dir release-feeds --notes="$RELEASE_NOTES" "${android[@]}"
+      - name: Sign and verify desktop feeds
+        env:
+          TAURI_PUBLIC_KEY: ${{ vars.POCKET_BOT_TAURI_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            echo "::error::Configure TAURI_SIGNING_PRIVATE_KEY before publishing release feeds."
+            exit 1
+          fi
+          public_key=$(node -p 'process.env.TAURI_PUBLIC_KEY.trim() || require("./pocket-bot/src-tauri/tauri.conf.json").plugins.updater.pubkey')
+          printf '%s' "$public_key" | base64 --decode > "$RUNNER_TEMP/pocket-bot.pub"
+          for feed in release-feeds/pocket-bot-*-latest.json; do
+            cargo tauri signer sign --app-version "$VERSION" "$feed"
+            base64 --decode "$feed.sig" > "$RUNNER_TEMP/pocket-bot-feed.sig"
+            minisign -Vm "$feed" -p "$RUNNER_TEMP/pocket-bot.pub" -x "$RUNNER_TEMP/pocket-bot-feed.sig"
+          done
+      - name: Attach assets to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          if tag_commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}" 2>/dev/null) && [[ "$tag_commit" != "$commit" ]]; then
+            echo "::error::Tag $TAG points to a different commit."
+            exit 1
+          fi
+          flags=()
+          if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
+          assets=(release-assets/*/* release-feeds/pocket-bot-*.json release-feeds/pocket-bot-*-latest.json.sig)
+          if release_draft=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
+            if [[ "$release_draft" != true ]]; then
+              echo "::error::Refusing to overwrite an already-published release."
+              exit 1
+            fi
+            gh release edit "$TAG" --target "$commit" --notes "$RELEASE_NOTES" --prerelease="$PRERELEASE"
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" --target "$commit" --title "Pocket Bot $VERSION" \
+              --notes "$RELEASE_NOTES" --draft "${flags[@]}"
+          fi
+          if [[ "$DRAFT" == false ]]; then
+            latest=()
+            if [[ "$PRERELEASE" != true ]]; then latest+=(--latest); fi
+            gh release edit "$TAG" --draft=false "${latest[@]}"
+          fi
