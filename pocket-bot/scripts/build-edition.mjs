@@ -53,11 +53,23 @@ function main() {
     const asset = `${edition}-${suffix}.webp`;
     copyFileSync(join(root, 'ui', 'rooms', asset), join(frontend, 'rooms', asset));
   }
+  const packs = join(root, '..', 'assets', 'pocket-bot', 'room-packs', 'v1');
+  const manifest = readFileSync(join(packs, `${edition}.json`), 'utf8');
+  const sounds = join(frontend, 'room-kit');
+  rmSync(sounds, { recursive: true, force: true });
+  mkdirSync(sounds, { recursive: true });
+  for (const asset of Object.values(JSON.parse(manifest).room_sound ?? {}).filter(Boolean)) {
+    if (!new RegExp(`^${edition}-[a-z0-9][a-z0-9-]{0,47}\\.wav$`).test(asset)) {
+      throw new Error(`Invalid room sound: ${asset}`);
+    }
+    copyFileSync(join(packs, asset), join(sounds, asset));
+  }
+  writeFileSync(join(sounds, 'manifest.js'), `window.pocketBundledRoomPack = ${JSON.stringify(manifest)};\n`);
   for (const file of ['license.js', 'living-office.css', 'living-office.js', 'native.css', 'native.js', 'offline-brain.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js']) {
     copyFileSync(join(root, 'ui', file), join(frontend, file));
   }
   const html = readFileSync(join(root, 'ui', 'index.html'), 'utf8')
-    .replace('<script src="preview-editions.js"></script>', '');
+    .replace('<script src="preview-editions.js"></script>', '<script src="room-kit/manifest.js"></script>');
   writeFileSync(join(frontend, 'index.html'), html);
   console.log(`Prepared ${profile.productName} at ${frontend}`);
   if (values.prepare) return;
