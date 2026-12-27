@@ -511,7 +511,7 @@ html[data-edition] .chat-composer #voiceReview {
   .room-figure[data-listening] { animation: none; outline: 2px solid var(--edition-accent); }
 }
 @media (max-width: 600px) {
-  html[data-edition] .chat-card { --room-chat-height: max(235px, calc(100dvh - 222px)); }
+  html[data-edition] .chat-card { --room-chat-height: max(235px, calc(100dvh - 222px)); overflow-y: auto; -webkit-overflow-scrolling: touch; }
   html[data-edition] .chat-head { gap: 6px; padding: 8px 10px; }
   html[data-edition] .chat-stream { padding: 10px; }
   .room-plaque { max-width: 366px; margin: 8px 0; padding-inline: 5px; }
