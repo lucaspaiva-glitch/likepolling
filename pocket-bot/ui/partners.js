@@ -105,8 +105,9 @@ function renderPocketRoom(card) {
   document.title = edition.window_title;
   el('licenseEditionTitle').textContent = card.display_name;
   el('roomName').textContent = card.display_name;
+  const figure = `figures/${card.id}-body.webp`;
   for (const id of ['roomEmblem', 'licenseEmblem']) {
-    el(id).src = edition.icon_asset;
+    el(id).src = figure;
     el(id).parentElement.hidden = false;
   }
   const prop = el('roomProp');

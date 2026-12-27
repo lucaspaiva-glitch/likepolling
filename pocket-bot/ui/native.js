@@ -164,11 +164,17 @@ async function selectNativeBrain(button) {
 let pendingPocketThoughts = 0;
 async function withPocketThinking(action) {
   const figure = document.getElementById('orbWrap');
-  if (++pendingPocketThoughts === 1) figure.toggleAttribute('data-thinking', true);
+  if (++pendingPocketThoughts === 1) {
+    figure.toggleAttribute('data-thinking', true);
+    globalThis.window?.pocketOffice?.setThinking('native', true);
+  }
   try {
     return await action();
   } finally {
-    if (--pendingPocketThoughts === 0) figure.toggleAttribute('data-thinking', false);
+    if (--pendingPocketThoughts === 0) {
+      figure.toggleAttribute('data-thinking', false);
+      globalThis.window?.pocketOffice?.setThinking('native', false);
+    }
   }
 }
 
@@ -216,7 +222,9 @@ function showNativeBrainChat(args) {
   card.querySelector('[data-brain-status]').textContent = 'Results from the offline brain.';
   card.insertBefore(card.querySelector('[data-brain-results]'), card.querySelector('form'));
   scrollBrandPanel(message);
-  return renderNativeBrainResults(card, args);
+  return renderNativeBrainResults(card, args).then(complete => {
+    if (complete && card.isConnected && window.pocketOffice) playOfficeCue('reply', roomSound?.reply);
+  });
 }
 
 async function renderNativeBrainResults(card, args) {
@@ -243,6 +251,7 @@ async function renderNativeBrainResults(card, args) {
         return lead + sign + abs.toLocaleString('en-US', {maximumFractionDigits: 2});
       }) : doc.body).slice(0, 500)
     ]));
+    return true;
   } catch { results.textContent = 'Could not search this offline bundle.'; }
 }
 

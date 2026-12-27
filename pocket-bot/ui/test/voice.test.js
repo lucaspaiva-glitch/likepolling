@@ -286,9 +286,11 @@ test('listening motion stays on the edition figure and honors reduced motion', (
   assert(rules.length);
   for (const [, selector] of rules) assert.match(selector, /\.room-figure/);
   const css = read('native.css');
-  assert.match(css, /\.worker-eyes::before[\s\S]*?animation: workerBlink/);
-  assert.match(css, /\[data-thinking\][^\n]+\.worker-eyes\s*\{\s*animation: workerScan/);
-  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*?\.worker-eyes::before\s*\{\s*animation: none/);
+  const motion = css.match(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n}/)[1];
+  assert.match(motion, /\.worker-eyes > span::after\s*\{\s*animation: workerBlink/);
+  assert.match(motion, /\[data-thinking\][^\n]+\.worker-eyes > span::before\s*\{\s*animation: workerScan/);
+  assert.match(motion, /\.worker-figure\s*\{\s*animation: workerHover/);
+  assert.doesNotMatch(css.replace(motion, ''), /animation:\s*worker(?:Blink|Scan|Hover)/);
   assert.doesNotMatch(css, /\.worker-eyes::after/);
   assert.equal([...html.matchAll(/class="worker-eyes"/g)].length, 2);
 });

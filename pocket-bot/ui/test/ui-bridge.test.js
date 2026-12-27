@@ -163,6 +163,9 @@ test('each preview room and installer use their own edition artwork and identity
     assert.equal(emblem.readUInt32BE(16), 1024);
     assert.equal(emblem.readUInt32BE(20), 1024);
     emblems.add(emblem.toString('base64'));
+    const figure = readBytes('figures/' + id + '-body.webp');
+    assert.equal(figure.toString('ascii', 8, 12), 'WEBP');
+    assert(figure.equals(readBytes('../../assets/pocket-bot/figures/' + id + '-body.webp')));
     const iconPath = '../editions/' + id + '/icon.';
     assert.equal(readBytes(iconPath + 'png').subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
     assert.equal(readBytes(iconPath + 'ico').readUInt32LE(0), 0x10000);
@@ -337,7 +340,10 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   assert.equal(await reloaded.get(), 'carlos');
   assert.equal((await reloaded.list()).length, 0);
   assert.equal(element('roomName').textContent, 'Carlos');
-  assert.equal(element('roomEmblem').src, 'figures/carlos.png');
+  assert.equal(element('roomEmblem').src, 'figures/carlos-body.webp');
+  assert.equal(element('licenseEmblem').src, 'figures/carlos-body.webp');
+  assert.equal(element('roomEmblem').parentElement.hidden, false);
+  assert.equal(element('licenseEmblem').parentElement.hidden, false);
   assert.equal(element('partnerMemory').hidden, true);
   assert.equal(element('partnerMemoryList').children[0].textContent, 'Nothing saved yet.');
   assert.doesNotThrow(() => sandbox.partnerClient({available: true}, assert.fail).reset());
@@ -672,7 +678,7 @@ test('short, narrow Brand Book intake makes room for the privacy helper without 
   const compact = css.match(/@media \(max-width: (\d+)px\) and \((\d+)px < height <= (\d+)px\) \{([\s\S]*?)\n}/);
   assert(compact);
   assert(width <= Number(compact[1]) && height > Number(compact[2]) && height <= Number(compact[3]));
-  assert.match(compact[4], /\.chat-card\[data-view=intake\]:not\(\[hidden\]\)\) \.room-figure \{ --portrait-size: 78px; }/);
+  assert.match(compact[4], /\.chat-card\[data-view=intake\]:not\(\[hidden\]\)\) \.room-figure \{ --figure-height: 116px; }/);
   assert.match(compact[4], /\.chat-card\[data-view=intake\] \.born-upload \{ padding-block: 8px; }/);
   const intake = appRange('function openBrandBuilder(', 'async function folderDemo(');
   assert.match(intake, /<p class="meta-foot">.*Files stay on this device/);
@@ -1064,6 +1070,33 @@ test('Brand Book edits still save after a failed native workspace load', async (
   `, sandbox);
   assert.equal(saves.length, 1);
   assert.equal(saves[0].books.personal.items[0].text, 'A new note');
+});
+
+test('intake uses its own layout before aligning the first card with the stream inset', () => {
+  const chat = {dataset: {}};
+  const stream = {
+    clientTop: 0,
+    scrollTop: 19,
+    querySelector: () => null,
+    getBoundingClientRect: () => ({top: 50}),
+    scrollTo({top}) { this.scrollTop = Math.max(0, top); }
+  };
+  const sandbox = {
+    document: {getElementById: id => id === 'chatCard' ? chat : stream},
+    endVoice() {},
+    clearVoiceReview() {},
+    getComputedStyle: () => ({paddingTop: '12px'}),
+    addMsg() {
+      assert.equal(chat.dataset.view, 'intake');
+      return {dataset: {}, getBoundingClientRect: () => ({top: 43})};
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(appRange('function showBrandWorkspace', 'function openBrandBuilder'), sandbox);
+  sandbox.showBrandWorkspace('personal', '<h2>Add context</h2>', 'intake');
+  assert.equal(stream.scrollTop, 0);
+  sandbox.scrollBrandPanel({getBoundingClientRect: () => ({top: 130})});
+  assert.equal(stream.scrollTop, 68);
 });
 
 test('locked v23 strings, 13 locales, and offline exclusions are preserved', () => {
