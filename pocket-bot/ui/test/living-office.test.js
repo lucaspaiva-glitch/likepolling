@@ -57,6 +57,20 @@ test('the plate and animated hardware share one recessed scene behind the conver
   assert.equal(scene.innerHTML, before);
 });
 
+test('the conversation wall clears the instruments that border it', () => {
+  const {office, properties} = mount();
+  const border = (edition, name, frameStart, span) => {
+    office.mount(edition);
+    return frameStart + Number.parseFloat(properties[`--wall-${name}`]) / 100 * span;
+  };
+  assert(border('lucas', 'top', 158, 626) >= 303);
+  assert(border('walt', 'top', 147, 628) >= 402);
+  assert(749 - (border('arnold', 'bottom', 0, 605)) <= 515);
+  assert(border('alan', 'top', 114, 642) >= 359);
+  assert(756 - (border('alan', 'bottom', 0, 642)) < 661);
+  assert(1495 - (border('carlos', 'right', 0, 1038)) <= 1225);
+});
+
 test('Arnold displays real active-book sources and replies and counts built local books', () => {
   const {office, counters} = mount();
   const isPersonal = key => ['personal', 'book1'].includes(key);

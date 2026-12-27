@@ -185,6 +185,12 @@ html[data-edition] body {
     radial-gradient(ellipse at 16% 84%, #c0b6a54d, transparent 52%),
     linear-gradient(145deg, var(--studio), #dbd5cc);
 }
+html[data-edition] body:has(.chat-card[data-view=chat]:not([hidden])) {
+  background:
+    radial-gradient(ellipse at 32% 14%, #faf6edcc, transparent 60%),
+    radial-gradient(ellipse at 76% 68%, #f3eee5a8, transparent 64%),
+    linear-gradient(152deg, #d8d1c4, #e9e2d6 49%, #c2b8a9);
+}
 html[data-edition]:not(.pocket-native) .sim-bar:has(.tester-menu[hidden]) { display: none; }
 html[data-edition] :is(#deviceFrame, .desktop-area) {
   background: transparent;
@@ -366,9 +372,11 @@ html[data-edition] .chat-card {
   backdrop-filter: none;
 }
 html[data-edition] .chat-card[data-view=workspace] { flex: 1 1 560px; }
-html[data-edition] .chat-card[data-view=chat] .office-room { aspect-ratio: var(--room-ratio, 1.6); flex: 0 1 auto; }
+html[data-edition] .chat-card[data-view=chat],
+html[data-edition] .chat-card[data-view=chat] .office-room { flex: 1 1 auto; }
 html[data-edition] .chat-card[data-view=intake] .office-room { min-height: min(395px, 43dvh); }
 html[data-edition] .chat-card:has(:is(.partner-memory, #voiceReview):not([hidden])) { overflow-y: auto; }
+html[data-edition] .chat-card[data-view=chat]:has(:is(.partner-memory, #voiceReview):not([hidden])) .office-room { min-height: min(395px, 43dvh); }
 html[data-edition] :is(.chat-head, .chat-composer) { background: transparent; border: 0; }
 html[data-edition] .chat-head {
   flex: none;
@@ -625,6 +633,10 @@ html[data-edition] body:not(:has(.tester-menu[open])) .device-frame.desktop { ma
 html[data-edition].pocket-native #deviceFrame .pocket-bot-stack { align-self: stretch; max-width: none; }
 html[data-edition] body:not(:has(.tester-menu[open])) .pocket-bot-stack { justify-content: center; }
 html[data-edition] .room-plaque:has(.room-figure[aria-expanded=true]) .aura-status { position: absolute; }
+html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden])) .room-plaque { margin-block: 0 4px; }
+html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden])) .room-figure {
+  --figure-height: clamp(72px, 22dvh, 200px);
+}
 @media (600px < width <= 900px) {
   html[data-edition] body:has(.tester-menu[open]) { height: var(--view-height, 100dvh); min-height: 0; overflow: hidden; }
   html[data-edition] body:has(.tester-menu[open]) .stage { min-height: 0; align-items: stretch; overflow: auto; }
@@ -659,6 +671,12 @@ html[data-edition] .room-plaque:has(.room-figure[aria-expanded=true]) .aura-stat
   html[data-edition] body:not(:has(.tester-menu[open])) .room-figure > .worker-figure:not([hidden]) { width: 100%; height: auto; }
   html[data-edition] body:not(:has(.tester-menu[open])) .room-figure .worker-figure img { width: 100%; height: auto; }
   html[data-edition] body:not(:has(.tester-menu[open])) .chat-card { max-height: calc(100dvh - 80px); }
+  html[data-edition] body:not(:has(.tester-menu[open])) :is(.device-frame.desktop, .pocket-native #deviceFrame) .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden])) {
+    grid-auto-rows: minmax(0, 1fr);
+    padding-block: 0;
+  }
+  html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden])) .room-plaque { align-self: center; }
+  html[data-edition] body:not(:has(.tester-menu[open])) .chat-card[data-view=chat] { align-self: stretch; max-height: 100%; }
   html[data-edition] body:not(:has(.tester-menu[open])) .chat-card[data-view=workspace] { height: min(640px, calc(100dvh - 80px)); }
   html[data-edition] body:not(:has(.tester-menu[open])) .chat-card[data-view=intake] .office-room { min-height: 0; aspect-ratio: var(--room-ratio, 1.6); }
   html[data-edition] body:not(:has(.tester-menu[open])) .chat-card[data-view=intake] .office-room::before { content: none; }
@@ -672,6 +690,7 @@ html[data-edition] .room-plaque:has(.room-figure[aria-expanded=true]) .aura-stat
 @media (max-width: 600px) {
   html[data-edition] .desktop-area { align-items: stretch; }
   html[data-edition] body:not(:has(.tester-menu[open])) .pocket-bot-stack { gap: 14px; }
+  html[data-edition] body:not(:has(.tester-menu[open])) .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden])) { gap: 4px; }
   html[data-edition] .chat-card[data-view=workspace] { max-height: calc(100dvh - 150px); }
   .room-plaque { margin-block: 4px; gap: 3px; }
   .room-plinth { width: clamp(116px, 52%, 202px); }
@@ -684,13 +703,11 @@ html[data-edition] .room-plaque:has(.room-figure[aria-expanded=true]) .aura-stat
 @media (pointer: coarse) and (max-width: 400px) and (760px < height <= 860px) {
   html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=intake]:not([hidden])) .room-figure { --figure-height: 108px; }
 }
-@media (max-width: 600px) and (min-height: 800px) {
-  html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden])) .room-figure { --figure-height: min(35dvh, 345px); }
-  html[data-edition] body:not(:has(.tester-menu[open])) .chat-card[data-view=chat] { flex: 1 1 auto; max-height: 49dvh; }
-  html[data-edition] .chat-card[data-view=chat] .office-room { flex: 1 1 auto; }
-}
 @media (max-height: 560px) {
   html[data-edition] .chat-card { overflow-y: auto; }
   .room-plaque { margin-block: 4px; }
   .room-figure { --figure-height: 62px; }
+  html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden])) .room-figure {
+    --figure-height: clamp(62px, 16dvh, 90px);
+  }
 }

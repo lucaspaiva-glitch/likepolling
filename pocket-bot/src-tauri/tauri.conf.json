@@ -29,6 +29,7 @@
     "targets": "all",
     "android": { "minSdkVersion": 26 },
     "createUpdaterArtifacts": true,
+    "macOS": { "minimumSystemVersion": "10.15" },
     "icon": ["../editions/lucas/icon.ico", "../editions/lucas/icon.png", "../editions/lucas/icon.icns"]
   },
   "plugins": {
