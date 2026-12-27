@@ -371,8 +371,8 @@ html[data-edition] .chat-card {
   backdrop-filter: none;
 }
 html[data-edition] .chat-card[data-view=workspace] { flex: 1 1 560px; }
-html[data-edition] .chat-card[data-view=chat],
-html[data-edition] .chat-card[data-view=chat] .office-room { flex: 1 1 auto; }
+html[data-edition] .chat-card[data-view=chat] { flex: 1 1 auto; }
+html[data-edition] .chat-card[data-view=chat] .office-room { flex: 1 1 auto; min-height: min(395px, 43dvh); }
 html[data-edition] .chat-card[data-view=intake] .office-room { min-height: min(395px, 43dvh); }
 html[data-edition] .chat-card:has(:is(.partner-memory, #voiceReview):not([hidden])) { overflow-y: auto; }
 html[data-edition] :is(.chat-head, .chat-composer) { background: transparent; border: 0; }
