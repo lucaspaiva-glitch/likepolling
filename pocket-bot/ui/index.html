@@ -1586,6 +1586,7 @@ function resetSim(initial = false, nativeState = null) {
   else persistPersonal();
   if (!initial) document.querySelector('.tester-menu').open = false;
   document.getElementById('chatStream').innerHTML = '';
+  window.pocketOffice?.setThinking('chat', false);
   setChatOpen(true);
   setDevice(pocketBridge.available || matchMedia('(max-width: 600px)').matches ? 'phone' : 'desktop', false);
   if (!initial) {
@@ -1913,6 +1914,7 @@ function switchBook(goal) {
   activeBook = goal;
   const stream = document.getElementById('chatStream');
   stream.replaceChildren();
+  window.pocketOffice?.setThinking('chat', false);
   for (const {role, text} of brandDrafts[goal].thread || []) addThreadMessage(goal, role, text, false);
   persistPersonal();
   showHome(goal);
@@ -4016,7 +4018,10 @@ function sendInput() {
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
   if (isPartnerRecallQuestion(low)) {
-    return partnerRecallReply().then(reply => addThreadMessage(goal, 'bot', reply));
+    const show = reply => addThreadMessage(goal, 'bot', reply);
+    return globalThis.window?.pocketChat
+      ? window.pocketChat.reply(partnerRecallReply, show)
+      : partnerRecallReply().then(show);
   }
   if (pocketBridge.available && /^undo(?: moves)?\W*$/.test(low)) {
     undoNativeChat();
@@ -4048,6 +4053,7 @@ function sendInput() {
 }
 
 function addThreadMessage(goal, role, text, save = true) {
+  if (save && role === 'user') globalThis.window?.pocketChat?.flushReplies();
   if (save && personalBook(goal)) {
     const draft = getBrandDraft(goal);
     (draft.thread ??= []).push({role, text});
@@ -4075,7 +4081,9 @@ function addThreadMessage(goal, role, text, save = true) {
   const message = addMsg(role, escapeHtml(text), role === 'bot');
   message.classList.add('thread-text');
   message.dataset.latestMessage = '';
+  if (save) message.dataset.chatArriving = '';
   if (save && role === 'bot') {
+    globalThis.window?.pocketChat?.reveal(message, text);
     document.getElementById('chatCard').dataset.view = 'chat';
     stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
     playOfficeCue('reply', roomSound?.reply, {text});
@@ -4097,8 +4105,9 @@ function answerBrandQuestion(goal, question, original = question) {
     const value = draft.briefInputs?.[key] || (!facts[field] && context.text(key));
     if (value) facts[field] = value;
   }
-  const answer = offlineBrain.reply({persona, question: original, items: draft.items, context: {name: context.name, facts}, state});
-  addThreadMessage(goal, 'bot', answer);
+  const produce = () => offlineBrain.reply({persona, question: original, items: draft.items, context: {name: context.name, facts}, state});
+  const show = answer => addThreadMessage(goal, 'bot', answer);
+  return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : show(produce());
 }
 
 const voiceSamples = {

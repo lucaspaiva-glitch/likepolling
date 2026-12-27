@@ -181,3 +181,79 @@ window.pocketOffice = (() => {
 
   return {mount, renderEditionStamp, pulse, updateCounts, reset, setThinking};
 })();
+
+window.pocketChat = (() => {
+  const motion = () => matchMedia('(prefers-reduced-motion: reduce)');
+  const pausedReplies = new Set();
+
+  function thinking(stream, before = null) {
+    const bubble = document.createElement('div');
+    bubble.className = 'msg bot thread-text';
+    bubble.dataset.chatTyping = '';
+    bubble.setAttribute('aria-hidden', 'true');
+    bubble.append(...Array.from({length: 3}, () => document.createElement('span')));
+    stream.insertBefore(bubble, before);
+    window.pocketOffice.setThinking('chat', true);
+    return () => {
+      const connected = bubble.isConnected;
+      bubble.remove();
+      window.pocketOffice.setThinking('chat', Boolean(stream.querySelector('[data-chat-typing]')));
+      return connected;
+    };
+  }
+
+  async function reply(produce, show) {
+    const card = document.getElementById('chatCard');
+    const stream = document.getElementById('chatStream');
+    card.dataset.view = 'chat';
+    const finish = thinking(stream);
+    stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
+    const started = performance.now();
+    try {
+      const result = produce();
+      const text = typeof result === 'string' ? result : await result;
+      const pause = Math.max(0, 420 - (performance.now() - started));
+      const deliver = () => { if (finish()) show(text); };
+      if (motion().matches || !pause) return deliver();
+      await new Promise((resolve, reject) => {
+        const complete = () => {
+          if (!pausedReplies.delete(complete)) return;
+          clearTimeout(timer);
+          try {
+            deliver();
+            resolve();
+          } catch (error) { reject(error); }
+        };
+        const timer = setTimeout(complete, pause);
+        pausedReplies.add(complete);
+      });
+    } catch (error) {
+      finish();
+      throw error;
+    }
+  }
+
+  function flushReplies() {
+    for (const complete of pausedReplies) complete();
+  }
+
+  function reveal(message, text) {
+    if (motion().matches) return;
+    const segments = text.match(/\S+\s*|\s+/gu) || [];
+    if (segments.length < 2) return;
+    const size = Math.ceil(segments.length / 12);
+    const chunks = [];
+    let delay = 0;
+    for (let i = 0; i < segments.length; i += size) {
+      const chunk = document.createElement('span');
+      chunk.className = 'chat-reveal';
+      chunk.textContent = segments.slice(i, i + size).join('');
+      chunk.style.setProperty('--chat-reveal-delay', delay + 'ms');
+      chunks.push(chunk);
+      delay += /[.!?…][”"']?\s*$/u.test(chunk.textContent) ? 102 : 66;
+    }
+    message.replaceChildren(...chunks);
+  }
+
+  return {thinking, reply, reveal, flushReplies};
+})();

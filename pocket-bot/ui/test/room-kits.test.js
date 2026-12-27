@@ -176,6 +176,10 @@ test('Android stages each locked edition with its original rooms, three WAVs and
       const asset = path.join('rooms', `${edition}-${suffix}.webp`);
       assert.deepEqual(readFileSync(path.join(staged, 'ui', asset)), readFileSync(path.join(root, 'ui', asset)));
     }
+    if (edition === 'lucas') {
+      const asset = path.join('rooms', 'lucas-film-edge.webp');
+      assert.deepEqual(readFileSync(path.join(staged, 'ui', asset)), readFileSync(path.join(root, 'ui', asset)));
+    }
     for (const cue of ['entry', 'reply', 'file-drop']) {
       const file = `${edition}-${cue}-v1.wav`;
       assert.deepEqual(readFileSync(path.join(staged, 'ui', 'room-kit', file)), readFileSync(path.join(packs, file)));

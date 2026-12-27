@@ -68,22 +68,26 @@ html[data-edition] .chat-card[data-view=chat] .chat-stream {
 .chat-card[data-view=chat] .chat-stream > .brand-workspace { display: none; }
 .chat-card[data-view=chat] .chat-stream > [data-current-question] { margin-block-start: auto; }
 .chat-card[data-view=chat] .chat-stream > [data-latest-message] { margin-block-end: auto; }
+.chat-card[data-view=chat] .chat-stream:has(> [data-chat-typing]) > .user[data-latest-message] {
+  margin-block: auto 0;
+}
+.chat-card[data-view=chat] .chat-stream > [data-chat-typing]:last-child { margin-block-end: auto; }
 html[data-edition=lucas] .office-room { --message-tint: 252 231 210; }
 html[data-edition=walt] .office-room { --message-tint: 244 237 220; }
 html[data-edition=arnold] .office-room { --message-tint: 227 237 250; }
 html[data-edition=alan] .office-room { --message-tint: 245 233 215; }
 html[data-edition=carlos] .office-room { --message-tint: 240 230 250; }
 html[data-edition] .office-room .msg.thread-text {
-  --message-alpha: .56;
+  --message-alpha: .68;
   background: rgb(var(--message-tint) / var(--message-alpha));
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
   border: 1px solid #fff5;
   border-bottom-color: #fff2;
   box-shadow: inset 0 1px 0 #fff6, 0 2px 7px #241a141f;
-  color: #15120f;
+  color: #141210;
 }
-html[data-edition] .office-room .msg.user.thread-text { --message-alpha: .62; }
+html[data-edition] .office-room .msg.user.thread-text { --message-alpha: .70; }
 html[data-edition] .chat-stream .msg.thread-text {
   width: fit-content;
   max-width: 95%;
@@ -92,8 +96,67 @@ html[data-edition] .chat-stream .msg.thread-text {
   font-size: clamp(12px, 1.71vw, 24px);
   font-weight: 450;
   line-height: 1.32;
+  animation: none;
 }
 .chat-stream .thread-text.user { margin-inline-start: auto; }
+.chat-stream [data-chat-typing] {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+}
+.chat-stream [data-chat-typing] > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .7;
+}
+html[data-edition] .composer-well:is(:focus-within, :has(#chatInput:not(:placeholder-shown))) {
+  border-color: var(--edition-accent);
+  --composer-glow: color-mix(in srgb, var(--edition-accent) 24%, transparent);
+  box-shadow: inset 0 1px 3px #30231718, 0 0 0 2px var(--composer-glow), 0 0 10px var(--composer-glow);
+}
+html[data-edition] .composer-well:has(#chatInput:focus-visible) {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+html[data-edition] .composer-well #chatInput:focus-visible { outline: none; }
+html[data-edition] .chat-card .chat-input-row:has(#chatInput:not(:placeholder-shown)) > .send-btn {
+  box-shadow: inset 0 1px #fff6, 0 3px 8px color-mix(in srgb, var(--edition-accent) 40%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-edition] .composer-well:focus-within:not(:has(#micBtn:focus-visible)) {
+    animation: chat-breathe 2.4s ease-in-out infinite alternate;
+  }
+  html[data-edition] .chat-card .chat-input-row:has(#chatInput:not(:placeholder-shown)) > .send-btn {
+    animation: chat-wake 290ms ease-out;
+  }
+  html[data-edition] .chat-stream .msg[data-chat-arriving] {
+    animation: chat-spring 320ms cubic-bezier(.2, .8, .25, 1);
+  }
+  .chat-stream [data-chat-typing] > span { animation: chat-dot 960ms ease-in-out infinite; }
+  .chat-stream [data-chat-typing] > span:nth-child(2) { animation-delay: 110ms; }
+  .chat-stream [data-chat-typing] > span:nth-child(3) { animation-delay: 220ms; }
+  .chat-reveal { animation: chat-ink 130ms ease-out var(--chat-reveal-delay) both; }
+}
+@keyframes chat-breathe {
+  to { box-shadow: inset 0 1px 3px #30231718, 0 0 0 3px var(--composer-glow), 0 0 16px var(--composer-glow); }
+}
+@keyframes chat-wake {
+  35% { transform: translateY(-2px) scale(1.035); }
+  70% { transform: translateY(0) scale(.99); }
+}
+@keyframes chat-spring {
+  from { opacity: 0; transform: translateY(5px) scale(.98); }
+  65% { opacity: 1; transform: translateY(-1px) scale(1.005); }
+  to { transform: none; }
+}
+@keyframes chat-dot {
+  24% { opacity: 1; transform: translateY(-2px); }
+  0%, 48%, 100% { opacity: .55; transform: none; }
+}
+@keyframes chat-ink { from { opacity: 0; } to { opacity: 1; } }
 .chat-stream [data-history] > summary {
   width: fit-content;
   padding: 2px 8px;

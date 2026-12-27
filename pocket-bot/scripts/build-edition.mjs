@@ -175,7 +175,9 @@ function main() {
     copyFileSync(join(root, 'ui', 'figures', asset), join(figures, asset));
   }
   mkdirSync(join(frontend, 'rooms'), { recursive: true });
-  for (const suffix of ['room-plate', 'hardware']) {
+  const roomAssets = ['room-plate', 'hardware'];
+  if (edition === 'lucas') roomAssets.push('film-edge');
+  for (const suffix of roomAssets) {
     const asset = `${edition}-${suffix}.webp`;
     copyFileSync(join(root, 'ui', 'rooms', asset), join(frontend, 'rooms', asset));
   }
