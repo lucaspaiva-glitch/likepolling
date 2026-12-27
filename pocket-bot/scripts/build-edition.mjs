@@ -37,7 +37,10 @@ function main() {
   }
   mkdirSync(join(frontend, 'figures'), { recursive: true });
   rmSync(join(frontend, 'figures', `${edition}.svg`), { force: true });
-  copyFileSync(join(root, 'ui', 'figures', `${edition}.png`), join(frontend, 'figures', `${edition}.png`));
+  for (const suffix of ['.png', '-body.webp']) {
+    const asset = `${edition}${suffix}`;
+    copyFileSync(join(root, 'ui', 'figures', asset), join(frontend, 'figures', asset));
+  }
   for (const file of ['license.js', 'native.css', 'native.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js']) {
     copyFileSync(join(root, 'ui', file), join(frontend, file));
   }
