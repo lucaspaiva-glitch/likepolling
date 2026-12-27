@@ -612,6 +612,11 @@ html[data-edition] .chat-card :is(.chat-controls > button, .head-settings > summ
   background: #39353030;
 }
 html[data-edition] .chat-card :is(.chat-controls > button, .head-settings > summary, #micBtn) { position: relative; }
+html[data-edition] .chat-card .chat-controls > #chatMuteBtn:is(:hover, :focus, :active, [aria-pressed]) {
+  background: transparent;
+  box-shadow: none;
+}
+#chatMuteBtn { -webkit-tap-highlight-color: transparent; }
 .head-settings { margin-inline-start: auto; }
 html[data-edition] #chatCard .head-settings > summary { font-size: 0; }
 html[data-edition] .chat-card #micBtn { min-height: 42px; padding-inline: clamp(8px, 1.8vw, 25px); border-radius: 0 999px 999px 0; }

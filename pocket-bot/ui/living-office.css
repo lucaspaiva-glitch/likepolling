@@ -77,6 +77,19 @@ html[data-edition=walt] .office-room { --message-tint: 244 237 220; }
 html[data-edition=arnold] .office-room { --message-tint: 227 237 250; }
 html[data-edition=alan] .office-room { --message-tint: 245 233 215; }
 html[data-edition=carlos] .office-room { --message-tint: 240 230 250; }
+html[data-edition] .office-room .chat-stream {
+  scrollbar-color: #14121059 transparent;
+  --ink: #141210;
+  --text-main: #141210;
+  --text-soft: #141210;
+  --text-dim: #141210;
+  --surface: #ffffff40;
+  --studio: #ffffff33;
+  --key-face: linear-gradient(#ffffff59, #ffffff33);
+  --accent-wash: color-mix(in srgb, var(--edition-accent) 12%, transparent);
+}
+html[data-edition] .office-room .chat-stream .msg,
+html[data-edition] .office-room .chat-stream [data-history] > summary,
 html[data-edition] .office-room .msg.thread-text {
   --message-alpha: .68;
   background: rgb(var(--message-tint) / var(--message-alpha));
@@ -87,6 +100,7 @@ html[data-edition] .office-room .msg.thread-text {
   box-shadow: inset 0 1px 0 #fff6, 0 2px 7px #241a141f;
   color: #141210;
 }
+html[data-edition] .office-room .chat-stream .msg.user,
 html[data-edition] .office-room .msg.user.thread-text { --message-alpha: .70; }
 html[data-edition] .chat-stream .msg.thread-text {
   width: fit-content;
@@ -161,8 +175,6 @@ html[data-edition] .chat-card .chat-input-row:has(#chatInput:not(:placeholder-sh
   width: fit-content;
   padding: 2px 8px;
   border-radius: 8px;
-  background: #faf8f3ed;
-  color: #36302a;
 }
 
 .office-scene :is(.office-reel, .office-aperture, .office-clock, .office-vu, .office-balance, .office-arm, .office-stamp) {

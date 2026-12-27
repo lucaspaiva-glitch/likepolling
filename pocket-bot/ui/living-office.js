@@ -257,3 +257,39 @@ window.pocketChat = (() => {
 
   return {thinking, reply, reveal, flushReplies};
 })();
+
+// Fades what runs past an edge of the chat scroller. Each bubble is masked rather than
+// the scroller, which would stop their backdrop-filter from seeing the room.
+window.pocketStreamEdges = (() => {
+  function update(stream) {
+    const box = stream.getBoundingClientRect();
+    const above = stream.scrollTop > 1;
+    const below = stream.scrollHeight - stream.clientHeight - stream.scrollTop > 1;
+    const inset = parseFloat(getComputedStyle(stream).paddingTop) || 0;
+    for (const item of stream.querySelectorAll(':scope > :not([data-history]), :scope > [data-history] > *')) {
+      const {top, height} = item.getBoundingClientRect();
+      const start = box.top - top;
+      const end = box.bottom - top;
+      const stops = [];
+      if (above && height && start + inset > 0) stops.push(`transparent ${start + 2}px`, `#000 ${start + inset}px`);
+      if (below && height && end - 32 < height) stops.push(`#000 ${end - 32}px`, `transparent ${end - 4}px`);
+      const mask = stops.length ? `linear-gradient(to bottom, ${stops.join(', ')})` : '';
+      item.style.webkitMaskImage = mask;
+      item.style.maskImage = mask;
+    }
+  }
+
+  function watch(stream) {
+    const refresh = () => update(stream);
+    for (const type of ['scroll', 'toggle', 'animationend']) stream.addEventListener(type, refresh, true);
+    new ResizeObserver(refresh).observe(stream);
+    new MutationObserver(refresh).observe(stream, {childList: true, subtree: true, attributeFilter: ['class', 'hidden', 'open']});
+  }
+
+  return {update, watch};
+})();
+
+globalThis.document?.addEventListener?.('DOMContentLoaded', () => {
+  const stream = document.getElementById('chatStream');
+  if (stream) window.pocketStreamEdges.watch(stream);
+});

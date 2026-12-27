@@ -349,3 +349,49 @@ test('new pulses replace pending pulses, do not animate closed chat, and do not 
   office.setThinking('simulation', false);
   assert.equal(card['data-office-thinking'], false);
 });
+
+test('every card and the history pill in the room share the bubble glass, never a white board', () => {
+  const css = read('living-office.css').toString();
+  const [, selectors, glass] = css.match(/((?:^html\[data-edition\][^\n{]+,\n)+html\[data-edition\][^\n{]+)\{([^}]*--message-alpha: \.68;[^}]*)\}/m);
+  assert.match(selectors, /\.office-room \.chat-stream \.msg,/);
+  assert.match(selectors, /\.office-room \.chat-stream \[data-history\] > summary,/);
+  assert.match(glass, /\n\s*color:\s*#141210;/);
+  assert.doesNotMatch(css.match(/\n\.chat-stream \[data-history\] > summary \{([^}]+)\}/)[1], /background|color/);
+  const room = css.match(/\.office-room \.chat-stream \{\s*scrollbar-color:([^}]+)\}/)[1];
+  for (const token of ['--surface', '--studio']) {
+    assert.match(room, new RegExp(`${token}: #ffffff[0-6][\\da-f];`));
+  }
+  assert.match(room, /--key-face: linear-gradient\(#ffffff[0-6][\da-f], #ffffff[0-6][\da-f]\);/);
+});
+
+test('whatever runs past the chat scroll edges fades out instead of being sliced', () => {
+  const window = {};
+  const context = vm.createContext({window, getComputedStyle: () => ({paddingTop: '12px'})});
+  vm.runInContext(read('living-office.js').toString(), context);
+  const item = (top, height) => ({style: {}, getBoundingClientRect: () => ({top, height})});
+  const [gone, leading, inside, trailing, tall] = [item(20, 40), item(90, 60), item(200, 60), item(380, 90), item(60, 600)];
+  const stream = {
+    scrollTop: 50, scrollHeight: 900, clientHeight: 300,
+    getBoundingClientRect: () => ({top: 100, bottom: 400}),
+    querySelectorAll: () => [gone, leading, inside, trailing, tall]
+  };
+  window.pocketStreamEdges.update(stream);
+  assert.equal(inside.style.maskImage, '');
+  assert.equal(leading.style.maskImage, 'linear-gradient(to bottom, transparent 12px, #000 22px)');
+  assert.equal(trailing.style.maskImage, 'linear-gradient(to bottom, #000 -12px, transparent 16px)');
+  assert.equal(tall.style.maskImage, 'linear-gradient(to bottom, transparent 42px, #000 52px, #000 308px, transparent 336px)');
+  for (const element of [gone, leading, trailing, tall]) {
+    assert.equal(element.style.webkitMaskImage, element.style.maskImage);
+  }
+  Object.assign(stream, {scrollTop: 0, scrollHeight: 300});
+  window.pocketStreamEdges.update(stream);
+  for (const element of [gone, leading, inside, trailing, tall]) assert.equal(element.style.maskImage, '');
+});
+
+test('the top-bar sound button never paints a highlight box', () => {
+  const css = read('native.css').toString();
+  const rule = css.match(/\.chat-controls > #chatMuteBtn:is\(:hover, :focus, :active, \[aria-pressed\]\) \{([^}]+)\}/)[1];
+  assert.match(rule, /background: transparent;/);
+  assert.match(rule, /box-shadow: none;/);
+  assert.match(css, /#chatMuteBtn \{ -webkit-tap-highlight-color: transparent; \}/);
+});
