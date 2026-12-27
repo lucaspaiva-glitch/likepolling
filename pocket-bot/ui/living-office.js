@@ -184,6 +184,7 @@ window.pocketOffice = (() => {
 
 window.pocketChat = (() => {
   const motion = () => matchMedia('(prefers-reduced-motion: reduce)');
+  const pausedReplies = new Set();
 
   function thinking(stream, before = null) {
     const bubble = document.createElement('div');
@@ -212,12 +213,28 @@ window.pocketChat = (() => {
       const result = produce();
       const text = typeof result === 'string' ? result : await result;
       const pause = Math.max(0, 420 - (performance.now() - started));
-      if (!motion().matches && pause) await new Promise(resolve => setTimeout(resolve, pause));
-      if (finish()) show(text);
+      const deliver = () => { if (finish()) show(text); };
+      if (motion().matches || !pause) return deliver();
+      await new Promise((resolve, reject) => {
+        const complete = () => {
+          if (!pausedReplies.delete(complete)) return;
+          clearTimeout(timer);
+          try {
+            deliver();
+            resolve();
+          } catch (error) { reject(error); }
+        };
+        const timer = setTimeout(complete, pause);
+        pausedReplies.add(complete);
+      });
     } catch (error) {
       finish();
       throw error;
     }
+  }
+
+  function flushReplies() {
+    for (const complete of pausedReplies) complete();
   }
 
   function reveal(message, text) {
@@ -238,5 +255,5 @@ window.pocketChat = (() => {
     message.replaceChildren(...chunks);
   }
 
-  return {thinking, reply, reveal};
+  return {thinking, reply, reveal, flushReplies};
 })();

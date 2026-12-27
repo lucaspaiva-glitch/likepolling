@@ -4053,6 +4053,7 @@ function sendInput() {
 }
 
 function addThreadMessage(goal, role, text, save = true) {
+  if (save && role === 'user') globalThis.window?.pocketChat?.flushReplies();
   if (save && personalBook(goal)) {
     const draft = getBrandDraft(goal);
     (draft.thread ??= []).push({role, text});

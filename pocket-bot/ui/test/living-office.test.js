@@ -141,21 +141,26 @@ function chatHarness(reduced = false) {
     createElement: () => ({
       dataset: {}, style: {setProperty(name, value) { this[name] = value; }},
       setAttribute(name, value) { this[name] = value; },
-      append(...children) { this.children = children; },
+      append(...children) {
+        for (const child of children) child.remove?.();
+        (this.children ??= []).push(...children);
+      },
       remove() { if (this.isConnected) elements.splice(elements.indexOf(this), 1); },
       get isConnected() { return elements.includes(this); }
     })
   };
   const window = {};
   let now = 0;
-  vm.runInNewContext(read('living-office.js').toString(), {
+  const context = vm.createContext({
     document, window, performance: {now: () => now}, matchMedia: query => {
       assert.equal(query, '(prefers-reduced-motion: reduce)');
       return {matches: reduced};
     },
-    setTimeout: (resolve, delay) => scheduled.push({resolve, delay})
+    setTimeout: (resolve, delay) => scheduled.push({resolve, delay}) - 1,
+    clearTimeout: id => { scheduled[id].cancelled = true; }
   });
-  return {chat: window.pocketChat, card, elements, scheduled, advance: ms => { now += ms; }};
+  vm.runInContext(read('living-office.js').toString(), context);
+  return {chat: window.pocketChat, card, elements, scheduled, stream, context, advance: ms => { now += ms; }};
 }
 
 test('composer focus, filled Ask button, spring entrance and the staggered typing wave share the motion override', () => {
@@ -225,6 +230,62 @@ test('failed or cleared replies do not leave dots behind or render stale text', 
   scheduled[0].resolve();
   await pending;
   assert.equal(card['data-office-thinking'], false);
+});
+
+test('a follow-up during the typing pause keeps the live and reopened Brand Book turns paired', async () => {
+  const {elements, scheduled, stream, context} = chatHarness();
+  const draft = {built: true};
+  let saved;
+  const byData = name => elements.find(node => name in node.dataset);
+  stream.append = node => elements.push(node);
+  stream.replaceChildren = () => { elements.length = 0; };
+  stream.querySelector = selector => byData(selector.slice(6, -1).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()));
+  Object.assign(context, {
+    brandDrafts: {personal: draft},
+    getBrandDraft: goal => context.brandDrafts[goal],
+    persistPersonal: () => { saved = JSON.stringify(context.brandDrafts.personal); },
+    roomSound: null,
+    escapeHtml: text => text,
+    playOfficeCue() {},
+    speakPartnerReply() {},
+    showHome() {},
+    addMsg(role, text) {
+      const node = context.document.createElement('div');
+      node.classList = new Set([role]);
+      node.classList.contains = node.classList.has;
+      node.replaceChildren = () => {};
+      node.textContent = text;
+      stream.append(node);
+      return node;
+    }
+  });
+  const html = read('index.html').toString();
+  vm.runInContext(html.slice(html.indexOf('function personalBook('), html.indexOf('function inferBrandKind(')) +
+    html.slice(html.indexOf('function addThreadMessage('), html.indexOf('function answerBrandQuestion(')), context);
+  const ask = (question, answer) => vm.runInContext(`
+    addThreadMessage('personal', 'user', ${JSON.stringify(question)});
+    window.pocketChat.reply(() => ${JSON.stringify(answer)}, text => addThreadMessage('personal', 'bot', text));
+  `, context);
+  const first = ask('First question', 'First answer');
+  assert.equal(byData('latestMessage').textContent, 'First question');
+  assert(byData('chatTyping'));
+  const followUp = ask('Follow-up question', 'Follow-up answer');
+  assert.equal(scheduled[0].cancelled, true);
+  assert.deepEqual(JSON.parse(saved).thread.map(({text}) => text), ['First question', 'First answer', 'Follow-up question']);
+  scheduled[0].resolve();
+  scheduled[1].resolve();
+  await Promise.all([first, followUp]);
+  const checkTurns = () => {
+    assert.deepEqual(byData('history').children.map(node => node.textContent), ['First question', 'First answer']);
+    assert.equal(byData('currentQuestion').textContent, 'Follow-up question');
+    assert.equal(byData('latestMessage').textContent, 'Follow-up answer');
+  };
+  checkTurns();
+  assert.deepEqual(JSON.parse(saved).thread.map(({text}) => text),
+    ['First question', 'First answer', 'Follow-up question', 'Follow-up answer']);
+  context.brandDrafts.personal = JSON.parse(saved);
+  vm.runInContext("switchBook('personal')", context);
+  checkTurns();
 });
 
 test('the split-flap boards use SVG text and keep their edition-specific labels and counters', () => {
