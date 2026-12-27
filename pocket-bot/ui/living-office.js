@@ -20,21 +20,30 @@ window.pocketOffice = (() => {
     if (!scene || !hardware) return;
     renderEditionStamp(edition);
     const {frame: [x, y, w, h], wall: [top, bottom, left, right]} = hardware;
+    const [upperSeam, lowerSeam] = hardware.seams;
     for (const [key, value] of Object.entries({
       '--room-ratio': w / h,
-      '--wall-top': (top - y) / h,
-      '--wall-bottom': (y + h - bottom) / h,
+      '--upper-band': (upperSeam - y) / w,
+      '--lower-band': (y + h - lowerSeam) / w,
+      '--wall-top': (upperSeam - top) / w,
+      '--wall-bottom': (bottom - lowerSeam) / w,
       '--wall-left': (left - x) / w,
       '--wall-right': (x + w - right) / w
     })) scene.parentElement.style.setProperty(key, value);
-    scene.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
-      <defs><image id="office-atlas" href="rooms/${edition}-hardware.webp" x="${x}" y="${y}" width="${w}" height="${2 * h}"/></defs>
-      <svg width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}" overflow="hidden">
-      <image href="rooms/${edition}-room-plate.webp" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>
-      <use href="#office-atlas"/>
-      ${instruments(edition, hardware)}
-      </svg>
-    </svg>`;
+    const [upper, lower] = instruments(edition, hardware);
+    const band = (name, start, end, aspect, contents = '') =>
+      `<svg class="office-band office-${name}-band" viewBox="${x} ${start} ${w} ${end - start}" preserveAspectRatio="${aspect}">
+        <use href="#office-plate"/>
+        ${contents}
+      </svg>`;
+    scene.innerHTML = `<svg width="0" height="0" aria-hidden="true"><defs>
+      <image id="office-plate" href="rooms/${edition}-room-plate.webp" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>
+      <image id="office-atlas" href="rooms/${edition}-hardware.webp" x="${x}" y="${y}" width="${w}" height="${2 * h}"/>
+      </defs></svg>
+      ${band('upper', y, upperSeam, 'xMidYMin slice', '<use href="#office-atlas"/>' + upper)}
+      ${band('wall', upperSeam, lowerSeam, 'none')}
+      ${edition === 'lucas' ? '<div class="office-film-edge"></div>' : ''}
+      ${band('lower', lowerSeam, y + h, 'xMidYMax slice', '<use href="#office-atlas"/>' + lower)}`;
     renderCounts();
     setClockPhase();
   }
@@ -77,42 +86,42 @@ window.pocketOffice = (() => {
 
     switch (edition) {
       case 'lucas':
-        return `<defs>${gradient('office-red','#ff5538')}<linearGradient id="office-film-sheen" x2=".9" y2="1">
+        return [`<defs>${gradient('office-red','#ff5538')}<linearGradient id="office-film-sheen" x2=".9" y2="1">
           <stop offset=".24" stop-color="#ffe9bd" stop-opacity="0"/><stop offset=".48" stop-color="#ffe9bd"/>
           <stop offset=".66" stop-color="#ffe9bd" stop-opacity="0"/></linearGradient></defs>
           <svg ${rect(r.film)}><rect class="office-film" width="100%" height="100%" fill="url(#office-film-sheen)"/></svg>
           ${glow(r.tally, 'office-tally', 'office-red')}
-          ${sprite(r.dial, 'office-aperture')}
-          ${anchored(r.steam, '<g class="office-steam"><path d="M0 0C10-24-19-35-11-55S8-76-4-101"/><path d="M7-2C-8-21 12-37 1-54S-11-78 3-98"/><path d="M-6 0C-12-16 8-28-2-44S-20-61-10-78"/></g>')}`;
+          ${sprite(r.dial, 'office-aperture')}`,
+          anchored(r.steam, '<g class="office-steam"><path d="M0 0C10-24-19-35-11-55S8-76-4-101"/><path d="M7-2C-8-21 12-37 1-54S-11-78 3-98"/><path d="M-6 0C-12-16 8-28-2-44S-20-61-10-78"/></g>')];
       case 'walt':
         const [lx, ly] = r.lamp;
-        return `<defs>${gradient('office-amber','#ffd58a')}</defs>
+        return [`<defs>${gradient('office-amber','#ffd58a')}</defs>
           ${glow([lx, ly + 76, 177, 129], 'office-lamp', 'office-amber')}
-          ${needle(r.clock, 'office-clock')}
-          ${r.focusStops.map(cx => `<path class="office-focus" d="M${cx-18} 728h36"/>`).join('')}`;
+          ${needle(r.clock, 'office-clock')}`,
+          r.focusStops.map(cx => `<path class="office-focus" d="M${cx-18} 728h36"/>`).join('')];
       case 'arnold':
-        return `${flaps(r.flaps, ['FILES','VAULT','CHECK'], ['files','vault','checks'])}
-          ${needle(r.balance, 'office-balance')}
+        return [flaps(r.flaps, ['FILES','VAULT','CHECK'], ['files','vault','checks']),
+          `${needle(r.balance, 'office-balance')}
           <path class="office-receipt" d="M765 569q75 11 110 2l51 165q-56-7-116 10z"/>
-          ${sprite(r.stamp, 'office-stamp', 1370, 612)}`;
+          ${sprite(r.stamp, 'office-stamp', 1370, 612)}`];
       case 'alan':
-        return `${r.reels.map(([x,y,w,h,cx,cy]) => sprite([x,y,w,h], 'office-reel', cx,cy)).join('')}
-          ${r.meters.map(args => needle(args, 'office-vu')).join('')}
-          ${r.faders.map(box => sprite(box, 'office-fader')).join('')}
+        return [`${r.reels.map(([x,y,w,h,cx,cy]) => sprite([x,y,w,h], 'office-reel', cx,cy)).join('')}
+          ${r.meters.map(args => needle(args, 'office-vu')).join('')}`,
+          `${r.faders.map(box => sprite(box, 'office-fader')).join('')}
           <svg class="office-scope" ${rect(r.scope)} viewBox="0 0 459 84">
             <defs><pattern id="office-scope-grid" width="23" height="21" patternUnits="userSpaceOnUse"><path d="M23 0H0V21" stroke="#8acbb5" stroke-opacity=".15" fill="none"/></pattern></defs>
             <rect width="459" height="84" fill="#222b29"/>
             <rect width="459" height="84" fill="url(#office-scope-grid)"/>
             <path class="office-wave" d="M-230 45Q-219 22-207 45T-184 45Q-172 68-161 45T-138 45Q-126 16-115 45T-92 45Q-80 57-69 45T-46 45Q-34 17-23 45T0 45Q11 22 23 45T46 45Q58 68 69 45T92 45Q104 16 115 45T138 45Q150 57 161 45T184 45Q196 17 207 45T230 45Q241 22 253 45T276 45Q288 68 299 45T322 45Q334 16 345 45T368 45Q380 57 391 45T414 45Q426 17 437 45T460 45Q472 22 483 45T506 45"/>
-          </svg>`;
+          </svg>`];
       case 'carlos': {
         const [x,y,w,h] = r.leds;
-        return `<defs>${gradient('office-violet','#bb7cff')}</defs>
-          ${flaps(r.flaps, ['HOOK','ANGLE','SHIP'])}
+        return [flaps(r.flaps, ['HOOK','ANGLE','SHIP']),
+          `<defs>${gradient('office-violet','#bb7cff')}</defs>
           ${Array.from({length: 22}, (_,i) => `<rect class="office-led" style="--led:${i}" ${rect([x+i*w/22,y,6,h])} rx="2"/>`).join('')}
           ${glow(r.tally,'office-tally','office-violet')}
           ${sprite(r.arm.slice(0,4), 'office-arm', ...r.arm.slice(4))}
-          ${r.verdicts.map((box,i) => `<rect class="office-verdict" data-verdict="${['ship','tweak','rethink'][i]}" ${rect(box)} rx="7"/>`).join('')}`;
+          ${r.verdicts.map((box,i) => `<rect class="office-verdict" data-verdict="${['ship','tweak','rethink'][i]}" ${rect(box)} rx="7"/>`).join('')}`];
       }
     }
   }

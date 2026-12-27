@@ -60,8 +60,16 @@ test('the plate and animated hardware share one recessed scene behind the conver
   const {office, scene, properties} = mount();
   for (const edition of editions) {
     office.mount(edition);
-    assert.match(scene.innerHTML, /<svg viewBox="0 0 \d+ \d+" preserveAspectRatio="xMidYMid meet">/);
-    assert(Number.parseFloat(properties['--wall-top']) > 0 && Number.parseFloat(properties['--wall-bottom']) > 0);
+    const bands = [...scene.innerHTML.matchAll(/class="office-band office-(\w+)-band" viewBox="(\d+) (\d+) (\d+) (\d+)" preserveAspectRatio="([^"]+)"/g)];
+    assert.deepEqual(bands.map(band => [band[1], band[6]]),
+      [['upper', 'xMidYMin slice'], ['wall', 'none'], ['lower', 'xMidYMax slice']]);
+    for (const [band, next] of [[bands[0], bands[1]], [bands[1], bands[2]]]) {
+      assert.equal(band[2], next[2]);
+      assert.equal(band[4], next[4]);
+      assert.equal(+band[3] + +band[5], +next[3]);
+    }
+    assert.equal(properties['--upper-band'], bands[0][5] / bands[0][4]);
+    assert.equal(properties['--lower-band'], bands[2][5] / bands[2][4]);
     for (const suffix of ['room-plate', 'hardware']) {
       const file = `rooms/${edition}-${suffix}.webp`;
       assert(scene.innerHTML.includes(`href="${file}"`), edition);
@@ -77,15 +85,17 @@ test('the plate and animated hardware share one recessed scene behind the conver
 
 test('the conversation wall clears the instruments that border it', () => {
   const {office, properties} = mount();
-  const border = (edition, name, frameStart, span) => {
+  const border = (edition, name, frameStart, width) => {
     office.mount(edition);
-    return frameStart + properties[`--wall-${name}`] * span;
+    const band = {top: '--upper-band', bottom: '--lower-band'}[name];
+    const inset = band ? properties[band] - properties[`--wall-${name}`] : properties[`--wall-${name}`];
+    return frameStart + Math.round(inset * width);
   };
-  assert(border('lucas', 'top', 158, 626) >= 303);
-  assert(border('walt', 'top', 147, 628) >= 402);
-  assert(749 - (border('arnold', 'bottom', 0, 605)) <= 515);
-  assert(border('alan', 'top', 114, 642) >= 359);
-  assert(756 - (border('alan', 'bottom', 0, 642)) < 661);
+  assert(border('lucas', 'top', 158, 970) >= 303);
+  assert(border('walt', 'top', 147, 978) >= 402);
+  assert(749 - (border('arnold', 'bottom', 0, 1026)) <= 515);
+  assert(border('alan', 'top', 114, 1001) >= 359);
+  assert(756 - (border('alan', 'bottom', 0, 1001)) < 661);
   assert(1495 - (border('carlos', 'right', 0, 1038)) <= 1225);
 });
 

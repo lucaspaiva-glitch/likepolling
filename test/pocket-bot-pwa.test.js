@@ -88,6 +88,7 @@ test('the service worker precaches both app entries, all room plates, figures, b
   for (const path of ['/pocket-bot/app', '/pocket-bot/ios', '/pocket-bot/offline-brain.js', '/pocket-bot/living-office.css', '/pocket-bot/native.css']) {
     assert.ok(precache.includes(path), path);
   }
+  assert.ok(precache.includes('/pocket-bot/rooms/lucas-film-edge.webp'));
   for (const id of editions) {
     for (const path of [
       manifestPath(id), `/assets/pocket-bot/app-icons/${id}.png`,
