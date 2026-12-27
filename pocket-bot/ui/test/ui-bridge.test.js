@@ -705,6 +705,7 @@ test('native chat searches offline from Brand Book intake and chat but preserves
     return search();
   }}});
   const input = {value: ''};
+  const chatCard = {dataset: {view: 'intake'}};
   const copyForm = {};
   const workspace = {dataset: {goal: 'personal'}, hasAttribute: name => name === (intake ? 'data-born' : 'data-book'),
     querySelector: () => copyForm};
@@ -719,7 +720,7 @@ test('native chat searches offline from Brand Book intake and chat but preserves
     decisionGoals: {}, enterpriseGoals: {},
     document: {
       querySelector: () => workspace,
-      getElementById: id => id === 'chatInput' ? input : {
+      getElementById: id => id === 'chatInput' ? input : id === 'chatCard' ? chatCard : {
         toggleAttribute: (name, enabled) => lookingUp.push([name, enabled])
       }
     },
@@ -773,6 +774,7 @@ test('native chat searches offline from Brand Book intake and chat but preserves
     available: true, documents: [{title: 'Brazil: Economy size (GDP)', body: 'World Bank: <value>'}]
   }));
   assert.match(cardTitle, /Live Data \/ GDP/);
+  assert.equal(chatCard.dataset.view, 'chat');
   assert.match(result.innerHTML, /Brazil: Economy size \(GDP\).*World Bank: &lt;value&gt;/);
   assert.deepEqual(calls.at(-1), ['brain_query', {query: 'Brazil GDP', domain: 'world_bank'}]);
 
@@ -1126,4 +1128,20 @@ test('locked v23 strings, 13 locales, and offline exclusions are preserved', () 
     ['en', 'en-GB', 'pt', 'pt-PT', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']);
   assert.doesNotMatch(html + bridge + native, /\/api\/metrics|wikipedia\.org|role=["'](?:tab|tablist)["']/i);
   for (const [, script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(script);
+});
+
+test('native organize card typed without a Brand Book task opens in the chat view', async () => {
+  const chatCard = {dataset: {view: 'intake'}};
+  let task = null;
+  const sandbox = vm.createContext({
+    playCue() {}, startBookTask() {}, addMsg: () => { throw new Error('card added'); },
+    document: {querySelector: selector => selector === '[data-book]' ? task : null, getElementById: () => chatCard}
+  });
+  vm.runInContext(native, sandbox);
+  await assert.rejects(vm.runInContext("openNativeOrganize('personal')", sandbox), /card added/);
+  assert.equal(chatCard.dataset.view, 'chat');
+  chatCard.dataset.view = 'workspace';
+  task = {dataset: {goal: 'personal'}};
+  await assert.rejects(vm.runInContext("openNativeOrganize('personal')", sandbox), /card added/);
+  assert.equal(chatCard.dataset.view, 'workspace');
 });

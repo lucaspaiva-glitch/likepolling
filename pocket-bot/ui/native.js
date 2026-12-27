@@ -224,6 +224,7 @@ function showNativeBrainChat(args) {
   card.querySelector('input[name=query]').value = args.query;
   card.querySelector('[data-brain-status]').textContent = 'Results from the offline brain.';
   card.insertBefore(card.querySelector('[data-brain-results]'), card.querySelector('form'));
+  document.getElementById('chatCard').dataset.view = 'chat';
   scrollBrandPanel(message);
   const chat = globalThis.window?.pocketChat;
   if (chat) message.dataset.chatArriving = '';
@@ -400,6 +401,7 @@ async function openNativeOrganize(goal) {
   const workspace = document.querySelector('[data-book]');
   if (workspace?.dataset.goal === goal) startBookTask(workspace, 'organize', 'Previewing file cleanup');
   document.querySelector('.organize-card')?.remove();
+  if (!workspace) document.getElementById('chatCard').dataset.view = 'chat';
   const card = addMsg('bot organize-card', `
     <strong>Tidy my files</strong>
     <p>Choose a folder to preview moves. Files only move after you confirm.</p>
