@@ -151,6 +151,62 @@ test('relaunch prefers an unlocked requested edition, then the last edition with
   assert.equal(await unlockedEdition(store, null, 'lucas'), undefined);
 });
 
+test('iOS browser tabs cannot send activation requests, but installed and desktop apps can activate', async () => {
+  for (const [userAgent, platform, maxTouchPoints, standalone, blocked] of [
+    ['iPhone Safari', 'iPhone', 5, false, true],
+    ['iPhone Safari', 'iPhone', 5, true, false],
+    ['Macintosh Safari', 'MacIntel', 5, false, true],
+    ['Macintosh Safari', 'MacIntel', 0, false, false],
+  ]) {
+    const elements = new Map();
+    const document = {
+      getElementById(id) {
+        if (!elements.has(id)) elements.set(id, {replaceChildren() {}, querySelector: () => ({}), parentElement: {}});
+        return elements.get(id);
+      },
+      head: {querySelector: () => ({})},
+      documentElement: {style: {setProperty() {}}, classList: {add() {}}},
+    };
+    const window = {
+      document, navigator: {userAgent, platform, maxTouchPoints, standalone},
+      location: new URL('https://example.com/pocket-bot/app?bot=alan'),
+      matchMedia: () => ({matches: false}),
+      localStorage: {getItem: () => deviceId, setItem() {}},
+      indexedDB: {open() {
+        const request = {result: {transaction(_store, mode) {
+          const tx = {objectStore: () => ({get() {
+            const read = {result: mode === 'readwrite' ? deviceId : undefined};
+            queueMicrotask(() => { read.onsuccess(); tx.oncomplete(); });
+            return read;
+          }})};
+          return tx;
+        }}};
+        queueMicrotask(() => request.onsuccess());
+        return request;
+      }},
+      crypto: {randomUUID: assert.fail},
+      fetch: async () => {
+        fetches++;
+        return Response.json({ok: false}, {status: 400});
+      },
+    };
+    let fetches = 0;
+    const change = {preventDefault() {}};
+    vm.runInNewContext(read('pocket-bot/ui/pwa.js'), {
+      window, document, URL, AbortSignal, Option: class {}, licenseError: '', localizeLicenseGate() {},
+      previewEditions: [{id: 'alan', edition: {window_title: 'Alan'}}],
+    });
+    await window.pocketPwa.start(assert.fail);
+    assert.equal(elements.get('licenseKey').disabled, blocked);
+    assert.equal(elements.get('licenseSubmit').disabled, blocked);
+    assert.equal(elements.get('pwaEdition').disabled, false);
+    if (blocked) assert.match(elements.get('pwaLicenseNote').textContent, /Share → Add to Home Screen first.*activate/);
+    elements.get('licenseKey').value = 'test-key';
+    await elements.get('licenseForm').onsubmit(change);
+    assert.equal(fetches, blocked ? 0 : 1);
+  }
+});
+
 test('missing keys, ineligible platforms, device conflicts, offline status and storage errors do not unlock', async () => {
   const store = {saveUnlock: assert.fail};
   const data = {key: 'key', edition: 'alan', deviceId};

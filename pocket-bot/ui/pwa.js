@@ -144,7 +144,10 @@
         navigator.serviceWorker?.register('/pocket-bot-sw.js', {scope: '/pocket-bot/'}).catch(() => {});
         const tip = element('pwaInstall');
         const iphone = /iPhone/i.test(navigator.userAgent);
+        const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const standalone = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+        const needsInstallation = ios && !standalone;
         const tipKey = 'pocket-bot-install-tip-dismissed';
         let dismissed;
         try { dismissed = window.localStorage.getItem(tipKey); } catch {}
@@ -154,12 +157,13 @@
           try { window.localStorage.setItem(tipKey, '1'); } catch {}
         };
         const note = element('pwaLicenseNote');
-        if (iphone && !standalone) note.textContent += ' For Home Screen use, add it first and activate there.';
+        if (needsInstallation) note.textContent = 'Tap Share → Add to Home Screen first, then open Pocket Bot from your Home Screen to activate with your Gumroad key.';
         note.hidden = false;
         element('pwaEditionField').hidden = false;
 
         const gate = element('licenseGate'), select = element('pwaEdition'), input = element('licenseKey');
         const button = element('licenseSubmit');
+        input.disabled = needsInstallation;
         select.replaceChildren(...previewEditions.map(card => new Option(card.display_name, card.id)));
         const cardFor = id => previewEditions.find(card => card.id === id);
         let card = cardFor(requestedEdition) || previewEditions[0];
@@ -178,7 +182,10 @@
           gate.hidden = true;
           document.documentElement.classList.remove('pocket-locked');
         };
-        const setBusy = busy => { button.disabled = input.readOnly = select.disabled = busy; };
+        const setBusy = busy => {
+          button.disabled = needsInstallation || busy;
+          input.readOnly = select.disabled = busy;
+        };
         setBusy(true);
         showError('');
         try {
