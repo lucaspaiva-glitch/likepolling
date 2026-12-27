@@ -123,6 +123,17 @@ test('Arnold keeps percentages separate from currency and applies the newest cos
   assert.match(reply({persona: 'arnold', question: 'Operating burn 40%; revenue $1000; COGS $400'}), /Use operating burn excluding COGS/);
 });
 
+test('Arnold keeps reporting periods separate and normalizes annual deficit for runway', () => {
+  const ask = question => reply({persona: 'arnold', question});
+  assert.match(ask('Gross profit: January revenue $1000 and February COGS $400.'), /periods don’t match.*revenue \(january\).*cogs \(february\)/);
+  assert.match(ask('Gross profit: revenue for January 2025 $1000 and January 2026 COGS $400.'), /periods don’t match.*january 2025.*january 2026/);
+  assert.match(ask('Gross profit: revenue $1000 for January and COGS $400 for January.'), /\$600\.00/);
+  assert.match(ask('Runway: annual revenue $12000, annual COGS $6000, annual burn $18000 and cash $6000.'), /\$1,000\.00 monthly deficit = 6 months.*annual deficit divided by 12/);
+  assert.match(ask('Runway with cash $6000 and deficit $12000 per year.'), /\$1,000\.00 monthly deficit = 6 months.*divided by 12/);
+  assert.match(ask('Runway: revenue $12000, COGS $6000, annual burn $18000 and cash $6000.'), /needs a common reporting period/);
+  assert.match(ask('Runway: cash $1000 and deficit $200.'), /5 months, only if the untagged figures are monthly/);
+});
+
 test('measures full-scale samples, sample peak and gated loudness; failed decoding keeps metadata', async () => {
   const tone = Float32Array.from({length: 48000}, (_, i) => Math.sin(2 * Math.PI * i / 48));
   const audio = {numberOfChannels: 1, length: tone.length, sampleRate: 48000, getChannelData: () => tone};

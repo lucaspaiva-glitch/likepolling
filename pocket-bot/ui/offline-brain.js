@@ -86,10 +86,17 @@ const offlineBrain = (() => {
 
   const financeKeys = {
     revenue: 'revenue|sales|net sales', cogs: 'cogs|cost of goods sold', burn: 'burn|operating (?:burn|expenses)|opex',
+    deficit: 'net (?:cash )?burn|(?:operating )?deficit',
     cash: 'cash balance|cash on hand|cash|cash reserves', units: 'units sold|units|volume',
     price: 'unit price|price per unit|selling price|retail price|price',
     unitCost: 'unit cost|cost per unit|cogs per unit', fees: 'fees per unit|unit fees', budget: 'budget|spend cap'
   };
+  const periodToken = '(?:monthly|annual(?:ly)?|yearly|quarterly|january|february|march|april|may|june|july|august|september|october|november|december)(?:\\s+\\d{4}\\b)?';
+  function reportingPeriod(raw = '') {
+    const period = raw.toLowerCase().trim();
+    if (/^annual(?:ly)?$|^yearly$/.test(period)) return 'annual';
+    return period || undefined;
+  }
   function amount(raw) {
     const matched = String(raw ?? '').trim().match(new RegExp(/^(R\$|US\$|USD|BRL|EUR|\$|€|£)?\s*/.source
       + '(' + numeral + ')' + /(?:\s*(million|thousand|[km]))?$/.source, 'i'));
@@ -106,17 +113,23 @@ const offlineBrain = (() => {
   function financial(text) {
     const values = {};
     for (const [key, words] of Object.entries(financeKeys)) {
-      const re = new RegExp('\\b(?:' + words + ')(?:\\s+(?:is|was|of|at|to|now))?\\s*[:=]?\\s*(' + moneyToken + ')(?!\\d|[.,]\\d)(\\s*%)?', 'gi');
-      for (const found of text.matchAll(re)) {
-        const result = amount(found[1]);
+      const re = new RegExp('\\b(?:(?<before>' + periodToken + ')\\s+)?(?:' + words + ')'
+        + '(?:\\s+(?:for|in)\\s+(?<between>' + periodToken + ')\\b)?'
+        + '(?:\\s+(?:is|was|of|at|to|now))?\\s*[:=]?\\s*(?<raw>' + moneyToken + ')(?!\\d|[.,]\\d)(?<percent>\\s*%)?'
+        + '(?:\\s+(?:(?:for|in)\\s+)?(?<after>' + periodToken + '|per (?:month|year|quarter))\\b)?', 'gi');
+      for (const {groups} of text.matchAll(re)) {
+        const raw = groups.raw.trim();
+        const result = amount(raw);
         if (!result) continue;
-        if (found[2]) {
+        const period = reportingPeriod(groups.before || groups.between || groups.after?.toLowerCase()
+          .replace(/^per month$/, 'monthly').replace(/^per year$/, 'annual').replace(/^per quarter$/, 'quarterly'));
+        if (groups.percent) {
           if (key === 'cogs' && !result.currency) {
-            values.cogsPct = result;
+            values.cogsPct = {...result, period};
             values.cogs = null;
           }
         } else {
-          values[key] = {...result, raw: found[1].trim()};
+          values[key] = {...result, raw, period};
           if (key === 'cogs') values.cogsPct = null;
         }
       }
@@ -161,27 +174,45 @@ const offlineBrain = (() => {
   function cfo({intent, data, ledgers, facts: f}) {
     const d = {...data};
     if (!d.cogs && d.cogsPct && d.revenue) {
-      d.cogs = {...d.revenue, value: d.revenue.value * d.cogsPct.value / 100};
+      d.cogs = {...d.revenue, period: d.cogsPct.period || d.revenue.period, value: d.revenue.value * d.cogsPct.value / 100};
     }
     const compatible = (...keys) => new Set(keys.map(key => d[key]?.currency).filter(Boolean)).size <= 1;
-    const exact = (...keys) => keys.every(key => d[key]) && compatible(...keys);
+    const periods = (...keys) => [...new Set(keys.map(key => d[key]?.period).filter(Boolean))];
+    const exact = (...keys) => keys.every(key => d[key]) && compatible(...keys) && periods(...keys).length <= 1;
+    const periodMismatch = (...keys) => 'Reporting periods don’t match: ' + keys.filter(key => d[key]?.period)
+      .map(key => key + ' (' + d[key].period + ')').join(', ') + '. Use figures from the same reporting period.';
     const fmt = (v, ...keys) => money(v, keys.map(key => d[key]?.currency).find(Boolean));
     const show = key => fmt(d[key].value, key);
     const gross = exact('revenue', 'cogs') ? d.revenue.value - d.cogs.value : undefined;
     const net = gross != null && exact('revenue', 'cogs', 'burn') ? gross - d.burn.value : undefined;
-    const profit = () => gross == null ? (d.cogsPct ? 'COGS is ' + number(d.cogsPct.value) + '% of revenue. I need the revenue amount to calculate gross profit.' : 'Gross profit needs same-period revenue and COGS in the same currency.')
+    const profit = () => periods('revenue', 'cogs').length > 1 ? periodMismatch('revenue', 'cogs')
+      : gross == null ? (!d.revenue && d.cogsPct ? 'COGS is ' + number(d.cogsPct.value) + '% of revenue. I need the revenue amount to calculate gross profit.' : 'Gross profit needs same-period revenue and COGS in the same currency.')
       : 'Gross profit: ' + show('revenue') + ' revenue − ' + show('cogs') + ' COGS = ' + fmt(gross, 'revenue', 'cogs') + '.'
         + (d.revenue.value > 0 ? ' COGS is ' + number(100 * d.cogs.value / d.revenue.value) + '% of revenue; gross margin is ' + number(100 * gross / d.revenue.value) + '%.' : ' No margin percentage with nonpositive revenue.');
-    const operating = () => net == null ? 'Use operating burn excluding COGS in the same period and currency as revenue and COGS.'
+    const operating = () => periods('revenue', 'cogs', 'burn').length > 1 ? periodMismatch('revenue', 'cogs', 'burn')
+      : net == null ? 'Use operating burn excluding COGS in the same period and currency as revenue and COGS.'
       : 'Gross profit ' + fmt(gross, 'revenue', 'cogs') + ' less operating burn ' + show('burn') + ' = ' + fmt(net, 'revenue', 'cogs', 'burn')
         + (net < 0 ? ' deficit' : net > 0 ? ' surplus' : ' (break-even)') + '. This assumes operating burn excludes COGS.';
     switch (intent) {
       case 'margin': return profit();
       case 'burn': return operating();
-      case 'runway': return net == null || !d.cash || !compatible('revenue', 'cogs', 'burn', 'cash')
-        ? 'I need cash on hand plus a monthly operating deficit in the same currency before quoting runway.'
-        : net >= 0 ? 'No cash runway countdown at these operating inputs: ' + operating()
-          : 'Runway: ' + show('cash') + ' cash ÷ ' + fmt(-net, 'revenue', 'cogs', 'burn') + ' monthly deficit = ' + number(d.cash.value / -net) + ' months, if the monthly inputs hold.';
+      case 'runway': {
+        const keys = d.deficit ? ['deficit'] : ['revenue', 'cogs', 'burn'];
+        const tags = periods(...keys);
+        if (tags.length > 1) return periodMismatch(...keys);
+        const deficit = d.deficit ? d.deficit.value : net == null ? undefined : -net;
+        if (deficit == null || !d.cash || !compatible(...keys, 'cash'))
+          return 'I need cash on hand plus a monthly operating deficit in the same currency before quoting runway.';
+        if (deficit <= 0) return 'No cash runway countdown at these operating inputs: ' + (d.deficit ? 'the supplied deficit is not positive.' : operating());
+        const period = tags[0];
+        const months = ({annual: 12, quarterly: 3})[period] || 1;
+        if (period && keys.some(key => !d[key]?.period))
+          return 'Runway needs a common reporting period. ' + keys.filter(key => !d[key]?.period).join(', ') + ' have no period; the supplied ' + period + ' figure can’t be assumed to match.';
+        const monthly = deficit / months;
+        return 'Runway: ' + show('cash') + ' cash ÷ ' + fmt(monthly, ...keys) + ' monthly deficit = ' + number(d.cash.value / monthly) + ' months'
+          + (months > 1 ? ' (' + period + ' deficit divided by ' + months + ').'
+            : period ? ', if the monthly inputs hold.' : ', only if the untagged figures are monthly. Confirm the reporting period.');
+      }
       case 'unit': {
         const price = d.price || amount(f.price?.match(new RegExp(moneyToken, 'i'))?.[0]);
         const cost = d.unitCost || (d.units?.value > 0 && exact('units', 'cogs')
@@ -197,7 +228,7 @@ const offlineBrain = (() => {
         : 'Drop the ledger CSV with revenue, COGS and operating-expense amounts, or type those totals. The brief’s listed price isn’t money received.';
       case 'gaps': return 'Gap check: ' + (['revenue', 'cogs', 'burn', 'cash', 'units'].filter(key => !d[key]).join(', ') || 'amounts present; check dates, currency, duplicate transactions and that operating burn excludes COGS') + '.';
       case 'budget': return (d.budget ? 'Cap the test at ' + show('budget') + '. ' : 'Set a signed-off spend cap that protects committed payments. ') + operating();
-      default: return gross == null ? 'Mark ' + (f.price || 'the listed price') + ' as a selling-price assumption, not revenue. Reconcile orders and refunds, then put COGS and operating expenses on separate lines.' : profit() + ' ' + operating();
+      default: return gross == null && periods('revenue', 'cogs').length < 2 ? 'Mark ' + (f.price || 'the listed price') + ' as a selling-price assumption, not revenue. Reconcile orders and refunds, then put COGS and operating expenses on separate lines.' : profit() + ' ' + operating();
     }
   }
 
