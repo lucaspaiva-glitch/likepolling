@@ -1,14 +1,16 @@
 function createPocketUpdater({bridge, online, render, beforeInstall, previewVersion}) {
   let phase = 'idle';
   let version;
+  let directApk = false;
   const normalizedVersion = value =>
     typeof value === 'string' && /^v?\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(value)
       ? value.replace(/^v/, '') : null;
 
-  function showReady(value) {
+  function showReady(value, apkUrl) {
     version = normalizedVersion(value);
+    directApk = typeof apkUrl === 'string';
     phase = version ? 'ready' : 'idle';
-    if (version) render({phase, version});
+    if (version) render({phase, version, directApk});
   }
 
   return {
@@ -24,7 +26,7 @@ function createPocketUpdater({bridge, online, render, beforeInstall, previewVers
       try {
         update = await bridge.updater_check();
       } catch {}
-      if (online()) showReady(update?.version);
+      if (online()) showReady(update?.version, update?.apk_url);
       else phase = 'idle';
     },
     offline() {
@@ -39,6 +41,18 @@ function createPocketUpdater({bridge, online, render, beforeInstall, previewVers
     },
     async install() {
       if (phase !== 'ready' || !bridge.available || !online()) return;
+      if (directApk) {
+        phase = 'opening';
+        render({phase});
+        try {
+          await bridge.updater_install();
+          phase = 'dismissed';
+        } catch {
+          phase = 'idle';
+        }
+        render({phase});
+        return;
+      }
       phase = 'downloading';
       render({phase});
       let unlisten;
@@ -74,11 +88,12 @@ function startPocketUpdater() {
     online: () => navigator.onLine !== false,
     beforeInstall: () => nativeSave,
     previewVersion: new URLSearchParams(window.location.search).get('previewUpdate'),
-    render({phase, version, percent}) {
+    render({phase, version, percent, directApk}) {
       const ready = phase === 'ready';
       const downloading = phase === 'downloading';
       banner.hidden = !(ready || downloading || phase === 'restarting');
       actions.hidden = install.disabled = later.disabled = !ready;
+      if (ready) install.textContent = directApk ? 'Download APK' : 'Update & restart';
       progress.hidden = !downloading;
       if (downloading && percent != null) progress.value = percent;
       else progress.removeAttribute('value');

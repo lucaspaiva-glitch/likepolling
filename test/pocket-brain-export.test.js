@@ -8,7 +8,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
   BRAIN_SOURCES, initBrainDb, normalizeRowToDocument, buildBrainBundle, queryBrainOffline,
-  fetchSnapshotsFromSupabase, encodeFloat32Embedding, decodeFloat32Embedding, createVecVirtualTableSql,
+  fetchSnapshotsFromSupabase, readBrainSnapshots, encodeFloat32Embedding, decodeFloat32Embedding, createVecVirtualTableSql,
 } = require('../lib/pocket-brain-export');
 
 const sqlite = process.getBuiltinModule?.('node:sqlite');
@@ -53,6 +53,31 @@ function outputFile(t) {
   return join(dir, 'brain.sqlite');
 }
 
+test('compact exports preserve real structured rows and FTS while limiting only archived news and skipping vectors', sqliteOnly, (t) => {
+  const source = outputFile(t), outputPath = outputFile(t);
+  const archive = Array.from({ length: 1002 }, (_, index) => ({
+    ...rows.news_archive, link: `https://news.example/${index}`,
+    published_at: new Date(Date.UTC(2024, 0, index + 1)).toISOString(),
+  }));
+  buildBrainBundle({ outputPath: source, snapshots: { ...snapshots, news_archive: archive }, exportedAt });
+  const summary = buildBrainBundle({ outputPath, ...readBrainSnapshots(source), compact: true });
+  assert.equal(summary.tableCounts.news_archive, 1000);
+  for (const [table, count] of Object.entries(summary.tableCounts)) {
+    if (table !== 'news_archive') assert.equal(count, 1, table);
+  }
+  const { results, meta } = queryBrainOffline(outputPath, { domain: 'rankings', query: 'music' });
+  assert.ok(results.some(result => result.url === 'https://www.youtube.com/watch?v=abcdefghijk'));
+  assert.equal(meta.exported_at, exportedAt);
+  assert.equal(meta.sqlite_vec_ready, 'false');
+  const db = new sqlite.DatabaseSync(outputPath, { readOnly: true });
+  try {
+    assert.equal(db.prepare('SELECT count(*) AS count FROM document_embeddings').get().count, 0);
+    assert.equal(db.prepare('SELECT min(ref_date) AS day FROM snap_news_archive').get().day, '2024-01-03');
+  } finally {
+    db.close();
+  }
+});
+
 test('normalizes all allowlisted tables with stable primary-key identities', () => {
   assert.deepEqual(Object.keys(BRAIN_SOURCES), ['rankings', 'news', 'github_ai', 'gdelt', 'world_bank', 'sec']);
   const keys = new Set();
@@ -80,6 +105,25 @@ test('normalizes all allowlisted tables with stable primary-key identities', () 
   assert.throws(() => normalizeRowToDocument('news_world', null), /Invalid row/);
   assert.throws(() => normalizeRowToDocument('news_world', { country_code: 'BR' }), /Invalid|invalid primary key news_world.link/);
   assert.doesNotMatch(JSON.stringify(normalizeRowToDocument('politics_trending', rows.politics_trending)), /Wikipedia|wiki_title/);
+});
+
+test('compact archive ranks fractional timestamps after the start of the same second', sqliteOnly, (t) => {
+  const outputPath = outputFile(t);
+  const story = (id, published_at, first_seen) => ({
+    ...rows.news_archive, link: `https://news.example/${id}`, published_at, first_seen,
+  });
+  const archive = [
+    story('whole', '2026-12-27T12:00:00Z'),
+    story('fraction', '2026-12-27T12:00:00.500Z'),
+    story('fallback', null, '2026-12-27T12:00:00.500Z'),
+    story('undated', 'invalid'),
+    ...Array.from({ length: 999 }, (_, index) => story(index, '2026-12-27T12:00:01Z')),
+  ];
+  const summary = buildBrainBundle({ outputPath, snapshots: { news_archive: archive }, compact: true });
+  assert.equal(summary.tableCounts.news_archive, 1000);
+  const kept = new Set(readBrainSnapshots(outputPath).snapshots.news_archive.map(row => row.link));
+  assert.equal(kept.has('https://news.example/fraction'), true);
+  for (const id of ['whole', 'fallback', 'undated']) assert.equal(kept.has(`https://news.example/${id}`), false);
 });
 
 test('exports exactly one compact DB and reopens it for searches and exact queries without any network', sqliteOnly, (t) => {

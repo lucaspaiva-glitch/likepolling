@@ -255,11 +255,78 @@ mod desktop {
     }
 }
 
+#[cfg(target_os = "android")]
+mod android {
+    pub use crate::android_update::UpdateInfo;
+    use crate::{
+        android::AndroidHost,
+        android_update::{available, feed_url},
+    };
+    use pocket_bot_core::persona::PersonaId;
+    use std::{
+        sync::{Arc, Mutex},
+        time::Duration,
+    };
+    use tauri::{AppHandle, Manager};
+
+    #[derive(Default)]
+    pub struct PendingUpdate(Mutex<Option<UpdateInfo>>);
+
+    pub async fn check(app: AppHandle) -> Option<UpdateInfo> {
+        let pending = app.state::<PendingUpdate>();
+        *pending.0.lock().ok()? = None;
+        let edition = PersonaId::locked_edition().as_str();
+        let roots: rustls::RootCertStore = webpki_roots::TLS_SERVER_ROOTS.iter().cloned().collect();
+        let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .ok()?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        let client = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls)
+            .https_only(true)
+            .timeout(Duration::from_secs(10))
+            .build()
+            .ok()?;
+        let mut response = client.get(feed_url(edition)).send().await.ok()?;
+        let status = response.status().as_u16();
+        if status != 200 {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.ok()? {
+            if bytes.len() + chunk.len() > 32 * 1024 {
+                return None;
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        let update = available(status, &bytes, edition, &app.package_info().version)?;
+        *pending.0.lock().ok()? = Some(update.clone());
+        Some(update)
+    }
+
+    pub async fn install(app: AppHandle) -> Result<(), String> {
+        let url = app
+            .state::<PendingUpdate>()
+            .0
+            .lock()
+            .map_err(|_| "Android update is unavailable")?
+            .take()
+            .and_then(|update| update.apk_url)
+            .ok_or("No APK update is ready")?;
+        app.state::<AndroidHost>().open_apk(&url).await
+    }
+}
+
 #[tauri::command]
 pub async fn updater_check(app: tauri::AppHandle) -> Result<Option<UpdateInfo>, String> {
     #[cfg(desktop)]
     return Ok(desktop::updater_check(app).await);
-    #[cfg(mobile)]
+    #[cfg(target_os = "android")]
+    return Ok(android::check(app).await);
+    #[cfg(all(mobile, not(target_os = "android")))]
     {
         let _ = app;
         Ok(None)
@@ -270,14 +337,18 @@ pub async fn updater_check(app: tauri::AppHandle) -> Result<Option<UpdateInfo>, 
 pub async fn updater_install(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(desktop)]
     return desktop::updater_install(app).await;
-    #[cfg(mobile)]
+    #[cfg(target_os = "android")]
+    return android::install(app).await;
+    #[cfg(all(mobile, not(target_os = "android")))]
     {
         let _ = app;
         Ok(())
     }
 }
 
+#[cfg(target_os = "android")]
+pub use android::{PendingUpdate, UpdateInfo};
 #[cfg(desktop)]
 pub use desktop::{PendingUpdate, UpdateInfo};
-#[cfg(mobile)]
+#[cfg(all(mobile, not(target_os = "android")))]
 type UpdateInfo = ();

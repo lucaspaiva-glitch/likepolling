@@ -3,6 +3,7 @@ const { createHash } = require('node:crypto');
 const EDITIONS = new Set(['lucas', 'walt', 'arnold', 'alan', 'carlos']);
 const PLATFORMS = new Map([['windows', 'Windows'], ['macos', 'Mac'], ['android', 'Android'], ['ios_pwa', 'iPhone']]);
 const VERIFY_URL = 'https://api.gumroad.com/v2/licenses/verify';
+const DEFAULT_PRODUCT_ID = '6HoTo2GXnq01LM-aWTlXgg==';
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 
 function parseActivation(body) {
@@ -31,7 +32,7 @@ function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
     if (!activation) return fail(400, 'invalid');
     const { key, edition, platform, device } = activation;
 
-    const product = env.POCKET_BOT_GUMROAD_PRODUCT_ID?.trim();
+    const product = (env.POCKET_BOT_GUMROAD_PRODUCT_ID ?? DEFAULT_PRODUCT_ID).trim();
     const db = env.SUPABASE_URL?.trim().replace(/\/+$/, '');
     const dbKey = env.SUPABASE_KEY?.trim();
     if (!product || !db || !dbKey) return fail(503, 'not_configured');

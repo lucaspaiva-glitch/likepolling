@@ -27,6 +27,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "android": { "minSdkVersion": 26 },
     "createUpdaterArtifacts": true,
     "icon": ["../editions/lucas/icon.ico", "../editions/lucas/icon.png", "../editions/lucas/icon.icns"]
   },

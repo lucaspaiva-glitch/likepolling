@@ -177,11 +177,13 @@
   --figure-delay: -5.2s;
 }
 html[data-edition] body {
-  --studio: #eae6df;
+  --studio: #e9e5de;
+  --studio-gutter: clamp(8px, 2.6vw, 28px);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background:
-    radial-gradient(ellipse at 62% 17%, #f9f6f0, transparent 69%),
-    radial-gradient(ellipse at 25% 90%, #fff8, transparent 52%),
-    linear-gradient(120deg, #d5d0c7, var(--studio) 46%, #e0dad2);
+    radial-gradient(ellipse at 32% 16%, #fffdf7 0%, #f5f1e9 34%, transparent 69%),
+    radial-gradient(ellipse at 16% 84%, #c0b6a54d, transparent 52%),
+    linear-gradient(145deg, var(--studio), #dbd5cc);
 }
 html[data-edition]:not(.pocket-native) .sim-bar:has(.tester-menu[hidden]) { display: none; }
 html[data-edition] :is(#deviceFrame, .desktop-area) {
@@ -190,6 +192,7 @@ html[data-edition] :is(#deviceFrame, .desktop-area) {
   box-shadow: none;
 }
 html[data-edition] .desktop-area::before { display: none; }
+html[data-edition] .device-frame.desktop .desktop-area { padding-inline: var(--studio-gutter); }
 html[data-edition] .sim-bar {
   color: var(--ink);
   border-color: var(--line);
@@ -350,17 +353,15 @@ html[data-edition] .sim-controls { background: var(--studio); color: var(--ink);
 .room-plaque .aura-status { color: var(--text-soft); margin: 0; font: 600 12px/1.4 var(--studio-font); }
 #statusText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 html[data-edition] .chat-card {
-  --brushed-metal: repeating-linear-gradient(0deg, #fff2 0 .5px, #55504b0d .5px 1.1px, transparent 1.1px 2.7px),
-    linear-gradient(110deg, #9b9388, #eee9e1 13%, #cbc4ba 32%, #eeebe5 55%, #b8b0a5 90%, #e7e1d7);
   width: min(100%, 860px);
   min-height: 0;
   max-height: 100%;
   padding-inline: clamp(5px, 1vw, 14px);
-  background: var(--brushed-metal);
-  border: 1px solid #8a8276;
+  background: linear-gradient(165deg, #f7f4ee, #ebe6dd 56%, #e1dbd0);
+  border: 1px solid #b9b0a2;
   border-radius: clamp(17px, 2.4vw, 34px);
-  box-shadow: inset 0 1px 2px 1px #fff, inset 0 -2px 2px #6f655981,
-    0 3px 2px -2px #211912bb, 0 17px 35px -21px #1f180fa6;
+  box-shadow: inset 0 1px #fffc, inset 0 -1px #6f65592e,
+    0 2px 4px #382a191c, 0 18px 40px -20px #382a1966;
   font-family: var(--studio-font);
   backdrop-filter: none;
 }
@@ -498,8 +499,8 @@ html[data-edition] .msg[data-born] .born-drop[data-dragging] {
   background: var(--accent-wash);
 }
 html[data-edition] .msg[data-born] .born-upload:hover { background: var(--accent-wash); }
-html[data-edition] .chat-composer { padding: clamp(7px, 1.4vw, 16px) 2px max(clamp(9px, 1.45vw, 18px), env(safe-area-inset-bottom)); }
-html[data-edition] .chat-input-row { gap: clamp(7px, 1.4vw, 18px); }
+html[data-edition] .chat-composer { padding: clamp(8px, 1.3vw, 14px) 2px clamp(9px, 1.5vw, 16px); }
+html[data-edition] .chat-input-row { gap: clamp(8px, 1.2vw, 14px); }
 html[data-edition] .chat-card :is(.icon-btn, [id="micBtn"], .send-btn) {
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -525,18 +526,18 @@ html[data-edition] .chat-composer #chatInput {
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  font-size: clamp(16px, 1.7vw, 22px);
-  font-weight: 500;
+  font-size: clamp(16px, 1.5vw, 20px);
+  font-weight: 450;
 }
 .composer-well {
   display: flex;
   align-items: center;
   flex: 1;
   min-width: 0;
-  border: 1px solid #716a60;
+  border: 1px solid #bcb3a5;
   border-radius: 999px;
-  background: linear-gradient(120deg, #f6f2eb, #e9e4dd 74%, #d4cec5);
-  box-shadow: inset 0 1px 6px #30231755, 0 1px #ffffffdb;
+  background: #f9f7f2;
+  box-shadow: inset 0 1px 3px #30231718, 0 1px #fff9;
 }
 .composer-link { flex: none; width: clamp(17px, 2.35vw, 30px); margin-inline: clamp(8px, 2.1vw, 28px) clamp(6px, 1.35vw, 19px); }
 html[data-edition] .chat-card .send-btn {
@@ -546,10 +547,10 @@ html[data-edition] .chat-card .send-btn {
   border: 1px solid color-mix(in srgb, var(--edition-accent) 85%, #291a0e);
   border-radius: 999px;
   color: #fff;
-  font-size: clamp(14px, 2vw, 25px);
-  font-weight: 520;
-  background: var(--edition-accent);
-  box-shadow: inset 0 1px 1px #fff6, 0 1px #fcf6edb3;
+  font-size: clamp(14px, 1.65vw, 20px);
+  font-weight: 600;
+  background: linear-gradient(var(--edition-accent), var(--accent-ink));
+  box-shadow: inset 0 1px #fff4, 0 2px 4px #30231726;
 }
 html[data-edition] .chat-card :is(.chat-controls > .icon-btn, .head-settings > summary, #micBtn) {
   display: flex;
@@ -575,8 +576,7 @@ html[data-edition] .chat-card :is(.chat-controls > button, .head-settings > summ
   position: absolute;
   inset: 15% auto 15% 0;
   width: 1px;
-  background: #39353088;
-  box-shadow: 1px 0 #fff6;
+  background: #39353030;
 }
 html[data-edition] .chat-card :is(.chat-controls > button, .head-settings > summary, #micBtn) { position: relative; }
 .head-settings { margin-inline-start: auto; }

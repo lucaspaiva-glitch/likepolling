@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
-const { readFileSync } = require('node:fs');
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
@@ -148,6 +149,52 @@ test('all Windows editions stage byte-identical 3D art and play all three cues w
     await audio.run('playCue("absorb", roomSound.file_drop)');
     assert.deepEqual(audio.fetched, assets.map(asset => 'room-kit/' + asset));
     assert.deepEqual(audio.heard(), assets.map(asset => createHash('sha256').update(staged('room-kit/' + asset)).digest('hex')));
+  }
+});
+
+test('Android stages each locked edition with its original rooms, three WAVs and offline brain', {
+  skip: !process.getBuiltinModule?.('node:sqlite') && 'node:sqlite is unavailable',
+}, t => {
+  const root = path.resolve(__dirname, '../..');
+  const temp = mkdtempSync(path.join(tmpdir(), 'pocket-android-stage-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const brain = path.join(temp, 'brain.sqlite');
+  const db = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(brain);
+  db.exec('CREATE TABLE fixture (id INTEGER);');
+  db.close();
+  const expected = readFileSync(brain);
+  const args = ['scripts/build-edition.mjs', '--platform', 'android', '--prepare', '--android-brain', brain];
+  for (const edition of Object.keys(approvedEntries)) {
+    execFileSync(process.execPath, [...args, '--edition', edition], {cwd: root});
+    const staged = path.join(root, 'target', 'editions', edition);
+    assert.deepEqual(readFileSync(path.join(staged, 'android-assets', 'pocket-brain.sqlite')), expected);
+    assert.equal(readFileSync(path.join(staged, 'android-assets', 'pocket-brain.sha256'), 'utf8'), createHash('sha256').update(expected).digest('hex'));
+    const html = readFileSync(path.join(staged, 'ui', 'index.html'), 'utf8');
+    assert.match(html, /src="room-kit\/manifest\.js"/);
+    assert.doesNotMatch(html, /src="preview-editions\.js"/);
+    for (const suffix of ['room-plate', 'hardware']) {
+      const asset = path.join('rooms', `${edition}-${suffix}.webp`);
+      assert.deepEqual(readFileSync(path.join(staged, 'ui', asset)), readFileSync(path.join(root, 'ui', asset)));
+    }
+    for (const cue of ['entry', 'reply', 'file-drop']) {
+      const file = `${edition}-${cue}-v1.wav`;
+      assert.deepEqual(readFileSync(path.join(staged, 'ui', 'room-kit', file)), readFileSync(path.join(packs, file)));
+    }
+  }
+  const dry = execFileSync(process.execPath, ['scripts/build-edition.mjs', '--platform', 'android', '--edition', 'alan',
+    '--target', 'aarch64,x86_64', '--dry-run'], {cwd: root, encoding: 'utf8'});
+  assert.match(dry, /POCKET_BOT_EDITION=alan tauri "android" "build".*"--apk".*"aarch64" "x86_64"/);
+  assert.match(dry, /^APK: .*pocket-bot-alan-android\.apk$/m);
+  writeFileSync(brain, '');
+  assert.throws(() => execFileSync(process.execPath, args, {cwd: root, stdio: 'pipe'}), /must be an offline SQLite bundle/);
+});
+
+test('non-ARM64 single-target APKs get a separate artifact path', () => {
+  const root = path.resolve(__dirname, '../..');
+  const args = ['scripts/build-edition.mjs', '--platform', 'android', '--edition', 'alan', '--dry-run'];
+  for (const [target, suffix] of [['aarch64', ''], ['x86_64', '-x86_64'], ['armv7', '-armv7']]) {
+    const dry = execFileSync(process.execPath, [...args, '--target', target], {cwd: root, encoding: 'utf8'});
+    assert.ok(dry.trimEnd().endsWith(`pocket-bot-alan-android${suffix}.apk`));
   }
 });
 

@@ -1,21 +1,27 @@
+#[cfg(any(target_os = "android", test))]
+mod android;
+#[cfg(any(target_os = "android", test))]
+mod android_update;
 mod commands;
 mod updater;
 
 use pocket_bot_bridge::Bridge;
 use pocket_bot_core::persona::PersonaId;
+#[cfg(target_os = "android")]
+use pocket_bot_core::platform::UnavailableTrash;
 #[cfg(desktop)]
 use pocket_bot_core::platform::{DesktopKeyStore, DesktopTrash};
-#[cfg(mobile)]
+#[cfg(all(mobile, not(target_os = "android")))]
 use pocket_bot_core::platform::{KeyStore, LocalKey, UnavailableTrash};
 use pocket_bot_voice::service::VoiceService;
-#[cfg(mobile)]
+#[cfg(all(mobile, not(target_os = "android")))]
 use std::io;
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
 
-#[cfg(mobile)]
+#[cfg(all(mobile, not(target_os = "android")))]
 struct MobileKeyStore;
 
-#[cfg(mobile)]
+#[cfg(all(mobile, not(target_os = "android")))]
 impl KeyStore for MobileKeyStore {
     fn load(&self, _: &str) -> io::Result<Option<LocalKey>> {
         Err(io::ErrorKind::Unsupported.into())
@@ -32,6 +38,10 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::PendingUpdate::default());
+    #[cfg(target_os = "android")]
+    let builder = builder
+        .plugin(android::plugin())
         .manage(updater::PendingUpdate::default());
     builder
         .plugin(tauri_plugin_dialog::init())
@@ -53,10 +63,12 @@ pub fn run() {
                 )
                 .into());
             }
+            #[cfg(not(target_os = "android"))]
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(edition.window_title)?;
             }
             let data = app.path().app_local_data_dir()?;
+            #[cfg(not(target_os = "android"))]
             let resources = app
                 .path()
                 .resource_dir()
@@ -68,7 +80,14 @@ pub fn run() {
                 Box::new(DesktopTrash),
                 app.path().download_dir().ok(),
             );
-            #[cfg(mobile)]
+            #[cfg(target_os = "android")]
+            let host = app.state::<android::AndroidHost>();
+            #[cfg(target_os = "android")]
+            let resources = Some(host.install_brain(&app.path().app_data_dir()?)?);
+            #[cfg(target_os = "android")]
+            let (keys, trash, downloads) =
+                (Box::new(host.key_store()), Box::new(UnavailableTrash), None);
+            #[cfg(all(mobile, not(target_os = "android")))]
             let (keys, trash, downloads) =
                 (Box::new(MobileKeyStore), Box::new(UnavailableTrash), None);
             app.manage(VoiceService::new(data.join("models")));

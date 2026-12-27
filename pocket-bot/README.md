@@ -10,7 +10,7 @@ From `pocket-bot/`, run `cargo test --all-features` for the core and headless co
 
 1. Configure GitHub Actions before the first release. Use the existing updater key if any shipped build trusts it; otherwise generate one with `cargo tauri signer generate -w /secure/path/pocket-bot.key`. Set repository variable `POCKET_BOT_TAURI_PUBLIC_KEY` to the generated public key, and store the private key as `TAURI_SIGNING_PRIVATE_KEY` and its password (if applicable) as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a secure backup and never commit the private key or password. A previously installed build with the placeholder key needs a new installer once.
 2. The brain export needs `SUPABASE_ACCESS_TOKEN` or `SUPABASE_URL` plus `SUPABASE_SERVICE_ROLE_KEY` (falls back to `SUPABASE_KEY`). Run **Pocket Bot release** manually with a version (defaults to the checked-in version), or push a `pocket-bot-vX.Y.Z` tag. Both paths default to draft. The workflow builds all five editions for Windows x64 NSIS and macOS Universal, and attaches the installers, updater bundles, and signed manifests. Tauri updater signatures are separate from Apple notarization or Windows code signing.
-3. Publish only after approval and a staging update check. Keep drafts and prereleases off the stable feed: `https://www.likepolling.com/releases/pocket-bot/<edition>/latest.json` and its sibling `.sig` redirect to assets of the repository's latest stable GitHub Release. Keep that release a Pocket Bot release. Do not edit manifests after signing or replace a published version's assets. The optional Actions variable `POCKET_BOT_ANDROID_APK_URL_TEMPLATE` can use `{edition}`, `{version}`, and `{tag}`; without it, the per-edition Android `version.json` is only a hook with no APK URL. The workflow does not build or update Android apps.
+3. Publish only after approval and a staging update check. Keep drafts and prereleases off the stable feed: `https://www.likepolling.com/releases/pocket-bot/<edition>/latest.json` and its sibling `.sig` redirect to assets of the repository's latest stable GitHub Release. Keep that release a Pocket Bot release. Do not edit manifests after signing or replace a published version's assets. The workflow does not build Android APKs. The feed generator uses any matching APK supplied with the release artifacts to populate the Android URL, SHA-256, and minimum SDK; without one it falls back to the optional URL template.
 
 For staging, host the draft updater bundles and their signed manifests separately, with the URLs set before signing the staging manifests. Set `POCKET_BOT_UPDATER_ENDPOINT` in the installed app's environment to the staging HTTPS manifest URL; the signature must still come from the configured key. Keep app identifiers and Windows install scope unchanged. Update from an older signed build and verify it relaunches on the new version with its encrypted Brand Book, partner memory, and Gumroad unlock intact.
 
@@ -24,7 +24,7 @@ The first Mic tap downloads a pinned [whisper.cpp](https://huggingface.co/ggerga
 
 `pocket-bot-voice` implements the `VoiceEngine` trait from `pocket-bot-core`, so another engine such as sherpa-onnx can replace whisper.cpp. `.cargo/config.toml` turns off `GGML_NATIVE` so builds do not depend on the build machine's CPU. On x86, voice needs AVX2, FMA, F16C and BMI2 (most processors since 2013); on others Pocket Bot says so instead of running whisper.cpp. To also transcribe the test fixture with a real model, set `POCKET_BOT_WHISPER_MODEL=/path/to/ggml-base.bin` when running the tests.
 
-Activation uses the Like Polling API at `/api/v1/pocket-bot/activate`. Configure `POCKET_BOT_GUMROAD_PRODUCT_ID`, `SUPABASE_URL` and the service-role `SUPABASE_KEY` on the API host, not in the installer. Set `POCKET_BOT_ACTIVATE_URL` at native build time only to use a different HTTPS activation endpoint. Each key includes one Windows, one Mac, one Android and one iPhone web app slot. Reinstalling the same native edition reuses its slot if its device-local OS credential is still present. The native app saves only an unlock receipt in the encrypted Brand Book and reads it offline on later launches. Native Android activation still needs a host-provided secure key store. The browser simulation does not activate real keys.
+Activation uses the Like Polling API at `/api/v1/pocket-bot/activate`. Configure `SUPABASE_URL` and the service-role `SUPABASE_KEY` on the API host, not in the installer. The server uses Pocket Bot’s Gumroad product by default; `POCKET_BOT_GUMROAD_PRODUCT_ID` overrides it. Set `POCKET_BOT_ACTIVATE_URL` at native build time only to use a different HTTPS activation endpoint. Each key includes one Windows, one Mac, one Android and one iPhone web app slot. The native app saves only an unlock receipt in the encrypted Brand Book and reads it offline on later launches. Android wraps the app-private keys with Android Keystore and excludes them from backup. In-place updates keep the unlock; clearing app data or uninstalling can lose the device credential. The browser simulation does not activate real keys.
 
 ## iPhone Home Screen app
 
@@ -47,6 +47,22 @@ node scripts/build-edition.mjs --edition walt
 ```
 
 Choose `lucas`, `walt`, `arnold`, `alan` or `carlos` with `--edition` or `POCKET_BOT_EDITION` (default: Lucas). If `src-tauri/resources/pocket-brain.sqlite` exists, the script includes it in the installer. Preview rooms in the browser at `ui/index.html?edition=walt`; that query has no effect in the native app. Each edition includes its own studio portrait PNG and installer icons.
+
+### Android APKs
+
+Use Node 24, Tauri CLI 2.13.1 (`npm install -g @tauri-apps/cli@2.13.1`), JDK 17, Android SDK/Build Tools 36, and NDK 27.2. APKs require Android 8.0 (API 26) or newer for AAudio. Set `ANDROID_HOME` and `NDK_HOME`. Install `aarch64-linux-android` with rustup; add `x86_64-linux-android` for emulators. From the repository root, with a verified full export:
+
+```sh
+mkdir -p pocket-bot/target
+npm run export:brain -- --compact --from pocket-bot/src-tauri/resources/pocket-brain.sqlite --out pocket-bot/target/pocket-brain-mobile.sqlite --verify
+node pocket-bot/scripts/build-edition.mjs --platform android --edition alan
+```
+
+The compact export keeps FTS and all non-archive source rows, including brand, ranking, trends, and World Bank data. It keeps the newest 1,000 archived news stories and omits video token embeddings. Android extracts the bundled SQLite into app-private data the first time each snapshot is installed. Use `--android-brain` to override the input path.
+
+The build regenerates the ignored Tauri project for each edition. Build editions serially. The default ARM64 APK is written to `pocket-bot/target/editions/<edition>/pocket-bot-<edition>-android.apk`; `--target x86_64` writes an emulator-only `pocket-bot-<edition>-android-x86_64.apk` alongside it. To emit installable releases, set `POCKET_BOT_ANDROID_KEYSTORE`, `POCKET_BOT_ANDROID_KEY_ALIAS`, `POCKET_BOT_ANDROID_STORE_PASSWORD`, and `POCKET_BOT_ANDROID_KEY_PASSWORD`. Without them the APK is unsigned. Store the signing key securely and use the same key for every update.
+
+Android checks `https://www.likepolling.com/releases/pocket-bot/<edition>/version.json`. It ignores missing releases and empty or invalid feeds. A newer APK from the project’s GitHub Release opens in the browser only after the user taps **Download APK**; Android verifies the signing certificate when installing an update. The app does not install in the background or use Google Play.
 
 Each installer includes its edition's room pack and cues for offline use. A newer room pack in `assets/pocket-bot/room-packs/v1/` may update a room’s predefined decorative prop, its short hover label, and its optional sound independently of installer releases. Increase the pack’s `revision` when publishing changes. Colors, figure, title, personality and voice remain fixed.
 

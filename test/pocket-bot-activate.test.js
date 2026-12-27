@@ -129,6 +129,25 @@ test('reports missing server configuration without calling upstream', async () =
   }
 });
 
+test('Android uses the default product and occupies only its own platform slot', async () => {
+  const { POCKET_BOT_GUMROAD_PRODUCT_ID, ...server } = env;
+  const handler = createHandler({
+    env: server,
+    fetchImpl: async (url, options) => {
+      if (url === verifyUrl) {
+        assert.equal(new URLSearchParams(options.body).get('product_id'), '6HoTo2GXnq01LM-aWTlXgg==');
+        return Response.json(success);
+      }
+      assert.equal(JSON.parse(options.body).p_platform, 'android');
+      return Response.json([{ claimed: false }]);
+    },
+  });
+  const response = await request(handler, { ...input, platform: 'android' });
+  assert.equal(response.status, 409);
+  assert.equal(response.body.platform, 'android');
+  assert.equal(response.body.error, 'device_limit');
+});
+
 test('reports Gumroad and Supabase failures without returning upstream details', async () => {
   for (const failAt of [verifyUrl, rpcUrl]) {
     for (const failure of [

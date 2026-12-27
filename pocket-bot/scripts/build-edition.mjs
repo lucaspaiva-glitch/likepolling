@@ -1,10 +1,109 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const { bundle: { android: { minSdkVersion } } } = JSON.parse(readFileSync(join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+const androidAbis = {
+  aarch64: ['arm64-v8a', 'aarch64-linux-android', 'aarch64-linux-android'],
+  armv7: ['armeabi-v7a', 'arm-linux-androideabi', 'armv7-linux-androideabi'],
+  x86_64: ['x86_64', 'x86_64-linux-android', 'x86_64-linux-android'],
+};
+
+function run(command, args, env, options = {}) {
+  const build = spawnSync(command, args, { cwd: root, env, stdio: 'inherit', ...options });
+  if (build.error) throw build.error;
+  if (build.status !== 0) throw new Error(`${command} ${args.slice(0, 2).join(' ')} failed (${build.status ?? build.signal})`);
+}
+
+function runApkSigner(args, env) {
+  const windows = process.platform === 'win32';
+  const signer = join(env.ANDROID_HOME, 'build-tools', '36.0.0', windows ? 'apksigner.bat' : 'apksigner');
+  if (!windows) return run(signer, args, env);
+  env = { ...env };
+  const command = [signer, ...args].map((argument, i) => {
+    if (/["\r\n]/.test(argument)) throw new Error('Invalid Windows APK signing argument.');
+    const name = `POCKET_BOT_APKSIGNER_ARG_${i}`;
+    env[name] = argument;
+    return `"%${name}%"`;
+  }).join(' ');
+  run('cmd.exe', ['/d', '/v:off', '/s', '/c', `"${command}"`], env, { windowsVerbatimArguments: true });
+}
+
+function androidApkPath(edition, targets) {
+  const suffix = targets.length === 1 && targets[0] !== 'aarch64' ? `-${targets[0]}` : '';
+  return join(root, 'target', 'editions', edition, `pocket-bot-${edition}-android${suffix}.apk`);
+}
+
+function buildAndroid({ cli, config, edition, profile, brainAssets, target, env }) {
+  const signing = ['POCKET_BOT_ANDROID_KEYSTORE', 'POCKET_BOT_ANDROID_KEY_ALIAS', 'POCKET_BOT_ANDROID_STORE_PASSWORD', 'POCKET_BOT_ANDROID_KEY_PASSWORD'];
+  const signed = signing.every(name => env[name]);
+  if (!signed && signing.some(name => env[name])) throw new Error('Set all four POCKET_BOT_ANDROID_* signing variables.');
+  const ndk = env.NDK_HOME || env.ANDROID_NDK_HOME;
+  if (!env.ANDROID_HOME || !ndk) throw new Error('Set ANDROID_HOME and NDK_HOME before building Android.');
+  const prebuilt = join(ndk, 'toolchains', 'llvm', 'prebuilt');
+  const toolchain = readdirSync(prebuilt).find(host => existsSync(join(prebuilt, host, 'sysroot')));
+  if (!toolchain) throw new Error('Android NDK LLVM sysroot not found.');
+  const sysroot = join(prebuilt, toolchain, 'sysroot');
+  const ranlib = join(prebuilt, toolchain, 'bin', process.platform === 'win32' ? 'llvm-ranlib.exe' : 'llvm-ranlib');
+  const targets = target.split(',');
+  env = { ...env, NDK_HOME: ndk, ANDROID_NDK_ROOT: ndk, CMAKE_SYSTEM_VERSION: String(minSdkVersion), CMAKE_ANDROID_STL_TYPE: 'c++_shared' };
+  for (const arch of targets) {
+    const [, , triple] = androidAbis[arch];
+    const targetEnv = triple.replaceAll('-', '_');
+    env[`BINDGEN_EXTRA_CLANG_ARGS_${targetEnv}`] ??= `--target=${triple}${minSdkVersion} --sysroot="${sysroot}"`;
+    env[`RANLIB_${targetEnv}`] ??= ranlib;
+  }
+  const project = join(root, 'src-tauri', 'gen', 'android');
+  const marker = join(project, '.pocket-bot-generated');
+  if (existsSync(project)) {
+    if (!existsSync(marker)) throw new Error('Move the manually generated src-tauri/gen/android aside before building an edition.');
+    rmSync(project, { recursive: true });
+  }
+  run(cli, ['android', 'init', '--ci', '--skip-targets-install', '--config', config], env);
+  writeFileSync(marker, edition);
+  const app = join(project, 'app');
+  const src = join(app, 'src', 'main');
+  const assetDir = join(src, 'assets', 'pocket-bot');
+  mkdirSync(assetDir, { recursive: true });
+  cpSync(brainAssets, assetDir, { recursive: true });
+  for (const arch of targets) {
+    const [abi, ndkTriple] = androidAbis[arch];
+    const jni = join(src, 'jniLibs', abi);
+    mkdirSync(jni, { recursive: true });
+    copyFileSync(join(sysroot, 'usr', 'lib', ndkTriple, 'libc++_shared.so'), join(jni, 'libc++_shared.so'));
+  }
+  const native = join(src, 'java', 'com', 'likepolling', 'pocketbot', 'mobile');
+  mkdirSync(native, { recursive: true });
+  copyFileSync(join(root, 'src-tauri', 'android', 'PocketBotPlugin.kt'), join(native, 'PocketBotPlugin.kt'));
+  const manifest = join(src, 'AndroidManifest.xml');
+  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('<application',
+    '<uses-permission android:name="android.permission.RECORD_AUDIO" />\n\n    <application android:allowBackup="false"'));
+  const gradle = join(app, 'build.gradle.kts');
+  writeFileSync(gradle, readFileSync(gradle, 'utf8')
+    .replace(/compileSdk = \d+/, 'compileSdk = 36')
+    .replace(/targetSdk = \d+/, 'targetSdk = 36'));
+  const iconOut = join(root, 'target', 'editions', edition, 'icons');
+  run(cli, ['icon', join(root, 'src-tauri', profile.bundle.icon.find(icon => icon.endsWith('.png'))), '--output', iconOut], env);
+  cpSync(join(iconOut, 'android'), join(src, 'res'), { recursive: true });
+  run(cli, ['android', 'build', '--ci', '--apk', '--config', config, '--target', ...targets], env);
+  const apkDir = join(app, 'build', 'outputs', 'apk');
+  const apks = readdirSync(apkDir, { recursive: true }).filter(file => file.endsWith('.apk'));
+  if (apks.length !== 1) throw new Error(`Expected one APK, found ${apks.length} in ${apkDir}`);
+  const output = androidApkPath(edition, targets);
+  const built = join(apkDir, apks[0]);
+  if (signed) {
+    runApkSigner(['sign', '--ks', env.POCKET_BOT_ANDROID_KEYSTORE, '--ks-key-alias', env.POCKET_BOT_ANDROID_KEY_ALIAS,
+      '--ks-pass', 'env:POCKET_BOT_ANDROID_STORE_PASSWORD', '--key-pass', 'env:POCKET_BOT_ANDROID_KEY_PASSWORD', '--out', output, built], env);
+    runApkSigner(['verify', output], env);
+  } else {
+    copyFileSync(built, output);
+  }
+  console.log(`${signed ? 'Signed APK' : 'Unsigned APK'}: ${output}`);
+}
 
 function main() {
   const { values } = parseArgs({
@@ -15,16 +114,29 @@ function main() {
       'no-sign': { type: 'boolean' },
       target: { type: 'string' },
       bundles: { type: 'string' },
+      platform: { type: 'string' },
+      'android-brain': { type: 'string' },
     },
   });
   const edition = values.edition ?? process.env.POCKET_BOT_EDITION ?? 'lucas';
   if (!['lucas', 'walt', 'arnold', 'alan', 'carlos'].includes(edition)) {
     throw new Error('POCKET_BOT_EDITION must be lucas, walt, arnold, alan, or carlos.');
   }
+  if (values.platform != null && !['desktop', 'android'].includes(values.platform)) {
+    throw new Error('--platform must be desktop or android.');
+  }
+  const android = values.platform === 'android';
+  if (android && (values.bundles || values['no-sign'])) throw new Error('--bundles and --no-sign are desktop options.');
+  if (!android && values['android-brain']) throw new Error('--android-brain requires --platform android.');
+  const target = values.target ?? 'aarch64';
+  if (android && !target.split(',').every(abi => Object.hasOwn(androidAbis, abi))) throw new Error('Invalid Android target.');
   const base = join(root, 'editions', edition);
   const config = join(base, 'tauri.edition.conf.json');
   const frontend = join(root, 'target', 'editions', edition, 'ui');
   const profile = JSON.parse(readFileSync(config, 'utf8'));
+  const cli = process.env.POCKET_BOT_TAURI_CLI ?? 'tauri';
+  const brainAssets = join(root, 'target', 'editions', edition, 'android-assets');
+  const mobileBrain = values['android-brain'] ? resolve(values['android-brain']) : join(root, 'target', 'pocket-brain-mobile.sqlite');
   for (const icon of profile.bundle.icon) {
     if (!existsSync(join(root, 'src-tauri', icon))) throw new Error(`Missing edition icon: ${icon}`);
   }
@@ -35,9 +147,23 @@ function main() {
   if (existsSync(brain)) args.push('--config', join(root, 'src-tauri', 'tauri.brain.conf.json'));
   if (values['no-sign']) args.push('--no-sign');
   if (values['dry-run']) {
-    console.log(`POCKET_BOT_EDITION=${edition} cargo ${args.map(arg => JSON.stringify(arg)).join(' ')}`);
+    const command = android ? [cli, 'android', 'build', '--ci', '--apk', '--config', config, '--target', ...target.split(',')] : ['cargo', ...args];
+    console.log(`POCKET_BOT_EDITION=${edition} ${command[0]} ${command.slice(1).map(arg => JSON.stringify(arg)).join(' ')}`);
     console.log(`Frontend: ${frontend}`);
+    if (android) {
+      console.log(`Android brain: ${mobileBrain}`);
+      console.log(`APK: ${androidApkPath(edition, target.split(','))}`);
+    }
     return;
+  }
+  if (android) {
+    const sqlite = readFileSync(mobileBrain);
+    if (sqlite.length < 512 || sqlite.subarray(0, 16).toString() !== 'SQLite format 3\0') {
+      throw new Error('Android brain must be an offline SQLite bundle.');
+    }
+    mkdirSync(brainAssets, { recursive: true });
+    writeFileSync(join(brainAssets, 'pocket-brain.sqlite'), sqlite);
+    writeFileSync(join(brainAssets, 'pocket-brain.sha256'), createHash('sha256').update(sqlite).digest('hex'));
   }
   const figures = join(frontend, 'figures');
   mkdirSync(figures, { recursive: true });
@@ -73,13 +199,9 @@ function main() {
   writeFileSync(join(frontend, 'index.html'), html);
   console.log(`Prepared ${profile.productName} at ${frontend}`);
   if (values.prepare) return;
-  const build = spawnSync('cargo', args, {
-    cwd: root,
-    env: { ...process.env, POCKET_BOT_EDITION: edition },
-    stdio: 'inherit',
-  });
-  if (build.error) throw build.error;
-  process.exitCode = build.status ?? 1;
+  const env = { ...process.env, POCKET_BOT_EDITION: edition };
+  if (android) buildAndroid({ cli, config, edition, profile, brainAssets, target, env });
+  else run('cargo', args, env);
 }
 
 try {

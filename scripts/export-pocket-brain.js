@@ -2,9 +2,10 @@
 'use strict';
 
 const { parseArgs } = require('node:util');
-const { DEFAULT_PROJECT, fetchSnapshotsFromSupabase, buildBrainBundle, queryBrainOffline, countMepRows } = require('../lib/pocket-brain-export');
+const { resolve } = require('node:path');
+const { DEFAULT_PROJECT, fetchSnapshotsFromSupabase, readBrainSnapshots, buildBrainBundle, queryBrainOffline, countMepRows } = require('../lib/pocket-brain-export');
 
-const usage = 'Usage: npm run export:brain -- [--out <path>] [--limit-per-table <n>] [--verify]';
+const usage = 'Usage: npm run export:brain -- [--out <path>] [--limit-per-table <n> | --from <brain.sqlite>] [--compact] [--verify]';
 const probes = {
   rankings: 'youtube rank',
   news: 'news',
@@ -18,6 +19,8 @@ async function main() {
   const { values } = parseArgs({ options: {
     out: { type: 'string', default: 'pocket-brain.sqlite' },
     'limit-per-table': { type: 'string' },
+    from: { type: 'string' },
+    compact: { type: 'boolean' },
     verify: { type: 'boolean' },
     help: { type: 'boolean' },
   } });
@@ -33,8 +36,13 @@ async function main() {
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
   const sourceProject = managementToken || !supabaseUrl ? DEFAULT_PROJECT : new URL(supabaseUrl).hostname.split('.')[0];
-  const snapshots = await fetchSnapshotsFromSupabase({ managementToken, supabaseUrl, supabaseKey, limitPerTable });
-  const summary = buildBrainBundle({ outputPath: values.out, snapshots, sourceProject });
+  if (values.from != null && (!values.from.trim() || resolve(values.from) === resolve(values.out) || limit != null)) {
+    throw new Error('--from requires a separate source file and cannot be combined with --limit-per-table');
+  }
+  const source = values.from
+    ? readBrainSnapshots(values.from)
+    : { snapshots: await fetchSnapshotsFromSupabase({ managementToken, supabaseUrl, supabaseKey, limitPerTable }), sourceProject };
+  const summary = buildBrainBundle({ outputPath: values.out, ...source, compact: values.compact });
   if (values.verify) {
     summary.offlineQueries = Object.entries(probes).map(([domain, query]) => {
       const { results, elapsedMs } = queryBrainOffline(summary.outputPath, { domain, query });

@@ -6,8 +6,8 @@
   min-height: 0;
   overflow: hidden;
   background: #d2c6b5;
-  border: 1px solid #393532;
-  border-radius: 5px;
+  border: 1px solid #504942;
+  border-radius: clamp(8px, 1.25vw, 15px);
 }
 .office-room::after {
   content: '';
@@ -16,7 +16,7 @@
   z-index: 1;
   pointer-events: none;
   border-radius: inherit;
-  box-shadow: inset 0 3px 8px #18121094, inset 0 0 2px 1px #100c0ab0;
+  box-shadow: inset 0 2px 7px #18121055, inset 0 0 0 1px #100c0a33;
 }
 .office-scene, .office-scene > svg {
   position: absolute;
@@ -52,7 +52,7 @@ html[data-edition] .chat-stream .msg.thread-text {
   color: #191715;
   font-size: clamp(12px, 1.71vw, 24px);
   font-weight: 450;
-  line-height: 1.22;
+  line-height: 1.32;
 }
 .chat-stream .thread-text.user { margin-inline-start: auto; }
 .chat-stream [data-history] > summary {

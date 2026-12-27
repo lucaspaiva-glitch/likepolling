@@ -1,9 +1,11 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 export const EDITIONS = Object.freeze(['lucas', 'walt', 'arnold', 'alan', 'carlos']);
+const { bundle: { android: { minSdkVersion } } } = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
 
 const PLACEHOLDER = 'REPLACE_WITH_POCKET_BOT_TAURI_PUBLIC_KEY';
 const SEMVER = /^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
@@ -134,7 +136,7 @@ function main() {
   }
   const files = new Map();
   for (const entry of readdirSync(values['artifacts-dir'], { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || !/^pocket-bot-.*\.(?:exe|app\.tar\.gz)(?:\.sig)?$/.test(entry.name)) continue;
+    if (!entry.isFile() || !/^pocket-bot-.*\.(?:(?:exe|app\.tar\.gz)(?:\.sig)?|apk)$/.test(entry.name)) continue;
     if (files.has(entry.name)) throw new Error(`Duplicate release asset: ${entry.name}`);
     files.set(entry.name, join(entry.parentPath, entry.name));
   }
@@ -157,9 +159,12 @@ function main() {
       if (Object.keys(platforms).length === 1) throw new Error(`Missing macOS updater bundle: ${prefix}`);
     }
     const manifest = buildEditionManifest({ edition, version, notes, pubDate, platforms });
-    const apkUrl = values['android-apk-url-template']
+    const apk = `${prefix}-android.apk`;
+    const apkPath = files.get(apk);
+    const apkUrl = apkPath ? assetRoot + apk : values['android-apk-url-template']
       ?.replaceAll('{edition}', edition).replaceAll('{version}', version).replaceAll('{tag}', tag);
-    const android = buildAndroidVersionFeed({ edition, version, notes, pubDate, apkUrl });
+    const sha256 = apkPath ? createHash('sha256').update(readFileSync(apkPath)).digest('hex') : null;
+    const android = buildAndroidVersionFeed({ edition, version, notes, pubDate, apkUrl, sha256, minSdk: apkPath ? minSdkVersion : null });
     return { edition, prefix, manifest, android };
   });
   const output = values['out-dir'];
