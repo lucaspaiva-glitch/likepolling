@@ -15,7 +15,10 @@
   const motion = document.getElementById('ns-motion');
   const sound = document.getElementById('ns-sound');
   const head = document.getElementById('ns-head');
-  const orb = document.getElementById('ns-tap');
+  const tap = document.getElementById('ns-tap');
+  const figures = [...document.querySelectorAll('#ns-tap .featured')];
+  const picks = document.querySelectorAll('[data-figure-pick]');
+  const thinkingTimers = new WeakMap();
   const pills = [...document.querySelectorAll('[data-persona]')];
   const flows = [...document.querySelectorAll('[data-flow]')];
   const CUE_GAIN = { wake: 1, tap: 1, absorb: 0.35, done: 0.5 };
@@ -26,6 +29,13 @@
   let absorbedAt = 0;
   let paused = false;
   let request = 0;
+
+  function think(figure) {
+    if (!figure) return;
+    clearTimeout(thinkingTimers.get(figure));
+    figure.classList.add('thinking');
+    thinkingTimers.set(figure, setTimeout(() => figure.classList.remove('thinking'), 2400));
+  }
 
   function label() {
     motion.textContent = T(paused ? 'Play' : 'Pause');
@@ -115,13 +125,21 @@
     sound.setAttribute('aria-pressed', String(soundOn));
     try { localStorage.setItem('lp:sound', soundOn ? '1' : '0'); } catch { /* private mode */ }
   });
-  orb.addEventListener('click', () => {
-    const open = orb.getAttribute('aria-pressed') !== 'true';
-    orb.setAttribute('aria-pressed', String(open));
-    orb.classList.remove('ripple');
-    void orb.offsetWidth;
-    orb.classList.add('ripple');
+  tap.addEventListener('click', () => {
+    const open = tap.getAttribute('aria-pressed') !== 'true';
+    tap.setAttribute('aria-pressed', String(open));
+    think(figures.find((figure) => !figure.hidden));
     play(open ? 'wake' : 'tap');
+  });
+  picks.forEach((pick) => pick.addEventListener('click', () => {
+    const selected = figures.find((figure) => figure.dataset.figure === pick.dataset.figurePick);
+    if (!selected) return;
+    figures.forEach((figure) => { figure.hidden = figure !== selected; });
+    picks.forEach((button) => button.setAttribute('aria-pressed', String(button === pick)));
+    think(selected);
+  }));
+  document.querySelectorAll('.search-zone .peek').forEach((peek) => {
+    peek.addEventListener('click', () => think(peek));
   });
   pills.forEach((pill) => pill.addEventListener('click', () => {
     pills.forEach((other) => other.setAttribute('aria-pressed', String(other === pill)));

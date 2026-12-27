@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const read = (p) => readFileSync(require.resolve(`../${p}`), 'utf8');
 const homepage = read('index.html');
 const count = (re) => (homepage.match(re) || []).length;
+const bots = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
 
 test('homepage has one strip and one unified Newsstand card with safe fallbacks and no forms or checkout overlay', () => {
   assert.equal(count(/class="pb-strip" href="\/services" data-pb-buy="top"/g), 1);
@@ -32,14 +33,36 @@ test('the Newsstand styles stay inside the red, white, black and neutral gray pa
   }
 });
 
-async function run({ url = '', video = [], ok = true, stored = null } = {}) {
+test('Newsstand has all five figures and search has Walt and Carlos instead of the old orbs', () => {
+  assert.doesNotMatch(homepage + read('assets/newsstand.css'), /(?:pb|ns)-orb\b/);
+  assert.ok(homepage.includes('href="/assets/bot-figures.css"'));
+  const tap = homepage.match(/id="ns-tap"[\s\S]*?<\/button>/)[0];
+  const picker = homepage.match(/class="figure-picker"[\s\S]*?<\/div>/)[0];
+  for (const bot of bots) {
+    assert.ok(tap.includes(`class="featured" data-figure="${bot}"${bot === 'lucas' ? '' : ' hidden'}>`));
+    assert.ok(tap.includes(`/figures/${bot}-body.webp`));
+    assert.ok(picker.includes(`data-figure-pick="${bot}" aria-pressed="${bot === 'lucas'}"`));
+    assert.ok(picker.includes(`/figures/${bot}-head.webp`));
+    assert.ok(picker.includes(`data-no-i18n>${bot[0].toUpperCase() + bot.slice(1)}<`));
+    for (const part of ['head', 'body']) {
+      const webp = read(`assets/pocket-bot/figures/${bot}-${part}.webp`);
+      assert.equal(webp.slice(0, 4), 'RIFF');
+      assert.equal(webp.slice(8, 12), 'WEBP');
+    }
+  }
+  const ledge = homepage.match(/class="search-zone"[\s\S]*?id="search-form"/)[0];
+  assert.deepEqual([...ledge.matchAll(/class="peek" data-figure="(\w+)"/g)].map((match) => match[1]), ['walt', 'carlos']);
+  assert.equal((ledge.match(/class="rig live"/g) || []).length, 2);
+});
+
+async function run({ url = '', video = [], ok = true, stored = null, figureNames = bots } = {}) {
   const element = (extra = {}) => {
     const attributes = {};
     const listeners = {};
     const classes = new Set();
     return {
       children: [], hidden: false, textContent: '', href: '/services', style: { setProperty() {} }, dataset: {},
-      classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), toggle() {} },
+      classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), toggle() {}, contains: (c) => classes.has(c) },
       setAttribute(name, value) { attributes[name] = value; },
       getAttribute: (name) => attributes[name] ?? null,
       addEventListener(type, fn) { listeners[type] = fn; },
@@ -57,6 +80,10 @@ async function run({ url = '', video = [], ok = true, stored = null } = {}) {
   const personas = ['youtubers', 'artists', 'brands'];
   const pills = personas.map((persona) => element({ dataset: { persona } }));
   const flows = personas.map((flow) => element({ dataset: { flow }, hidden: flow !== 'youtubers' }));
+  const figures = figureNames.map((figure) => element({ dataset: { figure }, hidden: figure !== 'lucas' }));
+  const picks = [...bots, 'invalid'].map((figurePick) => element({ dataset: { figurePick } }));
+  const peeks = [element(), element()];
+  const timers = new Set();
   const played = [];
   const storage = new Map(stored ? [['lp:sound', stored]] : []);
   let contexts = 0;
@@ -77,18 +104,23 @@ async function run({ url = '', video = [], ok = true, stored = null } = {}) {
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
     document: {
       getElementById: (id) => ids[id], createElement: () => element(), addEventListener() {},
-      querySelectorAll: (selector) => ({ '[data-pb-buy]': [strip, cta], '[data-persona]': pills, '[data-flow]': flows })[selector],
+      querySelectorAll: (selector) => ({
+        '[data-pb-buy]': [strip, cta], '[data-persona]': pills, '[data-flow]': flows,
+        '#ns-tap .featured': figures, '[data-figure-pick]': picks, '.search-zone .peek': peeks,
+      })[selector],
     },
     fetch: async (path) => ({ ok, json: async () => ({ video }), arrayBuffer: async () => path }),
     Intl, encodeURIComponent,
+    setTimeout: (fn) => { timers.add(fn); return fn; },
+    clearTimeout: (fn) => timers.delete(fn),
   });
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   await settle();
   const click = async (node) => { node.click(); await settle(); };
-  return { ...ids, strip, cta, pills, flows, played, storage, click, contexts: () => contexts };
+  return { ...ids, strip, cta, pills, flows, figures, picks, peeks, played, storage, click, timers, contexts: () => contexts };
 }
 
-test('sound is muted on load, the orb always answers a tap, and other cues wait for the toggle', async () => {
+test('sound is muted on load, the figure always answers a tap, and other cues wait for the toggle', async () => {
   const page = await run({ video: [{ label: 'Music', count: 1 }] });
   assert.equal(page.contexts(), 0);
   await page.click(page.pills[1]);
@@ -110,6 +142,33 @@ test('sound is muted on load, the orb always answers a tap, and other cues wait 
   const restored = await run({ stored: '1' });
   assert.equal(restored['ns-sound'].getAttribute('aria-pressed'), 'true');
   assert.equal(restored.contexts(), 0);
+});
+
+test('picking a character updates the active figure and both figure and search reactions expire', async () => {
+  const page = await run();
+  const thinking = (node) => node.classList.contains('thinking');
+  await page.click(page.picks[3]);
+  assert.deepEqual(page.figures.map((figure) => figure.hidden), [true, true, true, false, true]);
+  assert.deepEqual(page.picks.map((pick) => pick.getAttribute('aria-pressed')), ['false', 'false', 'false', 'true', 'false', 'false']);
+  assert.ok(thinking(page.figures[3]));
+  await page.click(page.picks[5]);
+  assert.equal(page.figures[3].hidden, false);
+  await page.click(page['ns-tap']);
+  assert.equal(page.timers.size, 1);
+  await page.click(page.peeks[0]);
+  assert.ok(thinking(page.peeks[0]));
+  assert.ok(!thinking(page.peeks[1]));
+  assert.equal(page.played.length, 1);
+  page.timers.forEach((expire) => expire());
+  assert.ok(!thinking(page.figures[3]) && !thinking(page.peeks[0]));
+});
+
+test('an empty figure list leaves the tap audio working and ignores unmatched picks', async () => {
+  const page = await run({ figureNames: [] });
+  await page.click(page.picks[0]);
+  await page.click(page['ns-tap']);
+  assert.equal(page.timers.size, 0);
+  assert.equal(page.played.length, 1);
 });
 
 test('persona pills swap the preview line and default to YouTubers', async () => {
