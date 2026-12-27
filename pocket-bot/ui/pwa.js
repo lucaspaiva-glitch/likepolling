@@ -90,6 +90,14 @@
     return editions.includes(edition) && (await store.get('unlock:' + edition))?.edition === edition;
   }
 
+  async function unlockedEdition(store, requestedEdition, defaultEdition) {
+    if (await hasUnlock(store, requestedEdition)) return requestedEdition;
+    const lastEdition = await store.get('last-edition');
+    if (lastEdition !== requestedEdition && await hasUnlock(store, lastEdition)) return lastEdition;
+    if (!editions.includes(requestedEdition) && defaultEdition !== lastEdition &&
+        await hasUnlock(store, defaultEdition)) return defaultEdition;
+  }
+
   function mount(window) {
     const {document, navigator} = window;
     const store = createStore(window.indexedDB);
@@ -174,13 +182,13 @@
         setBusy(true);
         showError('');
         try {
-          const lastEdition = await store.get('last-edition');
-          if (!cardFor(requestedEdition) && cardFor(lastEdition)) {
-            card = cardFor(lastEdition);
+          const restored = await unlockedEdition(store, requestedEdition, card.id);
+          if (restored) {
+            card = cardFor(restored);
             select.value = card.id;
             applyEdition(card);
+            return await unlock(card);
           }
-          if (await hasUnlock(store, card.id)) return await unlock(card);
         } catch { return showError('storage'); }
         setBusy(false);
 
@@ -220,7 +228,7 @@
     };
   }
 
-  if (typeof module !== 'undefined') module.exports = {createStore, stableDeviceId, activate, hasUnlock, editions, manifestPath};
+  if (typeof module !== 'undefined') module.exports = {createStore, stableDeviceId, activate, hasUnlock, unlockedEdition, editions, manifestPath};
   else if (['/pocket-bot/app', '/pocket-bot/ios'].includes(window.location.pathname)) {
     document.documentElement.classList.add('pocket-web-app', 'pocket-locked');
     window.pocketPwa = mount(window);

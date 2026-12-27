@@ -3,7 +3,7 @@ const { readFileSync, existsSync } = require('node:fs');
 const { join } = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { activate, stableDeviceId, hasUnlock, editions, manifestPath } = require('../pocket-bot/ui/pwa');
+const { activate, stableDeviceId, hasUnlock, unlockedEdition, editions, manifestPath } = require('../pocket-bot/ui/pwa');
 const { headers, rewrites } = require('../vercel.json');
 
 const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
@@ -136,6 +136,19 @@ test('successful activation persists only an edition receipt, which is read offl
   assert.equal(await hasUnlock({get: store.get}, 'alan'), true);
   assert.equal(await hasUnlock(store, 'walt'), false);
   assert.deepEqual(Array.from(receipts.values()), [{edition: 'alan'}]);
+});
+
+test('relaunch prefers an unlocked requested edition, then the last edition with an offline receipt', async () => {
+  const saved = new Map([['last-edition', 'alan'], ['unlock:alan', {edition: 'alan'}], ['unlock:lucas', {edition: 'lucas'}]]);
+  const store = {get: async key => saved.get(key)};
+  assert.equal(await unlockedEdition(store, 'lucas', 'lucas'), 'lucas');
+  assert.equal(await unlockedEdition(store, 'walt', 'walt'), 'alan');
+  assert.equal(await unlockedEdition(store, null, 'lucas'), 'alan');
+  saved.delete('unlock:alan');
+  assert.equal(await unlockedEdition(store, 'walt', 'walt'), undefined);
+  assert.equal(await unlockedEdition(store, 'unknown', 'lucas'), 'lucas');
+  saved.clear();
+  assert.equal(await unlockedEdition(store, null, 'lucas'), undefined);
 });
 
 test('missing keys, ineligible platforms, device conflicts, offline status and storage errors do not unlock', async () => {
