@@ -3,13 +3,16 @@ function closePocketWindow() {
 }
 
 function startPocketBot(onReady = () => {}) {
-  globalThis.startPocketRoom?.();
+  const room = globalThis.startPocketRoom?.();
   if (!pocketBridge.available) {
     globalThis.startPartners?.();
     onReady();
     return resetSim(true);
   }
-  return startLicenseGate(() => {
+  return startLicenseGate(copyNumber => {
+    if (copyNumber != null) Promise.resolve(room).then(() => {
+      window.pocketOffice?.renderEditionStamp(document.documentElement.dataset.edition, copyNumber);
+    });
     startNativeWorkspace();
     onReady();
   });

@@ -1,4 +1,4 @@
-use std::{path::Path, sync::LazyLock};
+use std::{num::NonZeroU32, path::Path, sync::LazyLock};
 
 use regex::Regex;
 use rusqlite::{Connection, params};
@@ -7,6 +7,7 @@ use thiserror::Error;
 
 use crate::{
     crypto::{CryptoError, decrypt_blob, encrypt_blob},
+    license::{LicenseStatus, VerifiedLicense},
     platform::LocalKey,
 };
 
@@ -599,25 +600,47 @@ impl BrandStore {
             != 0)
     }
 
-    pub fn has_license_receipt(&self, device_key: &LocalKey) -> Result<bool, BrandStoreError> {
+    pub fn license_status(&self, device_key: &LocalKey) -> Result<LicenseStatus, BrandStoreError> {
         let mut query = self
             .0
             .prepare("SELECT receipt FROM pocket_license WHERE version = 1")?;
         let mut rows = query.query([])?;
         let Some(row) = rows.next()? else {
-            return Ok(false);
+            return Ok(LicenseStatus::default());
         };
         let receipt: Vec<u8> = row.get(0)?;
-        Ok(decrypt_blob(device_key, &receipt, RECEIPT_CONTEXT)
-            .is_ok_and(|plain| plain.as_slice() == b"unlocked"))
+        let Ok(plain) = decrypt_blob(device_key, &receipt, RECEIPT_CONTEXT) else {
+            return Ok(LicenseStatus::default());
+        };
+        let Some(serial) = plain.strip_prefix(b"unlocked") else {
+            return Ok(LicenseStatus::default());
+        };
+        let copy_number = match serial {
+            [] => None,
+            &[a, b, c, d] => match NonZeroU32::new(u32::from_be_bytes([a, b, c, d])) {
+                Some(number) => Some(number),
+                None => return Ok(LicenseStatus::default()),
+            },
+            _ => return Ok(LicenseStatus::default()),
+        };
+        Ok(LicenseStatus {
+            unlocked: true,
+            copy_number,
+        })
     }
 
     pub fn save_license_receipt(
         &self,
-        _: crate::license::VerifiedLicense,
+        license: VerifiedLicense,
         device_key: &LocalKey,
     ) -> Result<(), BrandStoreError> {
-        self.write_license_receipt(device_key, b"unlocked")
+        if let Some(number) = license.copy_number() {
+            let mut proof = *b"unlocked\0\0\0\0";
+            proof[8..].copy_from_slice(&number.get().to_be_bytes());
+            self.write_license_receipt(device_key, &proof)
+        } else {
+            self.write_license_receipt(device_key, b"unlocked")
+        }
     }
 
     pub fn prepare_license_receipt(&self, device_key: &LocalKey) -> Result<(), BrandStoreError> {
@@ -691,6 +714,21 @@ impl BrandStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_legacy_unlock_receipts_without_a_serial() {
+        let directory = tempfile::tempdir().unwrap();
+        let key = crate::crypto::new_local_key().unwrap();
+        let store = BrandStore::open(&directory.path().join("brand-book.sqlite"), &key).unwrap();
+        store.write_license_receipt(&key, b"unlocked").unwrap();
+        assert_eq!(
+            store.license_status(&key).unwrap(),
+            LicenseStatus {
+                unlocked: true,
+                copy_number: None
+            }
+        );
+    }
     use crate::crypto::new_local_key;
 
     #[test]

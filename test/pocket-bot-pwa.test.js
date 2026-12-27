@@ -3,7 +3,7 @@ const { readFileSync, existsSync } = require('node:fs');
 const { join } = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { activate, stableDeviceId, hasUnlock, unlockedEdition, editions, manifestPath } = require('../pocket-bot/ui/pwa');
+const { activate, createStore, stableDeviceId, hasUnlock, unlockedEdition, editions, manifestPath } = require('../pocket-bot/ui/pwa');
 const { headers, rewrites } = require('../vercel.json');
 
 const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
@@ -88,6 +88,7 @@ test('the service worker precaches both app entries, all room plates, figures, b
   for (const path of ['/pocket-bot/app', '/pocket-bot/ios', '/pocket-bot/offline-brain.js', '/pocket-bot/living-office.css', '/pocket-bot/native.css']) {
     assert.ok(precache.includes(path), path);
   }
+  assert.ok(precache.includes('/pocket-bot/rooms/lucas-film-edge.webp'));
   for (const id of editions) {
     for (const path of [
       manifestPath(id), `/assets/pocket-bot/app-icons/${id}.png`,
@@ -151,6 +152,93 @@ test('relaunch prefers an unlocked requested edition, then the last edition with
   assert.equal(await unlockedEdition(store, null, 'lucas'), undefined);
 });
 
+test('a numbered receipt persists in localStorage when IndexedDB is unavailable and reloads offline', async () => {
+  const values = new Map();
+  const local = () => ({
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  });
+  const response = copy_number => async () => Response.json({ok: true, edition: 'alan', platform: 'ios_pwa', copy_number});
+  const input = {key: 'test-key', edition: 'alan', deviceId};
+  const store = createStore(undefined, local);
+  assert.equal(await hasUnlock(store, 'alan'), false);
+  assert.equal(await activate(store, response(0), input), 'offline');
+  assert.equal(values.size, 0);
+  assert.equal(await activate(store, response(1), input), null);
+  const reopened = createStore(undefined, local);
+  assert.equal(await unlockedEdition(reopened, null, 'lucas'), 'alan');
+  assert.deepEqual(await reopened.get('unlock:alan'), {edition: 'alan', copy_number: 1});
+  assert(!JSON.stringify([...values]).includes('test-key'));
+});
+
+test('restoring a numbered receipt distinguishes an empty workspace from an unreadable one', async () => {
+  for (const [workspace, readFails, fallback] of [
+    [{saved: true}, false, false], [undefined, false, false], [undefined, true, false], [undefined, true, true],
+  ]) {
+    const elements = new Map();
+    const classes = new Set(['pocket-locked']);
+    const document = {
+      getElementById(id) {
+        if (!elements.has(id)) elements.set(id, {replaceChildren() {}, querySelector: () => ({}), parentElement: {}});
+        return elements.get(id);
+      },
+      head: {querySelector: () => ({})},
+      documentElement: {style: {setProperty() {}}, classList: classes},
+    };
+    classes.remove = name => classes.delete(name);
+    const card = {id: 'alan', edition: {window_title: 'Alan'}};
+    const receipt = {edition: 'alan', copy_number: 1};
+    const writes = [];
+    const window = {
+      document, navigator: {userAgent: '', platform: ''},
+      location: new URL('https://example.com/pocket-bot/app?bot=alan'),
+      matchMedia: () => ({matches: false}),
+      localStorage: {getItem: key => key === 'pocket-bot-pwa:unlock:alan' ? JSON.stringify(receipt) : null},
+      pocketOffice: {renderEditionStamp() {}},
+      indexedDB: fallback ? undefined : {open() {
+        const request = {result: {transaction() {
+          const tx = {objectStore: () => ({
+            get(key) {
+              const read = {result: key === 'unlock:alan' ? receipt : workspace};
+              queueMicrotask(() => {
+                if (key === 'workspace:alan' && readFails) {
+                  tx.error = Error('read failed');
+                  tx.onabort();
+                } else {
+                  read.onsuccess();
+                  tx.oncomplete();
+                }
+              });
+              return read;
+            },
+            put(value, key) {
+              writes.push([key, value]);
+              queueMicrotask(() => tx.oncomplete());
+            },
+          })};
+          return tx;
+        }}};
+        queueMicrotask(() => request.onsuccess());
+        return request;
+      }},
+    };
+    const context = vm.createContext({
+      window, document, URL, Option: class {}, licenseError: '', localizeLicenseGate() {},
+      previewEditions: [card],
+    });
+    vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
+    const calls = [];
+    await window.pocketPwa.start((...args) => calls.push(args));
+    assert.deepEqual(calls, [[card, workspace, 1]]);
+    assert.equal(context.licenseError, '');
+    assert.equal(classes.has('pocket-locked'), false);
+    assert.equal(elements.get('licenseGate').hidden, true);
+    const changed = {sound: {muted: true}};
+    await window.pocketPwa.saveWorkspace(changed);
+    assert.deepEqual(writes, readFails ? [] : [['workspace:alan', changed]]);
+  }
+});
+
 test('iOS browser tabs cannot send activation requests, but installed and desktop apps can activate', async () => {
   for (const [userAgent, platform, maxTouchPoints, standalone, blocked] of [
     ['iPhone Safari', 'iPhone', 5, false, true],
@@ -169,6 +257,7 @@ test('iOS browser tabs cannot send activation requests, but installed and deskto
     };
     const window = {
       document, navigator: {userAgent, platform, maxTouchPoints, standalone},
+      pocketOffice: {renderEditionStamp() {}},
       location: new URL('https://example.com/pocket-bot/app?bot=alan'),
       matchMedia: () => ({matches: false}),
       localStorage: {getItem: () => deviceId, setItem() {}},

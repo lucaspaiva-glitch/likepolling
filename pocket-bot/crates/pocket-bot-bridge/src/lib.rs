@@ -15,7 +15,7 @@ use pocket_bot_core::{
     brand_book::{BrandBook, BrandStore, ExportMode, PartnerMemoryEntry, finish_export},
     crypto::new_local_key,
     ingest::{IngestOutcome, ingest_file, scan_files},
-    license::{self, LicenseError},
+    license::{self, LicenseError, LicenseStatus},
     net::{ApiError, BrainApiClient, api_url},
     organize::{MoveJournal, OrganizePlan, move_to_trash, preview},
     persona::{PartnerCard, PersonaId},
@@ -137,11 +137,11 @@ impl Bridge {
         )
     }
 
-    pub fn license_status(&self) -> std::result::Result<bool, LicenseError> {
+    pub fn license_status(&self) -> std::result::Result<LicenseStatus, LicenseError> {
         let Some(key) = self.license_device_key()? else {
-            return Ok(false);
+            return Ok(LicenseStatus::default());
         };
-        self.has_license_receipt(&key)
+        self.read_license_status(&key)
     }
 
     fn license_device_key(&self) -> std::result::Result<Option<LocalKey>, LicenseError> {
@@ -150,12 +150,18 @@ impl Bridge {
             .map_err(|_| LicenseError::Storage)
     }
 
-    fn has_license_receipt(&self, key: &LocalKey) -> std::result::Result<bool, LicenseError> {
-        self.with_brand(|store| store.has_license_receipt(key).map_err(unavailable))
+    fn read_license_status(
+        &self,
+        key: &LocalKey,
+    ) -> std::result::Result<LicenseStatus, LicenseError> {
+        self.with_brand(|store| store.license_status(key).map_err(unavailable))
             .map_err(|_| LicenseError::Storage)
     }
 
-    pub async fn license_activate(&self, key: &str) -> std::result::Result<(), LicenseError> {
+    pub async fn license_activate(
+        &self,
+        key: &str,
+    ) -> std::result::Result<LicenseStatus, LicenseError> {
         struct ActivationGuard<'a>(&'a AtomicBool);
         impl Drop for ActivationGuard<'_> {
             fn drop(&mut self) {
@@ -168,8 +174,9 @@ impl Bridge {
         let _guard = ActivationGuard(&self.activating);
         let device_key = match self.license_device_key()? {
             Some(key) => {
-                if self.has_license_receipt(&key)? {
-                    return Ok(());
+                let status = self.read_license_status(&key)?;
+                if status.unlocked {
+                    return Ok(status);
                 }
                 key
             }
@@ -203,13 +210,14 @@ impl Bridge {
                 .map_err(|_| LicenseError::Storage)
             },
         )
-        .await
+        .await?;
+        self.read_license_status(&device_key)
     }
 
     pub fn require_license(&self) -> Result<()> {
         match self.license_status() {
-            Ok(true) => Ok(()),
-            Ok(false) => Err("Activate Pocket Bot first.".into()),
+            Ok(status) if status.unlocked => Ok(()),
+            Ok(_) => Err("Activate Pocket Bot first.".into()),
             Err(_) => Err("Secure storage is unavailable on this device.".into()),
         }
     }

@@ -97,10 +97,10 @@ async function startLicenseGate(onUnlocked) {
     licenseError = typeof error === 'string' && licenseLabels.slice(2).includes(error) ? error : 'storage';
     localizeLicenseGate();
   };
-  const unlock = () => {
+  const unlock = receipt => {
     gate.hidden = true;
     document.documentElement.classList.remove('pocket-locked');
-    onUnlocked();
+    onUnlocked(receipt?.copy_number);
   };
   let unlocked;
   try {
@@ -111,8 +111,8 @@ async function startLicenseGate(onUnlocked) {
     gate.hidden = false;
     return;
   }
-  if (unlocked === true) {
-    unlock();
+  if (unlocked === true || unlocked?.unlocked === true) {
+    unlock(unlocked);
     return;
   }
   document.getElementById('licenseForm').addEventListener('submit', async event => {
@@ -122,8 +122,10 @@ async function startLicenseGate(onUnlocked) {
     input.readOnly = true;
     licenseError = '';
     localizeLicenseGate();
+    let receipt;
     try {
-      await pocketBridge.license_activate({key: input.value});
+      receipt = await pocketBridge.license_activate({key: input.value});
+      if (receipt !== undefined && receipt !== null && receipt !== true && receipt?.unlocked !== true) throw 'storage';
     } catch (error) {
       showError(error);
       input.readOnly = false;
@@ -131,7 +133,7 @@ async function startLicenseGate(onUnlocked) {
       return;
     }
     input.value = '';
-    unlock();
+    unlock(receipt);
   });
   button.disabled = false;
   gate.hidden = false;

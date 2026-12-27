@@ -1,6 +1,12 @@
 const { createHash } = require('node:crypto');
 
-const EDITIONS = new Set(['lucas', 'walt', 'arnold', 'alan', 'carlos']);
+const EDITIONS = new Map([
+  ['lucas', 'LUCAS · 01/05'],
+  ['walt', 'WALT · 02/05'],
+  ['arnold', 'ARNOLD · 03/05'],
+  ['alan', 'ALAN · 04/05'],
+  ['carlos', 'CARLOS · 05/05'],
+]);
 const PLATFORMS = new Map([['windows', 'Windows'], ['macos', 'Mac'], ['android', 'Android'], ['ios_pwa', 'iPhone']]);
 const VERIFY_URL = 'https://api.gumroad.com/v2/licenses/verify';
 const DEFAULT_PRODUCT_ID = '6HoTo2GXnq01LM-aWTlXgg==';
@@ -76,9 +82,12 @@ function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
         });
       }
       if (claim?.claimed !== true || typeof claim.first_activated_at !== 'string' ||
-          typeof claim.last_seen_at !== 'string') return fail(502, 'offline');
+          typeof claim.last_seen_at !== 'string' || !Number.isInteger(claim.copy_number) ||
+          claim.copy_number < 1) return fail(502, 'offline');
+      const copy_number = claim.copy_number;
       return res.status(200).json({
         ok: true, edition, platform, first_activated_at: claim.first_activated_at, last_seen_at: claim.last_seen_at,
+        copy_number, edition_stamp: `${EDITIONS.get(edition)} · #${String(copy_number).padStart(4, '0')}`,
       });
     } catch {
       return fail(502, 'offline');
