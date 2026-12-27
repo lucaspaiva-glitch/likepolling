@@ -71,6 +71,32 @@ test('the conversation wall clears the instruments that border it', () => {
   assert(1495 - (border('carlos', 'right', 0, 1038)) <= 1225);
 });
 
+test('both chat roles let each room show through while keeping WCAG AA text contrast', () => {
+  const css = read('living-office.css').toString();
+  const glass = css.match(/\.office-room \.msg\.thread-text\s*\{([^}]+)\}/)[1];
+  assert.match(glass, /background:\s*rgb\(var\(--message-tint\) \/ var\(--message-alpha\)\);/);
+  assert.match(glass, /-webkit-backdrop-filter:\s*blur\([1-9]\d*px\);/);
+  assert.match(glass, /\n\s*backdrop-filter:\s*blur\([1-9]\d*px\);/);
+  const opacity = rule => Number(rule.match(/--message-alpha:\s*([.\d]+);/)[1]);
+  const user = css.match(/\.office-room \.msg\.user\.thread-text\s*\{([^}]+)\}/)[1];
+  const alphas = [opacity(glass), opacity(user)];
+  const luminance = rgb => rgb.map(channel => {
+    const s = channel / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, channel, i) => sum + channel * [0.2126, 0.7152, 0.0722][i], 0);
+  const ink = glass.match(/\n\s*color:\s*#([\da-f]{6});/)[1].match(/../g).map(channel => parseInt(channel, 16));
+  for (const edition of editions) {
+    const tint = css.match(new RegExp(`\\[data-edition=${edition}\\] \\.office-room\\s*\\{\\s*--message-tint:\\s*([\\d ]+);`))[1]
+      .split(' ').map(Number);
+    for (const alpha of alphas) {
+      assert(alpha > 0 && alpha < 1);
+      const darkestGlass = luminance(tint.map(channel => channel * alpha));
+      const contrast = (darkestGlass + 0.05) / (luminance(ink) + 0.05);
+      assert(contrast >= 4.5, `${edition} at alpha ${alpha}: ${contrast.toFixed(2)}:1 over black`);
+    }
+  }
+});
+
 test('the split-flap boards use SVG text and keep their edition-specific labels and counters', () => {
   const {office, scene} = mount();
   office.mount('arnold');
