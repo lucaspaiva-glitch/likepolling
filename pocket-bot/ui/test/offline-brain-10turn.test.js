@@ -171,6 +171,16 @@ test('Arnold treats cash in ledgers as a snapshot, never as a sum of flows', () 
   assert.match(ask('Runway with monthly deficit $200?', [first, {...other, text: 'type,amount,currency\ncash,unknown,USD'}]), /Cash snapshots are incomplete/);
 });
 
+test('Arnold reads ledger transactions alongside cash snapshots', () => {
+  const header = 'type,amount,cash balance,currency\n';
+  const ledger = {label: 'transactions.csv', text: header + 'revenue,1000,3000,USD\ncogs,400,3000,USD'};
+  const ask = (question, item = ledger) => reply({persona: 'arnold', question, items: [item]});
+  assert.match(ask('Gross profit?'), /\$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  assert.match(ask('Runway with monthly deficit $200?'), /\$3,000\.00 cash.*15 months/);
+  assert.match(ask('Ledger totals?', {...ledger, text: header + 'cash,3000,3000,USD'}), /cash snapshot \$3,000\.00 \(1 parsed\)/);
+  assert.match(ask('Gross profit?', {...ledger, text: header + 'revenue,1000,3000,USD\ncogs,,3000,USD'}), /COGS is incomplete/);
+});
+
 test('Arnold recalculates runway after operating inputs change, not after a cash-only update', () => {
   const state = {};
   const ask = question => reply({persona: 'arnold', question, state});

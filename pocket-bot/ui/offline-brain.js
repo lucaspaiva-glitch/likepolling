@@ -157,12 +157,13 @@ const offlineBrain = (() => {
         const rowType = financeLabel(label(row.type || row.category || ''));
         const entry = amount(row.amount || row.total);
         const missing = new Set(mapped.filter(([key, value]) => !value && Object.hasOwn(incomplete, key)).map(([key]) => key));
-        if (entry && !columns.length) columns.push([rowType || 'amount', entry]);
+        const hasFlow = columns.some(([key]) => key !== 'cash');
+        if (entry && !hasFlow && !columns.some(([key]) => key === rowType)) columns.push([rowType || 'amount', entry]);
         if (mapped.some(([key, value]) => key === 'cash' && !value)
           || (rowType === 'cash' && !columns.some(([key]) => key === 'cash'))) incompleteCash = true;
         if (Object.hasOwn(incomplete, rowType) && !columns.some(([key]) => key === rowType)) missing.add(rowType);
         for (const key of missing) incomplete[key]++;
-        if (!columns.length) skipped++;
+        if (!columns.length || (!hasFlow && rowType && rowType !== 'cash' && !entry)) skipped++;
         for (const [key, value] of columns) {
           const currency = value.currency || (/^[A-Z]{3}$/.test(row.currency) && key !== 'units' ? row.currency : '');
           if (key === 'cash') {
