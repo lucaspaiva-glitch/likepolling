@@ -145,6 +145,20 @@ test('Arnold flags missing ledger costs and withholds affected profit or runway'
   assert.match(ask('Gross profit?', [{label: 'zero-cost.csv', text: 'revenue,cogs\n500,0'}]), /Gross profit: 500 revenue − 0 COGS = 500/);
 });
 
+test('Arnold combines ledger categories across files without summing different currencies', () => {
+  const november = {label: 'nov.csv', text: 'type,amount,currency\nrevenue,1000,USD\ncogs,400,USD'};
+  const december = {label: 'dec.csv', text: 'type,amount,currency\nrevenue,500,USD\ncogs,300,USD'};
+  const ask = (question, items) => reply({persona: 'arnold', question, items});
+  for (const items of [[november, december], [december, november]]) {
+    assert.match(ask('Gross profit?', items), /\$1,500\.00 revenue − \$700\.00 COGS = \$800\.00/);
+  }
+  const euroDecember = {...december, text: december.text.replaceAll('USD', 'EUR')};
+  assert.match(ask('Ledger totals?', [november, euroDecember]), /mixed or unspecified currencies and was not combined/);
+  assert.doesNotMatch(ask('Gross profit?', [november, euroDecember]), /gross margin is/);
+  const partialDecember = {...december, fileStatus: 'Text excerpt added'};
+  assert.doesNotMatch(ask('Gross profit?', [november, partialDecember]), /gross margin is/);
+});
+
 test('measures full-scale samples, sample peak and gated loudness; failed decoding keeps metadata', async () => {
   const tone = Float32Array.from({length: 48000}, (_, i) => Math.sin(2 * Math.PI * i / 48));
   const audio = {numberOfChannels: 1, length: tone.length, sampleRate: 48000, getChannelData: () => tone};

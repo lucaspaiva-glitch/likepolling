@@ -143,6 +143,7 @@ const offlineBrain = (() => {
 
   function ledger(docs) {
     const totals = {}, notes = [], unreadableCosts = {};
+    const combined = new Map(), uncertain = new Set();
     for (const doc of docs.filter(doc => /\.csv$/i.test(doc.name))) {
       const sum = new Map();
       const incomplete = {cogs: 0, burn: 0};
@@ -167,8 +168,15 @@ const offlineBrain = (() => {
         const [key, currency] = bucket.split(':');
         return {key, currency, value};
       });
-      for (const item of entries) if (entries.filter(other => other.key === item.key).length === 1
-        && !doc.partial && !skipped && !incomplete[item.key]) totals[item.key] = item;
+      for (const {key, currency, value} of entries) {
+        if (doc.partial || skipped || incomplete[key]) {
+          uncertain.add(key);
+          continue;
+        }
+        if (!combined.has(key)) combined.set(key, new Map());
+        const byCurrency = combined.get(key);
+        byCurrency.set(currency, (byCurrency.get(currency) || 0) + value);
+      }
       const flags = Object.entries(incomplete).filter(([, count]) => count).map(([key, count]) => {
         const type = key === 'cogs' ? 'COGS' : 'operating burn';
         (unreadableCosts[key] ??= []).push(doc.name);
@@ -178,6 +186,14 @@ const offlineBrain = (() => {
         + ' (' + doc.records.length + ' parsed' + (skipped ? ', ' + skipped + ' rows with missing or unreadable values' : '')
         + (flags.length ? '; ' + flags.join('; ') : '')
         + (doc.partial ? ', excerpt only' : '') + ').');
+    }
+    for (const [key, byCurrency] of combined) {
+      if (byCurrency.size > 1) {
+        notes.push(key + ' has mixed or unspecified currencies and was not combined.');
+      } else if (!uncertain.has(key)) {
+        const [[currency, value]] = byCurrency;
+        totals[key] = {key, currency, value};
+      }
     }
     return {totals, notes, unreadableCosts};
   }
