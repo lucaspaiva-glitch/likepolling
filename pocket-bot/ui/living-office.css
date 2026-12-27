@@ -45,15 +45,27 @@ html[data-edition] .chat-card[data-view=chat] .chat-stream {
 .chat-card[data-view=chat] .chat-stream > .brand-workspace { display: none; }
 .chat-card[data-view=chat] .chat-stream > [data-current-question] { margin-block-start: auto; }
 .chat-card[data-view=chat] .chat-stream > [data-latest-message] { margin-block-end: auto; }
+html[data-edition=lucas] .office-room { --message-tint: 252 231 210; }
+html[data-edition=walt] .office-room { --message-tint: 244 237 220; }
+html[data-edition=arnold] .office-room { --message-tint: 227 237 250; }
+html[data-edition=alan] .office-room { --message-tint: 245 233 215; }
+html[data-edition=carlos] .office-room { --message-tint: 240 230 250; }
+html[data-edition] .office-room .msg.thread-text {
+  --message-alpha: .56;
+  background: rgb(var(--message-tint) / var(--message-alpha));
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  border: 1px solid #fff5;
+  border-bottom-color: #fff2;
+  box-shadow: inset 0 1px 0 #fff6, 0 2px 7px #241a141f;
+  color: #15120f;
+}
+html[data-edition] .office-room .msg.user.thread-text { --message-alpha: .62; }
 html[data-edition] .chat-stream .msg.thread-text {
   width: fit-content;
   max-width: 95%;
   padding: clamp(5px, .85vw, 14px) clamp(9px, 1.65vw, 23px);
-  background: rgba(252, 250, 246, 0.94);
-  border: 1px solid #fff9;
   border-radius: clamp(10px, 1.5vw, 22px);
-  box-shadow: 0 4px 9px #281c1622, inset 0 1px #fff9;
-  color: #191715;
   font-size: clamp(12px, 1.71vw, 24px);
   font-weight: 450;
   line-height: 1.32;
