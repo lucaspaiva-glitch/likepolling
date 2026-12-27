@@ -696,6 +696,8 @@
 <script src="native.js"></script>
 <script src="updater.js"></script>
 <link rel="stylesheet" href="native.css">
+<link rel="stylesheet" href="living-office.css">
+<script src="living-office.js"></script>
 </head>
 <body>
 
@@ -777,16 +779,12 @@
       <div class="pocket-bot-stack">
         <header class="room-plaque" aria-labelledby="roomName">
           <h1 id="roomName">Pocket Bot</h1>
-          <div class="room-stage">
-            <img id="studioPropLeft" class="studio-prop studio-prop-left" width="320" height="320" alt="" aria-hidden="true" hidden>
-            <button type="button" id="orbWrap" class="room-figure" onclick="toggleChat()" aria-label="Toggle Pocket Bot chat" aria-controls="chatCard" aria-expanded="true">
-              <span class="worker-figure" hidden>
-                <img id="roomEmblem" width="720" height="774" alt="">
-                <span class="worker-eyes" aria-hidden="true"><span></span><span></span></span>
-              </span>
-            </button>
-            <img id="studioPropRight" class="studio-prop studio-prop-right" width="320" height="320" alt="" aria-hidden="true" hidden>
-          </div>
+          <button type="button" id="orbWrap" class="room-figure" onclick="toggleChat()" aria-label="Toggle Pocket Bot chat" aria-controls="chatCard" aria-expanded="true">
+            <span class="worker-figure" hidden>
+              <img id="roomEmblem" width="720" height="774" alt="">
+              <span class="worker-eyes" aria-hidden="true"><span></span><span></span></span>
+            </span>
+          </button>
           <div id="auraStatus" class="aura-status" role="status"><span id="statusText">Pocket Bot · Ready</span><span id="reopenHint" hidden>Tap the figure or press Ctrl+Space to reopen</span></div>
         </header>
 
@@ -855,7 +853,21 @@
             </div>
             <progress id="updateProgress" max="100" aria-label="Update download" hidden></progress>
           </div>
+          <div class="office-rail" aria-hidden="true">
+            <div data-office="lucas"><i class="office-film"></i><span class="office-tally">REC · LP-01</span><i class="office-aperture"></i></div>
+            <div data-office="walt"><i class="office-lamp"></i><i class="office-clock"><b></b></i></div>
+            <div data-office="arnold"><span class="office-flaps"><span>FILES <b data-office-count="files">0</b></span><span>VAULT <b data-office-count="vault">0</b></span><span>CHECK <b data-office-count="checks">0</b></span></span></div>
+            <div data-office="alan"><i class="office-transport"><b></b><b></b></i><span class="office-meters"><i><b></b></i><i><b></b></i></span></div>
+            <div data-office="carlos"><span class="office-flaps"><span>HOOK</span><span>ANGLE</span><span>SHIP</span></span></div>
+          </div>
           <div id="chatStream" class="chat-stream" aria-live="polite"></div>
+          <div class="office-sill" aria-hidden="true">
+            <div data-office="lucas"><i class="office-cup"><b></b><b></b><b></b></i><i class="office-tin"></i></div>
+            <div data-office="walt"><i class="office-pegs"></i><span class="office-focus"><b>LAUNCH</b><b>OPS</b><b>PRODUCT</b><b>GROWTH</b></span></div>
+            <div data-office="arnold"><i class="office-balance"><b></b></i><span class="office-receipt"><b>LOCAL</b><b data-office-count="files">0</b></span><i class="office-stamp"></i></div>
+            <div data-office="alan"><span class="office-faders"><i></i><i></i><i></i><i></i></span><span class="office-scope"><svg viewBox="0 0 160 24" preserveAspectRatio="none"><path d="M0 13Q5 3 10 13T20 13Q25 17 30 12T40 12Q45 0 50 12T60 12Q65 20 70 12T80 12Q85 4 90 12T100 12Q105 19 110 12T120 12Q125 4 130 12T140 12Q145 20 150 12T160 12"/></svg></span></div>
+            <div data-office="carlos"><span class="office-market">Offline Market-Pulse <i></i></span><span class="office-tally">LP-05</span><span class="office-verdict"><i></i><span><b>SHIP IT</b><b>TWEAK HOOK</b><b>RETHINK</b></span></span></div>
+          </div>
 
           <div class="chat-composer">
             <div class="chat-input-row">
@@ -1258,7 +1270,7 @@ function stopCue(source) {
 }
 
 // A tap is the room's reply click; pass a null asset to force the built-in cue.
-async function playCue(slot, asset = slot === 'tap' ? roomSound?.reply : null, { loop = false, isCurrent = () => true } = {}) {
+async function playCue(slot, asset = slot === 'tap' ? roomSound?.reply : null, { loop = false, isCurrent = () => true, onStart } = {}) {
   if (muted || !Object.hasOwn(cueData, slot)) return;
   const generation = audioGeneration;
   const key = asset || slot;
@@ -1296,16 +1308,28 @@ async function playCue(slot, asset = slot === 'tap' ? roomSound?.reply : null, {
     source.start();
     playingCues.set(source, voice);
     if (slot === 'absorb') lastAbsorb = performance.now();
+    onStart?.();
     return source;
   } catch {
     cueBuffers.delete(key);
     if (asset) {
-      if (!loop && !muted && generation === audioGeneration && isCurrent()) return playCue(slot, null, {isCurrent});
+      if (!loop && !muted && generation === audioGeneration && isCurrent()) return playCue(slot, null, {isCurrent, onStart});
       return;
     }
     const status = document.getElementById('btnMute');
     if (status) status.title = 'Audio could not play. Try another cue after interacting with the page.';
   }
+}
+
+async function playOfficeCue(kind, asset, {isCurrent = () => true, text} = {}) {
+  const slot = {entry: 'wake', drop: 'absorb', reply: 'done'}[kind];
+  const generation = roomEntryGeneration;
+  const current = () => generation === roomEntryGeneration && isCurrent();
+  const pulse = () => {
+    if (current()) window.pocketOffice?.pulse(kind, text);
+  };
+  const source = await playCue(slot, asset, {isCurrent: current, onStart: pulse});
+  if (!source) pulse();
 }
 
 function stopCues() {
@@ -1438,6 +1462,7 @@ function runStory(s) {
 function setOrbState(state, label) {
   const figure = document.getElementById('orbWrap');
   figure.className = 'room-figure' + (state ? ' ' + state : '');
+  globalThis.window?.pocketOffice?.setThinking('simulation', state === 'thinking');
   const status = document.getElementById('statusText');
   status.dataset.message = label || 'Pocket Bot · Ready';
   status.textContent = ui(status.dataset.message);
@@ -1456,6 +1481,7 @@ function setDevice(mode, cue = true) {
 function setChatOpen(open) {
   if (!open) {
     roomEntryGeneration++;
+    window.pocketOffice?.reset();
     stopRoomTone();
     endVoice(false);
     clearVoiceReview();
@@ -1470,7 +1496,7 @@ function toggleChat() {
   setChatOpen(opening);
   if (opening) {
     const entered = ++roomEntryGeneration;
-    playCue('wake', roomSound?.entry_chime, {isCurrent: () => entered === roomEntryGeneration});
+    playOfficeCue('entry', roomSound?.entry_chime, {isCurrent: () => entered === roomEntryGeneration});
   }
   else playCue('tap');
 }
@@ -1548,6 +1574,7 @@ function resetSim(initial = false, nativeState = null) {
   document.getElementById('rrLog').replaceChildren();
   document.getElementById('chatInput').value = '';
   brandDrafts = {};
+  window.pocketOffice?.reset();
   if (initial) restorePersonal(nativeState);
   else persistPersonal();
   if (!initial) document.querySelector('.tester-menu').open = false;
@@ -1933,6 +1960,7 @@ function toggleEnterprise(goal) {
 let nativeSave = Promise.resolve();
 let nativeWorkspaceLoaded = false;
 function persistPersonal() {
+  globalThis.window?.pocketOffice?.updateCounts(brandDrafts, activeBook, personalBook);
   try {
     const books = Object.fromEntries(Object.entries(brandDrafts).filter(([goal, draft]) =>
       personalBook(goal) && (draft.built || draft.items.length || draft.thread?.length)));
@@ -1964,6 +1992,7 @@ function restorePersonal(nativeState) {
         Math.max(nextContextId, draft.removed?.item.id || 0, Number(goal.slice(4)) || 0));
     }
     if (brandDrafts[saved?.activeBook]?.built) activeBook = saved.activeBook;
+    globalThis.window?.pocketOffice?.updateCounts(brandDrafts, activeBook, personalBook);
   } catch {
     document.getElementById('storageStatus').textContent = 'Local storage is unavailable. Export your Brand Book to save a copy.';
   }
@@ -2084,7 +2113,8 @@ async function finishBorn(workspace, files = [], links = [], samples = [], notes
   const draft = getBrandDraft(goal);
   workspace.setAttribute('aria-busy', 'true');
   workspace.querySelector('[data-born-status]').textContent = 'Reading and organizing your sources…';
-  playCue('absorb', files.length || samples.length ? roomSound?.file_drop : null);
+  if (files.length || samples.length) playOfficeCue('drop', roomSound?.file_drop);
+  else playCue('absorb');
   for (const url of new Set(links)) if (!draft.items.some(item => item.label === url)) draft.items.push({
     id: ++nextContextId, kind: 'file', section: 'identity', label: url, text: '', fileStatus: 'Link saved as a reference · not opened offline'
   });
@@ -2207,6 +2237,7 @@ function receiveChatDrop(event) {
   if (!files.length && !links.length) return;
   event.preventDefault();
   let workspace = card.querySelector('.brand-workspace');
+  if (workspace && card.dataset.view === 'chat') card.dataset.view = workspace.hasAttribute('data-born') ? 'intake' : 'workspace';
   if (workspace?.hasAttribute('data-editor')) {
     const goal = workspace.dataset.goal;
     addBrandFiles(goal, files);
@@ -2345,7 +2376,7 @@ function undoRemoveContext(goal) {
 
 async function addBrandFiles(goal, files, workspace = document.querySelector('.brand-workspace')) {
   if (!files.length || intakeController) return;
-  playCue('absorb', roomSound?.file_drop);
+  playOfficeCue('drop', roomSound?.file_drop);
   const targets = await intakeFiles(goal, files);
   if (targets.some(target => target !== goal) && workspace.isConnected) {
     const target = targets.find(target => target !== goal);
@@ -3082,7 +3113,7 @@ function parseTaskNotes(raw, brief) {
 async function addTaskSource(input, file = input.files[0]) {
   const workspace = input.closest('[data-book]');
   if (!file) return;
-  playCue('absorb', roomSound?.file_drop);
+  playOfficeCue('drop', roomSound?.file_drop);
   try {
     if (file.size > 1024 * 1024 || !/\.(txt|md)$/i.test(file.name)) throw new Error();
     const text = await file.text();
@@ -3601,7 +3632,7 @@ function receiveCopyDrop(event, form) {
 
 async function reviewCopyFile(form, file) {
   if (!file) return;
-  playCue('absorb', roomSound?.file_drop);
+  playOfficeCue('drop', roomSound?.file_drop);
   try {
     if (file.size > 1024 * 1024 || !/\.(txt|md)$/i.test(file.name)) throw new Error();
     const text = await file.text();
@@ -3776,7 +3807,7 @@ function simulateDrop() {
         text: 'History: Started as a small pilot with our community.', sample: true, fileStatus: 'Demo text added'});
       syncBrandContext(goal, workspace);
       if (personalBook(goal)) persistPersonal();
-      playCue('absorb', roomSound?.file_drop);
+      playOfficeCue('drop', roomSound?.file_drop);
     }
     return;
   }
@@ -4007,16 +4038,24 @@ function addThreadMessage(goal, role, text, save = true) {
     history.innerHTML = '<summary>Earlier messages</summary>';
     stream.append(history);
   }
+  const previousQuestion = stream.querySelector('[data-current-question]');
+  if (previousQuestion) {
+    delete previousQuestion.dataset.currentQuestion;
+    history.append(previousQuestion);
+  }
   const previous = stream.querySelector('[data-latest-message]');
   if (previous) {
     delete previous.dataset.latestMessage;
-    history.append(previous);
+    if (role === 'bot' && previous.classList.contains('user')) previous.dataset.currentQuestion = '';
+    else history.append(previous);
   }
   const message = addMsg(role, escapeHtml(text), role === 'bot');
   message.classList.add('thread-text');
   message.dataset.latestMessage = '';
   if (save && role === 'bot') {
-    playCue('done', roomSound?.reply);
+    document.getElementById('chatCard').dataset.view = 'chat';
+    stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
+    playOfficeCue('reply', roomSound?.reply, {text});
     speakPartnerReply(text);
   }
 }

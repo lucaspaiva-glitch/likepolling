@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -37,11 +37,12 @@ function main() {
   }
   mkdirSync(join(frontend, 'figures'), { recursive: true });
   rmSync(join(frontend, 'figures', `${edition}.svg`), { force: true });
-  for (const suffix of ['.png', '-body.webp', '-prop-left.webp', '-prop-right.webp']) {
-    const asset = `${edition}${suffix}`;
+  const figures = join(root, 'ui', 'figures');
+  const furniture = readdirSync(figures).filter(asset => asset.startsWith(`office-${edition}-`) && asset.endsWith('.webp'));
+  for (const asset of [`${edition}.png`, `${edition}-body.webp`, ...furniture]) {
     copyFileSync(join(root, 'ui', 'figures', asset), join(frontend, 'figures', asset));
   }
-  for (const file of ['license.js', 'native.css', 'native.js', 'offline-brain.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js']) {
+  for (const file of ['license.js', 'living-office.css', 'living-office.js', 'native.css', 'native.js', 'offline-brain.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js']) {
     copyFileSync(join(root, 'ui', file), join(frontend, file));
   }
   const html = readFileSync(join(root, 'ui', 'index.html'), 'utf8')

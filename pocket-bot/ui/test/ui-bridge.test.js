@@ -166,11 +166,6 @@ test('each preview room and installer use their own edition artwork and identity
     const figure = readBytes('figures/' + id + '-body.webp');
     assert.equal(figure.toString('ascii', 8, 12), 'WEBP');
     assert(figure.equals(readBytes('../../assets/pocket-bot/figures/' + id + '-body.webp')));
-    for (const side of ['left', 'right']) {
-      const prop = readBytes(`figures/${id}-prop-${side}.webp`);
-      assert.equal(prop.toString('ascii', 8, 16), 'WEBPVP8X');
-      assert(prop[20] & 0x10, `studio prop ${id}/${side} must include alpha`);
-    }
     const iconPath = '../editions/' + id + '/icon.';
     assert.equal(readBytes(iconPath + 'png').subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
     assert.equal(readBytes(iconPath + 'ico').readUInt32LE(0), 0x10000);
@@ -349,10 +344,6 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   assert.equal(element('licenseEmblem').src, 'figures/carlos-body.webp');
   assert.equal(element('roomEmblem').parentElement.hidden, false);
   assert.equal(element('licenseEmblem').parentElement.hidden, false);
-  assert.equal(element('studioPropLeft').src, 'figures/carlos-prop-left.webp');
-  assert.equal(element('studioPropRight').src, 'figures/carlos-prop-right.webp');
-  assert.equal(element('studioPropLeft').hidden, false);
-  assert.equal(element('studioPropRight').hidden, false);
   assert.equal(element('partnerMemory').hidden, true);
   assert.equal(element('partnerMemoryList').children[0].textContent, 'Nothing saved yet.');
   assert.doesNotThrow(() => sandbox.partnerClient({available: true}, assert.fail).reset());

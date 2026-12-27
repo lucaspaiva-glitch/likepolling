@@ -93,8 +93,8 @@ test('each revision 3 manifest wires its own entry, reply and file-drop cues', (
 });
 
 function harness({offline = false} = {}) {
-  const fetched = [], played = [], spoken = [];
-  const node = () => ({dataset: {}, classList: {add() {}, toggle() {}}, setAttribute() {}, append() {},
+  const fetched = [], played = [], spoken = [], motion = [];
+  const node = () => ({dataset: {}, classList: {add() {}, toggle() {}}, setAttribute() {}, append() {}, scrollTo() {},
     querySelector: () => null});
   const nodes = new Map();
   const element = id => nodes.get(id) || nodes.set(id, node()).get(id);
@@ -106,6 +106,7 @@ function harness({offline = false} = {}) {
     intakeController: undefined, intakeFiles: async () => [], switchBook() {}, syncBrandContext() {},
     reviewSuppliedCopy() {}, submitDecisionInput: () => true,
     window: {
+      pocketOffice: {pulse: (kind, text) => motion.push([kind, text, played.at(-1)?.buffer])},
       async fetch(url) {
         fetched.push(url);
         if (offline) throw new Error('Offline');
@@ -143,11 +144,11 @@ function harness({offline = false} = {}) {
   };
   run(`window.setPocketRoomSound(validRoomSound(
     {reply: "alan-reply-v1.wav", file_drop: "alan-file-drop-v1.wav"}, "alan"))`);
-  return {run, fetched, played, spoken, heard: () => played.map(source => source.buffer)};
+  return {run, fetched, played, spoken, motion, heard: () => played.map(source => source.buffer)};
 }
 
 test('taps and bot replies use the reply cue; file intake uses the file-drop cue', async () => {
-  const {run, played, heard, spoken} = harness();
+  const {run, played, heard, spoken, motion} = harness();
   await run('playCue("tap")');
   await run('addThreadMessage("personal", "user", "Hi")');
   await run('addThreadMessage("personal", "bot", "Old reply", false)');
@@ -159,12 +160,14 @@ test('taps and bot replies use the reply cue; file intake uses the file-drop cue
     'alan-file-drop-v1.wav', 'alan-file-drop-v1.wav']);
   assert(played.every(source => source.playbackRate.value === 1), 'room cues keep their tuning');
   assert.deepEqual(spoken, ['Hello']);
+  assert.deepEqual(motion, [['reply', 'Hello', 'alan-reply-v1.wav'],
+    ...Array.from({length: 3}, () => ['drop', undefined, 'alan-file-drop-v1.wav'])]);
   await run('playCue("tap", null)');
   assert.equal(heard().at(-1), 'tap');
 });
 
 test('Sound off fades kit cues out over 12 ms and blocks new ones', async () => {
-  const {run, played, fetched} = harness();
+  const {run, played, fetched, motion} = harness();
   await run('playCue("tap")');
   await run('addBrandFiles("personal", [{}])');
   await run('toggleMute()');
@@ -177,14 +180,16 @@ test('Sound off fades kit cues out over 12 ms and blocks new ones', async () => 
   await run('addBrandFiles("personal", [{}])');
   assert.equal(played.length, 2);
   assert.equal(fetched.length, 2);
+  assert.deepEqual(motion.slice(-2).map(([kind]) => kind), ['reply', 'drop']);
   await run('toggleMute()');
   assert.equal(played.at(-1).buffer, 'alan-reply-v1.wav');
 });
 
 test('offline rooms fall back to the built-in cue for each action', async () => {
-  const {run, heard} = harness({offline: true});
+  const {run, heard, motion} = harness({offline: true});
   await run('playCue("tap")');
   await run('addThreadMessage("personal", "bot", "Hello")');
   await run('addBrandFiles("personal", [{}])');
   assert.deepEqual(heard(), ['tap', 'done', 'absorb']);
+  assert.deepEqual(motion, [['reply', 'Hello', 'done'], ['drop', undefined, 'absorb']]);
 });
