@@ -1072,6 +1072,33 @@ test('Brand Book edits still save after a failed native workspace load', async (
   assert.equal(saves[0].books.personal.items[0].text, 'A new note');
 });
 
+test('intake uses its own layout before aligning the first card with the stream inset', () => {
+  const chat = {dataset: {}};
+  const stream = {
+    clientTop: 0,
+    scrollTop: 19,
+    querySelector: () => null,
+    getBoundingClientRect: () => ({top: 50}),
+    scrollTo({top}) { this.scrollTop = Math.max(0, top); }
+  };
+  const sandbox = {
+    document: {getElementById: id => id === 'chatCard' ? chat : stream},
+    endVoice() {},
+    clearVoiceReview() {},
+    getComputedStyle: () => ({paddingTop: '12px'}),
+    addMsg() {
+      assert.equal(chat.dataset.view, 'intake');
+      return {dataset: {}, getBoundingClientRect: () => ({top: 43})};
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(appRange('function showBrandWorkspace', 'function openBrandBuilder'), sandbox);
+  sandbox.showBrandWorkspace('personal', '<h2>Add context</h2>', 'intake');
+  assert.equal(stream.scrollTop, 0);
+  sandbox.scrollBrandPanel({getBoundingClientRect: () => ({top: 130})});
+  assert.equal(stream.scrollTop, 68);
+});
+
 test('locked v23 strings, 13 locales, and offline exclusions are preserved', () => {
   assert(html.includes('100% local · your files stay on this device'));
   assert(html.includes('€5 once · Offline · No subscription'));

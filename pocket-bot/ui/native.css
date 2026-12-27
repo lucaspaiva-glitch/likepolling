@@ -1,6 +1,4 @@
 .native-window { display: none; }
-.native-volume { display: none; }
-.pocket-native .native-volume { display: inline-block; width: 56px; accent-color: var(--ink); }
 .pocket-native, .pocket-native .sim-bar,
 .pocket-native :is(.stage, #deviceFrame, .desktop-area) { background: transparent; }
 .pocket-native :is(.tester-menu, .desktop-area::before) { display: none; }
@@ -179,13 +177,15 @@
   --figure-delay: -5.2s;
 }
 html[data-edition] body {
+  --studio-light: color-mix(in srgb, var(--edition-accent) 18%, #fff);
+  --studio-floor: color-mix(in srgb, var(--edition-accent) 12%, #e7e7e4);
   background:
-    radial-gradient(ellipse at 50% 18%, #fff 0%, transparent 64%),
-    linear-gradient(90deg, #0b0b0c07 1px, transparent 1px) center / 36px 36px,
-    linear-gradient(#0b0b0c07 1px, transparent 1px) center / 36px 36px,
-    linear-gradient(160deg, var(--studio), #e8e8e5);
+    radial-gradient(ellipse at 46% 24%, #fff9, transparent 62%),
+    repeating-linear-gradient(90deg, #0b0b0c06 0 1px, transparent 1px 76px),
+    linear-gradient(160deg, var(--studio-light), var(--studio) 62%, var(--studio-floor));
   border-top: 2px solid var(--edition-accent);
 }
+html[data-edition]:not(.pocket-native) .sim-bar:has(.tester-menu[hidden]) { display: none; }
 html[data-edition] :is(#deviceFrame, .desktop-area) {
   background: transparent;
   border-color: transparent;
@@ -207,6 +207,16 @@ html[data-edition] .sim-controls { background: var(--studio); color: var(--ink);
   gap: 5px;
   margin: 8px 0;
   font-family: var(--studio-font);
+  position: relative;
+  isolation: isolate;
+}
+.room-plaque::before {
+  content: '';
+  position: absolute;
+  inset: -24% -30%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse, var(--studio-light), transparent 70%);
 }
 .room-plaque h1 {
   font-size: clamp(25px, 6vw, 46px);
@@ -327,8 +337,68 @@ html[data-edition] .chat-card:has(:is(.partner-memory, #voiceReview):not([hidden
 html[data-edition] :is(.chat-head, .chat-composer) { background: linear-gradient(#fff, #f7f7f5); }
 html[data-edition] .chat-head {
   flex: none;
-  padding: 10px 12px;
+  flex-wrap: nowrap;
+  padding: 7px 10px;
   border-top: 2px solid var(--edition-accent);
+  position: relative;
+  z-index: 2;
+}
+html[data-edition] .chat-controls { flex-wrap: nowrap; }
+html[data-edition] .chat-head .room-prop { display: none; }
+.chat-head :is(.chat-controls > button, .head-settings > summary, .live-pill) { white-space: nowrap; }
+.head-settings > summary {
+  display: grid;
+  place-items: center;
+  list-style: none;
+  cursor: pointer;
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 18px/1 var(--studio-font);
+}
+.head-settings > summary::-webkit-details-marker { display: none; }
+.head-settings[open] > summary { background: var(--accent-wash); }
+.settings-panel {
+  position: absolute;
+  inset: calc(100% + 4px) 8px auto auto;
+  width: min(230px, calc(100% - 16px));
+  max-height: min(240px, 40dvh);
+  overflow: auto;
+  display: grid;
+  gap: 6px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: 0 8px 22px #0b0b0c26;
+  font: 600 12px/1.4 var(--studio-font);
+}
+.settings-panel > label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.settings-panel .native-volume {
+  width: 100%;
+  height: 24px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.native-volume::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: #d6d6d9; }
+.native-volume::-moz-range-track { height: 4px; border-radius: 4px; background: #d6d6d9; }
+.native-volume::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--accent-ink);
+}
+.native-volume::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--accent-ink); }
+html[data-edition] #partnerNotice:not(:empty) {
+  flex: none;
+  padding: 4px 10px;
+  background: var(--accent-wash);
 }
 .chat-title { gap: 8px; }
 html[data-edition] .live-pill {
@@ -352,6 +422,7 @@ html[data-edition] .live-pill {
   box-shadow: 0 0 0 2px var(--accent-wash);
 }
 html[data-edition] .chat-stream { padding: 12px; background: #f5f5f3; }
+html[data-edition] .chat-stream > * { flex-shrink: 0; }
 .chat-stream [data-history] > summary { color: var(--text-soft); cursor: pointer; font-size: 13px; }
 .chat-stream [data-history] > .msg.user { width: fit-content; margin-inline-start: auto; }
 .chat-stream [data-history][open] > summary { margin-bottom: 8px; }
@@ -376,8 +447,6 @@ html[data-edition] .chat-stream .msg {
 html[data-edition] .chat-stream .msg.user {
   background: var(--accent-wash);
   border-color: color-mix(in srgb, var(--edition-accent) 25%, #fff);
-  border-inline-end: 3px solid var(--edition-accent);
-  border-end-end-radius: 4px;
 }
 html[data-edition] .chat-stream .msg.bot {
   background: var(--surface);
@@ -443,6 +512,13 @@ html[data-edition] body:not(:has(.tester-menu[open])) .desktop-area { flex-wrap:
 html[data-edition] body:not(:has(.tester-menu[open])) .pocket-bot-stack { align-self: stretch; }
 html[data-edition] .pocket-bot-stack { flex: 1 1 auto; width: 100%; min-height: 0; }
 html[data-edition].pocket-native #deviceFrame .pocket-bot-stack { align-self: stretch; max-width: 900px; }
+@media (600px < width <= 900px) {
+  html[data-edition] body:has(.tester-menu[open]) { height: var(--view-height, 100dvh); min-height: 0; overflow: hidden; }
+  html[data-edition] body:has(.tester-menu[open]) .stage { min-height: 0; align-items: stretch; overflow: auto; }
+  html[data-edition] body:has(.tester-menu[open]) .device-frame.desktop { overflow: visible; }
+  html[data-edition] body:has(.tester-menu[open]) .device-frame.desktop .desktop-area { min-height: 0; }
+  html[data-edition] body:has(.tester-menu[open]) .device-frame.desktop .pocket-bot-stack { height: 100%; }
+}
 @media (min-width: 900px) {
   html[data-edition] body:not(:has(.tester-menu[open])) :is(.device-frame.desktop, .pocket-native #deviceFrame) .pocket-bot-stack {
     display: grid;
@@ -468,7 +544,7 @@ html[data-edition].pocket-native #deviceFrame .pocket-bot-stack { align-self: st
   html[data-edition] body:not(:has(.tester-menu[open])) :is(.device-frame.desktop, .pocket-native #deviceFrame) .pocket-bot-stack:has(.chat-card[hidden]) { display: flex; justify-content: center; }
 }
 @media (pointer: coarse) {
-  html[data-edition] .chat-card :is(.icon-btn, #micBtn, .send-btn, #chatInput) { min-height: 44px; }
+  html[data-edition] .chat-card :is(.icon-btn, #micBtn, .send-btn, #chatInput, .head-settings > summary) { min-width: 44px; min-height: 44px; }
 }
 @media (max-width: 600px) {
   html[data-edition] .desktop-area { align-items: stretch; }

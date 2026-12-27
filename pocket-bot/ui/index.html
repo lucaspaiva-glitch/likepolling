@@ -703,7 +703,7 @@
   <div class="native-window" data-tauri-drag-region>
     <button class="sim-btn" type="button" aria-label="Close Pocket Bot" onclick="closePocketWindow()">×</button>
   </div>
-  <details class="tester-menu">
+  <details class="tester-menu" hidden>
   <summary class="sim-btn">Tester Tools</summary>
   <div class="sim-controls">
     <button class="sim-btn" onclick="resetSim()">Reset demo</button>
@@ -789,39 +789,45 @@
         <div id="chatCard" class="chat-card">
           <div class="chat-head">
             <div class="chat-title">
-              <span class="live-pill">Offline demo</span>
+              <span class="live-pill">Offline</span>
               <span id="roomProp" class="room-prop" hidden></span>
             </div>
             <div class="chat-controls">
-              <select id="langSelect" class="icon-btn" onchange="setLang(this.value)" aria-label="Language" title="Language">
-                <option value="en">English</option>
-                <option value="en-GB">English (United Kingdom)</option>
-                <option value="pt">BR · Português (BR)</option>
-                <option value="pt-PT">PT · Português (PT)</option>
-                <option value="es">ES · Español</option>
-                <option value="fr">FR · Français</option>
-                <option value="de">DE · Deutsch</option>
-                <option value="ru">RU · Русский</option>
-                <option value="uk">Українська · Ukrainian</option>
-                <option value="zh">ZH · 中文</option>
-                <option value="hi">HI · हिन्दी</option>
-                <option value="ko">KO · 한국어</option>
-                <option value="ja">JA · 日本語</option>
-              </select>
               <button class="icon-btn" id="goalsBtn" onclick="playCue('tap'); showHome()">My book</button>
               <button class="icon-btn" id="chatMuteBtn" onclick="toggleMute()" aria-pressed="false">Sound on</button>
-              <button type="button" class="icon-btn" id="roomToneBtn" onclick="toggleRoomTone()" aria-pressed="false" hidden>Room tone</button>
-              <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" />
-            </div>
-            <div id="partnerControls" class="partner-controls">
-              <div class="partner-actions">
-                <button type="button" id="partnerMemoryButton" class="icon-btn" aria-controls="partnerMemory" aria-expanded="false">Memory</button>
-                <button type="button" id="spokenVoice" class="icon-btn" aria-pressed="false">Spoken voice · Off</button>
-                <button type="button" id="spokenStop" class="icon-btn" aria-keyshortcuts="Escape" hidden>Stop</button>
-              </div>
-              <p id="partnerNotice" role="status"></p>
+              <details class="head-settings">
+                <summary aria-label="Settings" title="Settings">⚙</summary>
+                <div class="settings-panel">
+                  <label>Language <select id="langSelect" class="icon-btn" onchange="setLang(this.value)" aria-label="Language" title="Language">
+                    <option value="en">English</option>
+                    <option value="en-GB">English (United Kingdom)</option>
+                    <option value="pt">BR · Português (BR)</option>
+                    <option value="pt-PT">PT · Português (PT)</option>
+                    <option value="es">ES · Español</option>
+                    <option value="fr">FR · Français</option>
+                    <option value="de">DE · Deutsch</option>
+                    <option value="ru">RU · Русский</option>
+                    <option value="uk">Українська · Ukrainian</option>
+                    <option value="zh">ZH · 中文</option>
+                    <option value="hi">HI · हिन्दी</option>
+                    <option value="ko">KO · 한국어</option>
+                    <option value="ja">JA · 日本語</option>
+                  </select></label>
+                  <label>Cue volume <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" /></label>
+                  <div id="partnerControls" class="partner-controls">
+                    <div class="partner-actions">
+                      <button type="button" id="partnerMemoryButton" class="icon-btn" aria-controls="partnerMemory" aria-expanded="false">Memory</button>
+                      <button type="button" id="spokenVoice" class="icon-btn" aria-pressed="false">Spoken voice · Off</button>
+                      <button type="button" id="spokenStop" class="icon-btn" aria-keyshortcuts="Escape" hidden>Stop</button>
+                    </div>
+                  </div>
+                  <button id="handsFree" class="icon-btn" data-voice-toggle="Start voice" onclick="toggleBornVoice()">Start voice</button>
+                  <button type="button" class="icon-btn" id="roomToneBtn" onclick="toggleRoomTone()" aria-pressed="false" hidden>Room tone</button>
+                </div>
+              </details>
             </div>
           </div>
+          <p id="partnerNotice" role="status"></p>
 
           <section id="partnerMemory" class="partner-memory" aria-labelledby="partnerMemoryTitle" hidden>
             <h2 id="partnerMemoryTitle">What I remember about you</h2>
@@ -854,7 +860,6 @@
               <button class="send-btn" onclick="sendInput()">Ask</button>
             </div>
             <div class="voice-controls"><p id="voiceStatus" class="voice-status" role="status">Voice demo · Hold Mic</p>
-              <button id="handsFree" class="icon-btn" data-voice-toggle="Start voice" onclick="toggleBornVoice()">Start voice</button>
               <button id="cancelListening" class="icon-btn" hidden onclick="cancelVoice()">Cancel listening</button></div>
             <div id="voiceReview" hidden>
               <label class="brand-field">Review simulated transcript <input id="voiceTranscript" type="text"></label>
@@ -1971,21 +1976,22 @@ function contextTypesFor(goal) {
   return isB2bGoal(goal) ? b2bContextTypes : brandContextTypes;
 }
 
-function showBrandWorkspace(goal, html) {
+function showBrandWorkspace(goal, html, view = 'workspace') {
   endVoice(false);
   clearVoiceReview();
   const stream = document.getElementById('chatStream');
   stream.querySelector('.brand-workspace')?.remove();
+  document.getElementById('chatCard').dataset.view = view;
   const workspace = addMsg('bot brand-workspace', html, false);
   workspace.dataset.goal = goal;
-  document.getElementById('chatCard').dataset.view = 'workspace';
   scrollBrandPanel(workspace);
   return workspace;
 }
 
 function scrollBrandPanel(panel) {
   const stream = document.getElementById('chatStream');
-  stream.scrollTo({ top: stream.scrollTop + panel.getBoundingClientRect().top - stream.getBoundingClientRect().top - 8, behavior:'instant' });
+  const inset = parseFloat(getComputedStyle(stream).paddingTop) + stream.clientTop;
+  stream.scrollTo({ top: stream.scrollTop + panel.getBoundingClientRect().top - stream.getBoundingClientRect().top - inset, behavior:'instant' });
 }
 
 function openBrandBuilder(goal, more = false, preview = false) {
@@ -2010,15 +2016,13 @@ function openBrandBuilder(goal, more = false, preview = false) {
       <input type="file" multiple hidden aria-label="Upload files or history">
     </div>
     <div class="inline-actions">
-      <button class="act-btn" type="button" data-voice-toggle="Hands-free Mic" onclick="toggleBornVoice()">Hands-free Mic</button>
-      <button class="act-btn" type="button" onclick="cancelBrandView('${goal}')">${more ? 'Back to Brand Manager' : 'Close chat'}</button>
+      ${more ? `<button class="act-btn" type="button" onclick="cancelBrandView('${goal}')">Back to Brand Manager</button>` : ''}
       <button class="act-btn" type="button" data-use-scan>Try with sample files</button>
     </div>
     <p class="meta-foot">${pocketBridge.available ? 'Files stay on this device. Links are saved as references, not opened.' : 'Files stay in this browser. Links and media are saved as references, not opened.'}</p>
     <p class="meta-foot" role="status" data-born-status></p>
-  `);
+  `, 'intake');
   workspace.dataset.born = '';
-  document.getElementById('chatCard').dataset.view = 'intake';
   wireBrandDrop(workspace, files => finishBorn(workspace, files));
   workspace.querySelector('[data-use-scan]').addEventListener('click', () => finishBorn(workspace, [], [], scannedBrandSources(draftKind(goal))));
 }
@@ -4256,6 +4260,20 @@ const localeRoot = document.getElementById('chatCard');
 const localeObserver = new MutationObserver(() => localizeWorkspace(localeRoot));
 localeObserver.observe(localeRoot, {childList: true, subtree: true});
 const browserLocale = Intl.getCanonicalLocales(navigator.language)[0];
+const testerMenu = document.querySelector('.tester-menu');
+testerMenu.hidden = new URLSearchParams(location.search).get('tester') !== '1';
+const headSettings = document.querySelector('.head-settings');
+document.addEventListener('click', event => {
+  if (headSettings.open && (!headSettings.contains(event.target) || event.target.id === 'partnerMemoryButton')) {
+    headSettings.open = false;
+    if (event.target.id === 'partnerMemoryButton') headSettings.querySelector('summary').focus();
+  }
+});
+headSettings.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !headSettings.open) return;
+  headSettings.open = false;
+  headSettings.querySelector('summary').focus();
+});
 setLang(Object.hasOwn(I18N, browserLocale) ? browserLocale : browserLocale.split('-')[0], false);
 startPocketBot(startPocketUpdater);
 </script>
