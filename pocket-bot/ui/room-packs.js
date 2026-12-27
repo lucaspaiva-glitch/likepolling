@@ -36,14 +36,15 @@ const roomHardware = {
   }
 };
 
-function validRoomSound(sound, edition, origin = roomPackOrigin) {
+function validRoomSound(sound, edition, origin = roomPackOrigin, bundledSound = null) {
   if (!sound || typeof sound !== 'object') return null;
   const filename = new RegExp('^' + edition + '-[a-z0-9][a-z0-9-]{0,47}\\.wav$');
-  const url = value => typeof value === 'string' && filename.test(value) ? origin + value : null;
-  const entry_chime = url(sound.entry_chime);
-  const room_tone = url(sound.room_tone);
-  const reply = url(sound.reply);
-  const file_drop = url(sound.file_drop);
+  const url = (key, value) => typeof value === 'string' && filename.test(value)
+    ? (bundledSound?.[key] === value ? 'room-kit/' : origin) + value : null;
+  const entry_chime = url('entry_chime', sound.entry_chime);
+  const room_tone = url('room_tone', sound.room_tone);
+  const reply = url('reply', sound.reply);
+  const file_drop = url('file_drop', sound.file_drop);
   return entry_chime || room_tone || reply || file_drop ? { entry_chime, room_tone, reply, file_drop } : null;
 }
 
@@ -111,7 +112,7 @@ function startRoomPack(card, apply, {
     const cached = validRoomPack(storage().getItem(cacheKey), id);
     if (cached && cached.revision > active.revision) active = cached;
   } catch {}
-  const applyPack = pack => apply({...pack, room_sound: validRoomSound(pack.room_sound, id, pack === bundled ? 'room-kit/' : roomPackOrigin)});
+  const applyPack = pack => apply({...pack, room_sound: validRoomSound(pack.room_sound, id, pack === bundled ? 'room-kit/' : roomPackOrigin, bundled?.room_sound)});
   applyPack(active);
 
   const refresh = async () => {
