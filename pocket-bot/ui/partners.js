@@ -102,6 +102,7 @@ function renderPocketRoom(card) {
   currentPartner = card;
   document.documentElement.dataset.edition = card.id;
   document.documentElement.style.setProperty('--edition-accent', card.accent_color);
+  window.pocketOffice?.mount(card.id);
   document.title = edition.window_title;
   el('licenseEditionTitle').textContent = card.display_name;
   el('roomName').textContent = card.display_name;

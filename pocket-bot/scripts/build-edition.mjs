@@ -35,12 +35,19 @@ function main() {
     console.log(`Frontend: ${frontend}`);
     return;
   }
-  mkdirSync(join(frontend, 'figures'), { recursive: true });
-  rmSync(join(frontend, 'figures', `${edition}.svg`), { force: true });
-  const figures = join(root, 'ui', 'figures');
-  const furniture = readdirSync(figures).filter(asset => asset.startsWith(`office-${edition}-`) && asset.endsWith('.webp'));
-  for (const asset of [`${edition}.png`, `${edition}-body.webp`, ...furniture]) {
-    copyFileSync(join(root, 'ui', 'figures', asset), join(frontend, 'figures', asset));
+  const figures = join(frontend, 'figures');
+  mkdirSync(figures, { recursive: true });
+  rmSync(join(figures, `${edition}.svg`), { force: true });
+  for (const asset of readdirSync(figures).filter(asset => asset.startsWith(`office-${edition}-`) && asset.endsWith('.webp'))) {
+    rmSync(join(figures, asset));
+  }
+  for (const asset of [`${edition}.png`, `${edition}-body.webp`]) {
+    copyFileSync(join(root, 'ui', 'figures', asset), join(figures, asset));
+  }
+  mkdirSync(join(frontend, 'rooms'), { recursive: true });
+  for (const suffix of ['room-plate', 'hardware']) {
+    const asset = `${edition}-${suffix}.webp`;
+    copyFileSync(join(root, 'ui', 'rooms', asset), join(frontend, 'rooms', asset));
   }
   for (const file of ['license.js', 'living-office.css', 'living-office.js', 'native.css', 'native.js', 'offline-brain.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js']) {
     copyFileSync(join(root, 'ui', file), join(frontend, file));

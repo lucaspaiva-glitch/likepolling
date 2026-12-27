@@ -785,6 +785,7 @@
               <span class="worker-eyes" aria-hidden="true"><span></span><span></span></span>
             </span>
           </button>
+          <span class="room-plinth" aria-hidden="true"></span>
           <div id="auraStatus" class="aura-status" role="status"><span id="statusText">Pocket Bot · Ready</span><span id="reopenHint" hidden>Tap the figure or press Ctrl+Space to reopen</span></div>
         </header>
 
@@ -853,26 +854,18 @@
             </div>
             <progress id="updateProgress" max="100" aria-label="Update download" hidden></progress>
           </div>
-          <div class="office-rail" aria-hidden="true">
-            <div data-office="lucas"><i class="office-film"></i><span class="office-tally">REC · LP-01</span><i class="office-aperture"></i></div>
-            <div data-office="walt"><i class="office-lamp"></i><i class="office-clock"><b></b></i></div>
-            <div data-office="arnold"><span class="office-flaps"><span>FILES <b data-office-count="files">0</b></span><span>VAULT <b data-office-count="vault">0</b></span><span>CHECK <b data-office-count="checks">0</b></span></span></div>
-            <div data-office="alan"><i class="office-transport"><b></b><b></b></i><span class="office-meters"><i><b></b></i><i><b></b></i></span></div>
-            <div data-office="carlos"><span class="office-flaps"><span>HOOK</span><span>ANGLE</span><span>SHIP</span></span></div>
-          </div>
-          <div id="chatStream" class="chat-stream" aria-live="polite"></div>
-          <div class="office-sill" aria-hidden="true">
-            <div data-office="lucas"><i class="office-cup"><b></b><b></b><b></b></i><i class="office-tin"></i></div>
-            <div data-office="walt"><i class="office-pegs"></i><span class="office-focus"><b>LAUNCH</b><b>OPS</b><b>PRODUCT</b><b>GROWTH</b></span></div>
-            <div data-office="arnold"><i class="office-balance"><b></b></i><span class="office-receipt"><b>LOCAL</b><b data-office-count="files">0</b></span><i class="office-stamp"></i></div>
-            <div data-office="alan"><span class="office-faders"><i></i><i></i><i></i><i></i></span><span class="office-scope"><svg viewBox="0 0 160 24" preserveAspectRatio="none"><path d="M0 13Q5 3 10 13T20 13Q25 17 30 12T40 12Q45 0 50 12T60 12Q65 20 70 12T80 12Q85 4 90 12T100 12Q105 19 110 12T120 12Q125 4 130 12T140 12Q145 20 150 12T160 12"/></svg></span></div>
-            <div data-office="carlos"><span class="office-market">Offline Market-Pulse <i></i></span><span class="office-tally">LP-05</span><span class="office-verdict"><i></i><span><b>SHIP IT</b><b>TWEAK HOOK</b><b>RETHINK</b></span></span></div>
+          <div class="office-room">
+            <div id="officeScene" class="office-scene" aria-hidden="true"></div>
+            <div id="chatStream" class="chat-stream" aria-live="polite"></div>
           </div>
 
           <div class="chat-composer">
             <div class="chat-input-row">
-              <input id="chatInput" type="text" aria-label="Message or link" placeholder="Link or message" onkeydown="if(event.key==='Enter') sendInput()" />
-              <button id="micBtn" type="button" aria-pressed="false" aria-describedby="voiceStatus" aria-keyshortcuts="Control+Space" title="Hold to talk · Double-tap to lock · Ctrl+Space">Mic</button>
+              <div class="composer-well">
+                <svg class="composer-link" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="m10 13 4-4m-6.5 2.5 4.8-5a4 4 0 0 1 5.7 5.6l-2.9 3m1.4-2.6-4.8 5a4 4 0 0 1-5.7-5.6l2.9-3"/></svg>
+                <input id="chatInput" type="text" aria-label="Message or link" placeholder="Link or message" onkeydown="if(event.key==='Enter') sendInput()" />
+                <button id="micBtn" type="button" aria-pressed="false" aria-describedby="voiceStatus" aria-keyshortcuts="Control+Space" title="Hold to talk · Double-tap to lock · Ctrl+Space">Mic</button>
+              </div>
               <button class="send-btn" onclick="sendInput()">Ask</button>
             </div>
             <div class="voice-controls"><p id="voiceStatus" class="voice-status" role="status">Voice demo · Hold Mic</p>
@@ -4142,6 +4135,7 @@ function renderVoiceState() {
     button.textContent = locked ? (pocketBridge.available ? ui('Stop voice') : 'Stop and review') : button.dataset.voiceToggle;
   });
   if (pocketBridge.available) return renderNativeVoice(!!active, locked);
+  voiceStatus.toggleAttribute('data-idle', !active);
   if (!active) {
     voiceStatus.removeAttribute('data-stt-language');
     voiceStatus.textContent = voiceIdleText;

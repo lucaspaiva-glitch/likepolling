@@ -380,6 +380,7 @@ function renderNativeVoice(active, locked) {
     phase === 'downloading' ? 'Downloading the voice model…' :
     phase === 'transcribing' ? 'Transcribing on this device…' : notice || 'Hold Mic or Ctrl+Space to talk';
   voiceStatus.textContent = ui(message) + (active ? '' : detail);
+  voiceStatus.toggleAttribute('data-idle', !active && phase === 'idle' && !notice && !detail);
   if (active) voiceStatus.setAttribute('data-stt-language', curLang.split('-')[0]);
   else voiceStatus.removeAttribute('data-stt-language');
   const cancel = document.getElementById('cancelListening');
