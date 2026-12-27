@@ -4271,6 +4271,8 @@ document.addEventListener('click', event => {
 });
 headSettings.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !headSettings.open) return;
+  event.preventDefault();
+  event.stopPropagation();
   headSettings.open = false;
   headSettings.querySelector('summary').focus();
 });
