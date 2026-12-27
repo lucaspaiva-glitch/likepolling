@@ -143,23 +143,31 @@ const offlineBrain = (() => {
 
   function ledger(docs) {
     const totals = {}, notes = [], unreadableCosts = {};
-    const combined = new Map(), uncertain = new Set();
+    const combined = new Map(), uncertain = new Set(), cashSnapshots = new Map();
+    let incompleteCash = false;
     for (const doc of docs.filter(doc => /\.csv$/i.test(doc.name))) {
       const sum = new Map();
+      const snapshots = [];
       const incomplete = {cogs: 0, burn: 0};
       let skipped = doc.invalidRows;
       for (const row of doc.records) {
         const mapped = Object.entries(row).map(([key, value]) => [financeLabel(key), amount(value)]);
-        const columns = mapped.filter(([key, value]) => value && ['revenue', 'cogs', 'burn', 'units'].includes(key));
+        const columns = mapped.filter(([key, value]) => value && ['revenue', 'cogs', 'burn', 'units', 'cash'].includes(key));
         const rowType = financeLabel(label(row.type || row.category || ''));
         const entry = amount(row.amount || row.total);
         const missing = new Set(mapped.filter(([key, value]) => !value && Object.hasOwn(incomplete, key)).map(([key]) => key));
         if (entry && !columns.length) columns.push([rowType || 'amount', entry]);
+        if (mapped.some(([key, value]) => key === 'cash' && !value)
+          || (rowType === 'cash' && !columns.some(([key]) => key === 'cash'))) incompleteCash = true;
         if (Object.hasOwn(incomplete, rowType) && !columns.some(([key]) => key === rowType)) missing.add(rowType);
         for (const key of missing) incomplete[key]++;
         if (!columns.length) skipped++;
         for (const [key, value] of columns) {
           const currency = value.currency || (/^[A-Z]{3}$/.test(row.currency) && key !== 'units' ? row.currency : '');
+          if (key === 'cash') {
+            snapshots.push({currency, value: value.value});
+            continue;
+          }
           const bucket = key + ':' + currency;
           sum.set(bucket, (sum.get(bucket) || 0) + value.value);
         }
@@ -182,6 +190,11 @@ const offlineBrain = (() => {
         (unreadableCosts[key] ??= []).push(doc.name);
         return count + ' ' + type + ' ' + (count === 1 ? 'row has' : 'rows have') + ' missing or unreadable costs';
       });
+      if (snapshots.length && (doc.partial || skipped)) incompleteCash = true;
+      for (const snapshot of snapshots) {
+        cashSnapshots.set(snapshot.currency + ':' + snapshot.value, snapshot);
+      }
+      entries.push(...snapshots.map(snapshot => ({key: 'cash snapshot', ...snapshot})));
       notes.push(doc.name + ': ' + (entries.map(item => item.key + ' ' + money(item.value, item.currency)).join('; ') || 'no usable numeric rows')
         + ' (' + doc.records.length + ' parsed' + (skipped ? ', ' + skipped + ' rows with missing or unreadable values' : '')
         + (flags.length ? '; ' + flags.join('; ') : '')
@@ -195,7 +208,11 @@ const offlineBrain = (() => {
         totals[key] = {key, currency, value};
       }
     }
-    return {totals, notes, unreadableCosts};
+    const cashWarning = incompleteCash ? 'Cash snapshots are incomplete; supply a confirmed cash balance.'
+      : cashSnapshots.size > 1 ? 'Cash snapshots conflict; supply one confirmed cash balance. Balances were not added.' : '';
+    if (cashWarning) notes.push(cashWarning);
+    else if (cashSnapshots.size === 1) totals.cash = cashSnapshots.values().next().value;
+    return {totals, notes, unreadableCosts, cashWarning};
   }
 
   function cfo({intent, data, ledgers, facts: f}) {
@@ -226,6 +243,7 @@ const offlineBrain = (() => {
       case 'margin': return profit();
       case 'burn': return operating();
       case 'runway': {
+        if (!d.cash && ledgers.cashWarning) return ledgers.cashWarning;
         if (!d.deficit && costGap('cogs', 'burn')) return costGap('cogs', 'burn');
         const keys = d.deficit ? ['deficit'] : ['revenue', 'cogs', 'burn'];
         const tags = periods(...keys);

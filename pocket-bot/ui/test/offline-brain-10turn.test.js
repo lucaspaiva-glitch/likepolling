@@ -159,6 +159,18 @@ test('Arnold combines ledger categories across files without summing different c
   assert.doesNotMatch(ask('Gross profit?', [november, partialDecember]), /gross margin is/);
 });
 
+test('Arnold treats cash in ledgers as a snapshot, never as a sum of flows', () => {
+  const first = {label: 'first.csv', text: 'type,amount,currency\ncash,1000,USD'};
+  const same = {label: 'same.csv', text: 'cash balance,currency\n1000,USD'};
+  const other = {label: 'other.csv', text: 'type,amount,currency\ncash,500,USD'};
+  const ask = (question, items) => reply({persona: 'arnold', question, items});
+  assert.match(ask('Runway with monthly deficit $200?', [first]), /\$1,000\.00 cash.*5 months/);
+  assert.match(ask('Runway with monthly deficit $200?', [first, same]), /\$1,000\.00 cash.*5 months/);
+  assert.match(ask('Runway with monthly deficit $200?', [first, other]), /Cash snapshots conflict.*not added/);
+  assert.match(ask('Runway with monthly deficit $200 and cash $500?', [first, other]), /\$500\.00 cash.*2\.5 months/);
+  assert.match(ask('Runway with monthly deficit $200?', [first, {...other, text: 'type,amount,currency\ncash,unknown,USD'}]), /Cash snapshots are incomplete/);
+});
+
 test('measures full-scale samples, sample peak and gated loudness; failed decoding keeps metadata', async () => {
   const tone = Float32Array.from({length: 48000}, (_, i) => Math.sin(2 * Math.PI * i / 48));
   const audio = {numberOfChannels: 1, length: tone.length, sampleRate: 48000, getChannelData: () => tone};
