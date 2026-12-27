@@ -11,16 +11,20 @@ const searchCount = require('../api/search-count');
 const report = require('../api/report');
 const visit = require('../api/visit');
 const complaint = require('../api/complaint');
+const pocketBotActivate = require('../api/pocket-bot-activate');
 const servicesData = require('../api/services-data');
 
 const root = path.join(__dirname, '..');
 const port = Number(process.env.PORT || 3000);
+const pocketBotRoutes = new Set(['/pocket-bot/app', '/pocket-bot/ios']);
+const pocketBotUiAsset = /^\/pocket-bot\/([a-z-]+\.(?:css|js)|(?:rooms|figures)\/[a-z-]+\.(?:webp|png))$/;
+const pocketBotHeaders = require('../vercel.json').headers.find(route => route.source === '/pocket-bot/:entry(app|ios)').headers;
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const v1Route = url.pathname.match(/^\/api\/v1\/(\w+)$/);
   if (v1Route) url.searchParams.set('route', v1Route[1]);
-  const api = v1Route ? v1 : { '/api/metrics': metrics, '/api/metrics/youtube-active': youtubeActive, '/api/share-bars': shareBars, '/api/llms': llms, '/api/search-count': searchCount, '/api/report': report, '/api/visit': visit, '/api/complaint': complaint, '/api/services-data': servicesData }[url.pathname];
+  const api = v1Route ? v1 : { '/api/metrics': metrics, '/api/metrics/youtube-active': youtubeActive, '/api/share-bars': shareBars, '/api/llms': llms, '/api/search-count': searchCount, '/api/report': report, '/api/visit': visit, '/api/complaint': complaint, '/api/v1/pocket-bot/activate': pocketBotActivate, '/api/services-data': servicesData }[url.pathname];
   if (process.env.DEV_COUNTRY) req.headers['x-vercel-ip-country'] = process.env.DEV_COUNTRY; // try local prices, e.g. DEV_COUNTRY=BR
   if (api) {
     req.query = Object.fromEntries(url.searchParams);
@@ -29,15 +33,27 @@ http.createServer(async (req, res) => {
     res.json = (body) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); return res; };
     return api(req, res);
   }
-  const page = { '/': 'index.html', '/index.html': 'index.html', '/privacy': 'privacy.html', '/extension': 'extension.html', '/services': 'services.html', '/support': 'support.html', '/support.html': 'support.html', '/report': 'report.html', '/terms': 'terms.html' }[url.pathname];
+  const pocketBotApp = pocketBotRoutes.has(url.pathname);
+  const page = pocketBotApp ? 'pocket-bot/ui/index.html' : { '/': 'index.html', '/index.html': 'index.html', '/privacy': 'privacy.html', '/extension': 'extension.html', '/services': 'services.html', '/support': 'support.html', '/support.html': 'support.html', '/report': 'report.html', '/terms': 'terms.html' }[url.pathname];
   if (page) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    if (pocketBotApp) for (const { key, value } of pocketBotHeaders) res.setHeader(key, value);
     return fs.createReadStream(path.join(root, page)).pipe(res);
   }
-  const types = { '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain', '.svg': 'image/svg+xml' };
-  const file = path.join(root, path.normalize(url.pathname));
-  if (url.pathname.startsWith('/assets/') && file.startsWith(path.join(root, 'assets')) && fs.existsSync(file)) {
+  const types = { '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.wav': 'audio/wav' };
+  const worker = url.pathname === '/pocket-bot-sw.js';
+  const uiAsset = url.pathname.match(pocketBotUiAsset);
+  const appIcon = url.pathname.match(/^\/assets\/pocket-bot\/app-icons\/(lucas|walt|arnold|alan|carlos)\.png$/);
+  const file = path.join(root, uiAsset ? 'pocket-bot/ui/' + uiAsset[1] :
+    appIcon ? `pocket-bot/editions/${appIcon[1]}/icon.png` : path.normalize(url.pathname));
+  const assetRoot = path.join(root, uiAsset ? 'pocket-bot/ui' : appIcon ? 'pocket-bot/editions' : 'assets');
+  if ((worker || (uiAsset || url.pathname.startsWith('/assets/')) && file.startsWith(assetRoot + path.sep)) &&
+      fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
     res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
+    if (worker) {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Service-Worker-Allowed', '/pocket-bot/');
+    }
     return fs.createReadStream(file).pipe(res);
   }
   res.statusCode = 404;

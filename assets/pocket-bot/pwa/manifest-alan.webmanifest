@@ -1,0 +1,11 @@
+{
+  "id": "/pocket-bot/app?bot=alan",
+  "name": "Pocket Bot · Alan",
+  "short_name": "Alan",
+  "start_url": "/pocket-bot/app?bot=alan",
+  "scope": "/pocket-bot/",
+  "display": "standalone",
+  "background_color": "#f5f2ed",
+  "theme_color": "#1f7a68",
+  "icons": [{ "src": "/assets/pocket-bot/app-icons/alan.png", "sizes": "512x512", "type": "image/png" }]
+}

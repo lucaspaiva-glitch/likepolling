@@ -1,0 +1,11 @@
+{
+  "id": "/pocket-bot/app?bot=arnold",
+  "name": "Pocket Bot · Arnold",
+  "short_name": "Arnold",
+  "start_url": "/pocket-bot/app?bot=arnold",
+  "scope": "/pocket-bot/",
+  "display": "standalone",
+  "background_color": "#f5f2ed",
+  "theme_color": "#4f6ef7",
+  "icons": [{ "src": "/assets/pocket-bot/app-icons/arnold.png", "sizes": "512x512", "type": "image/png" }]
+}

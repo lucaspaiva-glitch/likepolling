@@ -688,6 +688,7 @@
   }
 </style>
 <script src="tauri-bridge.js"></script>
+<script src="pwa.js"></script>
 <script src="preview-editions.js"></script>
 <script src="room-packs.js"></script>
 <script src="partners.js"></script>
@@ -697,10 +698,15 @@
 <script src="updater.js"></script>
 <link rel="stylesheet" href="native.css">
 <link rel="stylesheet" href="living-office.css">
+<link rel="stylesheet" href="pwa.css">
 <script src="living-office.js"></script>
 </head>
 <body>
 
+<aside id="pwaInstall" hidden aria-label="Install Pocket Bot">
+  <p>Apple won't let you download a file, so tap Share and Add to Home Screen instead.</p>
+  <button type="button" aria-label="Dismiss Home Screen tip">×</button>
+</aside>
 <div class="sim-bar">
   <div class="native-window" data-tauri-drag-region>
     <button class="sim-btn" type="button" aria-label="Close Pocket Bot" onclick="closePocketWindow()">×</button>
@@ -729,6 +735,8 @@
       <span class="worker-eyes" aria-hidden="true"><span></span><span></span></span>
     </span>
     <h1 id="licenseEditionTitle">Pocket Bot</h1>
+    <p id="pwaLicenseNote" hidden>Use the key from your Gumroad receipt. Once activated, Pocket Bot works offline.</p>
+    <label id="pwaEditionField" hidden>Bot edition <select id="pwaEdition"></select></label>
     <label id="licenseLabel" for="licenseKey"></label>
     <input id="licenseKey" type="password" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="none" required>
     <button id="licenseSubmit" type="submit" disabled></button>
@@ -797,6 +805,8 @@
             </div>
             <div class="chat-controls">
               <button class="icon-btn" id="goalsBtn" onclick="playCue('tap'); showHome()">My book</button>
+              <button class="icon-btn" type="button" id="pwaPickFiles" hidden>Files</button>
+              <input id="pwaFiles" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.doc,.docx" hidden>
               <button class="icon-btn" id="chatMuteBtn" onclick="toggleMute()" aria-pressed="false">Sound on</button>
               <details class="head-settings">
                 <summary aria-label="Settings" title="Settings">⚙</summary>
@@ -878,6 +888,7 @@
               </div>
             </div>
             <p id="storageStatus" role="status"></p>
+            <p id="pwaFileStatus" role="status" hidden></p>
             <p id="downloadStatus" role="status"></p>
           </div>
         </div>
@@ -1076,7 +1087,8 @@ async function extractPdf(file, signal, progress) {
   }
   const library = await pdfModule;
   signal.throwIfAborted();
-  const workerUrl = 'data:text/javascript;base64,' + document.getElementById('pdf-worker').textContent;
+  const workerUrl = globalThis.window?.pocketPwa ? moduleUrl('pdf-worker') :
+    'data:text/javascript;base64,' + document.getElementById('pdf-worker').textContent;
   let task, port;
   let rejectAbort;
   const aborted = new Promise((_, reject) => { rejectAbort = reject; });
@@ -1115,6 +1127,7 @@ async function extractPdf(file, signal, progress) {
     signal.removeEventListener('abort', stop);
     task?.destroy().catch(() => {});
     port?.terminate();
+    if (globalThis.window?.pocketPwa) URL.revokeObjectURL(workerUrl);
   }
 }
 
@@ -1341,7 +1354,7 @@ function toggleMute() {
 }
 
 function persistSound() {
-  if (pocketBridge.available && nativeWorkspaceLoaded) persistPersonal();
+  if (globalThis.window?.pocketPwa || pocketBridge.available && nativeWorkspaceLoaded) persistPersonal();
 }
 
 function setCueVolume(value) {
@@ -1957,7 +1970,7 @@ function persistPersonal() {
   try {
     const books = Object.fromEntries(Object.entries(brandDrafts).filter(([goal, draft]) =>
       personalBook(goal) && (draft.built || draft.items.length || draft.thread?.length)));
-    const sound = pocketBridge.available ? {muted, volume: cueVolume} : undefined;
+    const sound = pocketBridge.available || globalThis.window?.pocketPwa ? {muted, volume: cueVolume} : undefined;
     const serialized = JSON.stringify({books, activeBook, sound}, (key, value) => key === 'pending' ? undefined : value);
     if (pocketBridge.available) {
       const nativeBooks = Object.fromEntries(Object.keys(books).map(goal => [goal, nativeBook(goal)]));
@@ -1966,6 +1979,12 @@ function persistPersonal() {
         .catch(() => {
           document.getElementById('storageStatus').textContent = 'Could not save the encrypted Brand Book. Export a Markdown copy to keep your work.';
         });
+    } else if (globalThis.window?.pocketPwa) {
+      window.pocketPwa.saveWorkspace(JSON.parse(serialized)).then(() => {
+        document.getElementById('storageStatus').textContent = '';
+      }).catch(() => {
+        document.getElementById('storageStatus').textContent = 'Could not save to this device. Keep this tab open or export a copy.';
+      });
     } else if (Object.keys(books).length) {
       localStorage.setItem(storageKey, serialized);
     } else localStorage.removeItem(storageKey);
@@ -1976,8 +1995,8 @@ function persistPersonal() {
 
 function restorePersonal(nativeState) {
   try {
-    const saved = pocketBridge.available ? nativeState : JSON.parse(localStorage.getItem(storageKey));
-    if (pocketBridge.available) restoreNativeSound(saved?.sound);
+    const saved = pocketBridge.available || globalThis.window?.pocketPwa ? nativeState : JSON.parse(localStorage.getItem(storageKey));
+    if (pocketBridge.available || globalThis.window?.pocketPwa) restoreNativeSound(saved?.sound);
     for (const [goal, draft] of Object.entries(saved?.books || {personal: saved})) {
       if (!personalBook(goal) || !Array.isArray(draft?.items) || !draft.items.every(item => typeof item.text === 'string')) continue;
       brandDrafts[goal] = draft;
@@ -2410,6 +2429,14 @@ function receivePdf(goal, file, info, status) {
 }
 
 async function intakeFiles(goal, files) {
+  if (globalThis.window?.pocketPwa && files.length) {
+    const notice = document.getElementById('pwaFileStatus');
+    notice.hidden = true;
+    try { await window.pocketPwa.saveFiles([...files]); } catch {
+      notice.textContent = 'Could not keep a local copy of the selected files. Make space on this device and try again.';
+      notice.hidden = false;
+    }
+  }
   const documents = [...files].filter(file => file.type === 'application/pdf' || /\.pdf$/i.test(file.name));
   const other = [...files].filter(file => !documents.includes(file));
   const draft = getBrandDraft(goal);
@@ -3982,7 +4009,8 @@ function sendInput() {
   const inp = document.getElementById('chatInput'), text = inp.value.trim();
   if (!text) return; inp.value = '';
   const low = text.toLowerCase();
-  const workspace = document.querySelector('#chatStream > .brand-workspace');
+  const inWebChat = globalThis.window?.pocketPwa && document.getElementById('chatCard').dataset.view === 'chat';
+  const workspace = inWebChat ? null : document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
   if (isPartnerRecallQuestion(low)) {
@@ -4303,7 +4331,7 @@ const localeObserver = new MutationObserver(() => localizeWorkspace(localeRoot))
 localeObserver.observe(localeRoot, {childList: true, subtree: true});
 const browserLocale = Intl.getCanonicalLocales(navigator.language)[0];
 const testerMenu = document.querySelector('.tester-menu');
-testerMenu.hidden = new URLSearchParams(location.search).get('tester') !== '1';
+testerMenu.hidden = !!window.pocketPwa || new URLSearchParams(location.search).get('tester') !== '1';
 const headSettings = document.querySelector('.head-settings');
 document.addEventListener('click', event => {
   if (headSettings.open && (!headSettings.contains(event.target) || event.target.id === 'partnerMemoryButton')) {
@@ -4319,7 +4347,22 @@ headSettings.addEventListener('keydown', event => {
   headSettings.querySelector('summary').focus();
 });
 setLang(Object.hasOwn(I18N, browserLocale) ? browserLocale : browserLocale.split('-')[0], false);
-startPocketBot(startPocketUpdater);
+if (window.pocketPwa) {
+  window.pocketPwa.start(async (card, workspace) => {
+    window.previewEdition = card;
+    await window.startPocketRoom();
+    window.startPartners();
+    resetSim(true, workspace);
+    document.getElementById('chatCard').dataset.view = 'chat';
+    document.getElementById('pwaFiles').addEventListener('change', event => {
+      const files = [...event.target.files];
+      event.target.value = '';
+      if (files.length) receiveChatDrop({pocketFiles: files, preventDefault() {}});
+    });
+    document.getElementById('pwaPickFiles').addEventListener('click', () => document.getElementById('pwaFiles').click());
+    document.getElementById('pwaPickFiles').hidden = false;
+  });
+} else startPocketBot(startPocketUpdater);
 </script>
 <!-- Mozilla PDF.js 5.4.296, Apache-2.0
 

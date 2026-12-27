@@ -1,4 +1,5 @@
-const roomPackOrigin = 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/';
+const roomPackOrigin = (globalThis.window?.pocketPwa ? '' :
+  'https://www.likepolling.com') + '/assets/pocket-bot/room-packs/v1/';
 const roomPackProps = ['slate', 'desk', 'grid', 'meters', 'pin', 'none'];
 const roomPackEditions = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
 const roomPackMaxBytes = 2048;
@@ -110,7 +111,7 @@ function startRoomPack(card, apply, {
   applyPack(active);
 
   const refresh = async () => {
-    if (!online()) return;
+    if (!online() && !globalThis.window?.pocketPwa) return;
     try {
       const response = await request(roomPackOrigin + id + '.json', {
         credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(2500)

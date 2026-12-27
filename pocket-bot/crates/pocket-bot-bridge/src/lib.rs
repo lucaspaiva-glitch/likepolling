@@ -185,6 +185,7 @@ impl Bridge {
         };
         license::activate(
             key,
+            &device_key,
             || {
                 self.with_brand(|store| {
                     store
