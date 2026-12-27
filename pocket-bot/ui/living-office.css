@@ -5,7 +5,7 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-  container-type: size;
+  container-type: inline-size;
   background: radial-gradient(ellipse at center, #50443a, #27211c);
   border: 1px solid #504942;
   border-radius: clamp(8px, 1.25vw, 15px);
@@ -55,9 +55,9 @@ html[data-edition] .chat-card[data-view=chat] .chat-stream {
   --stream-clearance: clamp(7px, 1dvh, 14px);
   --stream-padding: clamp(12px, 2dvh, 24px);
   position: absolute;
-  inset: calc(100cqw * (var(--upper-band) - var(--wall-top)) + var(--stream-clearance))
+  inset: min(32%, 100cqw * (var(--upper-band) - var(--wall-top)) + var(--stream-clearance))
     calc(100cqw * var(--wall-right))
-    calc(100cqw * (var(--lower-band) - var(--wall-bottom)) + var(--stream-clearance))
+    min(32%, 100cqw * (var(--lower-band) - var(--wall-bottom)) + var(--stream-clearance))
     calc(100cqw * var(--wall-left));
   padding: var(--stream-padding) 4px;
   scroll-padding-block: var(--stream-padding);
