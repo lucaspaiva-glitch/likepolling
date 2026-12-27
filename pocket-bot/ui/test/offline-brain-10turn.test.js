@@ -134,6 +134,17 @@ test('Arnold keeps reporting periods separate and normalizes annual deficit for 
   assert.match(ask('Runway: cash $1000 and deficit $200.'), /5 months, only if the untagged figures are monthly/);
 });
 
+test('Arnold flags missing ledger costs and withholds affected profit or runway', () => {
+  const brokenCosts = {label: 'broken-costs.csv', text: 'revenue,cogs,burn\n1000,400,200\n500,manual,100\n100,,20'};
+  const ask = (question, items = [brokenCosts]) => reply({persona: 'arnold', question, items});
+  assert.match(ask('Ledger totals?'), /2 COGS rows have missing or unreadable costs/);
+  assert.match(ask('Gross profit?'), /COGS is incomplete.*broken-costs\.csv/);
+  assert.doesNotMatch(ask('Cash $100 and runway?'), /monthly deficit =/);
+  const burnGap = {label: 'missing-burn.csv', text: 'type,amount\nrevenue,1000\ncogs,400\nburn,not closed'};
+  assert.match(ask('Operating burn?', [burnGap]), /Operating burn is incomplete.*missing-burn\.csv/);
+  assert.match(ask('Gross profit?', [{label: 'zero-cost.csv', text: 'revenue,cogs\n500,0'}]), /Gross profit: 500 revenue − 0 COGS = 500/);
+});
+
 test('measures full-scale samples, sample peak and gated loudness; failed decoding keeps metadata', async () => {
   const tone = Float32Array.from({length: 48000}, (_, i) => Math.sin(2 * Math.PI * i / 48));
   const audio = {numberOfChannels: 1, length: tone.length, sampleRate: 48000, getChannelData: () => tone};

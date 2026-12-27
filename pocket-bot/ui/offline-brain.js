@@ -142,15 +142,20 @@ const offlineBrain = (() => {
   const financeLabel = key => Object.keys(financeKeys).find(name => new RegExp('^(?:' + financeKeys[name] + ')$').test(key));
 
   function ledger(docs) {
-    const totals = {}, notes = [];
+    const totals = {}, notes = [], unreadableCosts = {};
     for (const doc of docs.filter(doc => /\.csv$/i.test(doc.name))) {
       const sum = new Map();
+      const incomplete = {cogs: 0, burn: 0};
       let skipped = doc.invalidRows;
       for (const row of doc.records) {
-        const columns = Object.entries(row).map(([key, value]) => [financeLabel(key), amount(value)])
-          .filter(([key, value]) => value && ['revenue', 'cogs', 'burn', 'units'].includes(key));
+        const mapped = Object.entries(row).map(([key, value]) => [financeLabel(key), amount(value)]);
+        const columns = mapped.filter(([key, value]) => value && ['revenue', 'cogs', 'burn', 'units'].includes(key));
+        const rowType = financeLabel(label(row.type || row.category || ''));
         const entry = amount(row.amount || row.total);
-        if (entry && !columns.length) columns.push([financeLabel(label(row.type || row.category || '')) || 'amount', entry]);
+        const missing = new Set(mapped.filter(([key, value]) => !value && Object.hasOwn(incomplete, key)).map(([key]) => key));
+        if (entry && !columns.length) columns.push([rowType || 'amount', entry]);
+        if (Object.hasOwn(incomplete, rowType) && !columns.some(([key]) => key === rowType)) missing.add(rowType);
+        for (const key of missing) incomplete[key]++;
         if (!columns.length) skipped++;
         for (const [key, value] of columns) {
           const currency = value.currency || (/^[A-Z]{3}$/.test(row.currency) && key !== 'units' ? row.currency : '');
@@ -163,12 +168,18 @@ const offlineBrain = (() => {
         return {key, currency, value};
       });
       for (const item of entries) if (entries.filter(other => other.key === item.key).length === 1
-        && !doc.partial && !skipped) totals[item.key] = item;
+        && !doc.partial && !skipped && !incomplete[item.key]) totals[item.key] = item;
+      const flags = Object.entries(incomplete).filter(([, count]) => count).map(([key, count]) => {
+        const type = key === 'cogs' ? 'COGS' : 'operating burn';
+        (unreadableCosts[key] ??= []).push(doc.name);
+        return count + ' ' + type + ' ' + (count === 1 ? 'row has' : 'rows have') + ' missing or unreadable costs';
+      });
       notes.push(doc.name + ': ' + (entries.map(item => item.key + ' ' + money(item.value, item.currency)).join('; ') || 'no usable numeric rows')
         + ' (' + doc.records.length + ' parsed' + (skipped ? ', ' + skipped + ' rows with missing or unreadable values' : '')
+        + (flags.length ? '; ' + flags.join('; ') : '')
         + (doc.partial ? ', excerpt only' : '') + ').');
     }
-    return {totals, notes};
+    return {totals, notes, unreadableCosts};
   }
 
   function cfo({intent, data, ledgers, facts: f}) {
@@ -181,22 +192,25 @@ const offlineBrain = (() => {
     const exact = (...keys) => keys.every(key => d[key]) && compatible(...keys) && periods(...keys).length <= 1;
     const periodMismatch = (...keys) => 'Reporting periods don’t match: ' + keys.filter(key => d[key]?.period)
       .map(key => key + ' (' + d[key].period + ')').join(', ') + '. Use figures from the same reporting period.';
+    const costGap = (...keys) => keys.filter(key => ledgers.unreadableCosts[key]?.length).map(key =>
+      (key === 'cogs' ? 'COGS' : 'Operating burn') + ' is incomplete: missing or unreadable costs in ' + ledgers.unreadableCosts[key].join(', ') + '. Fix those rows before using these totals.').join(' ');
     const fmt = (v, ...keys) => money(v, keys.map(key => d[key]?.currency).find(Boolean));
     const show = key => fmt(d[key].value, key);
-    const gross = exact('revenue', 'cogs') ? d.revenue.value - d.cogs.value : undefined;
-    const net = gross != null && exact('revenue', 'cogs', 'burn') ? gross - d.burn.value : undefined;
-    const profit = () => periods('revenue', 'cogs').length > 1 ? periodMismatch('revenue', 'cogs')
+    const gross = !costGap('cogs') && exact('revenue', 'cogs') ? d.revenue.value - d.cogs.value : undefined;
+    const net = gross != null && !costGap('burn') && exact('revenue', 'cogs', 'burn') ? gross - d.burn.value : undefined;
+    const profit = () => costGap('cogs') || (periods('revenue', 'cogs').length > 1 ? periodMismatch('revenue', 'cogs')
       : gross == null ? (!d.revenue && d.cogsPct ? 'COGS is ' + number(d.cogsPct.value) + '% of revenue. I need the revenue amount to calculate gross profit.' : 'Gross profit needs same-period revenue and COGS in the same currency.')
       : 'Gross profit: ' + show('revenue') + ' revenue − ' + show('cogs') + ' COGS = ' + fmt(gross, 'revenue', 'cogs') + '.'
-        + (d.revenue.value > 0 ? ' COGS is ' + number(100 * d.cogs.value / d.revenue.value) + '% of revenue; gross margin is ' + number(100 * gross / d.revenue.value) + '%.' : ' No margin percentage with nonpositive revenue.');
-    const operating = () => periods('revenue', 'cogs', 'burn').length > 1 ? periodMismatch('revenue', 'cogs', 'burn')
+        + (d.revenue.value > 0 ? ' COGS is ' + number(100 * d.cogs.value / d.revenue.value) + '% of revenue; gross margin is ' + number(100 * gross / d.revenue.value) + '%.' : ' No margin percentage with nonpositive revenue.'));
+    const operating = () => costGap('cogs', 'burn') || (periods('revenue', 'cogs', 'burn').length > 1 ? periodMismatch('revenue', 'cogs', 'burn')
       : net == null ? 'Use operating burn excluding COGS in the same period and currency as revenue and COGS.'
       : 'Gross profit ' + fmt(gross, 'revenue', 'cogs') + ' less operating burn ' + show('burn') + ' = ' + fmt(net, 'revenue', 'cogs', 'burn')
-        + (net < 0 ? ' deficit' : net > 0 ? ' surplus' : ' (break-even)') + '. This assumes operating burn excludes COGS.';
+        + (net < 0 ? ' deficit' : net > 0 ? ' surplus' : ' (break-even)') + '. This assumes operating burn excludes COGS.');
     switch (intent) {
       case 'margin': return profit();
       case 'burn': return operating();
       case 'runway': {
+        if (!d.deficit && costGap('cogs', 'burn')) return costGap('cogs', 'burn');
         const keys = d.deficit ? ['deficit'] : ['revenue', 'cogs', 'burn'];
         const tags = periods(...keys);
         if (tags.length > 1) return periodMismatch(...keys);
@@ -215,8 +229,9 @@ const offlineBrain = (() => {
       }
       case 'unit': {
         const price = d.price || amount(f.price?.match(new RegExp(moneyToken, 'i'))?.[0]);
-        const cost = d.unitCost || (d.units?.value > 0 && exact('units', 'cogs')
+        const cost = d.unitCost || (!costGap('cogs') && d.units?.value > 0 && exact('units', 'cogs')
           ? {value: d.cogs.value / d.units.value, currency: d.cogs.currency} : undefined);
+        if (!d.unitCost && costGap('cogs')) return costGap('cogs');
         if (!price || !cost || new Set([price.currency, cost.currency, d.fees?.currency].filter(Boolean)).size > 1)
           return 'Unit economics need a selling price and unit COGS in one currency (or total COGS and units for the same period).';
         const currency = price.currency || cost.currency || d.fees?.currency;
@@ -226,9 +241,9 @@ const offlineBrain = (() => {
       }
       case 'ledger': return ledgers.notes.length ? ledgers.notes.join(' ') + ' Check period, duplicates and sign conventions before booking.'
         : 'Drop the ledger CSV with revenue, COGS and operating-expense amounts, or type those totals. The brief’s listed price isn’t money received.';
-      case 'gaps': return 'Gap check: ' + (['revenue', 'cogs', 'burn', 'cash', 'units'].filter(key => !d[key]).join(', ') || 'amounts present; check dates, currency, duplicate transactions and that operating burn excludes COGS') + '.';
+      case 'gaps': return 'Gap check: ' + (costGap('cogs', 'burn') || (['revenue', 'cogs', 'burn', 'cash', 'units'].filter(key => !d[key]).join(', ') || 'amounts present; check dates, currency, duplicate transactions and that operating burn excludes COGS') + '.');
       case 'budget': return (d.budget ? 'Cap the test at ' + show('budget') + '. ' : 'Set a signed-off spend cap that protects committed payments. ') + operating();
-      default: return gross == null && periods('revenue', 'cogs').length < 2 ? 'Mark ' + (f.price || 'the listed price') + ' as a selling-price assumption, not revenue. Reconcile orders and refunds, then put COGS and operating expenses on separate lines.' : profit() + ' ' + operating();
+      default: return costGap('cogs', 'burn') || (gross == null && periods('revenue', 'cogs').length < 2 ? 'Mark ' + (f.price || 'the listed price') + ' as a selling-price assumption, not revenue. Reconcile orders and refunds, then put COGS and operating expenses on separate lines.' : profit() + ' ' + operating());
     }
   }
 
