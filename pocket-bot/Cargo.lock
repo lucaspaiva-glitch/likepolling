@@ -3428,6 +3428,7 @@ dependencies = [
  "pocket-bot-core",
  "pocket-bot-voice",
  "reqwest",
+ "rustls",
  "semver",
  "serde",
  "serde_json",
@@ -3435,6 +3436,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-updater",
+ "webpki-roots",
 ]
 
 [[package]]

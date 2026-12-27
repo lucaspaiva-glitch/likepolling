@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
@@ -135,6 +136,14 @@ test('CLI generates release assets and matching hosted copies for every edition'
       apk_url: `https://example.com/${tag}/${edition}-${version}.apk`, sha256: null, min_sdk: null,
     });
   }
+  const apk = 'pocket-bot-alan-android.apk';
+  writeFileSync(path.join(artifacts, 'alan', apk), 'apk fixture');
+  const updated = run();
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(output, 'alan', 'version.json'), 'utf8')), {
+    edition: 'alan', version, notes, pub_date: pubDate, platform: 'android-arm64',
+    apk_url: `${assetRoot}/${apk}`, sha256: createHash('sha256').update('apk fixture').digest('hex'), min_sdk: 26,
+  });
   rmSync(path.join(artifacts, 'carlos', names('carlos')[0] + '.sig'));
   const failed = run();
   assert.equal(failed.status, 1, failed.stderr);

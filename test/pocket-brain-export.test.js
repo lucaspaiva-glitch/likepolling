@@ -8,7 +8,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
   BRAIN_SOURCES, initBrainDb, normalizeRowToDocument, buildBrainBundle, queryBrainOffline,
-  fetchSnapshotsFromSupabase, encodeFloat32Embedding, decodeFloat32Embedding, createVecVirtualTableSql,
+  fetchSnapshotsFromSupabase, readBrainSnapshots, encodeFloat32Embedding, decodeFloat32Embedding, createVecVirtualTableSql,
 } = require('../lib/pocket-brain-export');
 
 const sqlite = process.getBuiltinModule?.('node:sqlite');
@@ -52,6 +52,31 @@ function outputFile(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return join(dir, 'brain.sqlite');
 }
+
+test('compact exports preserve real structured rows and FTS while limiting only archived news and skipping vectors', sqliteOnly, (t) => {
+  const source = outputFile(t), outputPath = outputFile(t);
+  const archive = Array.from({ length: 1002 }, (_, index) => ({
+    ...rows.news_archive, link: `https://news.example/${index}`,
+    published_at: new Date(Date.UTC(2024, 0, index + 1)).toISOString(),
+  }));
+  buildBrainBundle({ outputPath: source, snapshots: { ...snapshots, news_archive: archive }, exportedAt });
+  const summary = buildBrainBundle({ outputPath, ...readBrainSnapshots(source), compact: true });
+  assert.equal(summary.tableCounts.news_archive, 1000);
+  for (const [table, count] of Object.entries(summary.tableCounts)) {
+    if (table !== 'news_archive') assert.equal(count, 1, table);
+  }
+  const { results, meta } = queryBrainOffline(outputPath, { domain: 'rankings', query: 'music' });
+  assert.ok(results.some(result => result.url === 'https://www.youtube.com/watch?v=abcdefghijk'));
+  assert.equal(meta.exported_at, exportedAt);
+  assert.equal(meta.sqlite_vec_ready, 'false');
+  const db = new sqlite.DatabaseSync(outputPath, { readOnly: true });
+  try {
+    assert.equal(db.prepare('SELECT count(*) AS count FROM document_embeddings').get().count, 0);
+    assert.equal(db.prepare('SELECT min(ref_date) AS day FROM snap_news_archive').get().day, '2024-01-03');
+  } finally {
+    db.close();
+  }
+});
 
 test('normalizes all allowlisted tables with stable primary-key identities', () => {
   assert.deepEqual(Object.keys(BRAIN_SOURCES), ['rankings', 'news', 'github_ai', 'gdelt', 'world_bank', 'sec']);

@@ -157,6 +157,20 @@ test('one-click install waits for pending saves and displays download progress a
   assert.equal(ui.unsubscribes(), 1);
 });
 
+test('an Android update opens a direct APK only on tap without a restart or progress bar', async () => {
+  const ui = load({check: () => ({
+    version: '0.2.0', apk_url: 'https://github.com/lucaspaiva-glitch/likepolling/releases/download/pocket-bot-v0.2.0/pocket-bot-alan-android.apk',
+  })});
+  await new Promise(setImmediate);
+  assert.equal(ui.updateInstall.textContent, 'Download APK');
+  assert.equal(ui.installs(), 0);
+  await ui.updateInstall.click();
+  assert.equal(ui.installs(), 1);
+  assert.equal(ui.unsubscribes(), 0);
+  assert(ui.updateBanner.hidden);
+  assert(ui.updateProgress.hidden);
+});
+
 test('install rejection hides the banner without retrying or showing an error', async () => {
   const ui = load({install: () => { throw new Error('verification failed'); }});
   await new Promise(setImmediate);
