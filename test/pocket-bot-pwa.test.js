@@ -3,7 +3,7 @@ const { readFileSync, existsSync } = require('node:fs');
 const { join } = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { activate, stableDeviceId, hasUnlock, unlockedEdition, editions, manifestPath } = require('../pocket-bot/ui/pwa');
+const { activate, createStore, stableDeviceId, hasUnlock, unlockedEdition, editions, manifestPath } = require('../pocket-bot/ui/pwa');
 const { headers, rewrites } = require('../vercel.json');
 
 const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
@@ -151,6 +151,25 @@ test('relaunch prefers an unlocked requested edition, then the last edition with
   assert.equal(await unlockedEdition(store, null, 'lucas'), undefined);
 });
 
+test('a numbered receipt persists in localStorage when IndexedDB is unavailable and reloads offline', async () => {
+  const values = new Map();
+  const local = () => ({
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  });
+  const response = copy_number => async () => Response.json({ok: true, edition: 'alan', platform: 'ios_pwa', copy_number});
+  const input = {key: 'test-key', edition: 'alan', deviceId};
+  const store = createStore(undefined, local);
+  assert.equal(await hasUnlock(store, 'alan'), false);
+  assert.equal(await activate(store, response(0), input), 'offline');
+  assert.equal(values.size, 0);
+  assert.equal(await activate(store, response(1), input), null);
+  const reopened = createStore(undefined, local);
+  assert.equal(await unlockedEdition(reopened, null, 'lucas'), 'alan');
+  assert.deepEqual(await reopened.get('unlock:alan'), {edition: 'alan', copy_number: 1});
+  assert(!JSON.stringify([...values]).includes('test-key'));
+});
+
 test('iOS browser tabs cannot send activation requests, but installed and desktop apps can activate', async () => {
   for (const [userAgent, platform, maxTouchPoints, standalone, blocked] of [
     ['iPhone Safari', 'iPhone', 5, false, true],
@@ -169,6 +188,7 @@ test('iOS browser tabs cannot send activation requests, but installed and deskto
     };
     const window = {
       document, navigator: {userAgent, platform, maxTouchPoints, standalone},
+      pocketOffice: {renderEditionStamp() {}},
       location: new URL('https://example.com/pocket-bot/app?bot=alan'),
       matchMedia: () => ({matches: false}),
       localStorage: {getItem: () => deviceId, setItem() {}},

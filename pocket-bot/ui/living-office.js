@@ -1,27 +1,39 @@
 window.pocketOffice = (() => {
   let cueTimer;
   const thinking = new Set();
+  const editionNames = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
   let counts = {files: 0, vault: 0, checks: 0};
+
+  function renderEditionStamp(edition, copyNumber) {
+    const index = editionNames.indexOf(edition);
+    if (index === -1) return;
+    const badge = `${edition.toUpperCase()} · ${String(index + 1).padStart(2, '0')}/05`;
+    const serial = Number.isInteger(copyNumber) && copyNumber > 0
+      ? ` · #${String(copyNumber).padStart(4, '0')}` : '';
+    document.getElementById('licenseEditionStamp').textContent = badge;
+    document.getElementById('roomEditionStamp').textContent = badge + serial;
+  }
 
   function mount(edition) {
     const scene = document.getElementById('officeScene');
     const hardware = Object.hasOwn(roomHardware, edition) && roomHardware[edition];
     if (!scene || !hardware) return;
+    renderEditionStamp(edition);
     const {frame: [x, y, w, h], wall: [top, bottom, left, right]} = hardware;
     for (const [key, value] of Object.entries({
       '--room-ratio': w / h,
-      '--wall-top': `${100 * (top - y) / h}%`,
-      '--wall-bottom': `${100 * (y + h - bottom) / h}%`,
-      '--wall-left': `${100 * (left - x) / w}%`,
-      '--wall-right': `${100 * (x + w - right) / w}%`
+      '--wall-top': (top - y) / h,
+      '--wall-bottom': (y + h - bottom) / h,
+      '--wall-left': (left - x) / w,
+      '--wall-right': (x + w - right) / w
     })) scene.parentElement.style.setProperty(key, value);
-    scene.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    scene.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
       <defs><image id="office-atlas" href="rooms/${edition}-hardware.webp" x="${x}" y="${y}" width="${w}" height="${2 * h}"/></defs>
-      <g transform="translate(-${x} -${y})">
+      <svg width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}" overflow="hidden">
       <image href="rooms/${edition}-room-plate.webp" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>
       <use href="#office-atlas"/>
       ${instruments(edition, hardware)}
-      </g>
+      </svg>
     </svg>`;
     renderCounts();
     setClockPhase();
@@ -158,5 +170,5 @@ window.pocketOffice = (() => {
     document.getElementById('chatCard')?.toggleAttribute('data-office-thinking', thinking.size > 0);
   }
 
-  return {mount, pulse, updateCounts, reset, setThinking};
+  return {mount, renderEditionStamp, pulse, updateCounts, reset, setThinking};
 })();

@@ -46,13 +46,16 @@ test('verifies the Gumroad product without incrementing usage and claims only ha
       assert.deepEqual(JSON.parse(options.body), {
         p_license_key_hash: sha256('test-key'), p_edition: 'alan', p_platform: 'windows', p_device_id_hash: sha256('device-a'),
       });
-      return Response.json([{ claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen }]);
+      return Response.json([{ claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen, copy_number: 42 }]);
     },
   });
   assert.deepEqual(await request(handler, JSON.stringify(input)), {
     status: 200,
     headers: { 'Cache-Control': 'no-store' },
-    body: { ok: true, edition: 'alan', platform: 'windows', first_activated_at: firstSeen, last_seen_at: firstSeen },
+    body: {
+      ok: true, edition: 'alan', platform: 'windows', first_activated_at: firstSeen, last_seen_at: firstSeen,
+      copy_number: 42, edition_stamp: 'ALAN · 04/05 · #0042',
+    },
   });
   assert.deepEqual(calls, [verifyUrl, rpcUrl]);
 });
@@ -68,7 +71,9 @@ test('same-device reinstall keeps the original timestamp, another device gets a 
       const existing = claims.get(slot);
       if (existing && existing !== p_device_id_hash) return Response.json([{ claimed: false }]);
       claims.set(slot, p_device_id_hash);
-      return Response.json([{ claimed: true, first_activated_at: firstSeen, last_seen_at: existing ? seenAgain : firstSeen }]);
+      return Response.json([{
+        claimed: true, first_activated_at: firstSeen, last_seen_at: existing ? seenAgain : firstSeen, copy_number: 1,
+      }]);
     },
   });
   assert.equal((await request(handler)).status, 200);
@@ -76,6 +81,7 @@ test('same-device reinstall keeps the original timestamp, another device gets a 
   assert.equal(sameDevice.status, 200);
   assert.equal(sameDevice.body.first_activated_at, firstSeen);
   assert.equal(sameDevice.body.last_seen_at, seenAgain);
+  assert.equal(sameDevice.body.copy_number, 1);
   const denied = await request(handler, { ...input, device_id: 'device-b' });
   assert.equal(denied.status, 409);
   assert.deepEqual(denied.body, {
@@ -83,7 +89,36 @@ test('same-device reinstall keeps the original timestamp, another device gets a 
     message: 'This license key is already activated on another Windows device. Each key includes 1 Windows, 1 Mac, 1 Android, and 1 iPhone slot.',
   });
   for (const platform of ['macos', 'android', 'ios_pwa']) {
-    assert.equal((await request(handler, { ...input, platform, device_id: 'device-b' })).status, 200);
+    const activation = await request(handler, { ...input, platform, device_id: 'device-b' });
+    assert.equal(activation.status, 200);
+    assert.equal(activation.body.edition_stamp, 'ALAN · 04/05 · #0001');
+  }
+});
+
+test('returns the collectible badge for every edition and never truncates large serials', async () => {
+  const handler = createHandler({
+    env,
+    fetchImpl: async (url) => url === verifyUrl ? Response.json(success) : Response.json([{
+      claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen, copy_number: 10000,
+    }]),
+  });
+  for (const [edition, number] of Object.entries({ lucas: '01', walt: '02', arnold: '03', alan: '04', carlos: '05' })) {
+    const result = await request(handler, { ...input, edition });
+    assert.equal(result.body.edition_stamp, `${edition.toUpperCase()} · ${number}/05 · #10000`);
+  }
+});
+
+test('does not return a successful activation with a missing or invalid database serial', async () => {
+  for (const copy_number of [undefined, null, 0, -1, 1.5, '1']) {
+    const handler = createHandler({
+      env,
+      fetchImpl: async (url) => url === verifyUrl ? Response.json(success) : Response.json([{
+        claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen, copy_number,
+      }]),
+    });
+    const result = await request(handler);
+    assert.equal(result.status, 502);
+    assert.deepEqual(result.body, { ok: false, error: 'offline' });
   }
 });
 

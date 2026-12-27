@@ -735,6 +735,7 @@
       <span class="worker-eyes" aria-hidden="true"><span></span><span></span></span>
     </span>
     <h1 id="licenseEditionTitle">Pocket Bot</h1>
+    <span id="licenseEditionStamp" class="edition-stamp"></span>
     <p id="pwaLicenseNote" hidden>Use the key from your Gumroad receipt. Once activated, Pocket Bot works offline.</p>
     <label id="pwaEditionField" hidden>Bot edition <select id="pwaEdition"></select></label>
     <label id="licenseLabel" for="licenseKey"></label>
@@ -793,7 +794,7 @@
               <span class="worker-eyes" aria-hidden="true"><span></span><span></span></span>
             </span>
           </button>
-          <span class="room-plinth" aria-hidden="true"></span>
+          <span class="room-plinth"><span id="roomEditionStamp" class="edition-stamp"></span></span>
           <div id="auraStatus" class="aura-status" role="status"><span id="statusText">Pocket Bot · Ready</span><span id="reopenHint" hidden>Tap the figure or press Ctrl+Space to reopen</span></div>
         </header>
 
@@ -4349,9 +4350,10 @@ headSettings.addEventListener('keydown', event => {
 });
 setLang(Object.hasOwn(I18N, browserLocale) ? browserLocale : browserLocale.split('-')[0], false);
 if (window.pocketPwa) {
-  window.pocketPwa.start(async (card, workspace) => {
+  window.pocketPwa.start(async (card, workspace, copyNumber) => {
     window.previewEdition = card;
     await window.startPocketRoom();
+    window.pocketOffice.renderEditionStamp(card.id, copyNumber);
     window.startPartners();
     resetSim(true, workspace);
     document.getElementById('chatCard').dataset.view = 'chat';

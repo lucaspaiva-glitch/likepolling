@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, io, path::PathBuf};
 use pocket_bot_bridge::Bridge;
 use pocket_bot_core::{
     brand_book::{BrandBook, PartnerMemoryEntry},
-    license::LicenseError,
+    license::{LicenseError, LicenseStatus},
     persona::{PartnerCard, PersonaId},
     platform::FilePickerAdapter,
     voice::{TtsStatus, TtsSynthesisResult},
@@ -68,7 +68,9 @@ impl FilePickerAdapter for NativeFiles<'_> {
 }
 
 #[tauri::command]
-pub async fn license_status(state: State<'_, Bridge>) -> std::result::Result<bool, LicenseError> {
+pub async fn license_status(
+    state: State<'_, Bridge>,
+) -> std::result::Result<LicenseStatus, LicenseError> {
     state.license_status()
 }
 
@@ -76,7 +78,7 @@ pub async fn license_status(state: State<'_, Bridge>) -> std::result::Result<boo
 pub async fn license_activate(
     state: State<'_, Bridge>,
     key: String,
-) -> std::result::Result<(), LicenseError> {
+) -> std::result::Result<LicenseStatus, LicenseError> {
     state.license_activate(&key).await
 }
 

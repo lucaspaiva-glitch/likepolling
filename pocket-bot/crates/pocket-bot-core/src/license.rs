@@ -1,6 +1,7 @@
 #[cfg(any(feature = "network", test))]
 use serde::Deserialize;
 use serde::Serialize;
+use std::num::NonZeroU32;
 
 #[cfg(any(feature = "network", test))]
 use crate::platform::LocalKey;
@@ -17,13 +18,26 @@ pub enum LicenseError {
     Busy,
 }
 
-pub struct VerifiedLicense(());
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct LicenseStatus {
+    pub unlocked: bool,
+    pub copy_number: Option<NonZeroU32>,
+}
+
+pub struct VerifiedLicense(Option<NonZeroU32>);
+
+impl VerifiedLicense {
+    pub fn copy_number(&self) -> Option<NonZeroU32> {
+        self.0
+    }
+}
 
 #[cfg(any(feature = "network", test))]
 #[derive(Deserialize)]
 struct Verification {
     ok: bool,
     error: Option<String>,
+    copy_number: Option<NonZeroU32>,
 }
 
 #[cfg(any(feature = "network", test))]
@@ -40,7 +54,7 @@ fn verified_response(status: u16, body: &[u8]) -> Result<VerifiedLicense, Licens
     let verification: Verification =
         serde_json::from_slice(body).map_err(|_| LicenseError::Offline)?;
     match (status, verification.ok, verification.error.as_deref()) {
-        (200, true, None) => Ok(VerifiedLicense(())),
+        (200, true, None) => Ok(VerifiedLicense(verification.copy_number)),
         (400, false, Some("invalid")) => Err(LicenseError::Invalid),
         (403, false, Some("refunded")) => Err(LicenseError::Refunded),
         (409, false, Some("device_limit")) => Err(LicenseError::DeviceLimit),
@@ -154,6 +168,18 @@ mod tests {
     #[test]
     fn verifies_activation_response_and_status() {
         assert!(verified_response(200, br#"{"ok":true}"#).is_ok());
+        assert_eq!(
+            verified_response(200, br#"{"ok":true}"#)
+                .unwrap()
+                .copy_number(),
+            None
+        );
+        assert_eq!(
+            verified_response(200, br#"{"ok":true,"copy_number":42}"#)
+                .unwrap()
+                .copy_number(),
+            NonZeroU32::new(42)
+        );
         for (status, body, expected) in [
             (
                 409,
@@ -182,6 +208,12 @@ mod tests {
             ),
             (409, r#"{"ok":true}"#, LicenseError::Offline),
             (200, "", LicenseError::Offline),
+            (200, r#"{"ok":true,"copy_number":0}"#, LicenseError::Offline),
+            (
+                200,
+                r#"{"ok":true,"copy_number":-1}"#,
+                LicenseError::Offline,
+            ),
         ] {
             assert_eq!(
                 verified_response(status, body.as_bytes()).err(),
@@ -206,7 +238,7 @@ mod tests {
         let key = new_local_key().unwrap();
         let device_key = new_local_key().unwrap();
         let store = BrandStore::open(&path, &key).unwrap();
-        assert!(!store.has_license_receipt(&device_key).unwrap());
+        assert!(!store.license_status(&device_key).unwrap().unlocked);
         let prepare = || {
             store
                 .prepare_license_receipt(&device_key)
@@ -228,23 +260,30 @@ mod tests {
             offline.as_mut().poll(cx),
             Poll::Ready(Err(LicenseError::Offline))
         );
-        assert!(!store.has_license_receipt(&device_key).unwrap());
+        assert!(!store.license_status(&device_key).unwrap().unlocked);
         let mut online = pin!(activate_with(
             " test-key ",
             prepare,
             |key| {
                 assert_eq!(key, "test-key");
-                ready(verified_response(200, br#"{"ok":true}"#))
+                ready(verified_response(200, br#"{"ok":true,"copy_number":42}"#))
             },
             save
         ));
         assert_eq!(online.as_mut().poll(cx), Poll::Ready(Ok(())));
         let reopened = BrandStore::open(&path, &key).unwrap();
-        assert!(reopened.has_license_receipt(&device_key).unwrap());
+        assert_eq!(
+            reopened.license_status(&device_key).unwrap(),
+            LicenseStatus {
+                unlocked: true,
+                copy_number: NonZeroU32::new(42)
+            }
+        );
         assert!(
             !reopened
-                .has_license_receipt(&new_local_key().unwrap())
+                .license_status(&new_local_key().unwrap())
                 .unwrap()
+                .unlocked
         );
         assert!(BrandStore::open(&path, &new_local_key().unwrap()).is_err());
         let bytes = std::fs::read(path).unwrap();

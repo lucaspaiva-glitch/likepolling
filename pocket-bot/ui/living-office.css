@@ -5,9 +5,12 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-  background: #d2c6b5;
+  background: radial-gradient(ellipse at center, #50443a, #27211c);
   border: 1px solid #504942;
   border-radius: clamp(8px, 1.25vw, 15px);
+}
+html[data-edition] .chat-card[data-view=chat] .office-room {
+  container-type: size;
 }
 .office-room::after {
   content: '';
@@ -33,9 +36,15 @@ html[data-edition] .office-room .chat-stream {
 html[data-edition] .chat-card[data-view=chat] .chat-stream {
   --stream-clearance: clamp(7px, 1dvh, 14px);
   --stream-padding: clamp(12px, 2dvh, 24px);
+  --scene-width: min(100cqw, 100cqh * var(--room-ratio));
+  --scene-height: min(100cqh, 100cqw / var(--room-ratio));
+  --scene-x: calc((100cqw - var(--scene-width)) / 2);
+  --scene-y: calc((100cqh - var(--scene-height)) / 2);
   position: absolute;
-  inset: calc(var(--wall-top) + var(--stream-clearance)) var(--wall-right)
-    calc(var(--wall-bottom) + var(--stream-clearance)) var(--wall-left);
+  inset: calc(var(--scene-y) + var(--scene-height) * var(--wall-top) + var(--stream-clearance))
+    calc(var(--scene-x) + var(--scene-width) * var(--wall-right))
+    calc(var(--scene-y) + var(--scene-height) * var(--wall-bottom) + var(--stream-clearance))
+    calc(var(--scene-x) + var(--scene-width) * var(--wall-left));
   padding: var(--stream-padding) 4px;
   scroll-padding-block: var(--stream-padding);
   gap: clamp(6px, 1.9vw, 23px);

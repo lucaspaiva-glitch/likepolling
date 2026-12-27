@@ -440,6 +440,17 @@ test('local activation state unlocks Pocket Bot without verifying again', async 
   assert(!classes.has('pocket-locked'));
 });
 
+test('a numbered native receipt restores its serial without reactivating', async () => {
+  const {start, elements} = loadLicense({
+    license_status: async () => ({unlocked: true, copy_number: 1}),
+    license_activate: assert.fail,
+  });
+  let copyNumber;
+  await start(value => { copyNumber = value; });
+  assert.equal(copyNumber, 1);
+  assert(elements.licenseGate.hidden);
+});
+
 test('the locked native window keeps its drag region and working Close button', async () => {
   const nativeChrome = html.match(/<div class="native-window"[\s\S]*?<\/div>/)[0];
   assert.match(nativeChrome, /data-tauri-drag-region/);

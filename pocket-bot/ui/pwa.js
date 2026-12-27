@@ -2,8 +2,9 @@
   const editions = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
   const deviceKey = 'pocket-bot-pwa-device';
   const validDevice = value => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
+  const validCopyNumber = value => Number.isInteger(value) && value > 0;
 
-  function createStore(indexedDB) {
+  function createStore(indexedDB, local) {
     let database;
     const open = () => database ??= new Promise((resolve, reject) => {
       const request = indexedDB.open('pocket-bot-pwa', 1);
@@ -30,11 +31,22 @@
     const update = (entries, name = 'settings') => transact(name, 'readwrite', store => {
       for (const [key, value] of entries) store.put(value, key);
     });
+    const receiptSetting = key => key === 'last-edition' || key.startsWith('unlock:');
+    const fallbackKey = key => 'pocket-bot-pwa:' + key;
     return {
-      get: key => transact('settings', 'readonly', (store, done) => {
-        const request = store.get(key);
-        request.onsuccess = () => done(request.result);
-      }),
+      async get(key) {
+        try {
+          const value = await transact('settings', 'readonly', (store, done) => {
+            const request = store.get(key);
+            request.onsuccess = () => done(request.result);
+          });
+          if (value !== undefined || !receiptSetting(key)) return value;
+        } catch (error) {
+          if (!receiptSetting(key)) throw error;
+          return JSON.parse(local().getItem(fallbackKey(key)));
+        }
+        try { return JSON.parse(local().getItem(fallbackKey(key))); } catch {}
+      },
       set: (key, value) => update([[key, value]]),
       getOrCreateDevice: candidate => transact('settings', 'readwrite', (store, done) => {
         const request = store.get('device');
@@ -44,7 +56,16 @@
           done(candidate);
         };
       }),
-      saveUnlock: edition => update([['unlock:' + edition, {edition}], ['last-edition', edition]]),
+      async saveUnlock(edition, copyNumber) {
+        const receipt = {edition};
+        if (validCopyNumber(copyNumber)) receipt.copy_number = copyNumber;
+        const entries = [['unlock:' + edition, receipt], ['last-edition', edition]];
+        let saved;
+        try { await update(entries); saved = true; } catch {}
+        try {
+          for (const [key, value] of entries) local().setItem(fallbackKey(key), JSON.stringify(value));
+        } catch (error) { if (!saved) throw error; }
+      },
       saveFiles: (edition, files) => update(files.map(file => [
         [edition, file.name, file.type, file.size, file.lastModified], file,
       ]), 'files'),
@@ -78,7 +99,8 @@
       const errors = {400: 'invalid', 403: 'refunded', 409: 'device_limit', 503: 'not_configured'};
       return errors[response.status] ?? 'offline';
     }
-    try { await store.saveUnlock(edition); } catch { return 'storage'; }
+    if (result.copy_number != null && !validCopyNumber(result.copy_number)) return 'offline';
+    try { await store.saveUnlock(edition, result.copy_number); } catch { return 'storage'; }
     return null;
   }
 
@@ -100,7 +122,7 @@
 
   function mount(window) {
     const {document, navigator} = window;
-    const store = createStore(window.indexedDB);
+    const store = createStore(window.indexedDB, () => window.localStorage);
     const element = id => document.getElementById(id);
     const initialUrl = new URL(window.location.href);
     const requestedEdition = initialUrl.searchParams.get('bot');
@@ -135,6 +157,7 @@
       document.title = card.edition.window_title;
       document.documentElement.style.setProperty('--edition-accent', card.accent_color);
       element('licenseEditionTitle').textContent = document.title;
+      window.pocketOffice.renderEditionStamp(card.id);
       element('licenseEmblem').src = 'figures/' + card.id + '-body.webp';
       element('licenseEmblem').parentElement.hidden = false;
     }
@@ -175,9 +198,10 @@
           localizeLicenseGate();
         };
         const unlock = async selected => {
-          const workspace = await store.get('workspace:' + selected.id);
+          const receipt = await store.get('unlock:' + selected.id);
+          const workspace = await store.get('workspace:' + selected.id).catch(() => undefined);
           activeEdition = selected.id;
-          await onReady(selected, workspace);
+          await onReady(selected, workspace, receipt?.copy_number);
           input.value = '';
           gate.hidden = true;
           document.documentElement.classList.remove('pocket-locked');

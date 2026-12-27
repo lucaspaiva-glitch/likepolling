@@ -23,16 +23,34 @@ function mount() {
   const properties = {};
   const scene = {parentElement: {style: {setProperty: (name, value) => { properties[name] = value; }}}};
   const callbacks = new Set();
+  const stamps = {licenseEditionStamp: {}, roomEditionStamp: {}};
   const window = {};
   const context = vm.createContext({
-    window, document: {getElementById: id => id === 'officeScene' ? scene : card, querySelectorAll: () => counters},
+    window, document: {getElementById: id => stamps[id] ?? (id === 'officeScene' ? scene : card), querySelectorAll: () => counters},
     setTimeout: cb => { callbacks.add(cb); return cb; },
     clearTimeout: cb => callbacks.delete(cb)
   });
   vm.runInContext(read('room-packs.js').toString(), context);
   vm.runInContext(read('living-office.js').toString(), context);
-  return {office: window.pocketOffice, card, counters, callbacks, scene, properties};
+  return {office: window.pocketOffice, card, counters, callbacks, scene, properties, stamps};
 }
+
+test('all collectible plaques show the set badge and only unlocked numbered copies add a serial', () => {
+  const {office, stamps} = mount();
+  editions.forEach((edition, i) => {
+    const badge = `${edition.toUpperCase()} · 0${i + 1}/05`;
+    office.mount(edition);
+    assert.equal(stamps.licenseEditionStamp.textContent, badge);
+    assert.equal(stamps.roomEditionStamp.textContent, badge);
+    office.renderEditionStamp(edition, 1);
+    assert.equal(stamps.roomEditionStamp.textContent, badge + ' · #0001');
+    assert.equal(stamps.licenseEditionStamp.textContent, badge);
+    for (const legacyOrInvalid of [undefined, null, 0, '1']) {
+      office.renderEditionStamp(edition, legacyOrInvalid);
+      assert.equal(stamps.roomEditionStamp.textContent, badge);
+    }
+  });
+});
 
 test('the plate and animated hardware share one recessed scene behind the conversation', () => {
   const html = read('index.html').toString();
@@ -42,7 +60,7 @@ test('the plate and animated hardware share one recessed scene behind the conver
   const {office, scene, properties} = mount();
   for (const edition of editions) {
     office.mount(edition);
-    assert.match(scene.innerHTML, /<svg viewBox="0 0 \d+ \d+" preserveAspectRatio="none">/);
+    assert.match(scene.innerHTML, /<svg viewBox="0 0 \d+ \d+" preserveAspectRatio="xMidYMid meet">/);
     assert(Number.parseFloat(properties['--wall-top']) > 0 && Number.parseFloat(properties['--wall-bottom']) > 0);
     for (const suffix of ['room-plate', 'hardware']) {
       const file = `rooms/${edition}-${suffix}.webp`;
@@ -61,7 +79,7 @@ test('the conversation wall clears the instruments that border it', () => {
   const {office, properties} = mount();
   const border = (edition, name, frameStart, span) => {
     office.mount(edition);
-    return frameStart + Number.parseFloat(properties[`--wall-${name}`]) / 100 * span;
+    return frameStart + properties[`--wall-${name}`] * span;
   };
   assert(border('lucas', 'top', 158, 626) >= 303);
   assert(border('walt', 'top', 147, 628) >= 402);
