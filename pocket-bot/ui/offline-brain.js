@@ -1,0 +1,518 @@
+const offlineBrain = (() => {
+  const aliases = {
+    name: ['brand', 'brand name', 'product', 'product name', 'project name', 'company name', 'name', 'project'],
+    type: ['project type', 'product category', 'category', 'industry'],
+    audience: ['target audience', 'primary audience', 'audience', 'target customer', 'buyer', 'demand segment'],
+    city: ['launch city', 'launch market', 'city', 'geography', 'location', 'market'],
+    price: ['retail price', 'launch price', 'price', 'pricing', 'srp', 'msrp'],
+    benefit: ['functional benefit', 'proposition', 'promise', 'positioning', 'solution'],
+    proof: ['reasons to believe', 'proof', 'key facts', 'ingredients', 'rtb'],
+    goal: ['business okr', 'okr', 'objective', 'launch goal', 'goal'],
+    voice: ['voice', 'tone', 'brand voice']
+  };
+  const label = value => value.toLowerCase().replace(/[_-]/g, ' ').trim();
+  const clean = value => value?.trim().replace(/\*\*/g, '').replace(/\s+/g, ' ').slice(0, 240);
+  const tags = Object.values(aliases).flat().sort((a, b) => b.length - a.length).join('|');
+  const pdfLabels = new RegExp('(?:^|\\s)(' + tags + ')\\s*:', 'gi');
+  const numeral = /-?(?:\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:[.,]\d+)?)/.source;
+  const moneyToken = /(?:R\$|US\$|USD\s*|BRL\s*|EUR\s*|\$|€|£)?\s*/.source + numeral + /(?:\s*(?:million|thousand|[km])\b)?/.source;
+
+  function fields(text, flat = false) {
+    const entries = Object.fromEntries(text.split(/[\n;]+/).flatMap(line => {
+      const match = line.replace(/\*\*/g, '').match(/^\s*(?:[-#]\s*)?([^:]{2,45}):\s*(.+)$/);
+      return match ? [[label(match[1]), clean(match[2])]] : [];
+    }));
+    if (flat) for (const line of text.split('\n')) {
+      const markers = [...line.matchAll(pdfLabels)];
+      markers.forEach((match, i) => {
+        const value = clean(line.slice(match.index + match[0].length, markers[i + 1]?.index));
+        if (value) entries[label(match[1])] = value;
+      });
+    }
+    return entries;
+  }
+
+  function csvRows(text) {
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    for (let i = 0; i <= text.length; i++) {
+      const ch = text[i];
+      if (ch === '"') {
+        if (quoted && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (quoted || !cell) quoted = !quoted;
+        else return [];
+      } else if (!quoted && (ch === ',' || ch === '\n' || ch === undefined)) {
+        row.push(cell.trim());
+        cell = '';
+        if (ch !== ',') {
+          if (row.some(Boolean)) rows.push(row);
+          row = [];
+        }
+      } else if (ch !== '\r' || quoted) cell += ch ?? '';
+    }
+    return quoted ? [] : rows;
+  }
+
+  function identify(text, raw, records) {
+    const facts = {};
+    for (const [key, keys] of Object.entries(aliases)) {
+      facts[key] = keys.map(name => raw[name] || (records.length === 1 ? records[0][name] : '')).find(Boolean);
+    }
+    facts.name ||= clean(text.match(/(?:^|[.!?\n]\s*)(?:we are called|our (?:brand|project|product) is called|introducing)\s+([^.!?\n]+)/i)?.[1])
+      || clean(text.match(/^#\s+(.+)/m)?.[1]?.replace(/\s*(?:[·|–—-]\s*|\s+)(?:brand|product|launch)?\s*brief$/i, ''))
+      || clean(text.match(/^\s*([\p{Lu}][\p{L}\d’' -]{2,64})\s+(?:is an?|makes|sells)\b/u)?.[1])
+      || clean(text.match(/^\s*([\p{Lu}\d][\p{L}\d’' -]{2,64}?)\s*(?:[·|–—-]\s*)?(?:brand|product|launch) brief\b/iu)?.[1]);
+    facts.audience ||= clean(text.match(/\b(?:our audience is|we serve|we make this for|targeting)\s+([^.!?\n]+)/i)?.[1]);
+    facts.city ||= clean(text.match(/\b(?:launch(?:ing|es)?|pilot(?:ing)?|based)\s+in\s+([\p{Lu}][\p{L}’' -]*?)(?=[,.!?\n]|\s+(?:with|for|this|next)\b|$)/u)?.[1]);
+    facts.price ||= clean(text.match(/(?:retails? for|priced at|sells? for)\s+((?:R\$|US\$|\$|€|£)\s*\d+(?:[.,]\d+)?)/i)?.[1]);
+    facts.type ||= /\benergy drink\b/i.test(facts.name || text) ? 'Energy drink' : clean(text.match(
+      /^[^\n.!?]{3,65}?\s+is (?:a|an)\s+([^.!?\n]{3,60}?)(?=\s+(?:for|that|with|in)\b|[.!?\n]|$)/i)?.[1]);
+    return Object.fromEntries(Object.entries(facts).filter(([, value]) => value));
+  }
+
+  function sources(items = []) {
+    const actual = items.filter(item => !item.sample);
+    const documents = (actual.length ? actual : items).map(item => {
+      const text = item.text || item.pdf?.sourceText || item.pdf?.excerpts?.map(page => page.text).join('\n') || '';
+      const entries = fields(text, Boolean(item.pdf));
+      const [headers, ...rows] = /\.csv$/i.test(item.label) ? csvRows(text) : [];
+      const records = headers ? rows.filter(row => row.length === headers.length)
+        .map(row => Object.fromEntries(headers.map((header, i) => [label(header), row[i]]))) : [];
+      return {name: item.label, text, records, invalidRows: rows.length - records.length,
+        partial: Boolean(item.fileStatus?.includes('excerpt')), audio: item.audio, facts: identify(text, entries, records)};
+    });
+    return {documents, facts: Object.assign({}, ...documents.map(doc => doc.facts))};
+  }
+
+  const financeKeys = {
+    revenue: 'revenue|sales|net sales', cogs: 'cogs|cost of goods sold', burn: '(?<!\\bnet\\s+(?:cash\\s+)?)burn|operating (?:burn|expenses)|opex',
+    deficit: 'net\\s+(?:cash\\s+)?burn|(?:operating )?deficit',
+    cash: 'cash balance|cash on hand|cash|cash reserves', units: 'units sold|units|volume',
+    price: 'unit price|price per unit|selling price|retail price|price',
+    unitCost: 'unit cost|cost per unit|cogs per unit', fees: 'fees per unit|unit fees', budget: 'budget|spend cap'
+  };
+  const periodToken = '(?:monthly|annual(?:ly)?|yearly|quarterly|january|february|march|april|may|june|july|august|september|october|november|december)(?:\\s+\\d{4}\\b)?';
+  function reportingPeriod(raw = '') {
+    const period = raw.toLowerCase().trim();
+    if (/^annual(?:ly)?$|^yearly$/.test(period)) return 'annual';
+    return period || undefined;
+  }
+  function amount(raw) {
+    const matched = String(raw ?? '').trim().match(new RegExp(/^(R\$|US\$|USD|BRL|EUR|\$|€|£)?\s*/.source
+      + '(' + numeral + ')' + /(?:\s*(million|thousand|[km]))?$/.source, 'i'));
+    if (!matched) return;
+    const [, sign, digits, scale] = matched;
+    const currency = ({'R$': 'BRL', 'US$': 'USD', '$': 'USD', '€': 'EUR', '£': 'GBP'})[sign] || sign?.toUpperCase();
+    const decimalComma = digits.lastIndexOf(',') > digits.lastIndexOf('.')
+      && (digits.includes('.') || /,\d{1,2}$/.test(digits));
+    const value = Number(decimalComma ? digits.replace(/\./g, '').replace(',', '.') : digits.replace(/,/g, ''))
+      * ({k: 1e3, thousand: 1e3, m: 1e6, million: 1e6}[scale?.toLowerCase()] || 1);
+    if (Number.isFinite(value)) return {value, currency};
+  }
+
+  function financial(text) {
+    const values = {};
+    const lines = text.split(/[\r\n;]+/);
+    for (const [key, words] of Object.entries(financeKeys)) {
+      const re = new RegExp('\\b(?:(?<before>' + periodToken + ')\\s+)?(?:' + words + ')'
+        + '(?:\\s+(?:for|in)\\s+(?<between>' + periodToken + ')\\b)?'
+        + '(?:\\s+(?:is|was|of|at|to|now))?\\s*[:=]?\\s*(?<raw>' + moneyToken + ')(?!\\d|[.,]\\d)(?<percent>\\s*%)?'
+        + '(?:\\s+(?:(?:for|in)\\s+)?(?<after>' + periodToken + '|per (?:month|year|quarter))\\b)?', 'gi');
+      for (const {groups} of lines.flatMap(line => [...line.matchAll(re)])) {
+        const raw = groups.raw.trim();
+        const result = amount(raw);
+        if (!result) continue;
+        const period = reportingPeriod(groups.before || groups.between || groups.after?.toLowerCase()
+          .replace(/^per month$/, 'monthly').replace(/^per year$/, 'annual').replace(/^per quarter$/, 'quarterly'));
+        if (groups.percent) {
+          if (key === 'cogs' && !result.currency) {
+            values.cogsPct = {...result, period};
+            values.cogs = null;
+          }
+        } else {
+          values[key] = {...result, raw, period};
+          if (key === 'cogs') values.cogsPct = null;
+        }
+      }
+    }
+    return values;
+  }
+
+  const number = value => Number(value.toFixed(2)).toLocaleString('en-US', {maximumFractionDigits: 2});
+  const money = (value, currency) => currency ? new Intl.NumberFormat('en-US', {style: 'currency', currency}).format(value) : number(value);
+  const financeLabel = key => Object.keys(financeKeys).find(name => new RegExp('^(?:' + financeKeys[name] + ')$').test(key));
+
+  function ledger(docs) {
+    const totals = {}, notes = [], unreadableCosts = {};
+    const combined = new Map(), uncertain = new Set(), cashSnapshots = new Map();
+    let incompleteCash = false;
+    for (const doc of docs.filter(doc => /\.csv$/i.test(doc.name))) {
+      const sum = new Map();
+      const snapshots = [];
+      const incomplete = {cogs: 0, burn: 0};
+      let skipped = doc.invalidRows;
+      for (const row of doc.records) {
+        const mapped = Object.entries(row).map(([key, value]) => [financeLabel(key), amount(value)]);
+        const columns = mapped.filter(([key, value]) => value && ['revenue', 'cogs', 'burn', 'units', 'cash'].includes(key));
+        const rowType = financeLabel(label(row.type || row.category || ''));
+        const entry = amount(row.amount || row.total);
+        const missing = new Set(mapped.filter(([key, value]) => !value && Object.hasOwn(incomplete, key)).map(([key]) => key));
+        const hasFlow = columns.some(([key]) => key !== 'cash');
+        if (entry && !hasFlow && !columns.some(([key]) => key === rowType)) columns.push([rowType || 'amount', entry]);
+        if (mapped.some(([key, value]) => key === 'cash' && !value)
+          || (rowType === 'cash' && !columns.some(([key]) => key === 'cash'))) incompleteCash = true;
+        if (Object.hasOwn(incomplete, rowType) && !columns.some(([key]) => key === rowType)) missing.add(rowType);
+        for (const key of missing) incomplete[key]++;
+        if (!columns.length || (!hasFlow && rowType && rowType !== 'cash' && !entry)) skipped++;
+        for (const [key, value] of columns) {
+          const currency = value.currency || (/^[A-Z]{3}$/.test(row.currency) && key !== 'units' ? row.currency : '');
+          if (key === 'cash') {
+            snapshots.push({currency, value: value.value});
+            continue;
+          }
+          const bucket = key + ':' + currency;
+          sum.set(bucket, (sum.get(bucket) || 0) + value.value);
+        }
+      }
+      const entries = [...sum].map(([bucket, value]) => {
+        const [key, currency] = bucket.split(':');
+        return {key, currency, value};
+      });
+      for (const {key, currency, value} of entries) {
+        if (doc.partial || skipped || incomplete[key]) {
+          uncertain.add(key);
+          continue;
+        }
+        if (!combined.has(key)) combined.set(key, new Map());
+        const byCurrency = combined.get(key);
+        byCurrency.set(currency, (byCurrency.get(currency) || 0) + value);
+      }
+      const flags = Object.entries(incomplete).filter(([, count]) => count).map(([key, count]) => {
+        const type = key === 'cogs' ? 'COGS' : 'operating burn';
+        (unreadableCosts[key] ??= []).push(doc.name);
+        return count + ' ' + type + ' ' + (count === 1 ? 'row has' : 'rows have') + ' missing or unreadable costs';
+      });
+      if (snapshots.length && (doc.partial || skipped)) incompleteCash = true;
+      for (const snapshot of snapshots) {
+        cashSnapshots.set(snapshot.currency + ':' + snapshot.value, snapshot);
+      }
+      entries.push(...snapshots.map(snapshot => ({key: 'cash snapshot', ...snapshot})));
+      notes.push(doc.name + ': ' + (entries.map(item => item.key + ' ' + money(item.value, item.currency)).join('; ') || 'no usable numeric rows')
+        + ' (' + doc.records.length + ' parsed' + (skipped ? ', ' + skipped + ' rows with missing or unreadable values' : '')
+        + (flags.length ? '; ' + flags.join('; ') : '')
+        + (doc.partial ? ', excerpt only' : '') + ').');
+    }
+    for (const [key, byCurrency] of combined) {
+      if (byCurrency.size > 1) {
+        notes.push(key + ' has mixed or unspecified currencies and was not combined.');
+      } else if (!uncertain.has(key)) {
+        const [[currency, value]] = byCurrency;
+        totals[key] = {key, currency, value};
+      }
+    }
+    const cashWarning = incompleteCash ? 'Cash snapshots are incomplete; supply a confirmed cash balance.'
+      : cashSnapshots.size > 1 ? 'Cash snapshots conflict; supply one confirmed cash balance. Balances were not added.' : '';
+    if (cashWarning) notes.push(cashWarning);
+    else if (cashSnapshots.size === 1) totals.cash = cashSnapshots.values().next().value;
+    return {totals, notes, unreadableCosts, cashWarning};
+  }
+
+  function cfo({intent, data, ledgers, facts: f}) {
+    const d = {...data};
+    if (!d.cogs && d.cogsPct && d.revenue) {
+      d.cogs = {...d.revenue, period: d.cogsPct.period || d.revenue.period, value: d.revenue.value * d.cogsPct.value / 100};
+    }
+    const compatible = (...keys) => new Set(keys.map(key => d[key]?.currency).filter(Boolean)).size <= 1;
+    const periods = (...keys) => [...new Set(keys.map(key => d[key]?.period).filter(Boolean))];
+    const exact = (...keys) => keys.every(key => d[key]) && compatible(...keys) && periods(...keys).length <= 1;
+    const periodMismatch = (...keys) => 'Reporting periods don’t match: ' + keys.filter(key => d[key]?.period)
+      .map(key => key + ' (' + d[key].period + ')').join(', ') + '. Use figures from the same reporting period.';
+    const costGap = (...keys) => keys.filter(key => ledgers.unreadableCosts[key]?.length).map(key =>
+      (key === 'cogs' ? 'COGS' : 'Operating burn') + ' is incomplete: missing or unreadable costs in ' + ledgers.unreadableCosts[key].join(', ') + '. Fix those rows before using these totals.').join(' ');
+    const fmt = (v, ...keys) => money(v, keys.map(key => d[key]?.currency).find(Boolean));
+    const show = key => fmt(d[key].value, key);
+    const gross = !costGap('cogs') && exact('revenue', 'cogs') ? d.revenue.value - d.cogs.value : undefined;
+    const net = gross != null && !costGap('burn') && exact('revenue', 'cogs', 'burn') ? gross - d.burn.value : undefined;
+    const profit = () => costGap('cogs') || (periods('revenue', 'cogs').length > 1 ? periodMismatch('revenue', 'cogs')
+      : gross == null ? (!d.revenue && d.cogsPct ? 'COGS is ' + number(d.cogsPct.value) + '% of revenue. I need the revenue amount to calculate gross profit.' : 'Gross profit needs same-period revenue and COGS in the same currency.')
+      : 'Gross profit: ' + show('revenue') + ' revenue − ' + show('cogs') + ' COGS = ' + fmt(gross, 'revenue', 'cogs') + '.'
+        + (d.revenue.value > 0 ? ' COGS is ' + number(100 * d.cogs.value / d.revenue.value) + '% of revenue; gross margin is ' + number(100 * gross / d.revenue.value) + '%.' : ' No margin percentage with nonpositive revenue.'));
+    const operating = () => costGap('cogs', 'burn') || (periods('revenue', 'cogs', 'burn').length > 1 ? periodMismatch('revenue', 'cogs', 'burn')
+      : net == null ? 'Use operating burn excluding COGS in the same period and currency as revenue and COGS.'
+      : 'Gross profit ' + fmt(gross, 'revenue', 'cogs') + ' less operating burn ' + show('burn') + ' = ' + fmt(net, 'revenue', 'cogs', 'burn')
+        + (net < 0 ? ' deficit' : net > 0 ? ' surplus' : ' (break-even)') + '. This assumes operating burn excludes COGS.');
+    switch (intent) {
+      case 'margin': return profit();
+      case 'burn': return operating();
+      case 'runway': {
+        if (!d.cash && ledgers.cashWarning) return ledgers.cashWarning;
+        if (!d.deficit && costGap('cogs', 'burn')) return costGap('cogs', 'burn');
+        const keys = d.deficit ? ['deficit'] : ['revenue', 'cogs', 'burn'];
+        const tags = periods(...keys);
+        if (tags.length > 1) return periodMismatch(...keys);
+        const deficit = d.deficit ? d.deficit.value : net == null ? undefined : -net;
+        if (deficit == null || !d.cash || !compatible(...keys, 'cash'))
+          return 'I need cash on hand plus a monthly operating deficit in the same currency before quoting runway.';
+        if (deficit <= 0) return 'No cash runway countdown at these operating inputs: ' + (d.deficit ? 'the supplied deficit is not positive.' : operating());
+        const period = tags[0];
+        const months = ({annual: 12, quarterly: 3})[period] || 1;
+        if (period && keys.some(key => !d[key]?.period))
+          return 'Runway needs a common reporting period. ' + keys.filter(key => !d[key]?.period).join(', ') + ' have no period; the supplied ' + period + ' figure can’t be assumed to match.';
+        const monthly = deficit / months;
+        return 'Runway: ' + show('cash') + ' cash ÷ ' + fmt(monthly, ...keys) + ' monthly deficit = ' + number(d.cash.value / monthly) + ' months'
+          + (months > 1 ? ' (' + period + ' deficit divided by ' + months + ').'
+            : period ? ', if the monthly inputs hold.' : ', only if the untagged figures are monthly. Confirm the reporting period.');
+      }
+      case 'unit': {
+        const price = d.price || amount(f.price?.match(new RegExp(moneyToken, 'i'))?.[0]);
+        const cost = d.unitCost || (!costGap('cogs') && d.units?.value > 0 && exact('units', 'cogs')
+          ? {value: d.cogs.value / d.units.value, currency: d.cogs.currency} : undefined);
+        if (!d.unitCost && costGap('cogs')) return costGap('cogs');
+        if (!price || !cost || new Set([price.currency, cost.currency, d.fees?.currency].filter(Boolean)).size > 1)
+          return 'Unit economics need a selling price and unit COGS in one currency (or total COGS and units for the same period).';
+        const currency = price.currency || cost.currency || d.fees?.currency;
+        return 'Per unit: ' + money(price.value, currency) + ' price − ' + money(cost.value, currency) + ' COGS'
+          + (d.fees ? ' − ' + money(d.fees.value, currency) + ' fees' : '') + ' = ' + money(price.value - cost.value - (d.fees?.value || 0), currency)
+          + (d.fees ? ' after listed fees.' : ' before fees.') + ' Check refunds and fulfillment before treating this as contribution.';
+      }
+      case 'ledger': return ledgers.notes.length ? ledgers.notes.join(' ') + ' Check period, duplicates and sign conventions before booking.'
+        : 'Drop the ledger CSV with revenue, COGS and operating-expense amounts, or type those totals. The brief’s listed price isn’t money received.';
+      case 'gaps': return 'Gap check: ' + (costGap('cogs', 'burn') || (['revenue', 'cogs', 'burn', 'cash', 'units'].filter(key => !d[key]).join(', ') || 'amounts present; check dates, currency, duplicate transactions and that operating burn excludes COGS') + '.');
+      case 'budget': return (d.budget ? 'Cap the test at ' + show('budget') + '. ' : 'Set a signed-off spend cap that protects committed payments. ') + operating();
+      default: return costGap('cogs', 'burn') || (gross == null && periods('revenue', 'cogs').length < 2 ? 'Mark ' + (f.price || 'the listed price') + ' as a selling-price assumption, not revenue. Reconcile orders and refunds, then put COGS and operating expenses on separate lines.' : profit() + ' ' + operating());
+    }
+  }
+
+  const personaActions = {
+    lucas: {
+      audit: [/\b(pack|packaging|redesign|audit)\b/i, c => 'OPTIMIZE, provisionally: no unseen artwork gets a GO. Give ' + c.who + ' a five-second shelf read. GO if they name the brand, category and benefit; OPTIMIZE if one gets lost; REDESIGN if they read the wrong category or promise. Change one cue first.'],
+      gate: [/\b(gate|feasibility|readiness|validation)\b/i, c => 'Stage-Gate: concept → feasibility → launch → in-market review. Hold at concept until ' + c.who + ' can explain the benefit; then validate the product and willingness to pay ' + c.price + '. No spend on distribution to fix a weak concept.'],
+      design: [/\b(leica|teenage|tactile|design|visual|aesthetic|color|colour|look)\b/i, c => 'Borrow Leica’s tactile precision and Teenage Engineering’s restraint, not their logos. Try one recognizable material cue under warm light; compare how quickly ' + c.who + ' can read ' + c.name + ' at small size.'],
+      emotion: [/\b(emotion|feeling|think feel do|think, feel|tone|voice)\b/i, c => 'Think / feel / do, Today → Desired: ask ' + c.who + ' what they think now, how they want to feel, and what would make them choose it. Use their words. Keep the delivery warm, not harsh; don’t confuse a like with a choice.'],
+      vbb: [/\b(vbb|seven blocks|brand model|positioning|brand book)\b/i, c => 'Build the ABI Visual Brand Board: consumer values, brand ideal, demand segment, functional benefit, emotional benefit, reasons to believe, and personality. Start with ' + c.who + ' and ' + c.promise + '; leave unproved claims out.'],
+      evidence: [/\b(evidence|source|measure|proof|data|numbers?)\b/i, c => 'Don’t willy nilly this. ' + (c.facts.proof ? 'The brief lists “' + c.facts.proof + '.” Check the original before printing it.' : 'Get first-party sales, shelf or pilot data; no Wikipedia to fill gaps.') + ' Keep the date, denominator and source.'],
+      sacrifice: [/\b(cut|drop|sacrifice|simplif|too much)\w*/i, c => 'Keep ' + c.promise + ' and one proof point. If a detail won’t help ' + c.who + ' choose, park it instead of squeezing both stories onto the pack.'],
+      pilot: [/\b(pilot|test|launch|next step)\b/i, c => 'Keep it simple: one buyer, one occasion, one test in ' + c.where + '. Compare with what people buy today and ask for a real choice at ' + c.price + '; no rollout on compliments.'],
+      start: [null, c => 'Sell the outcome, not the artifact. Ask ' + c.who + ' which moment makes ' + c.promise + ' worth switching for. Put that in the first line.']
+    },
+    walt: {
+      owner: [/\b(owner|owns|responsib|delegate|accountab)\w*/i, c => 'Make one launch lead accountable for ' + c.where + ', not a committee. Research brings buyer evidence; finance checks downside; that one lead records the decision and review date. Spend remains with the approver.'],
+      queue: [/\b(agenda|park|queue|stack|add an idea|also)\b/i, c => 'Keep the ' + c.where + ' pilot first. Park “' + c.topic + '” behind the current evidence review, not on the critical path. The launch lead owns returning to it.'],
+      score: [/\b(metric|scorecard|measure|threshold|success|kpi)\w*/i, c => 'Use paid trials divided by buyers offered a trial at ' + c.price + '. Report count, denominator, spend and repeat intent. Agree a pass mark before collecting results.'],
+      allocation: [/\b(budget|spend|resource|staff|hours|capacity)\b/i, c => 'Reserve ' + (c.data.budget ? money(c.data.budget.value, c.data.budget.currency) + ' as the maximum, not the target' : 'a capped slice of budget') + ' for one reversible ' + c.where + ' pilot. Protect operations time and hold the rest until the test reads.'],
+      risk: [/\b(risk|kill|stop|guardrail|downside|exit)\b/i, c => 'Stop the ' + c.where + ' pilot if it breaches its cap, cannot prove the claim, or cannot collect comparable buyer data. Let the launch lead fix the broken assumption once; don’t expand an inconclusive test.'],
+      trade: [/\b(versus|vs\.?|trade-?off|choose|instead|or)\b/i, c => 'Pick the option that tests willingness to pay ' + c.price + ' with the least irreversible spend. Start in ' + c.where + '; defer wider distribution until trial and fulfillment evidence justify the cost.'],
+      timeline: [/\b(schedule|week|deadline|timeline|sequence)\b/i, c => 'Sequence: lock one offer and a cap, run the field test in ' + c.where + ', then hold a go/hold review with the launch lead. No new channel before the review.'],
+      start: [null, c => 'Prioritize proving that ' + c.who + ' will choose the offer. One launch lead owns the pilot in ' + c.where + '; put rollout behind that decision.']
+    },
+    alan: {
+      meter: [/\b(inspect|sample rate|bit depth|channels|clipp|metadata|file)\w*/i, c => {
+        const doc = c.docs.filter(doc => doc.audio).at(-1);
+        return doc ? doc.name + ': ' + describeAudio(doc.audio) + '. Sample peak is not dBTP; use an oversampling meter to verify true peak.'
+          : 'Attach a WAV, MP3 or FLAC bounce. I can inspect the file but can’t infer clipping, levels, or bit depth from a brief.';
+      }],
+      masking: [/\b(mask|mud|bass|120|300)\w*/i, () => 'Loop the phrase on a scratch copy. Compare vocal and bass together in the 120–300 Hz pocket; identify which loses definition, then try a small dynamic dip on the masker. Bypass at matched gain.'],
+      mono: [/\b(mono|phase|width|correlation)\b/i, () => 'Fold down to mono at matched loudness. Listen for a vanishing vocal or thinning low end; bypass wideners one by one. Keep low-end fundamentals centered if the fold-down loses weight.'],
+      truepeak: [/\b(true peak|dbtp|headroom|ceiling)\b/i, () => 'Check the final bounce with an oversampling true-peak meter. −1 dBTP is a common streaming ceiling, not a universal delivery spec. Back off gain before adding limiting.'],
+      loudness: [/\b(lufs|loudness|normaliz|master)\w*/i, () => 'Measure integrated LUFS over the full bounce and short-term LUFS on the loudest section. −14 LUFS is a common playback reference, not a mastering instruction. Level-match before judging clarity.'],
+      safe: [/\b(scratch|save|export|original|reason)\w*/i, () => 'Save As into Work_scratch; leave the original Reason session and exports untouched. Give the next bounce a new version. Make one move, log the time and setting, then A/B before keeping it.'],
+      emotion: [/\b(mood|warm|harsh|emotion|feel)\w*/i, () => 'Separate song mood from mix impression. For a warm, non-harsh result, loop the timestamp that feels sharp, check sibilance or upper mids at matched gain, and change only what you actually hear.'],
+      ab: [/\b(compare|a\/b|check|verify|listen)\b/i, () => 'Print two short bounces from the same section: baseline and one changed parameter. Level-match, compare on speakers and in mono, and log the timestamp where the word or transient gets clearer.'],
+      start: [null, c => 'Mark the first audible problem in “' + c.topic + '” with a timestamp. Level-match against the original and make only one change on a scratch copy.']
+    },
+    carlos: {
+      offer: [/\b(offer|one.page|landing page)\b/i, c => 'One-page offer\nBuyer: ' + c.who + ' in ' + c.where + '.\nPromise: ' + c.promise + '.\nOffer: Try ' + c.name + ' at ' + c.price + '.\nProof: ' + (c.facts.proof || 'Show the real pack and verified claims') + '.\nCTA: See where to try it.'],
+      objection: [/\b(objection|expensive|skeptic|pushback|too much)\w*/i, c => 'Don’t open with a discount. Show what ' + c.price + ' buys ' + c.who + ', plus one factual reason to try it. Log whether the objection is price, availability or disbelief.'],
+      price: [/\b(price|pricing|value|cost|discount)\b/i, c => 'Put ' + c.price + ' next to the actual pack, not a vague premium line. Ask ' + c.who + ' in ' + c.where + ' what they would buy instead at that price; compare like pack sizes.'],
+      proof: [/\b(proof|claim|evidence|demo)\b/i, c => 'Build the proof kit before sending traffic: actual pack, short real demonstration, one checkable fact' + (c.facts.proof ? ' (“' + c.facts.proof + ',” once substantiated)' : '') + '. No invented endorsements or performance claims.'],
+      touch: [/\b(touch|cta|cadence|funnel|channel|outreach|short)\b/i, c => 'One job per touch: open on a buying occasion in ' + c.where + ', show ' + c.name + ', then “See where to try it.” Leave price objections to the page; compare qualified clicks, not views.'],
+      buyer: [/\b(buyer|audience|segment|angle)\b/i, c => 'Start with ' + c.who + ' in ' + c.where + ', not everyone who could buy. Ask what they would buy in that moment today, then build the angle against that named alternative.'],
+      hook: [/\b(hook|headline|copy|tagline|script)\b/i, c => 'Try “' + c.name + ' — try it in ' + c.where + ' for ' + c.price + '” against an occasion-led line filmed with ' + c.who + '. Same offer and CTA; change only the opening and count qualified clicks.'],
+      start: [null, c => 'Write for ' + c.who + '. Sell the buying outcome in one line and make trying ' + c.name + ' in ' + c.where + ' the only next step.']
+    }
+  };
+  const cfoIntents = {
+    runway: /\b(runway|months left)\b/i, unit: /\b(unit economics|per unit|unit cost|contribution)\b/i,
+    ledger: /\b(csv|ledger|sum|totals|reconcil)\w*/i, gaps: /\b(gaps?|missing|unknown|verify|double.count)\b/i,
+    budget: /\b(budget|spend cap)\b/i, burn: /\b(deficit|surplus|break.even|operating burn|burn)\b/i,
+    margin: /\b(margin|gross profit|cogs %|cogs percentage)\b/i
+  };
+  const alternatives = {
+    lucas: {
+      audit: c => 'Keep the current pack as control. Mock one alternate, hide the brand name, and see which one ' + c.who + ' can still identify. That tells us whether to optimize the cue or redesign it.',
+      gate: c => 'Make the next gate smaller: test a concept at ' + c.price + ' without paying to roll it out. If ' + c.who + ' cannot explain what changes for them, stay in concept.',
+      start: c => 'Keep the first choice narrow: ask ' + c.who + ' when they would choose ' + c.name + ' over the thing they buy now. Don’t add a second benefit to fix a weak first one.'
+    },
+    walt: {
+      trade: c => 'If the choice is still tied, time-box both options to the same ' + c.where + ' budget and compare reversible cost per paid trial. The launch lead picks one; the other goes on the agenda.',
+      risk: c => 'Write an escalation trigger for ' + c.where + ': if the cap or timeline slips, the launch lead pauses the next purchase and brings back the result before rebooking.',
+      start: c => 'Protect the current decision and narrow scope to ' + c.where + '. List what the new ask displaces; no resource moves until one owner accepts that trade.'
+    },
+    alan: {
+      masking: () => 'If the dip makes the bass thin, undo it. Try a narrow vocal pocket only during the masked words; check the result in mono against the untouched bounce.',
+      loudness: () => 'If turning the bounce down fixes fatigue, stop there. If the fatigue stays at matched level, listen for sibilance or an over-forward instrument before reaching for a limiter.',
+      start: c => 'Leave the source alone. Compare the disputed passage in “' + c.topic + '” at the same playback level on two systems; report which frequency or element changes.'
+    },
+    carlos: {
+      hook: c => 'Pivot the hook from the product to the occasion: “' + c.where + ', what’s your go-to when you need ' + c.promise + '?” Then show ' + c.name + ' and ' + c.price + ' as the offer, not the opening.',
+      price: c => 'Keep ' + c.price + ' fixed for the next test. Compare an occasion-first pitch with a pack-first pitch, while holding the audience in ' + c.where + ' and the CTA constant.',
+      start: c => 'Don’t broaden the whole funnel. Pick one objection from ' + c.who + ' in ' + c.where + ', answer it with proof, and see if more people take the same next step.'
+    }
+  };
+
+  function reply({persona, question, items, context = {}, state = {}}) {
+    const id = persona === 'arnold' || Object.hasOwn(personaActions, persona) ? persona : 'lucas';
+    const {documents, facts} = sources(items);
+    const turns = state.turns ??= [];
+    const prior = turns.at(-1);
+    const ledgers = ledger(documents);
+    const inputs = financial(question);
+    const applyUpdate = update => {
+      if (!Object.hasOwn(update, 'deficit') && (update.revenue || update.cogs || update.cogsPct || update.burn)) {
+        return {...update, deficit: null};
+      }
+      return update;
+    };
+    const data = Object.assign({}, ...documents.filter(doc => !/\.csv$/i.test(doc.name)).map(doc => financial(doc.text)),
+      ledgers.totals, ...turns.map(turn => applyUpdate(turn.inputs)), applyUpdate(inputs));
+    const changes = identify(question, fields(question), []);
+    if (inputs.price && !changes.price && /\b(?:price|priced)\b/i.test(question)) changes.price = inputs.price.raw;
+    const f = Object.assign({}, facts, context.facts, ...turns.map(turn => turn.changes), changes);
+    const followup = /^(?:and\b|what (?:if|about)\b|why\b|instead\b|but\b|no[,! ]|actually\b|make (?:it|that)\b|same\b|rerun\b)/i.test(question);
+    const intents = id === 'arnold' ? cfoIntents : Object.fromEntries(Object.entries(personaActions[id]).map(([key, [re]]) => [key, re]));
+    const lookup = question.match(/^(?:what(?: is|'s)|who is|where is)\s+(?:(?:the|our|its|my)\s+)?(audience|buyer|city|price|geography|tone|voice|okr|objective|goal|typography|palette|colors?|project type)\s*[?.!]*$/i)?.[1]?.toLowerCase();
+    const explicit = Object.keys(intents).find(key => intents[key]?.test(question));
+    const intent = explicit || (followup && prior?.intent) || 'start';
+    const c = {intent, data, ledgers, facts: f, docs: documents, topic: clean(question.replace(/[?]+$/, '')),
+      name: f.name || context.name || (id === 'alan' ? 'Mix notes' : 'Working notes'),
+      who: f.audience || 'one real buyer group', where: f.city || 'the launch market', price: f.price || 'the confirmed price',
+      promise: f.benefit || 'one observable buyer benefit'};
+    const key = ({buyer: 'audience', geography: 'city', tone: 'voice', okr: 'goal', objective: 'goal', 'project type': 'type', color: 'colors', palette: 'colors'})[lookup] || lookup;
+    const doc = lookup && documents.findLast(item => item.facts[key] === f[key] && f[key]);
+    const primary = lookup && f[key] ? (doc ? doc.name + ' lists ' : 'Working ' ) + key + ': ' + f[key] + '.'
+      : id === 'arnold' ? cfo(c) : personaActions[id][intent][1](c);
+    const repeated = turns.some(turn => turn.body === primary);
+    let body = primary;
+    if (repeated && !lookup) {
+      const alt = alternatives[id]?.[intent] || alternatives[id]?.start;
+      body = alt ? alt(c) : 'The inputs don’t change that result. Compare a revised amount, currency or period before making a different call. ' + primary;
+      if (turns.some(turn => turn.body === body)) {
+        const last = turns.filter(turn => turn.intent === intent).at(-1);
+        body = 'To revise the result from “' + (last?.topic || prior?.topic || c.topic) + '”, pin down what changed in “' + c.topic + '”. ' + body;
+      }
+    }
+    turns.push({intent, inputs, changes, topic: c.topic, body});
+    if (turns.length > 32) turns.shift();
+    return c.name + ' — ' + body;
+  }
+
+  function inspectSamples(audio, bitDepth) {
+    let peak = 0, power = 0, fullScale = 0;
+    const clip = [8, 16, 24].includes(bitDepth) ? 1 - 2 ** (1 - bitDepth) : 1;
+    for (let i = 0; i < audio.numberOfChannels; i++) {
+      for (const x of audio.getChannelData(i)) {
+        const level = Math.abs(x);
+        if (x <= -1 || x >= clip) fullScale++;
+        peak = Math.max(level, peak);
+        power += x * x;
+      }
+    }
+    const db = value => value > 0 ? 10 * Math.log10(value) : null;
+    return {peakDbfs: db(peak * peak), rmsDbfs: db(power / (audio.length * audio.numberOfChannels)), fullScale,
+      estimatedLufs: estimateLoudness(audio)};
+  }
+
+  function estimateLoudness(audio) {
+    const rate = audio.sampleRate;
+    if (!rate || audio.numberOfChannels > 2) return null;
+    const hop = Math.round(rate * 0.1);
+    const powers = new Float64Array(Math.floor(audio.length / hop));
+    if (powers.length < 4) return null;
+    const k1 = Math.tan(Math.PI * 1681.974450955533 / rate);
+    const q1 = 0.7071752369554196;
+    const vh = 10 ** (3.999843853973347 / 20);
+    const vb = vh ** 0.4996667741545416;
+    const d1 = 1 + k1 / q1 + k1 ** 2;
+    const k2 = Math.tan(Math.PI * 38.13547087602444 / rate);
+    const q2 = 0.5003270373238773;
+    const d2 = 1 + k2 / q2 + k2 ** 2;
+    const biquad = ([b0, b1, b2], [a1, a2]) => {
+      let z1 = 0, z2 = 0;
+      return x => {
+        const y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        return y;
+      };
+    };
+    for (let channel = 0; channel < audio.numberOfChannels; channel++) {
+      const shelf = biquad([(vh + vb * k1 / q1 + k1 ** 2) / d1, 2 * (k1 ** 2 - vh) / d1, (vh - vb * k1 / q1 + k1 ** 2) / d1],
+        [2 * (k1 ** 2 - 1) / d1, (1 - k1 / q1 + k1 ** 2) / d1]);
+      const highPass = biquad([1, -2, 1], [2 * (k2 ** 2 - 1) / d2, (1 - k2 / q2 + k2 ** 2) / d2]);
+      const samples = audio.getChannelData(channel);
+      for (let block = 0; block < powers.length; block++) {
+        for (let i = block * hop; i < (block + 1) * hop; i++) powers[block] += highPass(shelf(samples[i])) ** 2 / hop;
+      }
+    }
+    const blocks = [];
+    const loudness = energy => -0.691 + 10 * Math.log10(energy);
+    for (let i = 3; i < powers.length; i++) {
+      const energy = (powers[i - 3] + powers[i - 2] + powers[i - 1] + powers[i]) / 4;
+      if (loudness(energy) > -70) blocks.push(energy);
+    }
+    if (!blocks.length) return null;
+    const mean = values => values.reduce((a, b) => a + b, 0) / values.length;
+    const gate = mean(blocks) / 10;
+    return loudness(mean(blocks.filter(energy => energy > gate)));
+  }
+
+  async function analyzeAudio(file, metadata = {}) {
+    const Audio = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+    const info = {...metadata};
+    try {
+      if (!Audio || file.size > 64 * 1024 * 1024 || info.duration > 600) throw new Error('Audio preview unavailable');
+      const bytes = await file.arrayBuffer();
+      const header = new DataView(bytes);
+      if (bytes.byteLength >= 42 && header.getUint32(0) === 0x664c6143 && (header.getUint8(4) & 127) === 0) {
+        const stream = header.getUint32(18);
+        info.sampleRate ??= stream >>> 12;
+        info.channels ??= ((stream >>> 9) & 7) + 1;
+        info.bitDepth ??= ((stream >>> 4) & 31) + 1;
+      } else if (bytes.byteLength >= 12 && header.getUint32(0) === 0x52494646 && header.getUint32(8) === 0x57415645) {
+        for (let pos = 12; pos + 8 <= bytes.byteLength;) {
+          const size = header.getUint32(pos + 4, true);
+          if (header.getUint32(pos) === 0x666d7420 && size >= 16 && pos + 24 <= bytes.byteLength) {
+            info.sampleRate ??= header.getUint32(pos + 12, true);
+            info.channels ??= header.getUint16(pos + 10, true);
+            info.bitDepth ??= header.getUint16(pos + 22, true);
+            break;
+          }
+          pos += 8 + size + (size % 2);
+        }
+      }
+      const audio = await new Audio(1, 1, info.sampleRate || 48000).decodeAudioData(bytes);
+      Object.assign(info, {channels: audio.numberOfChannels, duration: audio.duration, ...inspectSamples(audio, info.bitDepth)});
+      if (!info.sampleRate) info.resampled = true;
+    } catch {
+      info.measurementUnavailable = true;
+    }
+    return info;
+  }
+
+  function describeAudio(info) {
+    return [
+      info.sampleRate && number(info.sampleRate) + ' Hz', info.bitDepth && info.bitDepth + '-bit',
+      info.channels && info.channels + ' ch', info.duration != null && number(info.duration) + ' s',
+      'peakDbfs' in info && (info.peakDbfs == null ? 'silent sample peak' : number(info.peakDbfs) + ' dBFS sample peak'),
+      info.fullScale != null && info.fullScale + ' full-scale samples' + (info.fullScale ? ' (possible clipping)' : ''),
+      info.estimatedLufs != null ? number(info.estimatedLufs) + ' LUFS estimated integrated'
+        : info.rmsDbfs != null && number(info.rmsDbfs) + ' dBFS unweighted RMS (integrated LUFS unavailable)',
+      info.resampled && 'levels measured after decoding at 48 kHz',
+      info.measurementUnavailable && 'sample measurements unavailable'
+    ].filter(Boolean).join(' · ');
+  }
+
+  return {sources, reply, analyzeAudio, inspectSamples, describeAudio};
+})();
+
+if (typeof module !== 'undefined') module.exports = offlineBrain;

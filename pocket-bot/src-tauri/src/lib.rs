@@ -112,6 +112,7 @@ pub fn run() {
             commands::save_markdown,
             commands::ingest_paths,
             commands::read_pdf,
+            commands::read_audio,
             commands::organize_preview,
             commands::organize_apply,
             commands::organize_undo,

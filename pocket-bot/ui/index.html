@@ -331,6 +331,7 @@
     color: var(--text-main);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
+  .msg.bot.thread-text { white-space: pre-line; }
   .msg.user {
     align-self: flex-end;
     background: var(--neutral-soft);
@@ -690,6 +691,7 @@
 <script src="preview-editions.js"></script>
 <script src="room-packs.js"></script>
 <script src="partners.js"></script>
+<script src="offline-brain.js"></script>
 <script src="license.js"></script>
 <script src="native.js"></script>
 <script src="updater.js"></script>
@@ -1086,7 +1088,8 @@ async function extractPdf(file, signal, progress) {
         const page = await Promise.race([doc.getPage(n), aborted]);
         const content = await Promise.race([page.getTextContent(), aborted]);
         const text = content.items.map(item => item.str || '').join(' ').replace(/\s+/g, ' ').trim();
-        if (/[\p{L}\p{N}]{2}/u.test(text)) pages.push({n, text});
+        if (/[\p{L}\p{N}]{2}/u.test(text)) pages.push({n, text,
+          lines: content.items.map(item => (item.str || '') + (item.hasEOL ? '\n' : ' ')).join('').trim()});
         page.cleanup();
       } catch {
         signal.throwIfAborted();
@@ -1175,7 +1178,8 @@ function summarizePdf(filename, pages, total) {
   const read = new Set(pages.map(p => p.n));
   return {brand, brandKey: compact(brand), type, readable: pages.length, total, rows,
     unreadable: Array.from({length: total}, (_, n) => n + 1).filter(n => !read.has(n)),
-    excerpts: pages.slice(0, 3).map(({n, text}) => ({n, text: text.slice(0, 420)}))};
+    excerpts: pages.slice(0, 3).map(({n, text}) => ({n, text: text.slice(0, 420)})),
+    sourceText: pages.slice(0, 24).map(page => page.lines || page.text).join('\n').slice(0, 24000)};
 }
 
 // --- Web Audio API: Alan's 4 Audio Cues ---
@@ -1873,7 +1877,7 @@ function switchBook(goal) {
 function inferBrandKind(text) {
   if (/\b(?:youtube|youtuber|vlog(?:ger)?|channel name|video channel)\b/i.test(text)) return 'creators';
   if (/\b(?:artist|musician|band|music|album|discography|single release)\b/i.test(text)) return 'artists';
-  if (/\b(?:company|business|startup|retailers|customers|sales|inc|llc|customer|product)\b/i.test(text)) return 'companies';
+  if (/\b(?:company|business|startup|retailers|customers|sales|inc|llc|customer|product|energy drink)\b/i.test(text)) return 'companies';
   return '';
 }
 
@@ -2432,22 +2436,27 @@ function storeBrandFiles(draft, files) {
     const existing = draft.items.find(item => sameNativeSource(item, file));
     if (existing && file.pocketSource) {
       Object.assign(existing, file.pocketSource, {signature, pocketPath: file.pocketPath});
-      continue;
     }
     const readable = file.type.startsWith('text/') || /\.(txt|md|csv|json|log)$/i.test(file.name);
-    const item = {
+    const item = existing || {
       id: ++nextContextId, kind: 'file', section: 'identity', label: file.name, text: '', signature,
       fileStatus: readable ? 'Reading text locally…' : 'Reference only · add a note with key details'
     };
-    draft.items.push(item);
+    if (!existing) draft.items.push(item);
     if (file.pocketSource) {
       Object.assign(item, file.pocketSource, {pocketPath: file.pocketPath});
-      continue;
     }
-    if (!readable) continue;
-    item.pending = file.slice(0, 16000).text().then(text => {
+    const audio = /\.(wav|mp3|flac)$/i.test(file.name);
+    if (!audio && (!readable || file.pocketSource)) continue;
+    const extraction = audio ? offlineBrain.analyzeAudio(file, file.pocketSource?.audio).then(info => {
+      item.audio = info;
+      item.text = [file.pocketSource?.text, offlineBrain.describeAudio(info)].filter(Boolean).join('\n');
+      item.fileStatus = info.measurementUnavailable ? 'Sample measurements unavailable · original kept' : 'Measured audio on this device';
+      return item.text;
+    }) : file.slice(0, 16000).text();
+    item.pending = extraction.then(text => {
       item.text = text.trim();
-      item.fileStatus = item.text ? (file.size > 16000 ? 'Text excerpt added · first 16 KB' : 'Text added') : 'No text found · add a note with key details';
+      if (!audio) item.fileStatus = item.text ? (file.size > 16000 ? 'Text excerpt added · first 16 KB' : 'Text added') : 'No text found · add a note with key details';
     }).catch(() => {
       item.fileStatus = 'Could not read this file · add a note with key details';
     }).finally(() => {
@@ -2571,6 +2580,7 @@ function readBrandContext(goal) {
   const actual = draft.items.filter(item => !item.sample);
   const sampleRules = !actual.length && draft.items.some(item => item.sample);
   const sources = actual.length ? actual : draft.items;
+  const {facts} = offlineBrain.sources(sources);
   for (const item of sources) {
     for (const [key, value] of sourceFields(item)) {
       if (!fields.has(key)) fields.set(key, []);
@@ -2595,10 +2605,10 @@ function readBrandContext(goal) {
   const nameKeys = ['company name', 'brand name', 'project name', 'artist name', 'channel name', 'name', 'project'];
   const inferredName = sources.map(item => inferSourceFields(item.text).find(([key]) => nameKeys.includes(key))?.[1]
     || item.text.match(/^#\s+(.+)$/m)?.[1]?.trim()).find(Boolean);
-  const name = draft.name.trim() || draft.pdfBrand || (sourceKinds(draft).length > 1 && !draft.confirmedKind ? 'Your project' : inferredName) || entityFallbacks[draftKind(goal)];
+  const name = draft.name.trim() || draft.pdfBrand || (sourceKinds(draft).length > 1 && !draft.confirmedKind ? 'Your project' : facts.name || inferredName) || entityFallbacks[draftKind(goal)];
   const okr = draft.okr?.trim() || values('business okr')[0] || values('okr')[0] || values('objective')[0] || '';
   const pulse = draft.pulse?.trim() || text('like polling pulse', text('market observation'));
-  return { name, values, text, evidence, locks, okr, pulse, sampleRules, rulesLoaded: actual.some(item =>
+  return { name, facts, values, text, evidence, locks, okr, pulse, sampleRules, rulesLoaded: actual.some(item =>
     sourceFields(item).some(([key]) => ['color', 'colors', 'voice', 'tone', 'rule', 'avoid', 'banned claim', 'approved claim',
       'typography', 'qualified descriptors', 'AI review'].includes(key))) };
 }
@@ -3208,7 +3218,7 @@ function showBrandBook(goal, draft, sections, cue = true) {
   const workspace = showBrandWorkspace(goal, `
     <h2>Brand Manager</h2>
     <h3>Here’s what I understood</h3>
-    <p><strong ${hasSample && !count ? '' : 'data-source-text'}>${escapeHtml(context.name)}</strong> · <span>${conflict ? 'Mixed project types' : brandKinds[kind] || 'Project type not inferred yet'}</span> · <span>${hasSample && !count ? 'Demo context' : count + ' context item' + (count === 1 ? '' : 's')}</span></p>
+    <p><strong ${hasSample && !count ? '' : 'data-source-text'}>${escapeHtml(context.name)}</strong> · <span>${conflict ? 'Mixed project types' : context.facts.type ? escapeHtml(context.facts.type) : brandKinds[kind] || 'Project type not inferred yet'}</span> · <span>${hasSample && !count ? 'Demo context' : count + ' context item' + (count === 1 ? '' : 's')}</span></p>
     <div class="quick-goals">
       <h3>What do you want to do first?</h3>
       ${decisionGoalChips(goal)}
@@ -3959,7 +3969,7 @@ function sendInput() {
   const brainQuery = pocketBridge.available && nativeBrainChatQuery(text);
   if (brainQuery) return showNativeBrainChat(brainQuery);
   if (/\b(?:what should go into|what should i include in|what belongs in|how (?:do|can) i (?:build|start))\b.*\bbrand book\b/.test(low)) {
-    answerBrandQuestion(goal, low);
+    answerBrandQuestion(goal, low, text);
   } else if (workspace?.hasAttribute('data-born') && !/^(?:what|how|who|why|where|when|can|could|does|do|is|are)\b.*\?$/i.test(text)) {
     const links = text.split(/\s+/).filter(part => /^https?:\/\/\S+$/i.test(part));
     finishBorn(workspace, [], links, [], links.join(' ') === text.replace(/\s+/g, ' ') ? [] : [text]);
@@ -3969,7 +3979,7 @@ function sendInput() {
     else syncOrganizeCard('No completed moves to undo in this simulation.');
   } else if (/^(?:tidy my files|clean and organize|organi[sz]e(?: (?:my )?files)?)\W*$/.test(low)) openOrganize();
   else if (/^(?:creator shortlist|shortlist|creator cap|cap manager)\W*$/.test(low)) openCapManager();
-  else answerBrandQuestion(goal, low);
+  else answerBrandQuestion(goal, low, text);
 }
 
 function addThreadMessage(goal, role, text, save = true) {
@@ -3992,22 +4002,27 @@ function addThreadMessage(goal, role, text, save = true) {
     history.append(previous);
   }
   const message = addMsg(role, escapeHtml(text), role === 'bot');
+  message.classList.add('thread-text');
   message.dataset.latestMessage = '';
   if (save && role === 'bot') speakPartnerReply(text);
 }
 
-function answerBrandQuestion(goal, question) {
+function answerBrandQuestion(goal, question, original = question) {
+  const draft = getBrandDraft(goal);
   const context = readBrandContext(goal);
-  const { name, text, okr } = context;
-  const answer = /\bbrand book\b/.test(question) && /\b(what should|what belongs|how (?:do|can) i)\b/.test(question)
-    ? 'Start with what you stand for, who it’s for, what you say, and how people recognize you. Notes, links and rough drafts are enough to start.'
-    : /\b(audience|buyer)\b/.test(question) ? (text('audience', text('buyer')) || 'I haven’t identified an audience yet.')
-    : /\b(okr|objective)\b/.test(question) ? (okr || 'I haven’t identified a Business OKR yet.')
-    : /\b(voice|tone)\b/.test(question) ? (text('voice', text('tone')) || 'I haven’t identified a voice or tone yet.')
-    : /\b(colou?rs?|palette|swatches)\b/.test(question) ? text('colors', 'I haven’t identified a palette yet.')
-    : /\b(fonts?|typography|typefaces?)\b/.test(question) ? text('typography', 'I haven’t identified typography yet.')
-    : `I’m using the Brand Book for ${name}. Try asking about the audience, voice or OKR, or pick a tool above.`;
-  addThreadMessage(goal, 'bot', partnerReply(question, answer));
+  const persona = currentPartner?.id || 'lucas';
+  const state = (draft.brainState ??= {})[persona] ??= {};
+  const facts = {...context.facts};
+  if (draft.name.trim()) facts.name = context.name;
+  if (context.okr) facts.goal = context.okr;
+  if (context.text('colors')) facts.colors = context.text('colors');
+  if (context.text('typography')) facts.typography = context.text('typography');
+  for (const [field, key] of [['audience', 'audience'], ['voice', 'voice'], ['benefit', 'functional benefit'], ['proof', 'reasons to believe']]) {
+    const value = draft.briefInputs?.[key] || (!facts[field] && context.text(key));
+    if (value) facts[field] = value;
+  }
+  const answer = offlineBrain.reply({persona, question: original, items: draft.items, context: {name: context.name, facts}, state});
+  addThreadMessage(goal, 'bot', answer);
   playCue('done');
 }
 

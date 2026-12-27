@@ -70,14 +70,6 @@ async function partnerRecallReply() {
   }
 }
 
-function partnerReply(question, answer) {
-  if (!currentPartner) return answer;
-  if (/^where should i start[?.!]*$/i.test(question)) {
-    return currentPartner.example_dialogues[0].partner;
-  }
-  return currentPartner.tagline + ' ' + answer;
-}
-
 function stopPartnerSpeech() {
   if (!partners || !speaking) return;
   speaking = 0;

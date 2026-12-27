@@ -62,18 +62,22 @@ async function nativeFiles(paths) {
     let pocketSource = {text: '', fileStatus: 'Reference only · add a note with key details'};
     if (source) {
       let text = source.Text ?? (source.Json != null ? JSON.stringify(source.Json, null, 2) : '');
-      if (source.Audio) text = Object.entries(source.Audio).filter(([, value]) => value)
-        .map(([key, value]) => key + ': ' + value).join('\n');
+      if (source.Audio) {
+        const {title, artist, album, sample_rate, bit_depth, channels, duration} = source.Audio;
+        text = Object.entries({title, artist, album}).filter(([, value]) => value)
+          .map(([key, value]) => key + ': ' + value).join('\n');
+        pocketSource.audio = {sampleRate: sample_rate, bitDepth: bit_depth, channels, duration};
+      }
       if (source.SampleIndex) text = source.SampleIndex.slice(0, 128)
         .map(sample => [sample.file, sample.ucs, sample.bpm == null ? '' : sample.bpm + ' BPM', sample.pack].filter(Boolean).join(' · ')).join('\n');
-      pocketSource = {text: text.trim(), fileStatus: text.trim() ? 'Read on this device' : 'No text found'};
+      Object.assign(pocketSource, {text: text.trim(), fileStatus: text.trim() || pocketSource.audio ? 'Read on this device' : 'No text found'});
     } else if (outcome.Quarantined) {
       pocketSource.fileStatus = 'Could not read this file · original kept';
     }
     return {
       name, type: /\.pdf$/i.test(name) ? 'application/pdf' : '', pocketSource, pocketPath: path, pocketRevision: revision,
       size: new Blob([pocketSource.text]).size, text: async () => pocketSource.text,
-      arrayBuffer: () => pocketBridge.read_pdf({path})
+      arrayBuffer: () => /\.(wav|mp3|flac)$/i.test(name) ? pocketBridge.read_audio({path}) : pocketBridge.read_pdf({path})
     };
   });
 }
@@ -224,7 +228,21 @@ async function renderNativeBrainResults(card, args) {
       results.textContent = available ? 'No matching records.' : 'Choose an offline bundle first.';
       return;
     }
-    results.innerHTML = decisionRows(documents.map(doc => [doc.title, doc.body.slice(0, 500)]));
+    const gdp = args.domain === 'world_bank' && /\bgdp\b/i.test(args.query);
+    const year = doc => String(doc.ref_date || '').match(/^\d{4}/)?.[0] || '';
+    const ordered = gdp ? [...documents].sort((a, b) => year(b).localeCompare(year(a))) : documents;
+    results.innerHTML = decisionRows(ordered.map(doc => [
+      gdp && year(doc) ? doc.title + ' · ' + year(doc) : doc.title,
+      (gdp ? doc.body.replace(/(World Bank indicator NY\.GDP\.MKTP\.CD:\s*)(-?\d+(?:\.\d+)?)(?=\s|$)/gi, (_, lead, raw) => {
+        const value = Number(raw);
+        const abs = Math.abs(value);
+        const sign = value < 0 ? '−$' : '$';
+        if (abs >= 1e12) return lead + sign + (abs / 1e12).toFixed(2) + 'T';
+        if (abs >= 1e9) return lead + sign + (abs / 1e9).toFixed(1) + 'B';
+        if (abs >= 1e6) return lead + sign + (abs / 1e6).toFixed(1) + 'M';
+        return lead + sign + abs.toLocaleString('en-US', {maximumFractionDigits: 2});
+      }) : doc.body).slice(0, 500)
+    ]));
   } catch { results.textContent = 'Could not search this offline bundle.'; }
 }
 

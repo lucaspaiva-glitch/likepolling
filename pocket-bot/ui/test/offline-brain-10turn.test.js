@@ -1,0 +1,226 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {sources, reply, analyzeAudio, inspectSamples, describeAudio} = require('../offline-brain.js');
+
+const brief = {
+  label: 'sample-brand-brief.txt',
+  text: 'SolarPulse Energy Drink — Brand Brief\nTarget audience: night-shift nurses\nLaunch city: Recife\nRetail price: R$ 8,90\nFunctional benefit: a portable drink for break time\nProof: 80 mg caffeine per 250 mL can\nObjective: test paid trial in two shops'
+};
+const csv = {label: 'pilot-ledger.csv', text: 'type,amount,currency\nrevenue,1000,BRL\nrevenue,200,BRL\nCOGS,500,BRL\nburn,900,BRL'};
+const audio = {label: 'recife-spot.wav', text: '', audio: {
+  sampleRate: 48000, bitDepth: 24, channels: 2, duration: 19, peakDbfs: -1.5, fullScale: 0, estimatedLufs: -14
+}};
+const scenarios = {
+  lucas: [
+    ['Should we audit the packaging before changing it?', /OPTIMIZE.*night-shift nurses.*REDESIGN/],
+    ['No, that seems like too much to change at once.', /portable drink for break time.*one proof point/],
+    ['Give me the seven blocks for positioning.', /Visual Brand Board.*reasons to believe/],
+    ['What evidence is safe to use?', /80 mg caffeine per 250 mL.*denominator/],
+    ['How should the visual design feel?', /Leica.*Teenage Engineering.*warm light/],
+    ['What should the voice feel like?', /Think \/ feel \/ do.*warm, not harsh/],
+    ['What gate do we hit before going wider?', /Stage-Gate.*R\$ 8,90/],
+    ['What if the shop only gives us a few days?', /next gate smaller.*R\$ 8,90/],
+    ['Then how would you run the pilot?', /one buyer.*Recife.*R\$ 8,90/],
+    ['What is the audience?', /sample-brand-brief\.txt lists audience: night-shift nurses/]
+  ],
+  walt: [
+    ['Where should we start?', /Prioritize.*night-shift nurses.*launch lead/],
+    ['Who owns it?', /one launch lead accountable.*Recife/],
+    ['What if we choose one shop versus wide distribution?', /least irreversible spend.*Recife/],
+    ['No, instead we need a fair comparison.', /same Recife budget.*cost per paid trial/],
+    ['Budget R$ 600. How much can go into the test?', /600\.00.*maximum, not the target/],
+    ['What metric gives us a clear pass?', /paid trials divided by buyers.*R\$ 8,90/],
+    ['Add an idea: sampling at a hospital café.', /Park.*hospital café.*critical path/],
+    ['When would you stop?', /breaches its cap.*comparable buyer data/],
+    ['What sequence do we work through next week?', /lock one offer.*field test in Recife.*go\/hold review/],
+    ['What is the objective?', /lists goal: test paid trial in two shops/]
+  ],
+  arnold: [
+    ['What are the ledger totals?', /pilot-ledger\.csv.*1,200\.00.*500\.00.*900\.00/],
+    ['What is gross profit?', /700\.00.*41\.67%.*58\.33%/],
+    ['What is our operating deficit?', /200\.00 deficit/],
+    ['Cash R$ 1000, what runway do we have?', /5 months/],
+    ['Actually burn is R$ 950. Recalculate runway.', /250\.00 monthly deficit.*4 months/],
+    ['What if cash was R$ 500?', /2 months/],
+    ['Pivot to unit economics: unit cost R$ 3.40.', /8\.90.*3\.40.*5\.50 before fees/],
+    ['And fees per unit R$ 0.50?', /5\.00 after listed fees/],
+    ['What gaps should I check?', /Gap check: units/],
+    ['Set the budget cap. Budget R$ 100.', /100\.00.*250\.00 deficit/]
+  ],
+  alan: [
+    ['Inspect my launch spot file.', /recife-spot\.wav.*48,000 Hz.*24-bit.*2 ch.*-1\.5 dBFS.*LUFS/],
+    ['The vocal and bass mask one another. What do I do?', /120–300 Hz.*dynamic dip/],
+    ['But that made the bass thin.', /undo it.*vocal pocket.*mono/],
+    ['How do I verify mono compatibility?', /Fold down to mono.*wideners/],
+    ['What true peak ceiling should I check?', /oversampling.*−1 dBTP/],
+    ['And which LUFS reading helps?', /integrated LUFS.*short-term LUFS/],
+    ['No, I’m hearing fatigue even when I turn it down.', /fatigue stays at matched level.*sibilance/],
+    ['How should I save this in Reason?', /Work_scratch.*original Reason session and exports untouched/],
+    ['How do I make it warm without the harsh quality?', /song mood.*sibilance or upper mids/],
+    ['Give me a final A/B before I send it.', /baseline.*one changed parameter.*Level-match/]
+  ],
+  carlos: [
+    ['Who should the buyer angle be for?', /night-shift nurses in Recife.*named alternative/],
+    ['Give me a headline.', /try it in Recife for R\$ 8,90.*occasion-led/],
+    ['No, that sounds like a plain product ad.', /Pivot the hook.*Recife.*buying|Pivot the hook.*Recife.*portable drink/],
+    ['How should we frame the price?', /R\$ 8,90.*night-shift nurses in Recife/],
+    ['Actually price is R$ 9,90. What now?', /R\$ 9,90.*Recife/],
+    ['The buyer says it is too expensive.', /Don’t open with a discount.*R\$ 9,90/],
+    ['What proof goes next to it?', /proof kit.*80 mg caffeine per 250 mL/],
+    ['Give me an outreach CTA.', /One job per touch.*See where to try it/],
+    ['Write a one-page offer.', /Buyer: night-shift nurses in Recife\.\nPromise:.*\nOffer: Try SolarPulse Energy Drink at R\$ 9,90/],
+    ['What is the city?', /lists city: Recife/]
+  ]
+};
+
+const generic = /I.m using the Brand Book|Your Project|try asking about the audience|haven.t identified an audience|no generic/i;
+const skeleton = text => text.replace(/^.*? — /, '').replace(/“[^”]*”/g, '').replace(/\s+/g, ' ');
+for (const [persona, turns] of Object.entries(scenarios)) {
+  test(persona + ' sustains ten grounded turns', t => {
+    const state = {};
+    const seen = new Set();
+    let score = 0;
+    for (const [question, expected] of turns) {
+      const items = persona === 'arnold' ? [brief, csv] : persona === 'alan' ? [brief, audio] : [brief];
+      const output = reply({persona, question, items, state});
+      const body = skeleton(output);
+      if (!output.startsWith('SolarPulse Energy Drink — ') || generic.test(output) || seen.has(body) || !expected.test(output)) {
+        t.diagnostic('turn ' + (score + 1) + ': ' + question + '\n' + output);
+        break;
+      }
+      seen.add(body);
+      score++;
+    }
+    t.diagnostic(persona + ' turns until generic/repeated/off-character: ' + score + '/' + turns.length);
+    assert.equal(score, 10);
+    assert.equal(state.turns.length, 10);
+  });
+}
+
+test('extracts marked-up text, flat PDF labels, and quoted CSV fields without sample pollution', () => {
+  assert.equal(sources([{label: 'launch.md', text: '# Clover Soap - Brand Brief\n**Audience:** barbers'}]).facts.name, 'Clover Soap');
+  assert.deepEqual(sources([{label: 'p.pdf', text: '', pdf: {sourceText: 'Product name: Bay Radio Launch city: Porto Retail price: €12'}}]).facts,
+    {name: 'Bay Radio', city: 'Porto', price: '€12'});
+  assert.deepEqual(sources([{...brief, sample: true}, {label: 'launch.csv', text: 'product_name,target_audience,retail_price\nHorizon,"designers, editors","R$ 7,50"'}]).facts,
+    {name: 'Horizon', audience: 'designers, editors', price: 'R$ 7,50'});
+});
+
+test('no audio or financial records is not treated as a measurement or verified zero', () => {
+  assert.match(reply({persona: 'arnold', question: 'What runway?', items: []}), /need cash on hand/);
+  assert.match(reply({persona: 'arnold', question: 'Ledger?', items: [{label: 'broken.csv', text: 'revenue,cogs\n"unfinished'}]}), /no usable numeric rows/);
+  assert.match(reply({persona: 'arnold', question: 'Gross margin: revenue $100 and COGS €50', items: []}), /same currency/);
+  assert.match(reply({persona: 'arnold', question: 'Gross margin: revenue R$ 1.500,00 and COGS R$ 500,00', items: []}), /1,000\.00.*66\.67%/);
+  assert.match(reply({persona: 'alan', question: 'Inspect the file.', items: []}), /can’t infer clipping/);
+});
+
+test('Arnold keeps percentages separate from currency and applies the newest cost figure', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Gross profit with COGS 40 %?'), /COGS is 40% of revenue.*need the revenue/);
+  assert.match(ask('Gross profit: revenue $1,000 and COGS 40%'), /\$400\.00 COGS = \$600\.00.*60%/);
+  assert.match(ask('Gross profit with COGS $300 instead?'), /\$300\.00 COGS = \$700\.00/);
+  assert.match(ask('What is gross profit if revenue is $2,000 and COGS 12.5%?'), /\$250\.00 COGS = \$1,750\.00/);
+  assert.match(reply({persona: 'arnold', question: 'Operating burn 40%; revenue $1000; COGS $400'}), /Use operating burn excluding COGS/);
+});
+
+test('Arnold keeps reporting periods separate and normalizes annual deficit for runway', () => {
+  const ask = question => reply({persona: 'arnold', question});
+  assert.match(ask('Gross profit: January revenue $1000 and February COGS $400.'), /periods don’t match.*revenue \(january\).*cogs \(february\)/);
+  assert.match(ask('Gross profit: revenue for January 2025 $1000 and January 2026 COGS $400.'), /periods don’t match.*january 2025.*january 2026/);
+  assert.match(ask('Gross profit: revenue $1000 for January and COGS $400 for January.'), /\$600\.00/);
+  assert.match(ask('Runway: annual revenue $12000, annual COGS $6000, annual burn $18000 and cash $6000.'), /\$1,000\.00 monthly deficit = 6 months.*annual deficit divided by 12/);
+  assert.match(ask('Runway with cash $6000 and deficit $12000 per year.'), /\$1,000\.00 monthly deficit = 6 months.*divided by 12/);
+  assert.match(ask('Runway: revenue $12000, COGS $6000, annual burn $18000 and cash $6000.'), /needs a common reporting period/);
+  assert.match(ask('Runway: cash $1000 and deficit $200.'), /5 months, only if the untagged figures are monthly/);
+});
+
+test('Arnold flags missing ledger costs and withholds affected profit or runway', () => {
+  const brokenCosts = {label: 'broken-costs.csv', text: 'revenue,cogs,burn\n1000,400,200\n500,manual,100\n100,,20'};
+  const ask = (question, items = [brokenCosts]) => reply({persona: 'arnold', question, items});
+  assert.match(ask('Ledger totals?'), /2 COGS rows have missing or unreadable costs/);
+  assert.match(ask('Gross profit?'), /COGS is incomplete.*broken-costs\.csv/);
+  assert.doesNotMatch(ask('Cash $100 and runway?'), /monthly deficit =/);
+  const burnGap = {label: 'missing-burn.csv', text: 'type,amount\nrevenue,1000\ncogs,400\nburn,not closed'};
+  assert.match(ask('Operating burn?', [burnGap]), /Operating burn is incomplete.*missing-burn\.csv/);
+  assert.match(ask('Gross profit?', [{label: 'zero-cost.csv', text: 'revenue,cogs\n500,0'}]), /Gross profit: 500 revenue − 0 COGS = 500/);
+});
+
+test('Arnold combines ledger categories across files without summing different currencies', () => {
+  const november = {label: 'nov.csv', text: 'type,amount,currency\nrevenue,1000,USD\ncogs,400,USD'};
+  const december = {label: 'dec.csv', text: 'type,amount,currency\nrevenue,500,USD\ncogs,300,USD'};
+  const ask = (question, items) => reply({persona: 'arnold', question, items});
+  for (const items of [[november, december], [december, november]]) {
+    assert.match(ask('Gross profit?', items), /\$1,500\.00 revenue − \$700\.00 COGS = \$800\.00/);
+  }
+  const euroDecember = {...december, text: december.text.replaceAll('USD', 'EUR')};
+  assert.match(ask('Ledger totals?', [november, euroDecember]), /mixed or unspecified currencies and was not combined/);
+  assert.doesNotMatch(ask('Gross profit?', [november, euroDecember]), /gross margin is/);
+  const partialDecember = {...december, fileStatus: 'Text excerpt added'};
+  assert.doesNotMatch(ask('Gross profit?', [november, partialDecember]), /gross margin is/);
+});
+
+test('Arnold treats cash in ledgers as a snapshot, never as a sum of flows', () => {
+  const first = {label: 'first.csv', text: 'type,amount,currency\ncash,1000,USD'};
+  const same = {label: 'same.csv', text: 'cash balance,currency\n1000,USD'};
+  const other = {label: 'other.csv', text: 'type,amount,currency\ncash,500,USD'};
+  const ask = (question, items) => reply({persona: 'arnold', question, items});
+  assert.match(ask('Runway with monthly deficit $200?', [first]), /\$1,000\.00 cash.*5 months/);
+  assert.match(ask('Runway with monthly deficit $200?', [first, same]), /\$1,000\.00 cash.*5 months/);
+  assert.match(ask('Runway with monthly deficit $200?', [first, other]), /Cash snapshots conflict.*not added/);
+  assert.match(ask('Runway with monthly deficit $200 and cash $500?', [first, other]), /\$500\.00 cash.*2\.5 months/);
+  assert.match(ask('Runway with monthly deficit $200?', [first, {...other, text: 'type,amount,currency\ncash,unknown,USD'}]), /Cash snapshots are incomplete/);
+});
+
+test('Arnold reads ledger transactions alongside cash snapshots', () => {
+  const header = 'type,amount,cash balance,currency\n';
+  const ledger = {label: 'transactions.csv', text: header + 'revenue,1000,3000,USD\ncogs,400,3000,USD'};
+  const ask = (question, item = ledger) => reply({persona: 'arnold', question, items: [item]});
+  assert.match(ask('Gross profit?'), /\$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  assert.match(ask('Runway with monthly deficit $200?'), /\$3,000\.00 cash.*15 months/);
+  assert.match(ask('Ledger totals?', {...ledger, text: header + 'cash,3000,3000,USD'}), /cash snapshot \$3,000\.00 \(1 parsed\)/);
+  assert.match(ask('Gross profit?', {...ledger, text: header + 'revenue,1000,3000,USD\ncogs,,3000,USD'}), /COGS is incomplete/);
+});
+
+test('Arnold recalculates runway after operating inputs change, not after a cash-only update', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Runway: monthly deficit $1000 and cash $6000.'), /6 months/);
+  assert.match(ask('Runway: monthly revenue $1000, monthly COGS $500, monthly operating expenses $700.'), /\$200\.00 monthly deficit = 30 months/);
+  assert.match(ask('Runway: cash $4000.'), /\$200\.00 monthly deficit = 20 months/);
+  assert.match(ask('Runway: confirmed monthly deficit $500.'), /\$500\.00 monthly deficit = 8 months/);
+  assert.match(ask('Runway: cash $5000.'), /\$500\.00 monthly deficit = 10 months/);
+  assert.match(ask('Runway: annual burn $2000.'), /Reporting periods don’t match/);
+});
+
+test('Arnold never reuses net burn as operating expenses', () => {
+  for (const metric of ['net burn', 'NET cash  burn']) {
+    const state = {};
+    const ask = question => reply({persona: 'arnold', question, state});
+    assert.match(ask('Runway: monthly ' + metric + ' $1000 and cash $6000.'), /\$1,000\.00 monthly deficit = 6 months/);
+    assert.match(ask('Operating burn?'), /Use operating burn excluding COGS/);
+    assert.match(ask('Runway: monthly revenue $1000 and monthly COGS $500.'), /need cash on hand plus a monthly operating deficit/);
+    assert.match(ask('Runway: monthly burn $700.'), /\$200\.00 monthly deficit = 30 months/);
+    assert.match(ask('Operating burn with monthly ' + metric + ' $900?'), /less operating burn \$700\.00 = -\$200\.00 deficit/);
+  }
+});
+
+test('Arnold does not borrow a period or amount from another ledger line or clause', () => {
+  const ask = text => reply({persona: 'arnold', question: 'Gross profit?', items: [{label: 'brief.txt', text}]});
+  for (const separator of ['\n', '\r\n', '; ']) {
+    assert.match(ask('Revenue: $1000 annually' + separator + 'COGS: $400 monthly'), /periods don’t match.*revenue \(annual\).*cogs \(monthly\)/);
+    assert.match(ask('Revenue: $1000 monthly' + separator + 'COGS: $400 monthly'), /\$600\.00/);
+  }
+  assert.match(ask('Revenue: $1000\nCOGS:\n400 people in the pilot'), /needs same-period revenue and COGS/);
+});
+
+test('measures full-scale samples, sample peak and gated loudness; failed decoding keeps metadata', async () => {
+  const tone = Float32Array.from({length: 48000}, (_, i) => Math.sin(2 * Math.PI * i / 48));
+  const audio = {numberOfChannels: 1, length: tone.length, sampleRate: 48000, getChannelData: () => tone};
+  const info = inspectSamples(audio);
+  assert.equal(info.peakDbfs, 0);
+  assert.equal(info.fullScale, 2000);
+  assert.ok(Math.abs(info.estimatedLufs + 3) < 0.2);
+  assert.equal(inspectSamples({...audio, getChannelData: () => new Float32Array(tone.length)}).estimatedLufs, null);
+  const failed = await analyzeAudio({arrayBuffer: async () => { throw Error('corrupt'); }}, {sampleRate: 44100});
+  assert.match(describeAudio(failed), /44,100 Hz.*sample measurements unavailable/);
+});
