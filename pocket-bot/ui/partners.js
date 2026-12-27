@@ -1,6 +1,6 @@
 function partnerClient(api, storage = () => window.localStorage) {
-  const memoryKey = 'pocket-bot-demo-partner-memory';
   const preview = api.available ? undefined : window.previewEdition;
+  const memoryKey = window.pocketPwa && preview ? 'pocket-bot-pwa-memory-' + preview.id : 'pocket-bot-demo-partner-memory';
   let editionCard;
   const lockedCard = () => editionCard ??= api.personas_list({}, () => preview ? [preview] : []).then(cards => {
     if (cards.length !== 1) throw new Error('Could not load the locked Pocket Bot edition.');

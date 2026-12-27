@@ -7,6 +7,18 @@
   },
   "headers": [
     {
+      "source": "/pocket-bot-sw.js",
+      "headers": [
+        { "key": "Content-Type", "value": "text/javascript; charset=utf-8" },
+        { "key": "Cache-Control", "value": "no-cache" },
+        { "key": "Service-Worker-Allowed", "value": "/pocket-bot/" }
+      ]
+    },
+    {
+      "source": "/assets/pocket-bot/pwa/:manifest",
+      "headers": [{ "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }]
+    },
+    {
       "source": "/assets/pocket-bot/room-packs/v1/:manifest",
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "*" },
@@ -24,6 +36,16 @@
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
       ]
+    },
+    {
+      "source": "/pocket-bot/:entry(app|ios)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:"
+        }
+      ]
     }
   ],
   "redirects": [
@@ -35,8 +57,36 @@
   ],
   "rewrites": [
     {
+      "source": "/pocket-bot/app",
+      "destination": "/pocket-bot/ui/index.html"
+    },
+    {
+      "source": "/pocket-bot/ios",
+      "destination": "/pocket-bot/ui/index.html"
+    },
+    {
+      "source": "/pocket-bot/:file.js",
+      "destination": "/pocket-bot/ui/:file.js"
+    },
+    {
+      "source": "/pocket-bot/:file.css",
+      "destination": "/pocket-bot/ui/:file.css"
+    },
+    {
+      "source": "/pocket-bot/:directory(rooms|figures)/:file",
+      "destination": "/pocket-bot/ui/:directory/:file"
+    },
+    {
+      "source": "/assets/pocket-bot/app-icons/:edition.png",
+      "destination": "/pocket-bot/editions/:edition/icon.png"
+    },
+    {
       "source": "/api/metrics/youtube-active",
       "destination": "/api/youtube-active"
+    },
+    {
+      "source": "/api/v1/pocket-bot/activate",
+      "destination": "/api/pocket-bot-activate"
     },
     {
       "source": "/api/v1/:route",

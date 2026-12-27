@@ -24,7 +24,13 @@ The first Mic tap downloads a pinned [whisper.cpp](https://huggingface.co/ggerga
 
 `pocket-bot-voice` implements the `VoiceEngine` trait from `pocket-bot-core`, so another engine such as sherpa-onnx can replace whisper.cpp. `.cargo/config.toml` turns off `GGML_NATIVE` so builds do not depend on the build machine's CPU. On x86, voice needs AVX2, FMA, F16C and BMI2 (most processors since 2013); on others Pocket Bot says so instead of running whisper.cpp. To also transcribe the test fixture with a real model, set `POCKET_BOT_WHISPER_MODEL=/path/to/ggml-base.bin` when running the tests.
 
-Set `POCKET_BOT_GUMROAD_PRODUCT_ID` at build time to enable activation in the native app. Activation verifies a Gumroad key once, on demand, and rejects counts above two; failed attempts are not retried automatically. Gumroad counts verification requests, so a lost response or reinstall may use another activation. The native app saves only an unlock receipt in the encrypted Brand Book and reads it offline on later launches. Mobile activation remains unavailable until the host provides a secure key store. The browser simulation does not activate real keys.
+Activation uses the Like Polling API at `/api/v1/pocket-bot/activate`. Configure `POCKET_BOT_GUMROAD_PRODUCT_ID`, `SUPABASE_URL` and the service-role `SUPABASE_KEY` on the API host, not in the installer. Set `POCKET_BOT_ACTIVATE_URL` at native build time only to use a different HTTPS activation endpoint. Each key includes one Windows, one Mac, one Android and one iPhone web app slot. Reinstalling the same native edition reuses its slot if its device-local OS credential is still present. The native app saves only an unlock receipt in the encrypted Brand Book and reads it offline on later launches. Native Android activation still needs a host-provided secure key store. The browser simulation does not activate real keys.
+
+## iPhone Home Screen app
+
+Open `/pocket-bot/app` (or `/pocket-bot/ios`) directly. On iPhone, use Safari's Share → Add to Home Screen first, then open the installed app, choose your bot, and activate with the Gumroad key online. Use `?bot=alan` (or another edition) to preselect a bot and its Home Screen icon.
+
+The app caches its hardware room, sound kit, and offline reply engine. The activation receipt, conversation, and selected files stay in the app's IndexedDB; files are not uploaded. No ongoing license check is required. Clearing browser or Home Screen data, removing the app, or browser storage eviction can remove the receipt and device identity. Safari and the Home Screen app may use separate storage, so activate in the place you plan to use.
 
 ## Rust core
 
@@ -40,7 +46,7 @@ node scripts/build-edition.mjs --edition walt --prepare
 node scripts/build-edition.mjs --edition walt
 ```
 
-Choose `lucas`, `walt`, `arnold`, `alan` or `carlos` with `--edition` or `POCKET_BOT_EDITION` (default: Lucas). For a buyer build, set `POCKET_BOT_GUMROAD_PRODUCT_ID` to the Gumroad product ID for that specific edition. If `src-tauri/resources/pocket-brain.sqlite` exists, the script includes it in the installer. Preview rooms in the browser at `ui/index.html?edition=walt`; that query has no effect in the native app. Each edition includes its own studio portrait PNG and installer icons.
+Choose `lucas`, `walt`, `arnold`, `alan` or `carlos` with `--edition` or `POCKET_BOT_EDITION` (default: Lucas). If `src-tauri/resources/pocket-brain.sqlite` exists, the script includes it in the installer. Preview rooms in the browser at `ui/index.html?edition=walt`; that query has no effect in the native app. Each edition includes its own studio portrait PNG and installer icons.
 
 Room packs in `assets/pocket-bot/room-packs/v1/` may update a room’s predefined decorative prop, its short hover label, and its optional sound independently of installer releases. Increase the pack’s `revision` when publishing changes. Colors, figure, title, personality and voice remain fixed. No room-pack connection is needed for the app to work.
 

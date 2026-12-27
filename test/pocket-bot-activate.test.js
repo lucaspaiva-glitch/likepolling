@@ -1,0 +1,148 @@
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const test = require('node:test');
+
+const { createHandler } = require('../api/pocket-bot-activate');
+
+const verifyUrl = 'https://api.gumroad.com/v2/licenses/verify';
+const rpcUrl = 'https://example.supabase.co/rest/v1/rpc/claim_pocket_bot_device';
+const env = {
+  POCKET_BOT_GUMROAD_PRODUCT_ID: 'product-test',
+  SUPABASE_URL: 'https://example.supabase.co/',
+  SUPABASE_KEY: 'service-test',
+};
+const input = { license_key: ' Test-Key ', edition: 'alan', platform: 'windows', device_id: ' device-a ' };
+const firstSeen = '2026-12-27T12:00:00Z';
+const seenAgain = '2026-12-28T12:00:00Z';
+const success = { success: true, purchase: {} };
+const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+
+async function request(handler, body = input, method = 'POST') {
+  const result = { headers: {} };
+  await handler({ method, body }, {
+    setHeader(name, value) { result.headers[name] = value; },
+    status(code) { result.status = code; return this; },
+    json(payload) { result.body = payload; },
+  });
+  return result;
+}
+
+test('verifies the Gumroad product without incrementing usage and claims only hashed identifiers', async () => {
+  const calls = [];
+  const handler = createHandler({
+    env,
+    fetchImpl: async (url, options) => {
+      calls.push(url);
+      assert.equal(options.method, 'POST');
+      if (url === verifyUrl) {
+        assert.deepEqual(Object.fromEntries(new URLSearchParams(options.body)), {
+          product_id: env.POCKET_BOT_GUMROAD_PRODUCT_ID, license_key: 'Test-Key', increment_uses_count: 'false',
+        });
+        return Response.json(success);
+      }
+      assert.equal(url, rpcUrl);
+      assert.equal(options.headers.apikey, env.SUPABASE_KEY);
+      assert.equal(options.headers.Authorization, `Bearer ${env.SUPABASE_KEY}`);
+      assert.deepEqual(JSON.parse(options.body), {
+        p_license_key_hash: sha256('test-key'), p_edition: 'alan', p_platform: 'windows', p_device_id_hash: sha256('device-a'),
+      });
+      return Response.json([{ claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen }]);
+    },
+  });
+  assert.deepEqual(await request(handler, JSON.stringify(input)), {
+    status: 200,
+    headers: { 'Cache-Control': 'no-store' },
+    body: { ok: true, edition: 'alan', platform: 'windows', first_activated_at: firstSeen, last_seen_at: firstSeen },
+  });
+  assert.deepEqual(calls, [verifyUrl, rpcUrl]);
+});
+
+test('same-device reinstall keeps the original timestamp, another device gets a 409, and other platforms have their own slots', async () => {
+  const claims = new Map();
+  const handler = createHandler({
+    env,
+    fetchImpl: async (url, options) => {
+      if (url === verifyUrl) return Response.json(success);
+      const { p_license_key_hash, p_platform, p_device_id_hash } = JSON.parse(options.body);
+      const slot = `${p_license_key_hash}:${p_platform}`;
+      const existing = claims.get(slot);
+      if (existing && existing !== p_device_id_hash) return Response.json([{ claimed: false }]);
+      claims.set(slot, p_device_id_hash);
+      return Response.json([{ claimed: true, first_activated_at: firstSeen, last_seen_at: existing ? seenAgain : firstSeen }]);
+    },
+  });
+  assert.equal((await request(handler)).status, 200);
+  const sameDevice = await request(handler, { ...input, license_key: 'test-key', device_id: 'device-a' });
+  assert.equal(sameDevice.status, 200);
+  assert.equal(sameDevice.body.first_activated_at, firstSeen);
+  assert.equal(sameDevice.body.last_seen_at, seenAgain);
+  const denied = await request(handler, { ...input, device_id: 'device-b' });
+  assert.equal(denied.status, 409);
+  assert.deepEqual(denied.body, {
+    ok: false, error: 'device_limit', platform: 'windows',
+    message: 'This license key is already activated on another Windows device. Each key includes 1 Windows, 1 Mac, 1 Android, and 1 iPhone slot.',
+  });
+  for (const platform of ['macos', 'android', 'ios_pwa']) {
+    assert.equal((await request(handler, { ...input, platform, device_id: 'device-b' })).status, 200);
+  }
+});
+
+test('rejects unsupported methods and malformed, empty or out-of-range fields before calling upstream', async () => {
+  const handler = createHandler({ env, fetchImpl: assert.fail });
+  const get = await request(handler, undefined, 'GET');
+  assert.equal(get.status, 405);
+  assert.equal(get.headers.Allow, 'POST');
+  for (const body of [
+    '', '{', {}, { ...input, license_key: ' ' }, { ...input, license_key: 'a'.repeat(129) },
+    { ...input, license_key: 'á' }, { ...input, edition: 'other' }, { ...input, platform: 'ios' },
+    { ...input, device_id: '' }, { ...input, device_id: 'a'.repeat(129) },
+  ]) {
+    const result = await request(handler, body);
+    assert.equal(result.status, 400);
+    assert.deepEqual(result.body, { ok: false, error: 'invalid' });
+  }
+});
+
+test('rejects invalid, refunded, chargebacked and disputed purchases without claiming a slot', async () => {
+  for (const [upstream, status, error] of [
+    [Response.json({ success: false }, { status: 404 }), 400, 'invalid'],
+    ...['refunded', 'chargebacked', 'disputed'].map((flag) => [
+      Response.json({ success: true, purchase: { [flag]: true } }), 403, 'refunded',
+    ]),
+  ]) {
+    const handler = createHandler({
+      env,
+      fetchImpl: async (url) => { assert.equal(url, verifyUrl); return upstream; },
+    });
+    const result = await request(handler);
+    assert.equal(result.status, status);
+    assert.deepEqual(result.body, { ok: false, error });
+  }
+});
+
+test('reports missing server configuration without calling upstream', async () => {
+  for (const key of Object.keys(env)) {
+    const handler = createHandler({ env: { ...env, [key]: ' ' }, fetchImpl: assert.fail });
+    const result = await request(handler);
+    assert.equal(result.status, 503);
+    assert.deepEqual(result.body, { ok: false, error: 'not_configured' });
+  }
+});
+
+test('reports Gumroad and Supabase failures without returning upstream details', async () => {
+  for (const failAt of [verifyUrl, rpcUrl]) {
+    for (const failure of [
+      () => { throw new Error('mock network failure'); },
+      () => Response.json({ success: false }, { status: 503 }),
+      () => Response.json({ unexpected: true }),
+    ]) {
+      const handler = createHandler({
+        env,
+        fetchImpl: async (url) => url === failAt ? failure() : Response.json(success),
+      });
+      const result = await request(handler);
+      assert.equal(result.status, 502);
+      assert.deepEqual(result.body, { ok: false, error: 'offline' });
+    }
+  }
+});

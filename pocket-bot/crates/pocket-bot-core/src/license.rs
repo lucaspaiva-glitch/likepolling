@@ -2,6 +2,9 @@
 use serde::Deserialize;
 use serde::Serialize;
 
+#[cfg(any(feature = "network", test))]
+use crate::platform::LocalKey;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LicenseError {
@@ -19,36 +22,30 @@ pub struct VerifiedLicense(());
 #[cfg(any(feature = "network", test))]
 #[derive(Deserialize)]
 struct Verification {
-    success: bool,
-    uses: Option<u64>,
-    purchase: Option<Purchase>,
+    ok: bool,
+    error: Option<String>,
 }
 
 #[cfg(any(feature = "network", test))]
-#[derive(Deserialize)]
-struct Purchase {
-    #[serde(default)]
-    refunded: bool,
-    #[serde(default)]
-    chargebacked: bool,
-    #[serde(default)]
-    disputed: bool,
+fn device_id(device_key: &LocalKey) -> String {
+    blake3::Hasher::new_derive_key("Like Polling Pocket Bot activation device identifier v1")
+        .update(&device_key[..])
+        .finalize()
+        .to_hex()
+        .to_string()
 }
 
 #[cfg(any(feature = "network", test))]
-fn verified_response(body: &[u8]) -> Result<VerifiedLicense, LicenseError> {
+fn verified_response(status: u16, body: &[u8]) -> Result<VerifiedLicense, LicenseError> {
     let verification: Verification =
         serde_json::from_slice(body).map_err(|_| LicenseError::Offline)?;
-    if !verification.success {
-        return Err(LicenseError::Invalid);
-    }
-    let purchase = verification.purchase.ok_or(LicenseError::Invalid)?;
-    if purchase.refunded || purchase.chargebacked || purchase.disputed {
-        return Err(LicenseError::Refunded);
-    }
-    match verification.uses {
-        Some(0..=2) => Ok(VerifiedLicense(())),
-        Some(3..) => Err(LicenseError::DeviceLimit),
+    match (status, verification.ok, verification.error.as_deref()) {
+        (200, true, None) => Ok(VerifiedLicense(())),
+        (400, false, Some("invalid")) => Err(LicenseError::Invalid),
+        (403, false, Some("refunded")) => Err(LicenseError::Refunded),
+        (409, false, Some("device_limit")) => Err(LicenseError::DeviceLimit),
+        (502, false, Some("offline")) => Err(LicenseError::Offline),
+        (503, false, Some("not_configured")) => Err(LicenseError::NotConfigured),
         _ => Err(LicenseError::Offline),
     }
 }
@@ -56,10 +53,17 @@ fn verified_response(body: &[u8]) -> Result<VerifiedLicense, LicenseError> {
 #[cfg(feature = "network")]
 pub async fn activate(
     license_key: &str,
+    device_key: &LocalKey,
     prepare: impl FnOnce() -> Result<(), LicenseError>,
     save: impl FnOnce(VerifiedLicense) -> Result<(), LicenseError>,
 ) -> Result<(), LicenseError> {
-    activate_with(license_key, prepare, verify_gumroad, save).await
+    activate_with(
+        license_key,
+        prepare,
+        |key| verify_activation(key, device_key),
+        save,
+    )
+    .await
 }
 
 #[cfg(any(feature = "network", test))]
@@ -73,7 +77,12 @@ async fn activate_with<
     save: impl FnOnce(VerifiedLicense) -> Result<(), LicenseError>,
 ) -> Result<(), LicenseError> {
     let license_key = license_key.trim();
-    if license_key.is_empty() || license_key.len() > 128 || !license_key.is_ascii() {
+    if license_key.is_empty()
+        || license_key.len() > 128
+        || !license_key
+            .bytes()
+            .all(|byte| (b' '..=b'~').contains(&byte))
+    {
         return Err(LicenseError::Invalid);
     }
     prepare()?;
@@ -81,16 +90,24 @@ async fn activate_with<
 }
 
 #[cfg(feature = "network")]
-async fn verify_gumroad(license_key: &str) -> Result<VerifiedLicense, LicenseError> {
-    const PLACEHOLDER: &str = "pocket-bot-gumroad-product-id";
-    const ID: &str = match option_env!("POCKET_BOT_GUMROAD_PRODUCT_ID") {
-        Some(id) => id,
-        None => PLACEHOLDER,
+async fn verify_activation(
+    license_key: &str,
+    device_key: &LocalKey,
+) -> Result<VerifiedLicense, LicenseError> {
+    const ACTIVATE_URL: &str = match option_env!("POCKET_BOT_ACTIVATE_URL") {
+        Some(url) => url,
+        None => "https://www.likepolling.com/api/v1/pocket-bot/activate",
     };
-    let id = ID.trim();
-    if id.is_empty() || id == PLACEHOLDER {
-        return Err(LicenseError::NotConfigured);
-    }
+    let platform = match std::env::consts::OS {
+        "windows" => "windows",
+        "macos" => "macos",
+        "android" => "android",
+        _ => return Err(LicenseError::NotConfigured),
+    };
+    let url = url::Url::parse(ACTIVATE_URL.trim())
+        .ok()
+        .filter(|url| url.scheme() == "https" && url.host_str().is_some())
+        .ok_or(LicenseError::NotConfigured)?;
     let client = reqwest::Client::builder()
         .tls_backend_preconfigured(crate::net::tls_config().map_err(|_| LicenseError::Offline)?)
         .redirect(reqwest::redirect::Policy::none())
@@ -99,39 +116,29 @@ async fn verify_gumroad(license_key: &str) -> Result<VerifiedLicense, LicenseErr
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|_| LicenseError::Offline)?;
-    let form: String = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair("product_id", id)
-        .append_pair("license_key", license_key)
-        .append_pair("increment_uses_count", "true")
-        .finish();
+    let body = serde_json::json!({
+        "license_key": license_key,
+        "edition": crate::persona::PersonaId::locked_edition(),
+        "platform": platform,
+        "device_id": device_id(device_key),
+    });
     let mut response = client
-        .post("https://api.gumroad.com/v2/licenses/verify")
-        .header(
-            reqwest::header::CONTENT_TYPE,
-            "application/x-www-form-urlencoded",
-        )
+        .post(url)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
         .header(reqwest::header::ACCEPT, "application/json")
-        .body(form)
+        .body(body.to_string())
         .send()
         .await
         .map_err(|_| LicenseError::Offline)?;
-    let status = response.status();
-    if !status.is_success() && !matches!(status.as_u16(), 400 | 404) {
-        return Err(LicenseError::Offline);
-    }
+    let status = response.status().as_u16();
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| LicenseError::Offline)? {
-        if body.len() + chunk.len() > 512 * 1024 {
+        if body.len() + chunk.len() > 4096 {
             return Err(LicenseError::Offline);
         }
         body.extend_from_slice(&chunk);
     }
-    let result = verified_response(&body);
-    if status.is_success() || matches!(result, Err(LicenseError::Invalid)) {
-        result
-    } else {
-        Err(LicenseError::Offline)
-    }
+    verified_response(status, &body)
 }
 
 #[cfg(test)]
@@ -145,36 +152,51 @@ mod tests {
     };
 
     #[test]
-    fn verifies_gumroad_uses_and_purchase_state() {
-        for uses in [1, 2] {
-            let body =
-                format!(r#"{{"success":true,"uses":{uses},"purchase":{{"refunded":false}}}}"#);
-            assert!(verified_response(body.as_bytes()).is_ok());
-        }
-        for (body, expected) in [
+    fn verifies_activation_response_and_status() {
+        assert!(verified_response(200, br#"{"ok":true}"#).is_ok());
+        for (status, body, expected) in [
             (
-                r#"{"success":true,"uses":3,"purchase":{}}"#,
+                409,
+                r#"{"ok":false,"error":"device_limit"}"#,
                 LicenseError::DeviceLimit,
             ),
             (
-                r#"{"success":true,"uses":1,"purchase":{"refunded":true}}"#,
+                403,
+                r#"{"ok":false,"error":"refunded"}"#,
                 LicenseError::Refunded,
             ),
             (
-                r#"{"success":true,"uses":1,"purchase":{"chargebacked":true}}"#,
-                LicenseError::Refunded,
+                400,
+                r#"{"ok":false,"error":"invalid"}"#,
+                LicenseError::Invalid,
             ),
             (
-                r#"{"success":true,"uses":1,"purchase":{"disputed":true}}"#,
-                LicenseError::Refunded,
+                502,
+                r#"{"ok":false,"error":"offline"}"#,
+                LicenseError::Offline,
             ),
-            (r#"{"success":false}"#, LicenseError::Invalid),
-            (r#"{"success":true,"purchase":{}}"#, LicenseError::Offline),
-            (r#"{"success":true,"uses":1}"#, LicenseError::Invalid),
-            ("", LicenseError::Offline),
+            (
+                503,
+                r#"{"ok":false,"error":"not_configured"}"#,
+                LicenseError::NotConfigured,
+            ),
+            (409, r#"{"ok":true}"#, LicenseError::Offline),
+            (200, "", LicenseError::Offline),
         ] {
-            assert_eq!(verified_response(body.as_bytes()).err(), Some(expected));
+            assert_eq!(
+                verified_response(status, body.as_bytes()).err(),
+                Some(expected)
+            );
         }
+    }
+
+    #[test]
+    fn device_id_is_stable_for_the_same_os_credential() {
+        let key = new_local_key().unwrap();
+        let reloaded = key.clone();
+        assert_eq!(device_id(&key).len(), 64);
+        assert_eq!(device_id(&key), device_id(&reloaded));
+        assert_ne!(device_id(&key), device_id(&new_local_key().unwrap()));
     }
 
     #[test]
@@ -212,9 +234,7 @@ mod tests {
             prepare,
             |key| {
                 assert_eq!(key, "test-key");
-                ready(verified_response(
-                    br#"{"success":true,"uses":1,"purchase":{}}"#,
-                ))
+                ready(verified_response(200, br#"{"ok":true}"#))
             },
             save
         ));
@@ -246,9 +266,7 @@ mod tests {
                 || Err(LicenseError::Storage),
                 |_| {
                     verified = true;
-                    ready(verified_response(
-                        br#"{"success":true,"uses":1,"purchase":{}}"#,
-                    ))
+                    ready(verified_response(200, br#"{"ok":true}"#))
                 },
                 |_| {
                     saved = true;

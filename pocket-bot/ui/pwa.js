@@ -1,0 +1,243 @@
+(() => {
+  const editions = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+  const deviceKey = 'pocket-bot-pwa-device';
+  const validDevice = value => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
+
+  function createStore(indexedDB) {
+    let database;
+    const open = () => database ??= new Promise((resolve, reject) => {
+      const request = indexedDB.open('pocket-bot-pwa', 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore('settings');
+        request.result.createObjectStore('files');
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error('Pocket Bot storage is in use.'));
+    });
+
+    async function transact(name, mode, operation) {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(name, mode);
+        let result;
+        transaction.oncomplete = () => resolve(result);
+        transaction.onabort = () => reject(transaction.error);
+        operation(transaction.objectStore(name), value => { result = value; });
+      });
+    }
+
+    const update = (entries, name = 'settings') => transact(name, 'readwrite', store => {
+      for (const [key, value] of entries) store.put(value, key);
+    });
+    return {
+      get: key => transact('settings', 'readonly', (store, done) => {
+        const request = store.get(key);
+        request.onsuccess = () => done(request.result);
+      }),
+      set: (key, value) => update([[key, value]]),
+      getOrCreateDevice: candidate => transact('settings', 'readwrite', (store, done) => {
+        const request = store.get('device');
+        request.onsuccess = () => {
+          if (validDevice(request.result)) return done(request.result);
+          store.put(candidate, 'device');
+          done(candidate);
+        };
+      }),
+      saveUnlock: edition => update([['unlock:' + edition, {edition}], ['last-edition', edition]]),
+      saveFiles: (edition, files) => update(files.map(file => [
+        [edition, file.name, file.type, file.size, file.lastModified], file,
+      ]), 'files'),
+    };
+  }
+
+  async function stableDeviceId(store, local, randomUUID) {
+    let fallback;
+    try { fallback = local().getItem(deviceKey); } catch {}
+    const candidate = validDevice(fallback) ? fallback : randomUUID();
+    const id = await store.getOrCreateDevice(candidate).catch(() => candidate);
+    try { local().setItem(deviceKey, id); } catch {}
+    return id;
+  }
+
+  async function activate(store, fetchImpl, {key, edition, deviceId}) {
+    const license_key = key.trim();
+    if (!license_key || !editions.includes(edition) || !validDevice(deviceId)) return 'invalid';
+    let response, result;
+    try {
+      response = await fetchImpl('/api/v1/pocket-bot/activate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({license_key, edition, platform: 'ios_pwa', device_id: deviceId}),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(12000),
+      });
+      result = await response.json();
+    } catch { return 'offline'; }
+    if (!response.ok || result?.ok !== true || result.edition !== edition || result.platform !== 'ios_pwa') {
+      const errors = {400: 'invalid', 403: 'refunded', 409: 'device_limit', 503: 'not_configured'};
+      return errors[response.status] ?? 'offline';
+    }
+    try { await store.saveUnlock(edition); } catch { return 'storage'; }
+    return null;
+  }
+
+  function manifestPath(edition) {
+    return '/assets/pocket-bot/pwa/manifest' + (edition === 'lucas' ? '' : '-' + edition) + '.webmanifest';
+  }
+
+  async function hasUnlock(store, edition) {
+    return editions.includes(edition) && (await store.get('unlock:' + edition))?.edition === edition;
+  }
+
+  async function unlockedEdition(store, requestedEdition, defaultEdition) {
+    if (await hasUnlock(store, requestedEdition)) return requestedEdition;
+    const lastEdition = await store.get('last-edition');
+    if (lastEdition !== requestedEdition && await hasUnlock(store, lastEdition)) return lastEdition;
+    if (!editions.includes(requestedEdition) && defaultEdition !== lastEdition &&
+        await hasUnlock(store, defaultEdition)) return defaultEdition;
+  }
+
+  function mount(window) {
+    const {document, navigator} = window;
+    const store = createStore(window.indexedDB);
+    const element = id => document.getElementById(id);
+    const initialUrl = new URL(window.location.href);
+    const requestedEdition = initialUrl.searchParams.get('bot');
+    let activeEdition;
+
+    function applyEdition(card) {
+      const meta = (name, content) => {
+        let tag = document.head.querySelector(`meta[name="${name}"]`);
+        if (!tag) {
+          tag = document.createElement('meta');
+          tag.name = name;
+          document.head.append(tag);
+        }
+        tag.content = content;
+      };
+      const link = (rel, href) => {
+        let tag = document.head.querySelector(`link[rel="${rel}"]`);
+        if (!tag) {
+          tag = document.createElement('link');
+          tag.rel = rel;
+          document.head.append(tag);
+        }
+        tag.href = href;
+      };
+      meta('apple-mobile-web-app-capable', 'yes');
+      meta('mobile-web-app-capable', 'yes');
+      meta('apple-mobile-web-app-status-bar-style', 'default');
+      meta('apple-mobile-web-app-title', card.display_name);
+      meta('theme-color', card.accent_color);
+      link('manifest', manifestPath(card.id));
+      link('apple-touch-icon', '/assets/pocket-bot/app-icons/' + card.id + '.png');
+      document.title = card.edition.window_title;
+      document.documentElement.style.setProperty('--edition-accent', card.accent_color);
+      element('licenseEditionTitle').textContent = document.title;
+      element('licenseEmblem').src = 'figures/' + card.id + '-body.webp';
+      element('licenseEmblem').parentElement.hidden = false;
+    }
+
+    return {
+      async start(onReady) {
+        navigator.serviceWorker?.register('/pocket-bot-sw.js', {scope: '/pocket-bot/'}).catch(() => {});
+        const tip = element('pwaInstall');
+        const iphone = /iPhone/i.test(navigator.userAgent);
+        const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const standalone = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+        const needsInstallation = ios && !standalone;
+        const tipKey = 'pocket-bot-install-tip-dismissed';
+        let dismissed;
+        try { dismissed = window.localStorage.getItem(tipKey); } catch {}
+        tip.hidden = !iphone || standalone || !!dismissed;
+        tip.querySelector('button').onclick = () => {
+          tip.hidden = true;
+          try { window.localStorage.setItem(tipKey, '1'); } catch {}
+        };
+        const note = element('pwaLicenseNote');
+        if (needsInstallation) note.textContent = 'Tap Share → Add to Home Screen first, then open Pocket Bot from your Home Screen to activate with your Gumroad key.';
+        note.hidden = false;
+        element('pwaEditionField').hidden = false;
+
+        const gate = element('licenseGate'), select = element('pwaEdition'), input = element('licenseKey');
+        const button = element('licenseSubmit');
+        input.disabled = needsInstallation;
+        select.replaceChildren(...previewEditions.map(card => new Option(card.display_name, card.id)));
+        const cardFor = id => previewEditions.find(card => card.id === id);
+        let card = cardFor(requestedEdition) || previewEditions[0];
+        applyEdition(card);
+        select.value = card.id;
+        gate.hidden = false;
+        const showError = code => {
+          licenseError = code;
+          localizeLicenseGate();
+        };
+        const unlock = async selected => {
+          const workspace = await store.get('workspace:' + selected.id);
+          activeEdition = selected.id;
+          await onReady(selected, workspace);
+          input.value = '';
+          gate.hidden = true;
+          document.documentElement.classList.remove('pocket-locked');
+        };
+        const setBusy = busy => {
+          button.disabled = needsInstallation || busy;
+          input.readOnly = select.disabled = busy;
+        };
+        setBusy(true);
+        showError('');
+        try {
+          const restored = await unlockedEdition(store, requestedEdition, card.id);
+          if (restored) {
+            card = cardFor(restored);
+            select.value = card.id;
+            applyEdition(card);
+            return await unlock(card);
+          }
+        } catch { return showError('storage'); }
+        setBusy(false);
+
+        select.onchange = async () => {
+          card = cardFor(select.value);
+          applyEdition(card);
+          const url = new URL(window.location.href);
+          url.searchParams.set('bot', card.id);
+          window.history.replaceState(null, '', url);
+          setBusy(true);
+          showError('');
+          try {
+            if (await hasUnlock(store, card.id)) return await unlock(card);
+          } catch { return showError('storage'); }
+          setBusy(false);
+        };
+
+        element('licenseForm').onsubmit = async event => {
+          event.preventDefault();
+          if (button.disabled) return;
+          setBusy(true);
+          showError('');
+          try {
+            const deviceId = await stableDeviceId(store, () => window.localStorage, () => window.crypto.randomUUID());
+            const error = await activate(store, window.fetch.bind(window), {key: input.value, edition: card.id, deviceId});
+            if (!error) {
+              navigator.storage?.persist?.().catch(() => {});
+              return await unlock(card);
+            }
+            showError(error);
+          } catch { showError('storage'); }
+          setBusy(false);
+        };
+      },
+      saveWorkspace: workspace => store.set('workspace:' + activeEdition, workspace),
+      saveFiles: files => store.saveFiles(activeEdition, files),
+    };
+  }
+
+  if (typeof module !== 'undefined') module.exports = {createStore, stableDeviceId, activate, hasUnlock, unlockedEdition, editions, manifestPath};
+  else if (['/pocket-bot/app', '/pocket-bot/ios'].includes(window.location.pathname)) {
+    document.documentElement.classList.add('pocket-web-app', 'pocket-locked');
+    window.pocketPwa = mount(window);
+  }
+})();
