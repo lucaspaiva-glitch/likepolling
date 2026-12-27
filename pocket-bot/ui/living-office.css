@@ -31,9 +31,13 @@ html[data-edition] .office-room .chat-stream {
   background: transparent;
 }
 html[data-edition] .chat-card[data-view=chat] .chat-stream {
+  --stream-clearance: clamp(7px, 1dvh, 14px);
+  --stream-padding: clamp(12px, 2dvh, 24px);
   position: absolute;
-  inset: calc(var(--wall-top) + 4px) var(--wall-right) calc(var(--wall-bottom) + 4px) var(--wall-left);
-  padding: 8px 4px;
+  inset: calc(var(--wall-top) + var(--stream-clearance)) var(--wall-right)
+    calc(var(--wall-bottom) + var(--stream-clearance)) var(--wall-left);
+  padding: var(--stream-padding) 4px;
+  scroll-padding-block: var(--stream-padding);
   gap: clamp(6px, 1.9vw, 23px);
   scrollbar-width: thin;
 }
@@ -93,67 +97,25 @@ html[data-edition] .chat-stream .msg.thread-text {
   filter: drop-shadow(0 0 2.5px #ff7818);
   transition: opacity .25s ease;
 }
-.office-flaps {
-  --letter-grid: 20.9px;
-  width: 100%;
-  height: 100%;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: stretch;
-  overflow: hidden;
-  border-radius: 3px;
-  background: #171715;
-  color: #f3efe7;
+.office-flaps text {
+  fill: #f3efe7;
+  font: 500 20px ui-monospace, 'Courier New', monospace;
+  text-anchor: middle;
+  dominant-baseline: central;
 }
-.office-flaps span {
-  position: relative;
-  display: grid;
-  grid-auto-flow: column;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  font: 500 23px/1 ui-monospace, 'Courier New', monospace;
-  letter-spacing: .08em;
-  background:
-    linear-gradient(180deg, #16161420 49%, #030303 49% 52%, #09090920 52%),
-    repeating-linear-gradient(90deg, #282827 0, #1c1c1b calc(var(--letter-grid) - 1px), #050505 calc(var(--letter-grid) - 1px) var(--letter-grid));
-  border-right: 1px solid #050504;
-  text-shadow: 0 1px 1px #000;
-}
-[data-edition=arnold] .office-flaps span {
-  grid-template-columns: minmax(0, 1fr) 39px;
-  gap: 0;
-  justify-items: center;
-  font-size: 20px;
-  letter-spacing: 0;
-  background: linear-gradient(180deg, #242321 49%, #080808 49% 52%, #1d1c1a 52%);
-}
-[data-edition=arnold] .office-flaps b {
-  align-self: stretch;
-  justify-self: stretch;
-  display: grid;
-  place-items: center;
-  border-inline-start: 1px solid #050504;
-  color: #dce3ff;
+.office-flap { transform-box: fill-box; transform-origin: center; }
+.office-flaps [data-office-count] {
+  fill: #dce3ff;
   font-size: min(28px, calc(59px / var(--count-length, 1)));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.07em;
 }
-[data-edition=carlos] .office-flaps { --letter-grid: 33.6px; }
-[data-edition=carlos] .office-flaps span { font-size: 34px; letter-spacing: .37em; }
-[data-edition=carlos] .office-flaps span:not(:last-child)::after {
-  content: '·';
-  position: absolute;
-  right: -6px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 27px;
-}
-[data-edition=carlos] .chat-card:is([data-office-thinking], [data-dragging]) .office-flaps span:nth-child(2),
-[data-edition=carlos] .chat-card[data-office-focus=drop]:not([data-office-thinking], [data-dragging]) .office-flaps span:first-child,
-[data-edition=carlos] .chat-card[data-office-focus=reply]:not([data-office-thinking], [data-dragging]) .office-flaps span:last-child {
-  color: #ddbdff;
+[data-edition=carlos] .office-flap text { font-size: 34px; letter-spacing: .2em; }
+[data-edition=carlos] .office-flap-separator { font-size: 27px; }
+[data-edition=carlos] .chat-card:is([data-office-thinking], [data-dragging]) .office-flaps > g:nth-of-type(2) text,
+[data-edition=carlos] .chat-card[data-office-focus=drop]:not([data-office-thinking], [data-dragging]) .office-flaps > g:first-of-type text,
+[data-edition=carlos] .chat-card[data-office-focus=reply]:not([data-office-thinking], [data-dragging]) .office-flaps > g:last-of-type text {
+  fill: #ddbdff;
 }
 .office-receipt { fill: #fff8ed; opacity: .08; mix-blend-mode: screen; }
 .office-scope { overflow: hidden; }
@@ -190,9 +152,9 @@ html[data-edition] .chat-stream .msg.thread-text {
   .office-wave { animation: office-wave calc(5s * var(--office-tempo)) linear infinite; }
   .office-led { animation: office-led calc(1.9s * var(--office-tempo)) ease-in-out infinite; animation-delay: calc(var(--led) * -.09s); }
   .office-arm { animation: office-arm calc(5s * var(--office-tempo)) ease-in-out infinite; }
-  .chat-card:is([data-office-thinking], [data-office-cue], [data-dragging]) .office-flaps span { animation: office-flip .46s ease-out; }
-  .chat-card:is([data-office-thinking], [data-office-cue], [data-dragging]) .office-flaps span:nth-child(2) { animation-delay: .065s; }
-  .chat-card:is([data-office-thinking], [data-office-cue], [data-dragging]) .office-flaps span:nth-child(3) { animation-delay: .13s; }
+  .chat-card:is([data-office-thinking], [data-office-cue], [data-dragging]) .office-flap { animation: office-flip .46s ease-out; }
+  .office-flaps > g:nth-of-type(2) .office-flap { animation-delay: .065s; }
+  .office-flaps > g:nth-of-type(3) .office-flap { animation-delay: .13s; }
   .chat-card[data-office-cue=reply] .office-stamp { animation: office-stamp .53s ease-in-out; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -222,4 +184,4 @@ html[data-edition] .chat-stream .msg.thread-text {
 @keyframes office-led { 0%, 100% { opacity: .10; } 44% { opacity: .83; } }
 @keyframes office-arm { 55% { transform: rotate(2deg); } }
 @keyframes office-stamp { 42% { transform: scaleY(.89); } 65% { transform: scaleY(1.025); } }
-@keyframes office-flip { 38% { transform: perspective(100px) rotateX(32deg); filter: brightness(.56); } }
+@keyframes office-flip { 38% { transform: scaleY(.85); filter: brightness(.56); } }
