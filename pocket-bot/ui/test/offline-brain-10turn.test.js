@@ -171,6 +171,17 @@ test('Arnold treats cash in ledgers as a snapshot, never as a sum of flows', () 
   assert.match(ask('Runway with monthly deficit $200?', [first, {...other, text: 'type,amount,currency\ncash,unknown,USD'}]), /Cash snapshots are incomplete/);
 });
 
+test('Arnold recalculates runway after operating inputs change, not after a cash-only update', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Runway: monthly deficit $1000 and cash $6000.'), /6 months/);
+  assert.match(ask('Runway: monthly revenue $1000, monthly COGS $500, monthly operating expenses $700.'), /\$200\.00 monthly deficit = 30 months/);
+  assert.match(ask('Runway: cash $4000.'), /\$200\.00 monthly deficit = 20 months/);
+  assert.match(ask('Runway: confirmed monthly deficit $500.'), /\$500\.00 monthly deficit = 8 months/);
+  assert.match(ask('Runway: cash $5000.'), /\$500\.00 monthly deficit = 10 months/);
+  assert.match(ask('Runway: annual burn $2000.'), /Reporting periods don’t match/);
+});
+
 test('measures full-scale samples, sample peak and gated loudness; failed decoding keeps metadata', async () => {
   const tone = Float32Array.from({length: 48000}, (_, i) => Math.sin(2 * Math.PI * i / 48));
   const audio = {numberOfChannels: 1, length: tone.length, sampleRate: 48000, getChannelData: () => tone};
