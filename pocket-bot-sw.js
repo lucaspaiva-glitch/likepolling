@@ -1,4 +1,4 @@
-const CACHE = 'pocket-bot-shell-v2';
+const CACHE = 'pocket-bot-shell-v3';
 const SHELL = '/pocket-bot/app';
 const ENTRIES = new Set([SHELL, '/pocket-bot/ios']);
 const ROOM_PACKS = '/assets/pocket-bot/room-packs/v1/';

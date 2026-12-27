@@ -71,6 +71,22 @@ test('the conversation wall clears the instruments that border it', () => {
   assert(1495 - (border('carlos', 'right', 0, 1038)) <= 1225);
 });
 
+test('the split-flap boards use SVG text and keep their edition-specific labels and counters', () => {
+  const {office, scene} = mount();
+  office.mount('arnold');
+  assert.doesNotMatch(scene.innerHTML, /foreignObject/i);
+  assert.deepEqual([...scene.innerHTML.matchAll(/<text [^>]+>([^<]+)<\/text>/g)].map(match => match[1]),
+    ['FILES', '0', 'VAULT', '0', 'CHECK', '0']);
+  assert.deepEqual([...scene.innerHTML.matchAll(/<text [^>]+data-office-count="([^"]+)"/g)].map(match => match[1]),
+    ['files', 'vault', 'checks']);
+  office.mount('carlos');
+  assert.doesNotMatch(scene.innerHTML, /foreignObject|data-office-count/i);
+  assert.deepEqual([...scene.innerHTML.matchAll(/<text [^>]+>([^<]+)<\/text>/g)].map(match => match[1]),
+    ['HOOK', 'ANGLE', 'SHIP', '·', '·']);
+  office.mount('alan');
+  assert.doesNotMatch(scene.innerHTML, /office-flap/);
+});
+
 test('Arnold displays real active-book sources and replies and counts built local books', () => {
   const {office, counters} = mount();
   const isPersonal = key => ['personal', 'book1'].includes(key);

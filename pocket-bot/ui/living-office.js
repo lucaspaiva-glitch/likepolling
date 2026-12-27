@@ -40,9 +40,28 @@ window.pocketOffice = (() => {
     const gradient = (id, color) => `<radialGradient id="${id}"><stop stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`;
     const glow = ([x,y,rx,ry], name, id) => `<ellipse class="${name}" cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#${id})"/>`;
     const needle = ([x,y,length], name) => anchored([x,y], `<path class="office-needle ${name}" d="M0 0V-${length}"/>`);
-    const flaps = (box, labels, countKeys = []) => `<foreignObject ${rect(box)}>
-      <div class="office-flaps">${labels.map((label,i) => `<span>${label}${countKeys[i] ? ` <b data-office-count="${countKeys[i]}">0</b>` : ''}</span>`).join('')}</div>
-    </foreignObject>`;
+    const flaps = ([x,y,w,height], labels, countKeys = []) => {
+      const width = w / labels.length;
+      const middle = height / 2;
+      const countWidth = 39;
+      return anchored([x,y], `<g class="office-flaps">
+        <rect width="${w}" height="${height}" rx="3" fill="#171715"/>
+        ${labels.map((label,i) => {
+          const key = countKeys[i];
+          const labelX = (width - (key ? countWidth : 0)) / 2;
+          return anchored([i * width, 0], `<g class="office-flap">
+            <rect width="${width - 1}" height="${middle}" rx="2" fill="#292826"/>
+            <rect y="${middle}" width="${width - 1}" height="${middle}" rx="2" fill="#1d1c1a"/>
+            <path d="M0 ${middle}h${width - 1}" stroke="#090909" stroke-width="2"/>
+            <text x="${labelX}" y="${middle}">${label}</text>
+            ${key ? `<path d="M${width - countWidth} 0v${height}" stroke="#050504"/>
+              <text x="${width - countWidth / 2}" y="${middle}" data-office-count="${key}">0</text>` : ''}
+          </g>`);
+        }).join('')}
+        ${countKeys.length ? '' : labels.slice(1).map((_,i) =>
+          `<text class="office-flap-separator" x="${(i + 1) * width}" y="${middle}">·</text>`).join('')}
+      </g>`);
+    };
 
     switch (edition) {
       case 'lucas':
