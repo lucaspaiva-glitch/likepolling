@@ -1,9 +1,8 @@
-// /services: Pocket Bot checkout wiring. The product is not on Gumroad yet, so the
-// constant stays empty and the call to action shows "Launching on Gumroad" with no link.
-// When the product is published, paste its Gumroad URL here and the button goes live.
+// /services and the homepage share this checkout URL: this script replaces the
+// inert services CTA and exposes the URL for the Newsstand's two Pocket Bot links.
 (function () {
   'use strict';
-  const POCKET_BOT_GUMROAD_URL = '';
+  const POCKET_BOT_GUMROAD_URL = 'https://lucaspoll.gumroad.com/l/pocket-bot';
   window.LP_POCKET_BOT_URL = POCKET_BOT_GUMROAD_URL;
 
   const cta = document.getElementById('pb-cta');

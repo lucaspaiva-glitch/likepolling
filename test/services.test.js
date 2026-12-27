@@ -41,15 +41,14 @@ function loadI18n(lang, textNodes = []) {
   return { languages, t: window.LP_I18N.t, setLang: window.LP_I18N.setLang, switcher };
 }
 
-test('the Pocket Bot hero leads with the functional benefit, price promise and no dead checkout link', () => {
+test('the Pocket Bot hero leads with the functional benefit, price promise and a configured checkout', () => {
   assert.match(services, /<h1 data-no-i18n>Pocket Bot\.<\/h1>/);
   assert.match(services, /Turn PDFs and market signals into clear brand decisions — offline, on your device\./);
   assert.match(services, /€5 once · Offline · No subscription/);
   const cta = services.match(/<span class="btn" id="pb-cta" aria-disabled="true">([^<]+)<\/span>/);
-  assert.ok(cta, 'the call to action is an inert span while the Gumroad product is unpublished');
+  assert.ok(cta, 'the static markup stays inert until the checkout script runs');
   assert.equal(cta[1], 'Launching on Gumroad');
-  assert.match(scriptSource, /const POCKET_BOT_GUMROAD_URL = '';/);
-  assert.ok(!/pb-cta"[^>]*href/.test(services), 'the unpublished CTA must not be a link');
+  assert.match(scriptSource, /const POCKET_BOT_GUMROAD_URL = 'https:\/\/lucaspoll\.gumroad\.com\/l\/pocket-bot';/);
 });
 
 
@@ -83,9 +82,7 @@ test('the retired report and CSV products are gone from the page', () => {
   assert.deepEqual(gumroadLinks, ['laijtn'], 'the ad spot is the only live Gumroad link on the page');
 });
 
-test('the CTA becomes a real checkout link once the Gumroad URL is configured', () => {
-  const withUrl = scriptSource.replace("const POCKET_BOT_GUMROAD_URL = '';", "const POCKET_BOT_GUMROAD_URL = 'https://lucaspoll.gumroad.com/l/pocket-bot';");
-  assert.notEqual(withUrl, scriptSource);
+test('the configured Gumroad URL turns the CTA into a real checkout link', () => {
   const span = { replaceWith(link) { this.link = link; } };
   const anchor = { className: '', id: '', href: '', textContent: '' };
   const window = { LP_I18N: { t: (s) => `tr:${s}` } };
@@ -97,19 +94,21 @@ test('the CTA becomes a real checkout link once the Gumroad URL is configured', 
       addEventListener() {},
     },
   };
-  runInNewContext(withUrl, context);
+  runInNewContext(scriptSource, context);
   assert.equal(anchor.href, 'https://lucaspoll.gumroad.com/l/pocket-bot?utm_source=lp_services');
   assert.equal(anchor.textContent, 'tr:Buy Pocket Bot');
   assert.equal(span.link, anchor);
 });
 
 test('an empty Gumroad URL leaves the inert launching label untouched', () => {
+  const withoutUrl = scriptSource.replace("const POCKET_BOT_GUMROAD_URL = 'https://lucaspoll.gumroad.com/l/pocket-bot';", "const POCKET_BOT_GUMROAD_URL = '';");
+  assert.notEqual(withoutUrl, scriptSource);
   const span = { replaceWith() { throw new Error('should not replace'); } };
   const context = {
     window: {},
     document: { getElementById: () => span, createElement: () => ({}), addEventListener() {} },
   };
-  runInNewContext(scriptSource, context);
+  runInNewContext(withoutUrl, context);
 });
 
 test('every Services text label is covered in every site language', () => {
