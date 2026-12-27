@@ -49,6 +49,7 @@ test('the Pocket Bot hero leads with the functional benefit, price promise and a
   assert.ok(cta, 'the static markup stays inert until the checkout script runs');
   assert.equal(cta[1], 'Launching on Gumroad');
   assert.match(scriptSource, /const POCKET_BOT_GUMROAD_URL = 'https:\/\/lucaspoll\.gumroad\.com\/l\/pocket-bot';/);
+  assert.match(services, /<script src="\/assets\/services\.js\?v=20261227-pocket-bot" defer><\/script>/);
 });
 
 
