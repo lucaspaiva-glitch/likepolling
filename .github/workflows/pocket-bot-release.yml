@@ -255,6 +255,25 @@ jobs:
             echo "::error::Tag $TAG points to a different commit."
             exit 1
           fi
+          latest=false
+          if [[ "$DRAFT" == false && "$PRERELEASE" != true ]]; then
+            latest_error="$RUNNER_TEMP/pocket-bot-latest.err"
+            if latest_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>"$latest_error"); then
+              if node --input-type=module -e '
+                import { isNewerVersion } from "./pocket-bot/scripts/generate-release-feeds.mjs";
+                const [tag, version] = process.argv.slice(1);
+                const prefix = "pocket-bot-v";
+                process.exitCode = tag.startsWith(prefix) && isNewerVersion(tag.slice(prefix.length), version) ? 0 : 1;
+              ' "$latest_tag" "$VERSION"; then
+                latest=true
+              fi
+            elif [[ $(<"$latest_error") == *"(HTTP 404)" ]]; then
+              latest=true
+            else
+              cat "$latest_error" >&2
+              exit 1
+            fi
+          fi
           flags=()
           if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
           assets=(release-assets/*/* release-feeds/pocket-bot-*.json release-feeds/pocket-bot-*-latest.json.sig)
@@ -270,7 +289,5 @@ jobs:
               --notes "$RELEASE_NOTES" --draft "${flags[@]}"
           fi
           if [[ "$DRAFT" == false ]]; then
-            latest=()
-            if [[ "$PRERELEASE" != true ]]; then latest+=(--latest); fi
-            gh release edit "$TAG" --draft=false "${latest[@]}"
+            gh release edit "$TAG" --draft=false --latest="$latest"
           fi

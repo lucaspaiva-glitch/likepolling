@@ -147,11 +147,14 @@ test('release workflow exports the brain, signs versioned feeds, and publishes o
   assert.match(workflow, /^  push:\s*\n    tags: \['pocket-bot-v\*'\]/m);
   assert.match(workflow, /^        edition: \[lucas, walt, arnold, alan, carlos\]/m);
   assert.match(workflow, /^        os: \[windows-latest, macos-latest\]/m);
-  assert.match(workflow, /npm run export:brain/);
+  assert.match(workflow, /mkdir -p pocket-bot\/src-tauri\/resources\s*\n\s*npm run export:brain/);
   assert.match(workflow, /TAURI_SIGNING_PRIVATE_KEY: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY \}\}/);
   assert.match(workflow, /cargo tauri signer sign --app-version/);
   assert.match(workflow, /draft:\s*\n[^\n]+\n\s*type: boolean\s*\n\s*default: true/);
   assert.ok(workflow.includes("github.event_name != 'workflow_dispatch' || inputs.draft"));
   assert.match(workflow, /gh release create[^]*?--draft/);
   assert.match(workflow, /if \[\[ "\$DRAFT" == false \]\]; then[^]*?gh release edit "\$TAG" --draft=false/);
+  assert.match(workflow, /gh api "repos\/\$GITHUB_REPOSITORY\/releases\/latest"/);
+  assert.match(workflow, /isNewerVersion\(tag\.slice\(prefix\.length\), version\)/);
+  assert.match(workflow, /gh release edit "\$TAG" --draft=false --latest="\$latest"/);
 });
