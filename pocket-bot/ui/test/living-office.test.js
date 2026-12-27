@@ -16,7 +16,10 @@ function mount() {
     toggleAttribute(name, force) { this[name] = force; },
     style: {setProperty() {}}
   };
-  const counters = ['files', 'vault', 'checks', 'files'].map(officeCount => ({dataset: {officeCount}}));
+  const counters = ['files', 'vault', 'checks', 'files'].map(officeCount => ({
+    dataset: {officeCount},
+    style: {setProperty(name, value) { this[name] = value; }}
+  }));
   const properties = {};
   const scene = {parentElement: {style: {setProperty: (name, value) => { properties[name] = value; }}}};
   const callbacks = new Set();
@@ -60,6 +63,7 @@ test('Arnold displays real active-book sources and replies and counts built loca
   const values = () => counters.map(cell => cell.textContent);
   office.updateCounts({}, 'personal', isPersonal);
   assert.deepEqual(values(), ['0', '0', '0', '0']);
+  assert.equal(counters[2].style['--count-length'], 1);
   office.updateCounts({
     personal: {built: true, items: [
       {kind: 'file', signature: 'disk'}, {kind: 'file'}, {kind: 'file', sample: true}, {kind: 'note'}
@@ -68,6 +72,11 @@ test('Arnold displays real active-book sources and replies and counts built loca
     storybook: {built: true, items: []}
   }, 'personal', isPersonal);
   assert.deepEqual(values(), ['1', '1', '2', '1']);
+  office.updateCounts({
+    personal: {items: [], thread: Array.from({length: 120}, () => ({role: 'bot'}))}
+  }, 'personal', isPersonal);
+  assert.equal(counters[2].textContent, '120');
+  assert.equal(counters[2].style['--count-length'], 3);
 });
 
 test('new pulses replace pending pulses, do not animate closed chat, and do not infer verdicts from prose', () => {

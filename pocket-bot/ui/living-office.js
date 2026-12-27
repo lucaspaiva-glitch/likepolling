@@ -119,7 +119,10 @@ window.pocketOffice = (() => {
   function renderCounts() {
     for (const cell of document.querySelectorAll('[data-office-count]')) {
       const next = String(counts[cell.dataset.officeCount]);
-      if (cell.textContent !== next) cell.textContent = next;
+      if (cell.textContent !== next) {
+        cell.textContent = next;
+        cell.style.setProperty('--count-length', next.length);
+      }
     }
   }
 

@@ -120,7 +120,26 @@ html[data-edition] .chat-stream .msg.thread-text {
   border-right: 1px solid #050504;
   text-shadow: 0 1px 1px #000;
 }
-.office-flaps b { color: #c0cdff; font-size: .7em; font-weight: 500; letter-spacing: 0; }
+[data-edition=arnold] .office-flaps span {
+  grid-template-columns: minmax(0, 1fr) 39px;
+  gap: 0;
+  justify-items: center;
+  font-size: 20px;
+  letter-spacing: 0;
+  background: linear-gradient(180deg, #242321 49%, #080808 49% 52%, #1d1c1a 52%);
+}
+[data-edition=arnold] .office-flaps b {
+  align-self: stretch;
+  justify-self: stretch;
+  display: grid;
+  place-items: center;
+  border-inline-start: 1px solid #050504;
+  color: #dce3ff;
+  font-size: min(28px, calc(59px / var(--count-length, 1)));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.07em;
+}
 [data-edition=carlos] .office-flaps { --letter-grid: 33.6px; }
 [data-edition=carlos] .office-flaps span { font-size: 34px; letter-spacing: .37em; }
 [data-edition=carlos] .office-flaps span:not(:last-child)::after {
@@ -181,6 +200,8 @@ html[data-edition] .chat-stream .msg.thread-text {
 }
 @media (max-width: 600px) {
   html[data-edition] .chat-card[data-view=chat] .chat-stream { gap: 5px; padding-block: 3px 4px; }
+  html[data-edition=carlos] .chat-card[data-view=chat] .chat-stream { inset-inline-end: max(var(--wall-right), 26%); }
+  html[data-edition=carlos] .chat-stream .msg.bot.thread-text { text-wrap: balance; }
 }
 @keyframes office-breathe { from { opacity: .11; } to { opacity: .66; } }
 @keyframes office-film {
