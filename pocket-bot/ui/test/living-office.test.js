@@ -16,28 +16,45 @@ function mount() {
     toggleAttribute(name, force) { this[name] = force; },
     style: {setProperty() {}}
   };
-  const counters = ['files', 'vault', 'checks', 'files'].map(officeCount => ({dataset: {officeCount}}));
+  const counters = ['files', 'vault', 'checks', 'files'].map(officeCount => ({
+    dataset: {officeCount},
+    style: {setProperty(name, value) { this[name] = value; }}
+  }));
+  const properties = {};
+  const scene = {parentElement: {style: {setProperty: (name, value) => { properties[name] = value; }}}};
   const callbacks = new Set();
   const window = {};
-  vm.runInNewContext(read('living-office.js').toString(), {
-    window, document: {getElementById: () => card, querySelectorAll: () => counters},
+  const context = vm.createContext({
+    window, document: {getElementById: id => id === 'officeScene' ? scene : card, querySelectorAll: () => counters},
     setTimeout: cb => { callbacks.add(cb); return cb; },
     clearTimeout: cb => callbacks.delete(cb)
   });
-  return {office: window.pocketOffice, card, counters, callbacks};
+  vm.runInContext(read('room-packs.js').toString(), context);
+  vm.runInContext(read('living-office.js').toString(), context);
+  return {office: window.pocketOffice, card, counters, callbacks, scene, properties};
 }
 
-test('both decorative rails are in the chat card and use packaged WebP room art', () => {
+test('the plate and animated hardware share one recessed scene behind the conversation', () => {
   const html = read('index.html').toString();
-  assert.match(html, /id="chatCard"[\s\S]*class="office-rail" aria-hidden="true"[\s\S]*id="chatStream"[\s\S]*class="office-sill" aria-hidden="true"[\s\S]*class="chat-composer"/);
+  assert.match(html, /id="chatCard"[\s\S]*class="office-room">\s*<div id="officeScene" class="office-scene" aria-hidden="true"><\/div>\s*<div id="chatStream"[\s\S]*class="chat-composer"/);
   const css = read('living-office.css').toString();
   assert.match(css, /prefers-reduced-motion: reduce/);
+  const {office, scene, properties} = mount();
   for (const edition of editions) {
-    assert.equal(html.match(new RegExp(`data-office="${edition}"`, 'g')).length, 2);
-    const art = [...css.matchAll(/url\("(figures\/office-[^"]+)"\)/g)].filter(([,file]) => file.includes(`office-${edition}-`));
-    assert(art.length >= 2, edition);
-    for (const [, file] of art) assert.equal(read(file).toString('ascii', 8, 12), 'WEBP');
+    office.mount(edition);
+    assert.match(scene.innerHTML, /<svg viewBox="0 0 \d+ \d+" preserveAspectRatio="none">/);
+    assert(Number.parseFloat(properties['--wall-top']) > 0 && Number.parseFloat(properties['--wall-bottom']) > 0);
+    for (const suffix of ['room-plate', 'hardware']) {
+      const file = `rooms/${edition}-${suffix}.webp`;
+      assert(scene.innerHTML.includes(`href="${file}"`), edition);
+      assert.equal(read(file).toString('ascii', 8, 12), 'WEBP');
+    }
   }
+  const before = scene.innerHTML;
+  office.mount('');
+  office.mount('../missing');
+  office.mount('constructor');
+  assert.equal(scene.innerHTML, before);
 });
 
 test('Arnold displays real active-book sources and replies and counts built local books', () => {
@@ -46,6 +63,7 @@ test('Arnold displays real active-book sources and replies and counts built loca
   const values = () => counters.map(cell => cell.textContent);
   office.updateCounts({}, 'personal', isPersonal);
   assert.deepEqual(values(), ['0', '0', '0', '0']);
+  assert.equal(counters[2].style['--count-length'], 1);
   office.updateCounts({
     personal: {built: true, items: [
       {kind: 'file', signature: 'disk'}, {kind: 'file'}, {kind: 'file', sample: true}, {kind: 'note'}
@@ -54,6 +72,11 @@ test('Arnold displays real active-book sources and replies and counts built loca
     storybook: {built: true, items: []}
   }, 'personal', isPersonal);
   assert.deepEqual(values(), ['1', '1', '2', '1']);
+  office.updateCounts({
+    personal: {items: [], thread: Array.from({length: 120}, () => ({role: 'bot'}))}
+  }, 'personal', isPersonal);
+  assert.equal(counters[2].textContent, '120');
+  assert.equal(counters[2].style['--count-length'], 3);
 });
 
 test('new pulses replace pending pulses, do not animate closed chat, and do not infer verdicts from prose', () => {
