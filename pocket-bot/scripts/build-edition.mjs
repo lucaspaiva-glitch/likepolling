@@ -13,6 +13,8 @@ function main() {
       prepare: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       'no-sign': { type: 'boolean' },
+      target: { type: 'string' },
+      bundles: { type: 'string' },
     },
   });
   const edition = values.edition ?? process.env.POCKET_BOT_EDITION ?? 'lucas';
@@ -27,6 +29,8 @@ function main() {
     if (!existsSync(join(root, 'src-tauri', icon))) throw new Error(`Missing edition icon: ${icon}`);
   }
   const args = ['tauri', 'build', '--config', config];
+  if (values.target) args.push('--target', values.target);
+  if (values.bundles) args.push('--bundles', values.bundles);
   const brain = join(root, 'src-tauri', 'resources', 'pocket-brain.sqlite');
   if (existsSync(brain)) args.push('--config', join(root, 'src-tauri', 'tauri.brain.conf.json'));
   if (values['no-sign']) args.push('--no-sign');

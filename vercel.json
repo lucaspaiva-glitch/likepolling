@@ -50,6 +50,16 @@
   ],
   "redirects": [
     {
+      "source": "/releases/pocket-bot/:edition(lucas|walt|arnold|alan|carlos)/:file(latest\\.json(?:\\.sig)?)",
+      "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/pocket-bot-:edition-:file",
+      "permanent": false
+    },
+    {
+      "source": "/releases/pocket-bot/:edition(lucas|walt|arnold|alan|carlos)/version.json",
+      "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/pocket-bot-:edition-android-version.json",
+      "permanent": false
+    },
+    {
       "source": "/pulse",
       "destination": "/services",
       "permanent": true
