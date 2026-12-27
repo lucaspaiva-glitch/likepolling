@@ -378,6 +378,7 @@
   .brand-workspace h2 { font-size: 17px; line-height: 1.25; margin: 0 0 4px; }
   .brand-workspace h3 { font-size: 14px; margin: 0 0 3px; }
   .brand-workspace .meta-foot { font-size: 12px; }
+  [data-born-status]:empty { display: none; }
   .brand-field { display: block; margin-top: 9px; font-size: 12px; font-weight: 600; }
   .brand-field :is(input, textarea) {
     width: 100%;
@@ -3955,6 +3956,8 @@ function sendInput() {
       return;
     }
   }
+  const brainQuery = pocketBridge.available && nativeBrainChatQuery(text);
+  if (brainQuery) return showNativeBrainChat(brainQuery);
   if (/\b(?:what should go into|what should i include in|what belongs in|how (?:do|can) i (?:build|start))\b.*\bbrand book\b/.test(low)) {
     answerBrandQuestion(goal, low);
   } else if (workspace?.hasAttribute('data-born') && !/^(?:what|how|who|why|where|when|can|could|does|do|is|are)\b.*\?$/i.test(text)) {

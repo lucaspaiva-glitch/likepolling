@@ -123,9 +123,9 @@ function nativeBook(goal) {
   };
 }
 
-function nativeBrainCard() {
+function nativeBrainCard(title = 'Like Polling · Offline brain') {
   return `<aside class="book-section">
-    <h4>Like Polling · Offline brain</h4>
+    <h4>${title}</h4>
     <p role="status" data-brain-status></p>
     <form onsubmit="event.preventDefault(); searchNativeBrain(this)">
       <label class="brand-field">Search public data<input name="query" maxlength="160" required></label>
@@ -169,13 +169,57 @@ async function withPocketThinking(action) {
 }
 
 async function searchNativeBrain(form) {
-  const card = form.closest('aside');
-  const results = card.querySelector('[data-brain-results]');
   const query = String(new FormData(form).get('query') || '').trim();
   if (!query) return;
+  return renderNativeBrainResults(form.closest('aside'), {query});
+}
+
+function nativeBrainChatQuery(text) {
+  if (/^https?:\/\//i.test(text)) return;
+  const input = text.replace(/[’']/g, '');
+  const publicData = /\blike polling\b/i.test(input) &&
+    (/\blike polling\s*:/i.test(input) || /\b(?:data|trends?|rankings?|search|look up|news|gdelt)\b/i.test(input));
+  const economy = /\b(?:gdp|gross domestic product|world bank)\b/i.test(input);
+  const rankings = /\byoutube\b/i.test(input) && /\b(?:top|trend(?:ing|s)?|rank(?:s|ed|ings?)?|charts?)\b/i.test(input);
+  if (!publicData && !economy && !rankings) return;
+
+  const searchTerms = query => (query.match(/[\p{L}\p{N}]+/gu) || []).filter(word =>
+    !/^(?:what|whats|is|are|the|of|for|in|on|a|an|show|me|tell|about|give|latest|current|please|data|and|from)$/i.test(word));
+  if (economy) {
+    const query = input.replace(/\bgross domestic product\b/gi, 'GDP')
+      .replace(/\b(?:U\.?S\.?A?\.?|United States of America)\b/gi, 'United States')
+      .replace(/\b(?:U\.?K\.?|Great Britain)\b/gi, 'United Kingdom')
+      .replace(/\bper capita\b/gi, 'per person')
+      .replace(/\b(?:like polling|world bank)\b/gi, '');
+    return {query: searchTerms(query).join(' ') || 'World Bank', domain: 'world_bank'};
+  }
+  if (rankings) {
+    const terms = searchTerms(input.replace(/\blike polling\b/gi, '')).filter(word =>
+      !/^(?:youtube|top|trend(?:ing|s)?|rank(?:s|ed|ings?)?|charts?|videos?)$/i.test(word));
+    return {query: ['YouTube', ...(terms.length ? terms : ['Rank'])].join(' '), domain: 'rankings'};
+  }
+  const query = input.replace(/\blike polling\b/gi, '')
+    .replace(/^\s*(?:show me|look up|search for)\s+/i, '').replace(/^\W+|\W+$/g, '');
+  return {query: query || 'Like Polling'};
+}
+
+function showNativeBrainChat(args) {
+  const title = args.domain === 'world_bank' && /\bgdp\b/i.test(args.query)
+    ? 'Like Polling · Live Data / GDP' : 'Like Polling · Live Data';
+  const message = addMsg('bot', nativeBrainCard(title), false);
+  const card = message.querySelector('aside');
+  card.querySelector('input[name=query]').value = args.query;
+  card.querySelector('[data-brain-status]').textContent = 'Results from the offline brain.';
+  card.insertBefore(card.querySelector('[data-brain-results]'), card.querySelector('form'));
+  scrollBrandPanel(message);
+  return renderNativeBrainResults(card, args);
+}
+
+async function renderNativeBrainResults(card, args) {
+  const results = card.querySelector('[data-brain-results]');
   results.textContent = 'Searching locally…';
   try {
-    const {available, documents} = await withPocketThinking(() => pocketBridge.brain_query({query}));
+    const {available, documents} = await withPocketThinking(() => pocketBridge.brain_query(args));
     if (!available || !documents.length) {
       results.textContent = available ? 'No matching records.' : 'Choose an offline bundle first.';
       return;
