@@ -182,6 +182,15 @@ test('Arnold recalculates runway after operating inputs change, not after a cash
   assert.match(ask('Runway: annual burn $2000.'), /Reporting periods don’t match/);
 });
 
+test('Arnold does not borrow a period or amount from another ledger line or clause', () => {
+  const ask = text => reply({persona: 'arnold', question: 'Gross profit?', items: [{label: 'brief.txt', text}]});
+  for (const separator of ['\n', '\r\n', '; ']) {
+    assert.match(ask('Revenue: $1000 annually' + separator + 'COGS: $400 monthly'), /periods don’t match.*revenue \(annual\).*cogs \(monthly\)/);
+    assert.match(ask('Revenue: $1000 monthly' + separator + 'COGS: $400 monthly'), /\$600\.00/);
+  }
+  assert.match(ask('Revenue: $1000\nCOGS:\n400 people in the pilot'), /needs same-period revenue and COGS/);
+});
+
 test('measures full-scale samples, sample peak and gated loudness; failed decoding keeps metadata', async () => {
   const tone = Float32Array.from({length: 48000}, (_, i) => Math.sin(2 * Math.PI * i / 48));
   const audio = {numberOfChannels: 1, length: tone.length, sampleRate: 48000, getChannelData: () => tone};

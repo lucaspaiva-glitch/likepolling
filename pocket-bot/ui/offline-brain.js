@@ -112,12 +112,13 @@ const offlineBrain = (() => {
 
   function financial(text) {
     const values = {};
+    const lines = text.split(/[\r\n;]+/);
     for (const [key, words] of Object.entries(financeKeys)) {
       const re = new RegExp('\\b(?:(?<before>' + periodToken + ')\\s+)?(?:' + words + ')'
         + '(?:\\s+(?:for|in)\\s+(?<between>' + periodToken + ')\\b)?'
         + '(?:\\s+(?:is|was|of|at|to|now))?\\s*[:=]?\\s*(?<raw>' + moneyToken + ')(?!\\d|[.,]\\d)(?<percent>\\s*%)?'
         + '(?:\\s+(?:(?:for|in)\\s+)?(?<after>' + periodToken + '|per (?:month|year|quarter))\\b)?', 'gi');
-      for (const {groups} of text.matchAll(re)) {
+      for (const {groups} of lines.flatMap(line => [...line.matchAll(re)])) {
         const raw = groups.raw.trim();
         const result = amount(raw);
         if (!result) continue;
