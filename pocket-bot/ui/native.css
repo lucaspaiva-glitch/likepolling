@@ -135,7 +135,6 @@
   --bench-metal: #4c3736;
   --bench-floor: #463131;
   --bench-light: #d6a186;
-  --bench-paper: #fff4e8;
   --bench-texture: radial-gradient(ellipse at 20% 14%, #af665166, transparent 72%);
 }
 [data-edition="walt"] {
@@ -147,7 +146,6 @@
   --bench-metal: #484440;
   --bench-floor: #493c31;
   --bench-light: #ddad80;
-  --bench-paper: #fbf2e6;
   --bench-texture:
     radial-gradient(ellipse at 22% 6%, #bb895980, transparent 74%),
     linear-gradient(165deg, #8a7764, transparent 70%);
@@ -160,7 +158,6 @@
   --bench-metal: #363e50;
   --bench-floor: #373339;
   --bench-light: #a6b4df;
-  --bench-paper: #f1f4fb;
   --bench-texture:
     radial-gradient(ellipse at 84% 6%, #829bda66, transparent 69%),
     linear-gradient(153deg, #6b5141, transparent 58%);
@@ -174,7 +171,6 @@
   --bench-metal: #3d4c48;
   --bench-floor: #393832;
   --bench-light: #a3c7b3;
-  --bench-paper: #f1f7f2;
   --bench-texture:
     radial-gradient(ellipse at 30% 8%, #6ea69066, transparent 69%),
     repeating-linear-gradient(90deg, #86674b10 0, #ba95712e 13px, #86674b10 28px);
@@ -188,7 +184,6 @@
   --bench-metal: #443951;
   --bench-floor: #463b3d;
   --bench-light: #c7b0de;
-  --bench-paper: #f6f1fa;
   --bench-texture:
     radial-gradient(ellipse at 85% 8%, #a37ec270, transparent 65%),
     linear-gradient(156deg, #87828970, #82654a46 70%, transparent);
@@ -281,7 +276,7 @@ html[data-edition] .sim-controls { background: #f6f5f3; color: var(--ink); }
   overflow: hidden;
   box-shadow: 0 4px 18px #0d0b0d55;
 }
-.worker-portrait img { display: block; width: 100%; height: auto; }
+.worker-portrait img { display: block; width: 100%; height: auto; image-rendering: auto; }
 .worker-eyes { position: absolute; inset: 0; pointer-events: none; }
 .worker-eyes::before {
   content: '';
@@ -383,23 +378,40 @@ html[data-edition] .live-pill::before {
 }
 html[data-edition] .chat-stream {
   padding: 17px;
+  color: var(--console-ink);
   background:
     var(--bench-texture), var(--bench-floor);
   box-shadow: inset 0 4px 24px #17131d25;
 }
 html[data-edition] .chat-stream::-webkit-scrollbar-thumb { background: var(--bench-light); }
-html[data-edition] .chat-stream .msg.bot {
-  background: var(--bench-paper);
-  border-color: color-mix(in srgb, var(--bench-light) 38%, var(--bench-paper));
-  box-shadow: 0 4px 16px #17131d20;
-  color: #191b1e;
+html[data-edition] .chat-stream [data-history] > summary {
+  color: var(--console-muted);
+  cursor: pointer;
+}
+html[data-edition] .chat-stream [data-history][open] > summary { margin-bottom: 8px; }
+html[data-edition] .chat-stream [data-history] > .msg + .msg { margin-top: 8px; }
+html[data-edition] .chat-stream .msg.bot > .book-section:only-child {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+html[data-edition] .chat-stream [data-brain-results]:not(:empty) {
+  margin-block: 8px;
+  color: var(--console-muted);
+}
+html[data-edition] .chat-stream [data-brain-results] dt { color: var(--console-ink); }
+html[data-edition] .chat-stream [data-brain-results] dd + dt { margin-top: 6px; }
+html[data-edition] .chat-card[data-dragging]::after {
+  color: var(--console-ink);
+  background: color-mix(in srgb, var(--console-field) 93%, transparent);
+  border-color: var(--bench-light);
 }
 html[data-edition] .chat-stream .msg.user {
   background: color-mix(in srgb, var(--bench-metal) 72%, #252329);
   border-color: color-mix(in srgb, var(--bench-metal) 72%, var(--bench-light));
   color: #fff9eb;
 }
-html[data-edition] .chat-stream .msg.bot[data-born],
+html[data-edition] .chat-stream .msg.bot,
 html[data-edition] .chat-card > :is(.partner-memory, #pdfProgress, .update-banner),
 html[data-edition] .chat-composer #voiceReview {
   --ink: var(--console-ink);
@@ -407,14 +419,20 @@ html[data-edition] .chat-composer #voiceReview {
   --text-soft: var(--console-muted);
   --text-dim: var(--console-muted);
   --line: #bdb0a55e;
-  --glass-surface: var(--console-field);
-  --glass-active: #484047;
-  --neutral-soft: #484047;
+  --glass-border-soft: var(--line);
+  --glass-surface: color-mix(in srgb, var(--console-field) 85%, var(--bench-light));
+  --reading-glass: color-mix(in srgb, var(--console-field) 93%, var(--bench-light));
+  --glass-active: color-mix(in srgb, var(--console-field) 73%, var(--bench-light));
+  --neutral-soft: var(--reading-glass);
+  --neutral-border: var(--line);
+  --neutral-wash: var(--glass-surface);
+  --light: var(--glass-active);
+  color-scheme: dark;
   color: var(--console-ink);
   background-color: var(--console-field);
   border-color: var(--line);
 }
-html[data-edition] .chat-stream .msg.bot[data-born] {
+html[data-edition] .chat-stream .msg.bot {
   background: var(--console-grain),
     radial-gradient(ellipse at 16% 0%, #b4987929, transparent 72%),
     var(--console-field);
@@ -516,6 +534,10 @@ html[data-edition] .chat-composer #voiceReview {
   html[data-edition] .chat-stream { padding: 10px; }
   .room-plaque { max-width: 366px; margin: 8px 0; padding-inline: 5px; }
   .room-figure { --portrait-size: 108px; border-radius: 18px; }
+}
+@media (max-width: 600px) and (560px < height <= 760px) {
+  html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=intake]:not([hidden])) .room-figure { --portrait-size: 78px; }
+  html[data-edition] .chat-card[data-view=intake] .born-upload { padding-block: 8px; }
 }
 @media (max-height: 560px) {
   .room-plaque { margin-block: 4px; }

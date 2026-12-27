@@ -665,6 +665,100 @@ test('desktop chat Undo calls the journal for the previous folder even after its
   assert.deepEqual(messages, ['No moves to undo.', '2 files restored.']);
 });
 
+test('short, narrow Brand Book intake makes room for the privacy helper without reserving empty status space', () => {
+  const config = JSON.parse(read('../src-tauri/tauri.conf.json'));
+  const [{width, height}] = config.app.windows;
+  const css = read('native.css');
+  const compact = css.match(/@media \(max-width: (\d+)px\) and \((\d+)px < height <= (\d+)px\) \{([\s\S]*?)\n}/);
+  assert(compact);
+  assert(width <= Number(compact[1]) && height > Number(compact[2]) && height <= Number(compact[3]));
+  assert.match(compact[4], /\.chat-card\[data-view=intake\]:not\(\[hidden\]\)\) \.room-figure \{ --portrait-size: 78px; }/);
+  assert.match(compact[4], /\.chat-card\[data-view=intake\] \.born-upload \{ padding-block: 8px; }/);
+  const intake = appRange('function openBrandBuilder(', 'async function folderDemo(');
+  assert.match(intake, /<p class="meta-foot">.*Files stay on this device/);
+  assert.match(intake, /<p class="meta-foot" role="status" data-born-status><\/p>/);
+  assert.match(html, /\[data-born-status\]:empty \{ display: none; }/);
+});
+
+test('native chat uses offline SQLite search for public data before Brand Book input handling', async () => {
+  const calls = [];
+  let search;
+  const {api, sandbox} = load({core: {invoke: async (command, args) => {
+    calls.push([command, {...args}]);
+    return search();
+  }}});
+  const input = {value: ''};
+  const workspace = {dataset: {goal: 'personal'}, hasAttribute: () => true};
+  let state, cardTitle;
+  const lookingUp = [];
+  const messages = [];
+  const answers = [];
+  Object.assign(sandbox, {
+    pocketBridge: api, endVoice() {}, clearVoiceReview() {}, scrollBrandPanel() {},
+    decisionGoals: {}, enterpriseGoals: {},
+    document: {
+      querySelector: () => workspace,
+      getElementById: id => id === 'chatInput' ? input : {
+        toggleAttribute: (name, enabled) => lookingUp.push([name, enabled])
+      }
+    },
+    addThreadMessage: (_goal, role, text) => messages.push([role, text]),
+    answerBrandQuestion: (_goal, text) => answers.push(text),
+    submitDecisionInput: assert.fail, reviewSuppliedCopy: assert.fail, finishBorn: assert.fail,
+    addMsg(role, markup) {
+      assert.equal(role, 'bot');
+      cardTitle = markup.match(/<h4>(.*?)<\/h4>/)[1];
+      state = {};
+      const card = {
+        querySelector: selector => state[selector] ??= {},
+        insertBefore(results, form) {
+          assert.equal(results, state['[data-brain-results]']);
+          assert.equal(form, state.form);
+        }
+      };
+      return {querySelector: () => card};
+    }
+  });
+  vm.runInContext(read('partners.js') + native + appRange('function sendInput(', 'function addThreadMessage(')
+    + appRange('function escapeHtml(', 'function resetSim(')
+    + appRange('function decisionRows(', 'const decisionGoals'), sandbox);
+  const ask = async (question, dataset, result) => {
+    workspace.dataset = {goal: 'personal', ...dataset};
+    input.value = question;
+    search = result;
+    await vm.runInContext('sendInput()', sandbox);
+    assert.deepEqual(messages.at(-1), ['user', question]);
+    return state['[data-brain-results]'];
+  };
+
+  let result = await ask('Brazil GDP', {decision: 'creative'}, () => ({
+    available: true, documents: [{title: 'Brazil: Economy size (GDP)', body: 'World Bank: <value>'}]
+  }));
+  assert.match(cardTitle, /Live Data \/ GDP/);
+  assert.match(result.innerHTML, /Brazil: Economy size \(GDP\).*World Bank: &lt;value&gt;/);
+  assert.deepEqual(calls.at(-1), ['brain_query', {query: 'Brazil GDP', domain: 'world_bank'}]);
+
+  result = await ask("What's the latest U.S. GDP?", {task: 'copy'}, () => ({available: true, documents: []}));
+  assert.equal(result.textContent, 'No matching records.');
+  assert.deepEqual(calls.at(-1), ['brain_query', {query: 'United States GDP', domain: 'world_bank'}]);
+
+  result = await ask('top YouTube', {}, () => ({available: false, documents: []}));
+  assert.match(cardTitle, /Live Data$/);
+  assert.equal(result.textContent, 'Choose an offline bundle first.');
+  assert.deepEqual(calls.at(-1), ['brain_query', {query: 'YouTube Rank', domain: 'rankings'}]);
+
+  result = await ask('Like Polling: GDELT events in Brazil', {}, () => { throw new Error('Unavailable'); });
+  assert.equal(result.textContent, 'Could not search this offline bundle.');
+  assert.deepEqual(calls.at(-1), ['brain_query', {query: 'GDELT events in Brazil'}]);
+  assert.deepEqual(lookingUp, Array.from({length: 4}, () => [
+    ['data-thinking', true], ['data-thinking', false]
+  ]).flat());
+
+  await ask('What should go into my Brand Book?', {}, assert.fail);
+  assert.deepEqual(answers, ['what should go into my brand book?']);
+  assert.equal(calls.length, 4);
+});
+
 test('memory questions do not become copy review or brief draft input', async () => {
   const input = {value: ''};
   const workspace = {dataset: {goal: 'personal'}, hasAttribute: name => name === 'data-book', querySelector: () => ({})};
