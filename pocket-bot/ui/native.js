@@ -3,6 +3,7 @@ function closePocketWindow() {
 }
 
 function startPocketBot(onReady = () => {}) {
+  globalThis.startPocketRoom?.();
   if (!pocketBridge.available) {
     globalThis.startPartners?.();
     onReady();
@@ -156,6 +157,17 @@ async function selectNativeBrain(button) {
   } catch { card.querySelector('[data-brain-status]').textContent = 'Choose a valid Like Polling offline bundle.'; }
 }
 
+let pendingPocketThoughts = 0;
+async function withPocketThinking(action) {
+  const figure = document.getElementById('orbWrap');
+  if (++pendingPocketThoughts === 1) figure.toggleAttribute('data-thinking', true);
+  try {
+    return await action();
+  } finally {
+    if (--pendingPocketThoughts === 0) figure.toggleAttribute('data-thinking', false);
+  }
+}
+
 async function searchNativeBrain(form) {
   const card = form.closest('aside');
   const results = card.querySelector('[data-brain-results]');
@@ -163,7 +175,7 @@ async function searchNativeBrain(form) {
   if (!query) return;
   results.textContent = 'Searching locally…';
   try {
-    const {available, documents} = await pocketBridge.brain_query({query});
+    const {available, documents} = await withPocketThinking(() => pocketBridge.brain_query({query}));
     if (!available || !documents.length) {
       results.textContent = available ? 'No matching records.' : 'Choose an offline bundle first.';
       return;

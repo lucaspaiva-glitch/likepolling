@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Pocket Bot — Ultimate Brand Manager</title>
+<title>Pocket Bot</title>
 <style>
   :root {
     --red: #b0000e;
@@ -51,31 +51,12 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 10px;
     padding: 10px 18px;
     background: var(--reading-glass);
     backdrop-filter: blur(3px);
     border-bottom: 1px solid var(--glass-border-soft);
-  }
-  .sim-brand {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    align-items: center;
-    gap: 10px;
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .sim-badge {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: var(--neutral-wash);
-    color: var(--ink);
-    border: 1px solid var(--neutral-border);
   }
   .sim-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
   .seg {
@@ -250,7 +231,6 @@
   }
   .device-frame.phone .phone-notice { display: block; }
 
-  /* Centerpiece: Liquid Crimson Glass Orb + ~340px Frosted Chat */
   .pocket-bot-stack {
     display: flex;
     flex-direction: column;
@@ -261,126 +241,6 @@
     z-index: 5;
   }
 
-  .orb-wrap {
-    position: relative;
-    width: 82px;
-    height: 82px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 10px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: none;
-    cursor: pointer;
-    user-select: none;
-  }
-  .orb-wrap::before, .orb-wrap::after {
-    content: "";
-    position: absolute;
-    inset: 13px -10px;
-    border-radius: 50%;
-    border: 1px solid transparent;
-    transform: rotate(-28deg);
-    pointer-events: none;
-  }
-  .orb-wrap::before {
-    border-color: rgb(0 0 0 / 0.18) transparent var(--pearl);
-  }
-  .orb-wrap::after {
-    z-index: 2;
-    inset: 27px -9px;
-    border-bottom-color: #fff;
-    border-right-color: rgb(0 0 0 / 0.16);
-    animation: pearlPulse 9s ease-in-out infinite;
-  }
-  .orb-halo {
-    position: absolute;
-    inset: -5px;
-    border-radius: 50%;
-    filter: blur(13px);
-    opacity: 0.46;
-    transition: opacity 0.4s ease;
-    animation: orbBreathe 8s ease-in-out infinite;
-    background: conic-gradient(from 30deg, var(--light), var(--glass-active), var(--pearl), var(--light));
-    pointer-events: none;
-  }
-  .orb-shell {
-    position: relative;
-    width: 66px;
-    height: 66px;
-    border-radius: 50%;
-    backdrop-filter: blur(3px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-    overflow: hidden;
-    pointer-events: none;
-  }
-  .orb-wrap:hover .orb-shell { transform: scale(1.06); }
-  .orb-wrap:active .orb-shell { transform: scale(0.95); }
-  .orb-shell::before {
-    content: "";
-    position: absolute;
-    z-index: 1;
-    top: 6px;
-    left: 11px;
-    width: 28px;
-    height: 14px;
-    border-radius: 50%;
-    background: linear-gradient(180deg, var(--pearl), var(--reading-glass), transparent);
-    transform: rotate(-22deg);
-    pointer-events: none;
-  }
-  .orb-core {
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background: linear-gradient(35deg, var(--red), var(--signal));
-    border: 1px solid var(--red-dark);
-    box-shadow: none;
-  }
-
-  .orb-wrap.preset-dot .orb-shell {
-    background: radial-gradient(circle at 33% 25%, var(--pearl) 0%, var(--glass-surface) 48%, var(--light) 100%);
-    border: 1px solid #fff;
-    box-shadow: inset 0 0 10px #fff, inset 0 -4px 12px var(--light), 0 6px 18px rgba(0, 0, 0, 0.12);
-  }
-  .orb-wrap.preset-halo .orb-shell {
-    background: radial-gradient(circle, transparent 35%, var(--light) 43%, var(--pearl) 54%, var(--reading-glass) 62%, var(--light) 72%);
-    border: 2px solid #fff;
-    box-shadow: inset 0 0 7px rgba(0, 0, 0, 0.12), 0 8px 20px rgba(0, 0, 0, 0.14);
-  }
-  .orb-wrap.preset-halo .orb-core {
-    width: 14px;
-    height: 14px;
-    animation: orbBreathe 3.6s ease-in-out infinite;
-  }
-
-  .orb-wrap.preset-lens .orb-shell {
-    border-radius: 22px;
-    background: linear-gradient(150deg, var(--pearl), var(--reading-glass) 36%, var(--light));
-    border: 1px solid #fff;
-    box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.75), 0 7px 20px rgba(0, 0, 0, 0.17);
-  }
-  .orb-wrap.preset-lens .orb-halo { border-radius: 26px; }
-  .orb-wrap[data-listening] .orb-core { animation: voiceLevel 1.25s ease-in-out infinite; }
-  @keyframes voiceLevel {
-    0%, 100% { transform: scale(1); }
-    24% { transform: scale(1.22); }
-    44% { transform: scale(1.07); }
-    68% { transform: scale(1.36); }
-    84% { transform: scale(1.13); }
-  }
-
-  .orb-wrap.absorbing .orb-halo,
-  .orb-wrap.thinking .orb-halo {
-    opacity: 0.95;
-    animation: orbSpin 2.2s linear infinite;
-  }
-
   .aura-status {
     font-size: 12px;
     font-weight: 600;
@@ -389,12 +249,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-  .aura-dot {
-    width: 6.5px;
-    height: 6.5px;
-    border-radius: 50%;
-    background: var(--ink);
   }
 
   /* ~340px Seamless Liquid-Glass Chat Card */
@@ -424,7 +278,6 @@
   }
   .chat-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
   .chat-controls { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-  .chat-model { flex-basis: 100%; font-size: 11.5px; line-height: 1.5; color: var(--text-soft); }
   #langSelect { padding: 3px 6px; max-width: 110px; }
   .live-pill {
     font-size: 9.5px;
@@ -730,8 +583,6 @@
     transition: left 0.28s ease, top 0.28s ease;
   }
 
-  @keyframes orbSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-  @keyframes orbBreathe { 0%, 100% { transform: scale(0.96); } 50% { transform: scale(1.06); } }
   @keyframes pearlPulse { 0%, 100% { opacity: 0.62; } 50% { opacity: 1; } }
   @keyframes msgIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -741,11 +592,10 @@
     .device-frame.desktop :is(.os-folders, .side-panel) { max-width: 100%; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .desktop-area::before, .orb-wrap, .orb-wrap::after, .orb-wrap .orb-halo, .orb-wrap .orb-core, .msg {
+    .desktop-area::before, .msg {
       animation: none !important;
     }
     .chat-stream { scroll-behavior: auto; }
-    .orb-wrap[data-listening] .orb-core { transform: scale(1.16); }
   }
   :is(button, input, select, textarea) { font-family: inherit; }
   [hidden] { display: none !important; }
@@ -795,16 +645,6 @@
   body:not(:has(.tester-menu[open])) :is(.stage, .device-frame, .desktop-area, .pocket-bot-stack) { min-height: 0; }
   body:not(:has(.tester-menu[open])) .stage { overflow: hidden; }
   .sim-controls { background: var(--glass-surface); }
-  .ambient-bots { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-  .ambient-bot {
-    position: absolute; left: var(--x); top: var(--y); width: 21px; height: 13px;
-    border-radius: 6px; color: #343434; border: 1px solid currentColor; background: #575757;
-    opacity: .16; animation: botGlide 18s ease-in-out infinite alternate; animation-delay: var(--delay);
-  }
-  .ambient-bot::before { content: '··'; position: absolute; inset: -6px 0 0; text-align: center; color: white; }
-  .ambient-bot::after { content: ''; position: absolute; left: 9px; top: -4px; height: 4px; border-left: 1px solid currentColor; }
-  @keyframes botGlide { from { transform: translate(-15px, 10px) rotate(-8deg); } to { transform: translate(28px, -42px) rotate(10deg); } }
-  @media (prefers-reduced-motion: reduce) { .ambient-bot { animation: none; } }
   @media (pointer: coarse) {
     button, select, .tester-menu > summary, .chat-input-row input { min-height: 44px; }
     .chat-card :is(button,select,input,textarea,.source-picker) { min-width: 44px; min-height: 44px; }
@@ -820,33 +660,24 @@
     body:not(:has(.tester-menu[open])) .chat-card[data-view=workspace] { flex: 1; min-height: 0; }
     body:not(:has(.tester-menu[open])) .chat-stream { min-height: 0; }
     .sim-bar { padding: 4px 8px; gap: 4px; }
-    .sim-brand { font-size: 11px; }
-    .sim-badge { display: none; }
     .stage { padding: 0; }
     .device-frame.phone { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
     .device-frame.phone .desktop-area { padding: 4px 6px 6px; gap: 5px; }
     .device-frame .pocket-bot-stack { width: 100%; max-width: 100%; gap: 4px; }
-    .orb-wrap { zoom: .7; }
     .chat-card { max-height: max(300px, calc(100dvh - 130px)); }
     .chat-card[data-view=workspace] { min-height: min(540px, calc(100dvh - 130px)); }
     .chat-head, .chat-stream { padding: 5px 7px; }
     .chat-head { gap: 2px; }
     .chat-title { font-size: 12px; }
-    .chat-model { font-size: 10px; }
     .chat-controls { flex-wrap: wrap; }
     .chat-controls { gap: 3px; }
     .chat-controls .icon-btn { padding-inline: 6px; }
     .chat-card .chat-input-row input { font-size: 16px; padding-inline: 5px; }
     .chat-input-row { gap: 3px; }
-    .ambient-bot { opacity: .1; }
-    .orb-wrap { min-width: 80px; min-height: 80px; }
     body:has(.tester-menu[open]) { height: 100dvh; min-height: 0; overflow: hidden; }
     body:has(.tester-menu[open]) .stage { min-height: 0; overflow: auto; }
   }
   @media (max-width: 600px) and (max-height: 660px) {
-    .sim-brand { display: none; }
-    .sim-bar { justify-content: space-between; }
-    .orb-wrap { margin-bottom: 0; zoom: .56; min-height: 79px; }
     .aura-status { margin-bottom: 2px; }
     .chat-card { max-height: calc(100dvh - 125px); }
     .chat-card[data-view=workspace] { min-height: calc(100dvh - 125px); }
@@ -855,6 +686,8 @@
   }
 </style>
 <script src="tauri-bridge.js"></script>
+<script src="preview-editions.js"></script>
+<script src="room-packs.js"></script>
 <script src="partners.js"></script>
 <script src="license.js"></script>
 <script src="native.js"></script>
@@ -864,23 +697,13 @@
 <body>
 
 <div class="sim-bar">
-  <div class="sim-brand">
-    <span>Pocket Bot · <span id="brandSubtitle">Ultimate Brand Manager</span></span>
-    <span class="sim-badge">v23</span>
-  </div>
   <div class="native-window" data-tauri-drag-region>
-    <span data-tauri-drag-region>€5 once · Offline · No subscription</span>
     <button class="sim-btn" type="button" aria-label="Close Pocket Bot" onclick="closePocketWindow()">×</button>
   </div>
   <details class="tester-menu">
   <summary class="sim-btn">Tester Tools</summary>
   <div class="sim-controls">
     <button class="sim-btn" onclick="resetSim()">Reset demo</button>
-    <div class="seg" role="group" aria-label="Orb design">
-      <button class="active" data-orb="dot" aria-pressed="true" onclick="setOrb('dot')">Extension Red Dot</button>
-      <button data-orb="halo" aria-pressed="false" onclick="setOrb('halo')">Red Dot Halo</button>
-      <button data-orb="lens" aria-pressed="false" onclick="setOrb('lens')">Brand Glass Lens</button>
-    </div>
     <div class="seg" role="group" aria-label="Device mode">
       <button id="btnDesktop" class="active" onclick="setDevice('desktop')">Desktop</button>
       <button id="btnPhone" onclick="setDevice('phone')">Phone</button>
@@ -896,7 +719,11 @@
 
 <main id="licenseGate" hidden>
   <form id="licenseForm" class="license-glass">
-    <span class="license-eye" aria-hidden="true"></span>
+    <span class="worker-portrait" hidden>
+      <img id="licenseEmblem" width="1024" height="1024" alt="">
+      <span class="worker-eyes" aria-hidden="true"></span>
+    </span>
+    <h1 id="licenseEditionTitle">Pocket Bot</h1>
     <label id="licenseLabel" for="licenseKey"></label>
     <input id="licenseKey" type="password" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="none" required>
     <button id="licenseSubmit" type="submit" disabled></button>
@@ -914,11 +741,6 @@
     <div class="phone-notch" id="phoneNotch" style="display:none;"></div>
 
     <div class="desktop-area">
-      <div class="ambient-bots" aria-hidden="true">
-        <i class="ambient-bot" style="--x:11%;--y:25%;--delay:-5s"></i>
-        <i class="ambient-bot" style="--x:82%;--y:29%;--delay:-12s"></i>
-        <i class="ambient-bot" style="--x:73%;--y:72%;--delay:-2s"></i>
-      </div>
       <!-- Left: Standard 5 user folders + Storybook UI States -->
       <div class="os-folders">
         <div class="glass-panel">
@@ -939,7 +761,7 @@
           <button class="cue-btn" onclick="runStory('b2b_kit')"><span>4. Company Brand Book</span><span>tools</span></button>
           <button class="cue-btn" onclick="runStory('cap_full')"><span>5. 15/15 Cap Hit</span><span>guard</span></button>
           <button class="cue-btn" onclick="runStory('organize_done')"><span>6. Simulated Organization</span><span>undo</span></button>
-          <button class="cue-btn" onclick="runStory('collapsed')"><span>7. Orb Only</span><span>min</span></button>
+          <button class="cue-btn" onclick="runStory('collapsed')"><span>7. Room Only</span><span>min</span></button>
           <button class="cue-btn" onclick="runStory('stylescape')"><span>8. 1-Page Stylescape</span><span>visual</span></button>
           <div class="meta-foot"><code>storybookjs/storybook</code> pattern: test every state in isolation.</div>
         </div>
@@ -949,19 +771,23 @@
         <strong>Phone view:</strong> Share your own files or try fictional samples. The demo does not scan your device.
       </div>
 
-      <!-- Center: Liquid Crimson Glass Orb + ~340px Frosted Chat -->
       <div class="pocket-bot-stack">
-        <button type="button" id="orbWrap" class="orb-wrap preset-dot" onclick="toggleChat()" aria-label="Toggle Pocket Bot chat" aria-controls="chatCard" aria-expanded="true">
-          <span class="orb-halo"></span>
-          <span class="orb-shell"><span class="orb-core"></span></span>
-        </button>
-        <div id="auraStatus" class="aura-status" role="status"><span class="aura-dot"></span><span id="statusText">Pocket Bot · Ready</span><span id="reopenHint" hidden>Tap the orb or press Ctrl+Space to reopen</span></div>
+        <header class="room-plaque" aria-labelledby="roomName">
+          <h1 id="roomName">Pocket Bot</h1>
+          <button type="button" id="orbWrap" class="room-figure" onclick="toggleChat()" aria-label="Toggle Pocket Bot chat" aria-controls="chatCard" aria-expanded="true">
+            <span class="worker-portrait" hidden>
+              <img id="roomEmblem" width="1024" height="1024" alt="">
+              <span class="worker-eyes" aria-hidden="true"></span>
+            </span>
+          </button>
+          <div id="auraStatus" class="aura-status" role="status"><span id="statusText">Pocket Bot · Ready</span><span id="reopenHint" hidden>Tap the figure or press Ctrl+Space to reopen</span></div>
+        </header>
 
         <div id="chatCard" class="chat-card">
           <div class="chat-head">
             <div class="chat-title">
-              <span>Pocket Bot</span>
               <span class="live-pill">Offline demo</span>
+              <span id="roomProp" class="room-prop" hidden></span>
             </div>
             <div class="chat-controls">
               <select id="langSelect" class="icon-btn" onchange="setLang(this.value)" aria-label="Language" title="Language">
@@ -981,11 +807,10 @@
               </select>
               <button class="icon-btn" id="goalsBtn" onclick="playCue('tap'); showHome()">My book</button>
               <button class="icon-btn" id="chatMuteBtn" onclick="toggleMute()" aria-pressed="false">Sound on</button>
+              <button type="button" class="icon-btn" id="roomToneBtn" onclick="toggleRoomTone()" aria-pressed="false" hidden>Room tone</button>
               <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" />
             </div>
-            <p class="chat-model"><strong>Brain:</strong> Like Polling · <strong>Knowledge:</strong> Your Brand Book</p>
             <div id="partnerControls" class="partner-controls">
-              <div id="partnerPicker" class="partner-picker" role="group" aria-label="Choose a partner"></div>
               <div class="partner-actions">
                 <button type="button" id="partnerMemoryButton" class="icon-btn" aria-controls="partnerMemory" aria-expanded="false">Memory</button>
                 <button type="button" id="spokenVoice" class="icon-btn" aria-pressed="false">Spoken voice · Off</button>
@@ -997,7 +822,7 @@
 
           <section id="partnerMemory" class="partner-memory" aria-labelledby="partnerMemoryTitle" hidden>
             <h2 id="partnerMemoryTitle">What I remember about you</h2>
-            <p id="partnerMemoryPrivacy">Shared by all five partners, on this device only.</p>
+            <p id="partnerMemoryPrivacy">Saved on this device only.</p>
             <ul id="partnerMemoryList"></ul>
             <form id="partnerMemoryForm">
               <label>Category <select name="category"><option value="taste">Taste</option><option value="workflow">Workflow</option><option value="rule">Rule</option><option value="context">Context</option></select></label>
@@ -1364,25 +1189,71 @@ const playingCues = new Set();
 let audioCtx = null, muted = false, audioGeneration = 0;
 let cueGain = null, cueVolume = 100;
 let lastAbsorb = -Infinity;
+let roomSound = null, roomTone = null, roomToneRequest = null, roomEntryGeneration = 0;
 
-async function playCue(slot) {
+window.setPocketRoomSound = function (sound) {
+  if (sound?.room_tone !== roomSound?.room_tone) stopRoomTone();
+  roomSound = sound;
+  updateRoomToneControl();
+};
+
+function updateRoomToneControl() {
+  const button = document.getElementById('roomToneBtn');
+  button.hidden = !roomSound?.room_tone;
+  button.disabled = muted;
+  button.setAttribute('aria-pressed', String(!!roomTone));
+}
+
+function stopRoomTone() {
+  roomToneRequest = null;
+  if (roomTone) {
+    playingCues.delete(roomTone);
+    roomTone.stop();
+    roomTone = null;
+  }
+  updateRoomToneControl();
+}
+
+async function toggleRoomTone() {
+  if (roomTone || roomToneRequest) {
+    stopRoomTone();
+    return;
+  }
+  if (muted || !roomSound?.room_tone) return;
+  const request = roomToneRequest = {};
+  const source = await playCue('wake', roomSound.room_tone, {
+    loop: true, isCurrent: () => roomToneRequest === request
+  });
+  if (roomToneRequest === request) {
+    roomToneRequest = null;
+    roomTone = source;
+    updateRoomToneControl();
+  } else if (source && playingCues.delete(source)) {
+    source.stop();
+  }
+}
+
+async function playCue(slot, asset = null, { loop = false, isCurrent = () => true } = {}) {
   if (muted || !Object.hasOwn(cueData, slot)) return;
   const generation = audioGeneration;
+  const key = asset || slot;
   try {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!Context) throw new Error('Audio playback unavailable');
     const ctx = audioCtx ||= new Context();
     const ready = ctx.state === 'suspended' ? ctx.resume() : undefined;
-    if (!cueBuffers.has(slot)) {
-      const bytes = Uint8Array.from(atob(cueData[slot].split(',')[1]), char => char.charCodeAt(0));
-      cueBuffers.set(slot, ctx.decodeAudioData(bytes.buffer));
+    if (!cueBuffers.has(key)) {
+      const bytes = asset ? fetchRoomSound(asset) : Promise.resolve(
+        Uint8Array.from(atob(cueData[slot].split(',')[1]), char => char.charCodeAt(0)).buffer);
+      cueBuffers.set(key, bytes.then(buffer => ctx.decodeAudioData(buffer)));
     }
-    const [buffer] = await Promise.all([cueBuffers.get(slot), ready]);
-    if (muted || generation !== audioGeneration) return;
+    const [buffer] = await Promise.all([cueBuffers.get(key), ready]);
+    if (muted || generation !== audioGeneration || !isCurrent()) return;
     if (slot === 'absorb' && performance.now() - lastAbsorb < 120) return;
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
+    source.loop = loop;
     if (slot === 'absorb') source.playbackRate.value = 2 ** ((Math.random() * 3 - 1.5) / 12);
     if (!cueGain) {
       cueGain = ctx.createGain();
@@ -1394,8 +1265,13 @@ async function playCue(slot) {
     source.start();
     playingCues.add(source);
     if (slot === 'absorb') lastAbsorb = performance.now();
+    return source;
   } catch {
-    cueBuffers.delete(slot);
+    cueBuffers.delete(key);
+    if (asset) {
+      if (!loop && !muted && generation === audioGeneration && isCurrent()) return playCue(slot, null, {isCurrent});
+      return;
+    }
     const status = document.getElementById('btnMute');
     if (status) status.title = 'Audio could not play. Try another cue after interacting with the page.';
   }
@@ -1404,6 +1280,7 @@ async function playCue(slot) {
 function stopCues() {
   audioGeneration++;
   lastAbsorb = -Infinity;
+  stopRoomTone();
   for (const source of playingCues) source.stop();
   playingCues.clear();
 }
@@ -1437,6 +1314,7 @@ function updateSoundControls() {
   document.getElementById('btnMute').classList.toggle('muted', muted);
   document.getElementById('chatMuteBtn').textContent = muted ? 'Sound off' : 'Sound on';
   for (const id of ['btnMute', 'chatMuteBtn']) document.getElementById(id).setAttribute('aria-pressed', String(muted));
+  updateRoomToneControl();
   document.querySelectorAll('.side-panel .cue-btn').forEach(button => {
     button.disabled = muted;
     button.title = muted ? 'Turn Sound on to play this cue' : '';
@@ -1526,24 +1404,13 @@ function runStory(s) {
   }
 }
 
-// --- Orb & Device Switcher ---
-let currentOrb = 'dot';
-function setOrb(p, cue = true) {
-  const orb = document.getElementById('orbWrap');
-  orb.classList.replace('preset-' + currentOrb, 'preset-' + p);
-  currentOrb = p;
-  document.querySelectorAll('[data-orb]').forEach(btn => {
-    const active = btn.dataset.orb === p;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-pressed', String(active));
-  });
-  if (cue) playCue('tap');
-}
+// --- Room Figure & Device ---
 function setOrbState(state, label) {
-  document.getElementById('orbWrap').className = 'orb-wrap preset-' + currentOrb + (state ? ' ' + state : '');
+  const figure = document.getElementById('orbWrap');
+  figure.className = 'room-figure' + (state ? ' ' + state : '');
   const status = document.getElementById('statusText');
   status.dataset.message = label || 'Pocket Bot · Ready';
-  status.textContent = partnerOrbLabel(ui(status.dataset.message));
+  status.textContent = ui(status.dataset.message);
 }
 function setDevice(mode, cue = true) {
   endVoice(false);
@@ -1558,6 +1425,8 @@ function setDevice(mode, cue = true) {
 }
 function setChatOpen(open) {
   if (!open) {
+    roomEntryGeneration++;
+    stopRoomTone();
     endVoice(false);
     clearVoiceReview();
   }
@@ -1569,7 +1438,11 @@ function setChatOpen(open) {
 function toggleChat() {
   const opening = document.getElementById('chatCard').hidden;
   setChatOpen(opening);
-  playCue(opening ? 'wake' : 'tap');
+  if (opening) {
+    const entered = ++roomEntryGeneration;
+    playCue('wake', roomSound?.entry_chime, {isCurrent: () => entered === roomEntryGeneration});
+  }
+  else playCue('tap');
 }
 
 // --- Guided Goal State ---
@@ -1654,7 +1527,6 @@ function resetSim(initial = false, nativeState = null) {
   if (!initial) {
     muted = false;
     updateSoundControls();
-    setOrb('dot', false);
     setLang('en', false);
   }
   ['desktop','downloads','documents','music','pictures'].forEach(f => {
@@ -1907,7 +1779,6 @@ function setLang(code, cue = true) {
   document.getElementById('langSelect').value = curLang;
   document.getElementById('chatInput').placeholder = ui('Link or message');
   document.querySelector('.send-btn').textContent = t.ask;
-  document.getElementById('brandSubtitle').textContent = ui('Ultimate Brand Manager');
   document.querySelector('.tester-menu > summary').textContent = ui('Tester Tools');
   localizeWorkspace();
   const preview = document.querySelector('[data-brief-preview]');
@@ -1922,7 +1793,7 @@ function setLang(code, cue = true) {
     }
   }
   const orbStatus = document.getElementById('statusText');
-  if (orbStatus?.dataset.message) orbStatus.textContent = partnerOrbLabel(ui(orbStatus.dataset.message));
+  if (orbStatus?.dataset.message) orbStatus.textContent = ui(orbStatus.dataset.message);
   renderVoiceState();
   if (cue) playCue('tap');
 }

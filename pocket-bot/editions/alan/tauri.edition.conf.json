@@ -1,0 +1,36 @@
+{
+  "productName": "Pocket Bot Alan",
+  "identifier": "com.likepolling.pocketbot.alan",
+  "mainBinaryName": "pocket-bot-alan",
+  "build": {
+    "frontendDist": "../target/editions/alan/ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Pocket Bot · Alan",
+        "width": 370,
+        "height": 720,
+        "minWidth": 340,
+        "minHeight": 440,
+        "transparent": true,
+        "decorations": false,
+        "dragDropEnabled": true,
+        "alwaysOnTop": true
+      }
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/alan/latest.json"]
+    }
+  },
+  "bundle": {
+    "icon": [
+      "../editions/alan/icon.ico",
+      "../editions/alan/icon.png",
+      "../editions/alan/icon.icns"
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "productName": "Pocket Bot Arnold",
+  "identifier": "com.likepolling.pocketbot.arnold",
+  "mainBinaryName": "pocket-bot-arnold",
+  "build": {
+    "frontendDist": "../target/editions/arnold/ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Pocket Bot · Arnold",
+        "width": 370,
+        "height": 720,
+        "minWidth": 340,
+        "minHeight": 440,
+        "transparent": true,
+        "decorations": false,
+        "dragDropEnabled": true,
+        "alwaysOnTop": true
+      }
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/arnold/latest.json"]
+    }
+  },
+  "bundle": {
+    "icon": [
+      "../editions/arnold/icon.ico",
+      "../editions/arnold/icon.png",
+      "../editions/arnold/icon.icns"
+    ]
+  }
+}

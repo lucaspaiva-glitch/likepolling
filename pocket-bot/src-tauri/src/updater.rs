@@ -3,6 +3,7 @@ mod desktop {
     use base64::{Engine, engine::general_purpose::STANDARD};
     use minisign_verify::{PublicKey, Signature};
     use pocket_bot_bridge::Bridge;
+    use pocket_bot_core::persona::PersonaId;
     use reqwest::{Client, Url};
     use semver::Version;
     use serde::Serialize;
@@ -10,9 +11,6 @@ mod desktop {
     use std::{cmp::Ordering, sync::Mutex, time::Duration};
     use tauri::{AppHandle, Emitter, Manager};
     use tauri_plugin_updater::{Update, UpdaterExt};
-
-    const DEFAULT_MANIFEST_ENDPOINT: &str =
-        "https://www.likepolling.com/releases/pocket-bot/latest.json";
 
     #[derive(Default)]
     pub struct PendingUpdate(Mutex<Option<Update>>);
@@ -36,8 +34,7 @@ mod desktop {
             env_override
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
-                .or(configured)
-                .unwrap_or(DEFAULT_MANIFEST_ENDPOINT),
+                .or(configured)?,
         )
         .ok()?;
         (url.scheme() == "https").then_some(url)
@@ -61,6 +58,10 @@ mod desktop {
     fn parse_signed_manifest(key: &PublicKey, bytes: &[u8], signature: &str) -> Option<Value> {
         verify_signature(key, bytes, signature)?;
         serde_json::from_slice(bytes).ok()
+    }
+
+    fn matches_edition(release: &Value, edition: PersonaId) -> bool {
+        release["edition"].as_str() == Some(edition.as_str())
     }
 
     async fn fetch(client: &Client, url: Url, limit: usize) -> Option<Vec<u8>> {
@@ -92,6 +93,9 @@ mod desktop {
         let signature = fetch(&client, signature_url, 16 * 1024).await?;
         let release =
             parse_signed_manifest(&key, &manifest, std::str::from_utf8(&signature).ok()?)?;
+        if !matches_edition(&release, PersonaId::locked_edition()) {
+            return None;
+        }
         let mut update = app
             .updater_builder()
             .version_comparator(|current, release| {
@@ -220,10 +224,7 @@ mod desktop {
         #[test]
         fn endpoint_override_preserves_https() {
             let config = Some("https://example.org/latest.json");
-            assert_eq!(
-                resolve_endpoint(None, None).unwrap().as_str(),
-                DEFAULT_MANIFEST_ENDPOINT
-            );
+            assert!(resolve_endpoint(None, None).is_none());
             assert_eq!(
                 resolve_endpoint(Some(" "), config).unwrap().host_str(),
                 Some("example.org")
@@ -236,6 +237,20 @@ mod desktop {
             );
             assert!(resolve_endpoint(Some("http://localhost/latest.json"), config).is_none());
             assert!(resolve_endpoint(Some("invalid"), config).is_none());
+        }
+
+        #[test]
+        fn update_manifest_must_name_the_locked_edition() {
+            let edition = PersonaId::locked_edition();
+            for candidate in PersonaId::all() {
+                let manifest = serde_json::json!({"edition": candidate.as_str()});
+                assert_eq!(matches_edition(&manifest, edition), candidate == edition);
+            }
+            assert!(!matches_edition(&serde_json::json!({}), edition));
+            assert!(!matches_edition(
+                &serde_json::json!({"edition": 1}),
+                edition
+            ));
         }
     }
 }

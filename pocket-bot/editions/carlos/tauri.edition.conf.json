@@ -1,0 +1,36 @@
+{
+  "productName": "Pocket Bot Carlos",
+  "identifier": "com.likepolling.pocketbot.carlos",
+  "mainBinaryName": "pocket-bot-carlos",
+  "build": {
+    "frontendDist": "../target/editions/carlos/ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Pocket Bot · Carlos",
+        "width": 370,
+        "height": 720,
+        "minWidth": 340,
+        "minHeight": 440,
+        "transparent": true,
+        "decorations": false,
+        "dragDropEnabled": true,
+        "alwaysOnTop": true
+      }
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/carlos/latest.json"]
+    }
+  },
+  "bundle": {
+    "icon": [
+      "../editions/carlos/icon.ico",
+      "../editions/carlos/icon.png",
+      "../editions/carlos/icon.icns"
+    ]
+  }
+}

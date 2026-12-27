@@ -7,6 +7,13 @@
   },
   "headers": [
     {
+      "source": "/assets/pocket-bot/room-packs/v1/:manifest",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "*" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {

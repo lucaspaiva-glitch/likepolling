@@ -1,26 +1,22 @@
-const demoPartners = [
-  ['lucas', 'Lucas', '#b91c1c', 'Start with what matters.', 'Start with the one thing a buyer needs to understand. Skip the rest for now.'],
-  ['walt', 'Walt', '#e85325', 'Make the next decision clear.', 'Pick the decision that unblocks the most work, then give it one owner.'],
-  ['arnold', 'Arnold', '#4f6ef7', 'Check the evidence.', 'First write down what you can verify. Mark the gaps before acting on the total.'],
-  ['alan', 'Alan', '#1f7a68', 'Listen, then change one thing.', 'Try one change on a copy, then compare it with the original before doing more.'],
-  ['carlos', 'Carlos', '#8b5cf6', 'Give the buyer a reason to care.', 'Lead with the buyer’s problem, then test one promise you can actually prove.']
-].map(([id, display_name, accent_color, tagline, partner]) =>
-  ({id, display_name, accent_color, tagline, example_dialogues: [{partner}]}));
-
 function partnerClient(api, storage = () => window.localStorage) {
   const memoryKey = 'pocket-bot-demo-partner-memory';
-  const personaKey = 'pocket-bot-demo-persona';
+  const preview = api.available ? undefined : window.previewEdition;
+  let editionCard;
+  const lockedCard = () => editionCard ??= api.personas_list({}, () => preview ? [preview] : []).then(cards => {
+    if (cards.length !== 1) throw new Error('Could not load the locked Pocket Bot edition.');
+    return cards[0];
+  });
   const list = () => JSON.parse(storage().getItem(memoryKey) || '[]')
     .sort((a, b) => b.updated_at - a.updated_at || a.id.localeCompare(b.id));
   const save = entries => storage().setItem(memoryKey, JSON.stringify(entries));
   return {
-    cards: () => api.personas_list({}, () => demoPartners),
-    get: () => api.persona_get({}, () => storage().getItem(personaKey) || 'lucas'),
-    select: persona => api.persona_set({persona}, () => {
-      if (!demoPartners.some(card => card.id === persona)) throw new Error('Unknown partner.');
-      storage().setItem(personaKey, persona);
-      return persona;
-    }),
+    cards: async () => [await lockedCard()],
+    get: () => api.persona_get({}, () => lockedCard().then(card => card.id)),
+    select: async persona => {
+      const locked = await lockedCard();
+      if (persona !== locked.id) throw new Error('This Pocket Bot edition is locked to ' + locked.display_name + '.');
+      return api.persona_set({persona}, () => locked.id);
+    },
     list: () => api.partner_memory_list({}, list),
     save: entry => api.partner_memory_upsert({entry}, () => {
       if (!entry.id.trim() || !entry.content.trim() || !Number.isFinite(entry.confidence) ||
@@ -37,7 +33,7 @@ function partnerClient(api, storage = () => window.localStorage) {
     reset: () => {
       if (api.available) return;
       const local = storage();
-      local.removeItem(personaKey);
+      local.removeItem('pocket-bot-demo-persona');
       local.removeItem(memoryKey);
     },
     status: () => api.tts_status({}, () => ({available: false, enabled: false})),
@@ -49,16 +45,13 @@ function partnerClient(api, storage = () => window.localStorage) {
   };
 }
 
-let currentPartner = demoPartners[0];
+let currentPartner = window.previewEdition;
 let partners;
+let pocketRoom;
+let partnerControlsStarted = false;
 let spokenEnabled = false;
 let speaking = 0;
 let resetDemoPartners;
-
-function partnerOrbLabel(label) {
-  const ready = label.replace(/^Pocket Bot · /, '');
-  return currentPartner.display_name + ' · ' + ready;
-}
 
 function isPartnerRecallQuestion(question) {
   return /^what (?:do you remember|have you saved) about me[?.!]*$/i.test(String(question || '').trim());
@@ -78,6 +71,7 @@ async function partnerRecallReply() {
 }
 
 function partnerReply(question, answer) {
+  if (!currentPartner) return answer;
   if (/^where should i start[?.!]*$/i.test(question)) {
     return currentPartner.example_dialogues[0].partner;
   }
@@ -110,23 +104,46 @@ async function speakPartnerReply(text) {
   }
 }
 
-window.startPartners = async function () {
-  if (partners) return;
-  partners = partnerClient(pocketBridge);
+function renderPocketRoom(card) {
   const el = id => document.getElementById(id);
-  const picker = el('partnerPicker'), memoryButton = el('partnerMemoryButton');
+  const { edition } = card;
+  currentPartner = card;
+  document.documentElement.dataset.edition = card.id;
+  document.documentElement.style.setProperty('--edition-accent', card.accent_color);
+  document.title = edition.window_title;
+  el('licenseEditionTitle').textContent = card.display_name;
+  el('roomName').textContent = card.display_name;
+  for (const id of ['roomEmblem', 'licenseEmblem']) {
+    el(id).src = edition.icon_asset;
+    el(id).parentElement.hidden = false;
+  }
+  const prop = el('roomProp');
+  startRoomPack(card, pack => {
+    prop.dataset.prop = pack.prop;
+    prop.title = [pack.rail, pack.badge].filter(Boolean).join(' · ');
+    prop.hidden = pack.prop === 'none';
+    window.setPocketRoomSound?.(pack.room_sound);
+  });
+}
+
+window.startPocketRoom = function () {
+  partners ??= partnerClient(pocketBridge);
+  return pocketRoom ??= partners.cards()
+    .then(([card]) => renderPocketRoom(card))
+    .catch(() => { document.getElementById('partnerNotice').textContent = 'Could not load this Pocket Bot edition.'; });
+};
+
+window.startPartners = async function () {
+  if (partnerControlsStarted) return;
+  partnerControlsStarted = true;
+  const ready = window.startPocketRoom();
+  const el = id => document.getElementById(id);
+  const memoryButton = el('partnerMemoryButton');
   const drawer = el('partnerMemory'), list = el('partnerMemoryList');
   const form = el('partnerMemoryForm'), cancel = el('partnerMemoryCancel');
   const toggle = el('spokenVoice'), notice = el('partnerNotice');
   let editing;
   const announce = text => { notice.textContent = text; };
-  const select = card => {
-    currentPartner = card;
-    el('auraStatus').style.setProperty('--partner-accent', card.accent_color);
-    el('orbWrap').style.setProperty('--partner-accent', card.accent_color);
-    for (const button of picker.children) button.setAttribute('aria-pressed', String(button.dataset.persona === card.id));
-    el('statusText').textContent = partnerOrbLabel(ui(el('statusText').dataset.message || 'Pocket Bot · Ready'));
-  };
   const button = (label, action) => {
     const item = document.createElement('button');
     item.type = 'button';
@@ -180,7 +197,6 @@ window.startPartners = async function () {
       announce('Could not clear partner data from browser storage.');
       return;
     }
-    select(demoPartners[0]);
     resetEdit();
     renderMemory([]);
     drawer.hidden = true;
@@ -224,24 +240,7 @@ window.startPartners = async function () {
     finally { toggle.disabled = false; }
   });
   el('spokenStop').addEventListener('click', stopPartnerSpeech);
-  try {
-    const [cards, active] = await Promise.all([partners.cards(), partners.get()]);
-    for (const card of cards) {
-      const item = button(card.display_name, async () => {
-        const choices = [...picker.children];
-        choices.forEach(choice => { choice.disabled = true; });
-        stopPartnerSpeech();
-        try { await partners.select(card.id); select(card); announce(''); }
-        catch { announce('Could not switch partners.'); }
-        finally { choices.forEach(choice => { choice.disabled = false; }); }
-      });
-      item.dataset.persona = card.id;
-      item.style.setProperty('--partner-accent', card.accent_color);
-      item.title = card.role || card.display_name;
-      picker.append(item);
-    }
-    select(cards.find(card => card.id === active) || cards[0]);
-  } catch { announce('Could not open the partner picker.'); }
+  await ready;
   try { spokenEnabled = (await partners.status()).enabled; }
   catch { spokenEnabled = false; }
   renderVoiceToggle();

@@ -281,8 +281,14 @@ test('every voice message is translated for all 13 locales', () => {
   }
 });
 
-test('only the orb eye animates while listening', () => {
-  const rules = [...html.matchAll(/^\s*([^{}\n]*\[data-listening\][^{}\n]*)\{([^}]*)\}/gm)];
+test('listening motion stays on the edition figure and honors reduced motion', () => {
+  const rules = [...(html + read('native.css')).matchAll(/^\s*([^{}\n]*\[data-listening\][^{}\n]*)\{([^}]*)\}/gm)];
   assert(rules.length);
-  for (const [, selector] of rules) assert.match(selector, /\.orb-core/);
+  for (const [, selector] of rules) assert.match(selector, /\.room-figure/);
+  const css = read('native.css');
+  assert.match(css, /\.worker-eyes::before[\s\S]*?animation: workerBlink/);
+  assert.match(css, /\[data-thinking\][^\n]+\.worker-eyes\s*\{\s*animation: workerScan/);
+  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*?\.worker-eyes::before\s*\{\s*animation: none/);
+  assert.doesNotMatch(css, /\.worker-eyes::after/);
+  assert.equal([...html.matchAll(/class="worker-eyes"/g)].length, 2);
 });

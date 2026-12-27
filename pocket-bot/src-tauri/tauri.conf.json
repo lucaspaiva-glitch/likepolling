@@ -1,15 +1,16 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Like Polling Pocket Bot",
+  "productName": "Pocket Bot Lucas",
   "version": "0.1.0",
-  "identifier": "com.likepolling.pocketbot",
+  "identifier": "com.likepolling.pocketbot.lucas",
+  "mainBinaryName": "pocket-bot-lucas",
   "build": { "frontendDist": "../ui" },
   "app": {
     "withGlobalTauri": true,
     "macOSPrivateApi": true,
     "windows": [{
       "label": "main",
-      "title": "Like Polling Pocket Bot",
+      "title": "Pocket Bot · Lucas",
       "width": 370,
       "height": 720,
       "minWidth": 340,
@@ -20,19 +21,19 @@
       "alwaysOnTop": true
     }],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' blob:; script-src-attr 'unsafe-inline'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob: data:; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self' blob:; script-src-attr 'unsafe-inline'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob: data:; connect-src 'self' ipc: http://ipc.localhost https://www.likepolling.com/assets/pocket-bot/room-packs/v1/"
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": true,
-    "icon": ["icons/icon.ico", "icons/icon.png"]
+    "icon": ["../editions/lucas/icon.ico", "../editions/lucas/icon.png", "../editions/lucas/icon.icns"]
   },
   "plugins": {
     "updater": {
       "pubkey": "REPLACE_WITH_POCKET_BOT_TAURI_PUBLIC_KEY",
-      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/latest.json"],
+      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/lucas/latest.json"],
       "requireSignedVersion": true,
       "windows": { "installMode": "passive" }
     }

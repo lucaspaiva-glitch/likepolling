@@ -1,0 +1,36 @@
+{
+  "productName": "Pocket Bot Lucas",
+  "identifier": "com.likepolling.pocketbot.lucas",
+  "mainBinaryName": "pocket-bot-lucas",
+  "build": {
+    "frontendDist": "../target/editions/lucas/ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Pocket Bot · Lucas",
+        "width": 370,
+        "height": 720,
+        "minWidth": 340,
+        "minHeight": 440,
+        "transparent": true,
+        "decorations": false,
+        "dragDropEnabled": true,
+        "alwaysOnTop": true
+      }
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/lucas/latest.json"]
+    }
+  },
+  "bundle": {
+    "icon": [
+      "../editions/lucas/icon.ico",
+      "../editions/lucas/icon.png",
+      "../editions/lucas/icon.icns"
+    ]
+  }
+}

@@ -9,8 +9,8 @@ From `pocket-bot/`, run `cargo test --all-features` for the core and headless co
 ## Auto-updater & release signing
 
 1. Before shipping the first updater-enabled installer, generate the release key with `cargo tauri signer generate -w /secure/path/pocket-bot.key`. Put only the generated public key in `src-tauri/tauri.conf.json`. The placeholder disables checks. Back up the private key securely and make it and its password available only to approved release jobs as `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; never commit either.
-2. Use Tauri CLI 2.13 or later with version-aware signing. Bump both app versions together (`src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`), then build the Windows NSIS `.exe` and its `.sig` with `cargo tauri build --bundles nsis` from `pocket-bot/`. The installer signature must include the release version. In the static Tauri `latest.json`, set `version` and add `platforms.windows-x86_64-nsis` with an HTTPS `url` to that installer and a `signature` containing the text of its `.sig`. Add other platform entries only when their signed artifacts are available.
-3. Sign the finished manifest with `cargo tauri signer sign --app-version X.Y.Z latest.json` using the same release secrets. Upload the installer and its `.sig`, then publish `latest.json` and its generated `latest.json.sig` together under `https://www.likepolling.com/releases/pocket-bot/`. Do not reformat the manifest after signing. Pocket Bot verifies the manifest before showing the banner and Tauri verifies the installer before running it.
+2. Use Tauri CLI 2.13 or later with version-aware signing. Bump both app versions together (`src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`), then run `node scripts/build-edition.mjs --edition <edition>` from `pocket-bot/` on Windows with the approved signing secrets. Use that edition's Windows NSIS `.exe` and `.sig`; the installer signature must include the release version. In the static Tauri `latest.json`, set `edition` to the lowercase edition ID, set `version`, and add `platforms.windows-x86_64-nsis` with an HTTPS `url` to that installer and a `signature` containing the text of its `.sig`. Add other platform entries only when their signed artifacts are available.
+3. Sign the finished manifest with `cargo tauri signer sign --app-version X.Y.Z latest.json` using the same release secrets. Upload the installer and its `.sig`, then publish `latest.json` and its generated `latest.json.sig` together under `https://www.likepolling.com/releases/pocket-bot/<edition>/`. Do not reformat the manifest after signing. Pocket Bot verifies the manifest and requires its edition to match before showing the banner; Tauri verifies the installer before running it.
 
 For staging, set `POCKET_BOT_UPDATER_ENDPOINT` in the installed app's environment to a different HTTPS manifest URL; the signature must still come from the configured key. Keep the app identifier and Windows install scope unchanged. Before publishing, run an older signed NSIS build on Windows, update from staging, and verify it relaunches on the new version with its encrypted Brand Book, partner memory, and Gumroad unlock intact.
 
@@ -28,7 +28,23 @@ Set `POCKET_BOT_GUMROAD_PRODUCT_ID` at build time to enable activation in the na
 
 ## Rust core
 
-The five partners use the same Brand Book, offline data and memory. Use **Memory** to read, edit or delete what they remember, or ask “What do you remember about me?” The native store encrypts those notes with the existing Brand Book database; the browser preview uses unencrypted local storage instead. The offline Partner Card rubric is in `eval/promptfooconfig.yaml`; run it from `pocket-bot/` with an existing Promptfoo installation and cached Cargo dependencies.
+Each installer is locked to one bot. All five editions have the same Brand Book, offline data engine and memory tools. Use **Memory** to read, edit or delete what your bot remembers, or ask “What do you remember about me?” Each native edition has its own app-data location and credential-store namespace. The native store encrypts those notes with the existing Brand Book database; the browser preview uses unencrypted local storage instead. The offline Partner Card rubric is in `eval/promptfooconfig.yaml`; run it from `pocket-bot/` with an existing Promptfoo installation and cached Cargo dependencies.
+
+### Build an edition
+
+From `pocket-bot/` on the installer’s target OS, with the Tauri v2 Cargo CLI and native prerequisites installed:
+
+```sh
+node scripts/build-edition.mjs --edition walt --dry-run
+node scripts/build-edition.mjs --edition walt --prepare
+node scripts/build-edition.mjs --edition walt
+```
+
+Choose `lucas`, `walt`, `arnold`, `alan` or `carlos` with `--edition` or `POCKET_BOT_EDITION` (default: Lucas). For a buyer build, set `POCKET_BOT_GUMROAD_PRODUCT_ID` to the Gumroad product ID for that specific edition. If `src-tauri/resources/pocket-brain.sqlite` exists, the script includes it in the installer. Preview rooms in the browser at `ui/index.html?edition=walt`; that query has no effect in the native app. Each edition includes its own studio portrait PNG and installer icons.
+
+Room packs in `assets/pocket-bot/room-packs/v1/` may update a room’s predefined decorative prop, its short hover label, and its optional sound independently of installer releases. Increase the pack’s `revision` when publishing changes. Colors, figure, title, personality and voice remain fixed. No room-pack connection is needed for the app to work.
+
+Leave `room_sound` as `null` to keep the built-in cues and no ambience. To add sound, place edition-prefixed WAVs (up to 2 MiB each) beside the manifest and set `room_sound` to an object with either or both fields, for example `{"entry_chime":"alan-entry-v1.wav","room_tone":"alan-tone-v1.wav"}`. Use a roughly 0.6 s chime and a seamless loop mastered to −34 dB RMS. The chime replaces the wake cue when reopening chat; a **Room tone** toggle appears only when a loop is configured. Tone starts off and stops when chat closes or sound is muted. Both use Pocket Bot’s existing cue volume, and the normal wake cue still works if the WAV is unavailable.
 
 Only one desktop instance can own a local workspace at a time; this prevents stale snapshots from replacing another window's edits.
 

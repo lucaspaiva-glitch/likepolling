@@ -1,10 +1,12 @@
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
 const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
+const readBytes = file => readFileSync(path.join(__dirname, '..', file));
 const html = read('index.html');
 const bridge = read('tauri-bridge.js');
 const native = read('native.js');
@@ -23,11 +25,12 @@ const commands = [
   'updater_check', 'updater_install'
 ];
 
-function load(tauri) {
-  const window = tauri === undefined ? {} : { __TAURI__: tauri };
+function load(tauri, search = '') {
+  const window = { __TAURI__: tauri, location: {search} };
   const classes = new Set();
-  const sandbox = vm.createContext({ window, document: { documentElement: { classList: classes } } });
+  const sandbox = vm.createContext({ window, URLSearchParams, document: { documentElement: { classList: classes } } });
   vm.runInContext(bridge, sandbox);
+  vm.runInContext(read('preview-editions.js'), sandbox);
   return { api: window.pocketBridge, classes, sandbox };
 }
 
@@ -87,27 +90,28 @@ test('native errors do not fall back to browser storage or simulations', async (
   await assert.rejects(api.brand_book_save({}, assert.fail), /IPC unavailable/);
 });
 
-test('browser partners share local memory without claiming offline playback', async () => {
-  const {api, sandbox} = load();
+test('browser edition is locked while local memory still works without native voice', async () => {
+  const {api, sandbox} = load(undefined, '?edition=alan');
   vm.runInContext(read('partners.js'), sandbox);
-  const saved = new Map();
+  const saved = new Map([['pocket-bot-demo-persona', 'carlos']]);
   const storage = {getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value)};
   const client = sandbox.partnerClient(api, () => storage);
   const cards = await client.cards();
   assert.equal(JSON.stringify(cards.map(card => [card.id, card.accent_color])),
-    JSON.stringify([['lucas', '#b91c1c'], ['walt', '#e85325'], ['arnold', '#4f6ef7'], ['alan', '#1f7a68'], ['carlos', '#8b5cf6']]));
-  assert.equal(await client.get(), 'lucas');
+    JSON.stringify([['alan', '#1f7a68']]));
+  assert.equal(await client.get(), 'alan');
   assert.equal((await client.list()).length, 0);
   const entry = {id: 'one', category: 'taste', content: '  Plain language  ', confidence: 1.5, updated_at: 1};
   const item = await client.save(entry);
   assert.equal(item.content, 'Plain language');
   assert.equal(item.confidence, 1);
   for (const card of cards) assert.equal(await client.select(card.id), card.id);
-  assert.equal(await client.get(), 'carlos');
+  await assert.rejects(client.select('carlos'), /locked to Alan/);
+  assert.equal(await client.get(), 'alan');
   assert.equal((await client.list())[0].content, item.content);
   await client.save({...item, category: 'rule', updated_at: 2});
   assert.equal((await client.list())[0].category, 'rule');
-  await assert.rejects(client.select('unknown'), /Unknown partner/);
+  await assert.rejects(client.select('unknown'), /locked to Alan/);
   await assert.rejects(client.save({...entry, content: ' '}), /Invalid memory/);
   assert.equal(await client.remove(item.id), true);
   assert.equal(await client.remove(item.id), false);
@@ -116,8 +120,135 @@ test('browser partners share local memory without claiming offline playback', as
   await assert.rejects(client.enable(true), /needs the native app/);
 });
 
-test('confirmed Reset demo clears partner controls and stored data while cancel keeps them', async () => {
-  const {api, sandbox} = load();
+test('native edition ignores the preview query and never sends a switch request', async () => {
+  const calls = [];
+  const {api, sandbox} = load({core: {invoke: async (command, args) => {
+    calls.push(command);
+    if (command === 'personas_list') return [{id: 'walt', display_name: 'Walt'}];
+    if (command === 'persona_get') return 'walt';
+    if (command === 'persona_set') return args.persona;
+    assert.fail(command);
+  }}}, '?edition=lucas');
+  vm.runInContext(read('partners.js'), sandbox);
+  assert.equal(sandbox.window.previewEdition, undefined);
+  const client = sandbox.partnerClient(api, assert.fail);
+  assert.equal((await client.cards()).length, 1);
+  assert.equal(await client.get(), 'walt');
+  await assert.rejects(client.select('lucas'), /locked to Walt/);
+  assert.deepEqual(calls, ['personas_list', 'persona_get']);
+  assert.equal(await client.select('walt'), 'walt');
+  const {api: missing} = load({core: {invoke: async () => []}}, '?edition=lucas');
+  await assert.rejects(sandbox.partnerClient(missing).cards(), /Could not load the locked/);
+});
+
+test('each preview room and installer use their own edition artwork and identity', () => {
+  const profiles = [
+    ['lucas', '#b91c1c', 'Founder’s Creative Loft', 'Idea Stack', ''],
+    ['walt', '#e85325', 'CEO Strategy Study', 'Next Move', 'DECISION LOCKED'],
+    ['arnold', '#4f6ef7', 'CFO / Ops Workshop', 'Evidence Desk', 'ALL CLEAR'],
+    ['alan', '#1f7a68', 'Sound Studio', 'Mix Desk', 'Studio Safe'],
+    ['carlos', '#8b5cf6', 'Creative War Room', 'Hook Wall', 'SHIP IT']
+  ];
+  const emblems = new Set();
+  for (const [id, color, room, rail, badge] of profiles) {
+    const {sandbox} = load(undefined, '?edition=' + id);
+    const card = sandbox.window.previewEdition;
+    assert.equal(card.accent_color, color);
+    assert.equal(card.edition.room_name, room);
+    assert.equal(card.edition.room_rail, rail);
+    assert.equal(card.edition.room_badge, badge);
+    assert.equal(card.edition.icon_asset, 'figures/' + id + '.png');
+    const emblem = readBytes(card.edition.icon_asset);
+    assert.equal(emblem.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.equal(emblem.readUInt32BE(16), 1024);
+    assert.equal(emblem.readUInt32BE(20), 1024);
+    emblems.add(emblem.toString('base64'));
+    const iconPath = '../editions/' + id + '/icon.';
+    assert.equal(readBytes(iconPath + 'png').subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.equal(readBytes(iconPath + 'ico').readUInt32LE(0), 0x10000);
+    assert.equal(readBytes(iconPath + 'icns').subarray(0, 4).toString(), 'icns');
+    const config = JSON.parse(read('../editions/' + id + '/tauri.edition.conf.json'));
+    assert.equal(config.app.windows[0].title, card.edition.window_title);
+    assert.equal(config.identifier, 'com.likepolling.pocketbot.' + id);
+    assert.equal(config.mainBinaryName, 'pocket-bot-' + id);
+    assert.equal(config.productName, 'Pocket Bot ' + card.display_name);
+    assert.deepEqual(config.plugins.updater.endpoints, [
+      'https://www.likepolling.com/releases/pocket-bot/' + id + '/latest.json'
+    ]);
+    for (const icon of config.bundle.icon) {
+      assert(read('..' + icon.slice(2)).length > 0);
+    }
+    const manifest = JSON.parse(read('../../assets/pocket-bot/room-packs/v1/' + id + '.json'));
+    assert.deepEqual(manifest, {edition: id, revision: 1, rail, badge, prop: card.edition.room_prop, room_sound: null});
+  }
+  assert.equal(emblems.size, profiles.length);
+  assert.equal(load().sandbox.window.previewEdition.id, 'lucas');
+  assert.equal(load(undefined, '?edition=unknown').sandbox.window.previewEdition.id, 'lucas');
+  const root = path.resolve(__dirname, '../..');
+  const dry = spawnSync(process.execPath, ['scripts/build-edition.mjs', '--edition', 'walt', '--dry-run'], {cwd: root});
+  assert.equal(dry.status, 0, dry.stderr.toString());
+  assert.match(dry.stdout.toString(), /POCKET_BOT_EDITION=walt cargo.*walt.*tauri\.edition\.conf\.json/);
+  const invalid = spawnSync(process.execPath, ['scripts/build-edition.mjs', '--edition', 'test', '--dry-run'], {cwd: root});
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr.toString(), /POCKET_BOT_EDITION must be/);
+});
+
+test('room packs apply once online, return quietly offline, and reject foreign or stale updates', async () => {
+  const {sandbox} = load(undefined, '?edition=walt');
+  Object.assign(sandbox, {AbortSignal, TextDecoder});
+  vm.runInContext(read('room-packs.js'), sandbox);
+  const saved = new Map(), applied = [], sounds = [];
+  const storage = () => ({getItem: key => saved.get(key), setItem: (key, text) => saved.set(key, text)});
+  let refresh, online = false, requests = 0, response;
+  const network = {storage, online: () => online, onOnline: callback => { refresh = callback; },
+    request: async (url, options) => {
+      requests++;
+      assert.equal(url, 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/walt.json');
+      assert.equal(options.credentials, 'omit');
+      assert.equal(options.redirect, 'error');
+      if (!response) throw new Error('Offline');
+      return new Response(JSON.stringify(response));
+    }};
+  const card = sandbox.window.previewEdition;
+  const apply = pack => {
+    applied.push(pack.rail);
+    sounds.push(pack.room_sound);
+  };
+  await sandbox.startRoomPack(card, apply, network);
+  assert.deepEqual(applied, ['Next Move']);
+  assert.equal(requests, 0);
+
+  online = true;
+  await refresh();
+  response = {edition: 'walt', revision: 2, rail: 'Decision Desk', badge: 'READY', prop: 'desk',
+    room_sound: {entry_chime: 'walt-entry.wav', room_tone: 'walt-tone.wav'}};
+  await refresh();
+  assert.deepEqual(applied, ['Next Move', 'Decision Desk']);
+  assert(saved.has('pocket-bot-room-pack-v1-walt'));
+  for (const invalid of [{edition: 'lucas'}, {revision: 1}, {revision: 3, rail: '<img>'},
+      {revision: 3, prop: 'https://example.com'}, {revision: 3, extra: 'x'.repeat(2048)}]) {
+    const valid = response;
+    response = {...valid, rail: 'Do not render', ...invalid};
+    await refresh();
+    response = valid;
+  }
+  assert.deepEqual(applied, ['Next Move', 'Decision Desk']);
+  online = false;
+  await sandbox.startRoomPack(card, apply, network);
+  assert.deepEqual(applied, ['Next Move', 'Decision Desk', 'Decision Desk']);
+  assert.equal(sounds[0], null);
+  for (const sound of sounds.slice(1)) {
+    assert.equal(sound.entry_chime, 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/walt-entry.wav');
+    assert.equal(sound.room_tone, 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/walt-tone.wav');
+  }
+  for (const entry_chime of ['lucas-test.wav', 'https://example.com/walt-entry.wav', 'walt-../entry.wav', 'walt-entry.mp3']) {
+    assert.equal(sandbox.validRoomSound({entry_chime}, 'walt'), null);
+  }
+  assert.equal(requests, 7);
+});
+
+test('confirmed Reset demo clears partner memory without changing the locked room', async () => {
+  const {api, sandbox} = load(undefined, '?edition=carlos');
   const items = new Map();
   const storage = {
     getItem: key => items.get(key),
@@ -133,17 +264,20 @@ test('confirmed Reset demo clears partner controls and stored data while cancel 
   });
   const nodes = new Map();
   const element = id => nodes.get(id) || nodes.set(id, node()).get(id);
+  element('roomEmblem').parentElement = {hidden: true};
+  element('licenseEmblem').parentElement = {hidden: true};
   element('partnerMemory').hidden = false;
   element('partnerMemoryForm').reset = () => { element('partnerMemoryForm').draft = ''; };
   let confirmed = false;
   Object.assign(sandbox.window, {localStorage: storage, confirm: () => confirmed});
   const noop = () => {};
   Object.assign(sandbox, {
-    pocketBridge: api, document: {getElementById: element, querySelector: () => ({}) , createElement: node},
+    pocketBridge: api, document: {documentElement: node(), getElementById: element, querySelector: () => ({}), createElement: node},
     initialActiveCreators: [], initialArchivedCreators: [], matchMedia: () => ({matches: false}),
     clearTimeout: noop, addThreadMessage: noop, clearVoiceReview: noop, endVoice: noop, persistPersonal: noop,
     runPreflightVisual: noop, setChatOpen: noop, setDevice: noop, setGumroadUnlock: noop, setLang: noop,
-    setOrb: noop, showHome: noop, stopCues: noop, stopReplay: noop, updateSoundControls: noop,
+    showHome: noop, stopCues: noop, stopReplay: noop, updateSoundControls: noop,
+    startRoomPack: (card, apply) => apply({rail: card.edition.room_rail, badge: card.edition.room_badge, prop: card.edition.room_prop}),
     ui: message => message
   });
   vm.runInContext('let intakeController, organizeTimer;' + read('partners.js') +
@@ -152,17 +286,20 @@ test('confirmed Reset demo clears partner controls and stored data while cancel 
   await client.select('carlos');
   await client.save({id: 'one', category: 'taste', content: 'Private demo note', confidence: 1, updated_at: 1});
   await sandbox.window.startPartners();
-  assert.equal(element('partnerPicker').children[4]['aria-pressed'], 'true');
+  assert.equal(element('roomName').textContent, 'Carlos');
+  assert.equal(element('roomProp').title, 'Hook Wall · SHIP IT');
+  assert.equal(element('roomProp').dataset.prop, 'pin');
+  assert.equal(element('partnerNotice').textContent, undefined);
   vm.runInContext('resetSim()', sandbox);
   assert.equal((await client.list()).length, 1);
   assert.equal(await client.get(), 'carlos');
   confirmed = true;
   vm.runInContext('resetSim()', sandbox);
   const reloaded = sandbox.partnerClient(api, () => storage);
-  assert.equal(await reloaded.get(), 'lucas');
+  assert.equal(await reloaded.get(), 'carlos');
   assert.equal((await reloaded.list()).length, 0);
-  assert.equal(element('partnerPicker').children[0]['aria-pressed'], 'true');
-  assert.equal(element('partnerPicker').children[4]['aria-pressed'], 'false');
+  assert.equal(element('roomName').textContent, 'Carlos');
+  assert.equal(element('roomEmblem').src, 'figures/carlos.png');
   assert.equal(element('partnerMemory').hidden, true);
   assert.equal(element('partnerMemoryList').children[0].textContent, 'Nothing saved yet.');
   assert.doesNotThrow(() => sandbox.partnerClient({available: true}, assert.fail).reset());
@@ -194,6 +331,27 @@ test('spoken reply IPC can be stopped before playback completes', async () => {
   assert.equal(commands[1].args.text, 'A reply');
   assert.match(appRange('function startVoice(', 'function endVoice('), /stopPartnerSpeech\?\.\(\)/);
   assert.match(appScript, /event\.key === 'Escape'\) globalThis\.stopPartnerSpeech\?\.\(\)/);
+});
+
+test('the worker keeps scanning until overlapping requests settle, including rejected requests', async () => {
+  const states = [];
+  const sandbox = vm.createContext({
+    document: {
+      getElementById(id) {
+        assert.equal(id, 'orbWrap');
+        return {toggleAttribute(name, value) { states.push([name, value]); }};
+      }
+    }
+  });
+  vm.runInContext(native, sandbox);
+  let resolve;
+  const first = sandbox.withPocketThinking(() => new Promise(done => { resolve = done; }));
+  const second = sandbox.withPocketThinking(() => { throw new Error('Unavailable'); });
+  await assert.rejects(second, /Unavailable/);
+  assert.deepEqual(states, [['data-thinking', true]]);
+  resolve('ready');
+  assert.equal(await first, 'ready');
+  assert.deepEqual(states, [['data-thinking', true], ['data-thinking', false]]);
 });
 
 function loadLicense(bridge) {
@@ -561,6 +719,7 @@ function nativeSoundHarness(brand_book_load) {
   };
   const saves = [];
   const sandbox = vm.createContext({
+    window: {},
     document: {getElementById, querySelectorAll: () => []},
     startLicenseGate: onUnlocked => onUnlocked(),
     pocketBridge: {
@@ -571,11 +730,72 @@ function nativeSoundHarness(brand_book_load) {
     playingCues: new Set(), playCue: assert.fail
   });
   vm.runInContext('let cueGain = {gain: {value: 1}}, cueVolume = 100, muted = false, audioGeneration = 0, lastAbsorb = 0;' +
+    appRange('let roomSound =', 'async function playCue(') +
     appRange('function stopCues(', '// --- rrweb') +
     appRange('let nativeSave =', 'function getBrandDraft('), sandbox);
   vm.runInContext(native + '\nfunction resetSim(initial, state = null) { restorePersonal(state); }\nstartPocketBot();', sandbox);
   return {sandbox, getElementById, saves};
 }
+
+test('optional room audio uses the cue volume, starts only on demand, and falls back quietly offline', async () => {
+  const calls = [], sources = [];
+  let gain;
+  const nodes = new Map();
+  const element = id => {
+    if (!nodes.has(id)) nodes.set(id, {hidden: id === 'chatCard', setAttribute(name, value) { this[name] = value; },
+      classList: {toggle() {}}});
+    return nodes.get(id);
+  };
+  const sandbox = vm.createContext({
+    document: {getElementById: element, querySelectorAll: () => []},
+    endVoice() {}, clearVoiceReview() {}, performance, atob, AbortSignal, TextDecoder,
+    pocketBridge: {available: false},
+    window: {
+      async fetch(url, options) {
+        calls.push(url);
+        assert.equal(options.credentials, 'omit');
+        assert.equal(options.redirect, 'error');
+        return url.endsWith('entry.wav') ? new Response(null, {status: 404}) : new Response(new Uint8Array([9, 8]));
+      },
+      AudioContext: class {
+        decodeAudioData(data) { return data.byteLength; }
+        createGain() { return gain = {gain: {}, connect() {}}; }
+        createBufferSource() {
+          return {connect(bus) { assert.equal(bus, gain); },
+            start() { sources.push(this); }, stop() { this.stopped = true; }};
+        }
+      }
+    }
+  });
+  vm.runInContext(read('room-packs.js') + '\nconst cueData = {wake:"data:,AA==",tap:"data:,AA=="};\n' +
+    appRange('const cueBuffers =', '// --- rrweb') + appRange('function setChatOpen(', '// --- Guided Goal State'), sandbox);
+  const run = script => vm.runInContext(script, sandbox);
+  run('window.setPocketRoomSound(null)');
+  assert.equal(element('roomToneBtn').hidden, true);
+  run('window.setPocketRoomSound(validRoomSound({entry_chime: "walt-entry.wav", room_tone: "walt-tone.wav"}, "walt")); setCueVolume(37)');
+  assert.equal(element('roomToneBtn').hidden, false);
+  assert.equal(element('roomToneBtn')['aria-pressed'], 'false');
+  assert.equal(calls.length, 0);
+  await run('playCue("wake", roomSound.entry_chime)');
+  assert.equal(sources[0].buffer, 1);
+  assert.equal(sources[0].loop, false);
+  run('setChatOpen(true)');
+  await run('toggleRoomTone()');
+  assert.equal(sources[1].buffer, 2);
+  assert.equal(sources[1].loop, true);
+  assert.equal(gain.gain.value, .37);
+  assert.equal(element('roomToneBtn')['aria-pressed'], 'true');
+  run('setChatOpen(false)');
+  assert.equal(sources[1].stopped, true);
+  run('setChatOpen(true)');
+  const cancelled = run('toggleRoomTone()');
+  run('toggleMute()');
+  await cancelled;
+  assert.equal(sources.length, 2);
+  assert.equal(element('roomToneBtn').disabled, true);
+  assert.equal(element('roomToneBtn')['aria-pressed'], 'false');
+  assert.equal(calls.length, 2);
+});
 
 test('native cue volume and mute round trip with an empty workspace', async () => {
   const {sandbox, getElementById, saves} = nativeSoundHarness(async () => null);
@@ -638,8 +858,12 @@ test('locked v23 strings, 13 locales, and offline exclusions are preserved', () 
   assert(html.includes('100% local · your files stay on this device'));
   assert(html.includes('€5 once · Offline · No subscription'));
   assert(html.includes('Export (.md)'));
-  assert(html.includes('class="ambient-bot"'));
-  assert(html.includes('class="orb-wrap preset-dot"'));
+  assert(html.includes('class="room-figure"'));
+  const plaque = html.match(/<header class="room-plaque"[\s\S]*?<\/header>/)[0];
+  assert.match(plaque, /<h1 id="roomName">/);
+  assert.doesNotMatch(plaque, /roomArt|roomProp|roomSubtitle|roomRail|roomBadge/);
+  assert.match(html, /<div class="chat-head">\s*<div class="chat-title">[\s\S]*?id="roomProp"/);
+  assert.doesNotMatch(html + read('native.css'), /partnerPicker|partner-picker|orb-core|license-eye|preset-dot|data-orb=/);
   assert(html.includes('<script src="tauri-bridge.js"></script>'));
   const locales = html.match(/<select id="langSelect"[\s\S]*?<\/select>/)[0];
   assert.deepEqual([...locales.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]),

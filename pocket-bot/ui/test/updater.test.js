@@ -62,9 +62,11 @@ test('the updater mounts in chat and is called by the Pocket Bot ready hook', ()
   assert.match(html, /startPocketBot\(startPocketUpdater\)/);
   let unlock;
   let updaterStarts = 0;
+  let roomStarts = 0;
   const sandbox = vm.createContext({
     pocketBridge: {available: true},
     startLicenseGate: ready => { unlock = ready; },
+    startPocketRoom() { roomStarts++; },
     workspaceStart() {}
   });
   vm.runInContext(
@@ -72,6 +74,7 @@ test('the updater mounts in chat and is called by the Pocket Bot ready hook', ()
     sandbox
   );
   sandbox.startPocketBot(() => updaterStarts++);
+  assert.equal(roomStarts, 1);
   assert.equal(updaterStarts, 0);
   unlock();
   assert.equal(updaterStarts, 1);

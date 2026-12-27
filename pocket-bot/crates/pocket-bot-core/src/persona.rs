@@ -15,6 +15,85 @@ pub enum PersonaId {
 }
 
 impl PersonaId {
+    pub const fn locked_edition() -> Self {
+        match option_env!("POCKET_BOT_EDITION") {
+            Some(id) => match id.as_bytes() {
+                b"lucas" => Self::Lucas,
+                b"walt" => Self::Walt,
+                b"arnold" => Self::Arnold,
+                b"alan" => Self::Alan,
+                b"carlos" => Self::Carlos,
+                _ => panic!("Invalid Pocket Bot edition"),
+            },
+            None => Self::Lucas,
+        }
+    }
+
+    pub fn edition_profile(self) -> EditionProfile {
+        macro_rules! room {
+            ($id:literal, $name:literal, $room:literal, $subtitle:literal, $rail:literal, $badge:literal, $prop:literal) => {
+                EditionProfile {
+                    window_title: concat!("Pocket Bot · ", $name),
+                    product_name: concat!("Pocket Bot ", $name),
+                    bundle_identifier: concat!("com.likepolling.pocketbot.", $id),
+                    room_name: $room,
+                    room_subtitle: $subtitle,
+                    room_rail: $rail,
+                    room_badge: $badge,
+                    room_prop: $prop,
+                    icon_asset: concat!("figures/", $id, ".png"),
+                }
+            };
+        }
+        match self {
+            Self::Lucas => room!(
+                "lucas",
+                "Lucas",
+                "Founder’s Creative Loft",
+                "Clear the desk. Start with what matters.",
+                "Idea Stack",
+                "",
+                "slate"
+            ),
+            Self::Walt => room!(
+                "walt",
+                "Walt",
+                "CEO Strategy Study",
+                "One decision. One owner. One next step.",
+                "Next Move",
+                "DECISION LOCKED",
+                "desk"
+            ),
+            Self::Arnold => room!(
+                "arnold",
+                "Arnold",
+                "CFO / Ops Workshop",
+                "Put the evidence on the table.",
+                "Evidence Desk",
+                "ALL CLEAR",
+                "grid"
+            ),
+            Self::Alan => room!(
+                "alan",
+                "Alan",
+                "Sound Studio",
+                "Listen first. Change one thing at a time.",
+                "Mix Desk",
+                "Studio Safe",
+                "meters"
+            ),
+            Self::Carlos => room!(
+                "carlos",
+                "Carlos",
+                "Creative War Room",
+                "Find the buyer’s story. Test one idea.",
+                "Hook Wall",
+                "SHIP IT",
+                "pin"
+            ),
+        }
+    }
+
     pub const fn all() -> [Self; 5] {
         [
             Self::Lucas,
@@ -134,6 +213,7 @@ impl PersonaId {
             role,
             accent_color,
             tagline,
+            edition: self.edition_profile(),
             tone_rules: vec![tone],
             emotion_rules: vec![emotion],
             pushback_rules: vec![pushback],
@@ -168,6 +248,19 @@ pub struct VoiceProfile {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct EditionProfile {
+    pub window_title: &'static str,
+    pub product_name: &'static str,
+    pub bundle_identifier: &'static str,
+    pub room_name: &'static str,
+    pub room_subtitle: &'static str,
+    pub room_rail: &'static str,
+    pub room_badge: &'static str,
+    pub room_prop: &'static str,
+    pub icon_asset: &'static str,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct PartnerCard {
     pub spec: &'static str,
     pub id: PersonaId,
@@ -175,6 +268,7 @@ pub struct PartnerCard {
     pub role: &'static str,
     pub accent_color: &'static str,
     pub tagline: &'static str,
+    pub edition: EditionProfile,
     pub tone_rules: Vec<&'static str>,
     pub emotion_rules: Vec<&'static str>,
     pub pushback_rules: Vec<&'static str>,
@@ -200,6 +294,15 @@ pub fn validate_no_private_data(card: &PartnerCard) -> Result<(), String> {
         card.role,
         card.accent_color,
         card.tagline,
+        card.edition.window_title,
+        card.edition.product_name,
+        card.edition.bundle_identifier,
+        card.edition.room_name,
+        card.edition.room_subtitle,
+        card.edition.room_rail,
+        card.edition.room_badge,
+        card.edition.room_prop,
+        card.edition.icon_asset,
         profile.voice_id,
         profile.model_id,
         profile.description,
@@ -223,6 +326,33 @@ pub fn validate_no_private_data(card: &PartnerCard) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn locked_edition_matches_the_build_target_and_has_its_own_room() {
+        let id = PersonaId::locked_edition();
+        assert_eq!(
+            id.as_str(),
+            option_env!("POCKET_BOT_EDITION").unwrap_or("lucas")
+        );
+        let card = id.card();
+        assert_eq!(
+            card.edition.window_title,
+            format!("Pocket Bot · {}", card.display_name)
+        );
+        assert_eq!(
+            card.edition.bundle_identifier,
+            format!("com.likepolling.pocketbot.{}", id.as_str())
+        );
+        assert_eq!(
+            card.edition.icon_asset,
+            format!("figures/{}.png", id.as_str())
+        );
+        let rooms: HashSet<_> = PersonaId::all()
+            .into_iter()
+            .map(|id| id.edition_profile().room_name)
+            .collect();
+        assert_eq!(rooms.len(), PersonaId::all().len());
+    }
+
     use super::*;
     use std::collections::HashSet;
 
