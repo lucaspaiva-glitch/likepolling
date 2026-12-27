@@ -113,6 +113,16 @@ test('no audio or financial records is not treated as a measurement or verified 
   assert.match(reply({persona: 'alan', question: 'Inspect the file.', items: []}), /can’t infer clipping/);
 });
 
+test('Arnold keeps percentages separate from currency and applies the newest cost figure', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Gross profit with COGS 40 %?'), /COGS is 40% of revenue.*need the revenue/);
+  assert.match(ask('Gross profit: revenue $1,000 and COGS 40%'), /\$400\.00 COGS = \$600\.00.*60%/);
+  assert.match(ask('Gross profit with COGS $300 instead?'), /\$300\.00 COGS = \$700\.00/);
+  assert.match(ask('What is gross profit if revenue is $2,000 and COGS 12.5%?'), /\$250\.00 COGS = \$1,750\.00/);
+  assert.match(reply({persona: 'arnold', question: 'Operating burn 40%; revenue $1000; COGS $400'}), /Use operating burn excluding COGS/);
+});
+
 test('measures full-scale samples, sample peak and gated loudness; failed decoding keeps metadata', async () => {
   const tone = Float32Array.from({length: 48000}, (_, i) => Math.sin(2 * Math.PI * i / 48));
   const audio = {numberOfChannels: 1, length: tone.length, sampleRate: 48000, getChannelData: () => tone};

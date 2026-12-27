@@ -106,10 +106,19 @@ const offlineBrain = (() => {
   function financial(text) {
     const values = {};
     for (const [key, words] of Object.entries(financeKeys)) {
-      const re = new RegExp('\\b(?:' + words + ')(?:\\s+(?:is|was|of|at|to|now))?\\s*[:=]?\\s*(' + moneyToken + ')(?!\\d|[.,]\\d)', 'gi');
+      const re = new RegExp('\\b(?:' + words + ')(?:\\s+(?:is|was|of|at|to|now))?\\s*[:=]?\\s*(' + moneyToken + ')(?!\\d|[.,]\\d)(\\s*%)?', 'gi');
       for (const found of text.matchAll(re)) {
         const result = amount(found[1]);
-        if (result) values[key] = {...result, raw: found[1].trim()};
+        if (!result) continue;
+        if (found[2]) {
+          if (key === 'cogs' && !result.currency) {
+            values.cogsPct = result;
+            values.cogs = null;
+          }
+        } else {
+          values[key] = {...result, raw: found[1].trim()};
+          if (key === 'cogs') values.cogsPct = null;
+        }
       }
     }
     return values;
@@ -149,14 +158,18 @@ const offlineBrain = (() => {
     return {totals, notes};
   }
 
-  function cfo({intent, data: d, ledgers, facts: f}) {
+  function cfo({intent, data, ledgers, facts: f}) {
+    const d = {...data};
+    if (!d.cogs && d.cogsPct && d.revenue) {
+      d.cogs = {...d.revenue, value: d.revenue.value * d.cogsPct.value / 100};
+    }
     const compatible = (...keys) => new Set(keys.map(key => d[key]?.currency).filter(Boolean)).size <= 1;
     const exact = (...keys) => keys.every(key => d[key]) && compatible(...keys);
     const fmt = (v, ...keys) => money(v, keys.map(key => d[key]?.currency).find(Boolean));
     const show = key => fmt(d[key].value, key);
     const gross = exact('revenue', 'cogs') ? d.revenue.value - d.cogs.value : undefined;
     const net = gross != null && exact('revenue', 'cogs', 'burn') ? gross - d.burn.value : undefined;
-    const profit = () => gross == null ? 'Gross profit needs same-period revenue and COGS in the same currency.'
+    const profit = () => gross == null ? (d.cogsPct ? 'COGS is ' + number(d.cogsPct.value) + '% of revenue. I need the revenue amount to calculate gross profit.' : 'Gross profit needs same-period revenue and COGS in the same currency.')
       : 'Gross profit: ' + show('revenue') + ' revenue − ' + show('cogs') + ' COGS = ' + fmt(gross, 'revenue', 'cogs') + '.'
         + (d.revenue.value > 0 ? ' COGS is ' + number(100 * d.cogs.value / d.revenue.value) + '% of revenue; gross margin is ' + number(100 * gross / d.revenue.value) + '%.' : ' No margin percentage with nonpositive revenue.');
     const operating = () => net == null ? 'Use operating burn excluding COGS in the same period and currency as revenue and COGS.'
