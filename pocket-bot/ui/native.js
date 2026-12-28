@@ -262,10 +262,11 @@ function nativeBrainChatQuery(text) {
   const macro = /\b(?:macro(?:economic)?|economic|economy) (?:stats?|statistics|data|trends?|numbers)\b/i.test(input);
   const economy = !rankings && (gdp || inflation || macro || /\bworld bank\b/i.test(input));
   const trend = !economy && consumerTrendTopic(folded);
-  if (trend) {
+  if (trend && !(trend === 'tech' && /\byoutube\b/i.test(input))) {
     const {countries} = nativeBrainCountries(input, folded);
+    const country = countries.length && regionCode(countries[0]);
     const [query, domain] = trendSearches[trend];
-    return {query: [query, ...countries.slice(0, 1)].join(' '), domain, trend};
+    return {query, domain, trend, ...(country && {country})};
   }
   if (!publicData && !economy && !rankings) return;
 
@@ -273,7 +274,15 @@ function nativeBrainChatQuery(text) {
     !/^(?:what|whats|is|are|the|of|for|in|on|a|an|show|me|tell|about|give|latest|current|please|data|and|from)$/i.test(word));
   if (economy) {
     const {countries, aliased} = nativeBrainCountries(input, folded);
-    if (macro && !gdp && !inflation) return {query: [...countries.slice(0, 1), 'GDP'].join(' '), domain: 'world_bank'};
+    if (macro && !gdp && !inflation) {
+      const asked = [
+        /\b(?:unemployment|desemprego|desempleo|chomage|arbeitslosigkeit)\b/i.test(folded) && 'Unemployment',
+        /\b(?:population|populacao|poblacion|bevolkerung)\b/i.test(folded) && 'Population'
+      ].filter(Boolean);
+      const queries = (countries.length ? countries : ['']).flatMap(country =>
+        (asked.length ? asked : ['GDP']).map(metric => [country, metric].filter(Boolean).join(' ')));
+      return {query: queries[0], domain: 'world_bank', ...(queries.length > 1 && {queries})};
+    }
     const metric = gdp
       ? /\b(?:per (?:capita|person)|pro kopf|por habitante|par habitant)\b|一人当たり|للفرد/i.test(folded) ? 'GDP per person'
         : /\b(?:growth|crecimiento|crescimento|croissance|wachstum)\b|成長|نمو/i.test(folded) ? 'GDP growth' : 'GDP'
@@ -302,12 +311,12 @@ function nativeBrainChatQuery(text) {
   return {query: query || 'Like Polling'};
 }
 
-function showNativeBrainChat({trend, ...args}) {
+function showNativeBrainChat(args) {
   const title = args.domain === 'world_bank' && /\bgdp\b/i.test(args.query)
     ? 'Like Polling · Live Data / GDP' : 'Like Polling · Live Data';
   const message = addMsg('bot', nativeBrainCard(title), false);
   const card = message.querySelector('aside');
-  card.querySelector('input[name=query]').value = args.query;
+  card.querySelector('input[name=query]').value = [args.query, countryName(args.country)].filter(Boolean).join(' ');
   card.querySelector('[data-brain-status]').textContent = 'Results from the offline brain.';
   card.insertBefore(card.querySelector('[data-brain-results]'), card.querySelector('form'));
   document.getElementById('chatCard').dataset.view = 'chat';
@@ -320,14 +329,21 @@ function showNativeBrainChat({trend, ...args}) {
   });
 }
 
-async function queryNativeBrain({queries, ...args}) {
+async function queryNativeBrain({queries, trend, ...args}) {
   const results = await Promise.all((queries || [args.query]).map(async query => {
     const result = await pocketBridge.brain_query({...args, query});
     const undated = query.replace(/\b(?:19|20)\d{2}\b/g, '').replace(/\s+/g, ' ').trim();
     if (args.domain !== 'world_bank' || !result.available || result.documents.length || !undated || undated === query) return result;
     return pocketBridge.brain_query({...args, query: undated});
   }));
-  return {available: results.every(result => result.available), documents: results.flatMap(result => result.documents)};
+  const documents = results.flatMap(result => result.documents);
+  return {available: results.every(result => result.available),
+    documents: trend && trend !== 'tech' ? documents.filter(doc => isChartEntry(doc, trend)) : documents};
+}
+
+function isChartEntry(doc, trend) {
+  return doc.source_table === (trend === 'music' ? 'youtube_music_chart' : 'youtube_trending') &&
+    (trend !== 'gaming' || brainDetails(doc).category === 'Gaming');
 }
 
 const worldBankMetrics = {
@@ -347,8 +363,8 @@ function nativeBrainYear(doc) {
 
 const trendSearches = {
   tech: ['github', 'github_ai'],
-  gaming: ['Gaming', 'rankings'],
-  music: ['Music', 'rankings'],
+  gaming: ['youtube trending Gaming', 'rankings'],
+  music: ['youtube music chart', 'rankings'],
   consumer: ['YouTube Trending', 'rankings']
 };
 
@@ -544,7 +560,8 @@ function webPublicDataQuery(text) {
 function regionCode(name) {
   const english = new Intl.DisplayNames(['en'], {type: 'region', fallback: 'none'});
   const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
-  return letters.flatMap(first => letters.map(second => first + second)).find(code => english.of(code) === name);
+  return letters.flatMap(first => letters.map(second => first + second))
+    .find(code => english.of(code) === name && new Intl.Locale('und-' + code).region === code);
 }
 
 function liveVideoList(title, items) {

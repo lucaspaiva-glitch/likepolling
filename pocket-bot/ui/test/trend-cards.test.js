@@ -14,16 +14,21 @@ const load = globals => {
 
 test('consumer and creator trend questions route to public data; writing requests do not', () => {
   const sandbox = load({});
-  for (const [text, query, domain] of [
-    ['gaming trends in Brazil', 'Gaming Brazil', 'rankings'],
-    ['What music is in demand? Show music charts', 'Music', 'rankings'],
-    ['consumer demand in Japan', 'YouTube Trending Japan', 'rankings'],
+  for (const [text, query, domain, country] of [
+    ['gaming trends in Brazil', 'youtube trending Gaming', 'rankings', 'BR'],
+    ['music charts in Germany', 'youtube music chart', 'rankings', 'DE'],
+    ['consumer demand in Japan', 'YouTube Trending', 'rankings', 'JP'],
     ['tech trends', 'github', 'github_ai'],
-    ['macro stats for Brazil', 'Brazil GDP', 'world_bank']
+    ['top technology trends on YouTube', 'YouTube technology', 'rankings'],
+    ['macro stats for Brazil', 'Brazil GDP', 'world_bank'],
+    ['economic data on unemployment in Brazil', 'Brazil Unemployment', 'world_bank'],
+    ['economy data on population in Japan', 'Japan Population', 'world_bank']
   ]) {
     const route = sandbox.nativeBrainChatQuery(text);
-    assert.deepEqual([route?.query, route?.domain], [query, domain], text);
+    assert.deepEqual([route?.query, route?.domain, route?.country], [query, domain, country], text);
   }
+  assert.deepEqual([...sandbox.nativeBrainChatQuery('economic data on unemployment and population in Brazil').queries],
+    ['Brazil Unemployment', 'Brazil Population']);
   for (const text of ['Write a post about gaming trends', 'What should our music demand plan be?']) {
     assert.equal(sandbox.nativeBrainChatQuery(text), undefined, text);
   }
@@ -49,6 +54,23 @@ test('offline brain rows lead with a buyer takeaway and plain numbers, without r
     ['New game trailer', 'Studio · Brazil · #1 · about 1.2M views a day · 5.0% of viewers liked it']);
   assert.match(sandbox.nativeBrainRow(docs[3])[1], /Revenue \$1\.3B · Profit −\$3M/);
   assert.equal(sandbox.buyerTakeaway([]), '');
+});
+
+test('offline trend results keep the requested market and chart', async () => {
+  const video = (table, category_id, title) => normalizeRowToDocument(table, {country_code: 'BR', rank: 1,
+    video_id: title, title, category_id, fetched_at: '2026-01-02T00:00:00Z'});
+  const documents = [video('youtube_trending', 20, 'Game'), video('youtube_trending', 22, 'Gaming vlog'),
+    video('youtube_music_chart', 10, 'Song')];
+  const calls = [];
+  const sandbox = load({pocketBridge: {brain_query: async args => {
+    calls.push(args);
+    return {available: true, documents};
+  }}});
+  for (const [text, titles] of [['gaming trends in Brazil', ['Game']], ['music trends in Brazil', ['Song']]]) {
+    const result = await sandbox.queryNativeBrain(sandbox.nativeBrainChatQuery(text));
+    assert.deepEqual([...result.documents].map(doc => doc.title), titles);
+  }
+  assert.deepEqual({...calls[0]}, {query: 'youtube trending Gaming', domain: 'rankings', country: 'BR'});
 });
 
 test('live gaming and music questions use their own charts and open with a takeaway', async () => {
