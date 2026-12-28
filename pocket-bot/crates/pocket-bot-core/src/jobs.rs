@@ -24,6 +24,7 @@ pub enum Step {
     Move { from: PathBuf, to: PathBuf },
     SetAside { from: PathBuf },
     Create { to: PathBuf, contents: String },
+    CreateBytes { to: PathBuf, contents: Vec<u8> },
 }
 
 struct Entry {
@@ -77,6 +78,22 @@ impl UndoLog {
             .into())
     }
 
+    pub fn output_folder(&self, job: i64) -> Result<PathBuf, JobError> {
+        let root = self.folder(job)?;
+        let first: Option<String> = self.db.query_row(
+            "SELECT MIN(destination) FROM undo_log WHERE job_id=?1 AND kind='create' AND undone=0",
+            [job],
+            |row| row.get(0),
+        )?;
+        Ok(first
+            .as_deref()
+            .map(Path::new)
+            .and_then(Path::parent)
+            .filter(|path| path.starts_with(&root) && path.is_dir())
+            .map(Path::to_path_buf)
+            .unwrap_or(root))
+    }
+
     fn apply(&self, job: i64, step: &Step) -> Result<(), JobError> {
         match step {
             Step::Move { from, to } => {
@@ -90,21 +107,36 @@ impl UndoLog {
                 self.record(job, "set_aside", from, &to, &digest(from)?)?;
                 renamest::rename_exclusive(from, &to)?;
             }
-            Step::Create { to, contents } => {
-                let hash = blake3::hash(contents.as_bytes()).to_hex().to_string();
-                let mut file = File::options().write(true).create_new(true).open(to)?;
-                self.record(job, "create", to, to, &hash)?;
-                if let Err(error) = file
-                    .write_all(contents.as_bytes())
-                    .and_then(|()| file.sync_all())
-                {
-                    let aside = trash_path(job, to)?;
-                    fs::create_dir_all(parent(&aside)?)?;
-                    renamest::rename_exclusive(to, &aside)?;
-                    return Err(error.into());
-                }
-            }
+            Step::Create { to, contents } => self.create(job, to, contents.as_bytes())?,
+            Step::CreateBytes { to, contents } => self.create(job, to, contents)?,
         }
+        Ok(())
+    }
+
+    fn create(&self, job: i64, to: &Path, bytes: &[u8]) -> Result<(), JobError> {
+        self.make_dirs(job, parent(to)?)?;
+        let hash = blake3::hash(bytes).to_hex().to_string();
+        let mut file = File::options().write(true).create_new(true).open(to)?;
+        if let Err(error) = self.record(job, "create", to, to, &hash).and_then(|()| {
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            Ok(())
+        }) {
+            drop(file);
+            self.aside_created(job, to)?;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn aside_created(&self, job: i64, path: &Path) -> Result<(), JobError> {
+        let folder = self.folder(job)?;
+        let to = match path.strip_prefix(&folder) {
+            Ok(relative) => folder.join(TRASH_DIR).join(job.to_string()).join(relative),
+            Err(_) => trash_path(job, path)?,
+        };
+        fs::create_dir_all(parent(&to)?)?;
+        renamest::rename_exclusive(path, &to)?;
         Ok(())
     }
 
@@ -181,9 +213,7 @@ impl UndoLog {
             } else if entry.kind == "create"
                 && digest(&entry.destination).is_ok_and(|hash| hash == entry.digest)
             {
-                let to = trash_path(job, &entry.destination)?;
-                fs::create_dir_all(parent(&to)?)?;
-                renamest::rename_exclusive(&entry.destination, &to)?;
+                self.aside_created(job, &entry.destination)?;
                 restored += 1;
             } else if entry.kind == "mkdir" {
                 // Only succeeds while empty, so set-aside files stay.
@@ -277,6 +307,14 @@ mod tests {
                         to: root.join("list.csv"),
                         contents: "name\n".into(),
                     },
+                    Step::CreateBytes {
+                        to: root.join("ready/nested/asset.bin"),
+                        contents: vec![0, 255],
+                    },
+                    Step::Create {
+                        to: root.join("deliverables/notes.txt"),
+                        contents: "notes".into(),
+                    },
                 ],
             )
             .unwrap();
@@ -284,10 +322,16 @@ mod tests {
         assert!(aside.join("b.txt").exists());
         drop(log);
         let log = UndoLog::open(&dir.path().join("undo.sqlite")).unwrap();
-        assert_eq!(log.undo(job).unwrap(), 3);
+        assert_eq!(log.undo(job).unwrap(), 5);
         assert_eq!(log.undo(job).unwrap(), 0);
         assert_eq!(snapshot(&root), before);
         assert!(!root.join("Documents").exists());
+        assert!(!root.join("ready").exists());
+        assert!(!root.join("deliverables").exists());
+        assert_eq!(
+            fs::read(aside.join("ready/nested/asset.bin")).unwrap(),
+            [0, 255]
+        );
         assert_eq!(
             fs::read_to_string(aside.join("list.csv")).unwrap(),
             "name\n"

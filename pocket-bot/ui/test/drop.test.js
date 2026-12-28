@@ -35,11 +35,80 @@ test('remembered facts apply to later deliverables without overriding their sour
 
 test('phone and browser drops offer three jobs that only prepare text', async () => {
   const files = [file('note.txt', ' Friday drop '), file('=cmd.png', 'x')];
-  assert.deepEqual(webOffers(files).map(offer => offer.action), ['text', 'list', 'sort']);
-  assert.deepEqual(webOffers([files[1]]).map(offer => offer.action), ['list', 'sort']);
+  const foundationOffers = picks => webOffers(picks).map(offer => offer.action).filter(action => ['text', 'list', 'sort'].includes(action));
+  assert.deepEqual(foundationOffers(files), ['text', 'list', 'sort']);
+  assert.deepEqual(foundationOffers([files[1]]), ['list', 'sort']);
   assert.equal((await webRun(files, 'text')).copy, 'Friday drop');
   assert.match((await webRun(files, 'list')).copy, /"'=cmd\.png",1/);
   assert.match((await webRun(files, 'sort')).copy, /note\.txt → Documents\/note\.txt/);
+});
+
+test('browser drops offer useful Step 2 jobs and apply Brand Memory to the copied text', async () => {
+  const saved = new Map();
+  global.localStorage = {getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value)};
+  global.window = {pocketBridge: {available: false}};
+  try {
+    await remember([{kind: 'color', value: '#123456'}, {kind: 'font', value: 'Inter'},
+      {kind: 'tone', value: 'friendly'}, {kind: 'asset', value: 'Sun logo'},
+      {kind: 'banned', value: 'guaranteed results'}]);
+    const draft = file('launch.md', 'Guaranteed RESULTS on Friday');
+    const json = file('story.json', '{"post":"Guaranteed results today","value":12}');
+    const photo = file('Lisboa-sunset.webp');
+    const csv = file('ads.csv', 'Date,Description,Amount,Currency');
+    const files = [draft, json, photo, csv];
+    assert.deepEqual(webOffers(files).map(offer => offer.action),
+      ['asset_prep', 'money_clean', 'brand_fix', 'deliverables', 'text', 'list', 'sort']);
+    assert.deepEqual(webOffers([file('blank.csv')]).map(offer => offer.action), ['deliverables', 'list', 'sort']);
+    const assets = await webRun(files, 'asset_prep');
+    assert.equal(assets.count, 1);
+    for (const line of ['caption-and-hooks.txt', 'A closer look at Lisboa sunset.', '1280 × 720', '1080 × 1920', '1080 × 1080', '512 × 512', 'Tone: friendly']) assert.ok(assets.copy.includes(line), line);
+    const fix = await webRun(files, 'brand_fix');
+    assert.equal(fix.count, 2);
+    assert.match(fix.copy, /launch\.md\non Friday\nRemoved wording\n− “Guaranteed RESULTS” × 1/);
+    assert.match(fix.copy, /"post": " today",\n  "value": 12/);
+    assert.match(fix.copy, /Locked assets: Sun logo/);
+    const pack = await webRun(files, 'deliverables');
+    assert.equal(pack.count, 4);
+    for (const line of ['PDF · XLSX · PPTX · DOCX · PNG', 'Colors: #123456', 'Fonts: Inter', 'on Friday']) assert.ok(pack.copy.includes(line), line);
+    assert.doesNotMatch(pack.copy, /guaranteed results/i);
+  } finally {
+    await remember([]);
+    delete global.window;
+    delete global.localStorage;
+    await remember([]);
+  }
+});
+
+test('browser statement cleaning parses quoted and decimal-comma CSV, stays local, and groups currencies and use', async () => {
+  const statement = file('bank.csv', [
+    'Date;Description;Amount;Currency;Category;Reference',
+    '2026-12-01;"Sale; campaign";"200,00";EUR;Business;r1',
+    '2026-12-01;"Sale; campaign";"200,00";EUR;Business;r1',
+    '2026-12-08;Ads;-10,00;EUR;Business;c1',
+    '2026-12-08;Ads;-10,00;EUR;Business;c2',
+    '2026-12-09;"Retail ""shop""";-100,00;EUR;Personal;c3',
+    '2026-12-10;Sale;30,00;USD;Business;r2',
+    '2026-12-10;Bank;-25,00;;;c4'
+  ].join('\r\n'));
+  const result = await webRun([statement], 'money_clean');
+  assert.equal(result.count, 1);
+  assert.match(result.copy, /Duplicates removed: 1\nBusiness · EUR\nRevenue: 200\.00 · Expenses: 20\.00 · Net: 180\.00\nMargin: 90% · Break-even revenue: 20\.00/);
+  assert.match(result.copy, /Personal · EUR\nRevenue: 0\.00 · Expenses: 100\.00/);
+  assert.match(result.copy, /Business · USD\nRevenue: 30\.00/);
+  assert.match(result.copy, /Sale; campaign/);
+  assert.equal(result.copy.match(/Possible duplicate charge/g).length, 2);
+  assert.match(result.copy, /Retail "shop" · -100\.00 EUR · Personal · Unusually large charge/);
+  assert.match(result.copy, /Bank · -25\.00 — · Needs review · Unknown currency; excluded from totals/);
+});
+
+test('browser drop jobs do not return empty or fabricated results for missing, malformed, or unsupported inputs', async () => {
+  assert.deepEqual(webOffers([]), []);
+  for (const action of ['asset_prep', 'money_clean', 'brand_fix', 'deliverables']) await assert.rejects(webRun([], action));
+  await assert.rejects(webRun([file('launch.json', '{bad json')], 'brand_fix'));
+  await assert.rejects(webRun([file('blank.txt', '    ')], 'brand_fix'));
+  await assert.rejects(webRun([file('statement.csv', 'Date,Description,Amount\n2026-12-10,Shop,not-money')], 'money_clean'));
+  await assert.rejects(webRun([file('note.txt', 'text')], 'asset_prep'));
+  await assert.rejects(webRun([file('note.txt', 'text')], 'unknown'));
 });
 
 test('watched arrivals never enter an open Brand Book or brand memory by themselves', () => {
@@ -77,4 +146,21 @@ test('every drop card string is translated for pt-PT, pt-BR, es-ES, en-US and ev
   }
   const detect = tag => vm.runInContext(`Object.hasOwn(workspaceStrings, ${JSON.stringify(tag)}) ? ${JSON.stringify(tag)} : ${JSON.stringify(tag.split('-')[0])}`, sandbox);
   assert.deepEqual(['pt-PT', 'pt-BR', 'es-ES', 'en-US'].map(detect), ['pt-PT', 'pt', 'es', 'en']);
+  const copy = code => Array.from(vm.runInContext(`curLang = ${JSON.stringify(code)}; stepTwoKeys.map(ui)`, sandbox));
+  const english = copy('en');
+  assert.deepEqual(english.slice(0, 8), ['Prep assets & thumbnails', 'Prepared assets: {n}', 'Clean money & statements',
+    'Statement exports: {n}', 'Fix & export brand-safe copy', 'Brand-safe files: {n}', 'Export finished pack', 'Finished files: {n}']);
+  for (const locale of locales.filter(locale => !locale.startsWith('en'))) {
+    const strings = copy(locale);
+    const translated = vm.runInContext(`stepTwoKeys.every(key => Object.hasOwn(workspaceLocales[${JSON.stringify(locale)}], key))`, sandbox);
+    assert.equal(translated, true, locale);
+    for (const [i, value] of strings.entries()) {
+      if (i < 8) assert.notEqual(value, english[i], `${locale}: ${english[i]}`);
+      assert.ok(value, `${locale}: ${english[i]}`);
+      assert.deepEqual(value.match(/\{\w+\}/g), english[i].match(/\{\w+\}/g), `${locale}: ${value}`);
+    }
+  }
+  assert.equal(copy(detect('pt-PT'))[7], 'Ficheiros finalizados: {n}');
+  assert.equal(copy(detect('pt-BR'))[7], 'Arquivos finalizados: {n}');
+  assert.equal(copy(detect('es-ES'))[7], 'Archivos terminados: {n}');
 });

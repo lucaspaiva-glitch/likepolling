@@ -7,3 +7,11 @@
 .drop-card pre { max-height: 4.5em; overflow: auto; margin: 6px 0 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 @media (orientation: portrait) { .drop-card pre { max-height: 22dvh; } }
 .drop-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+@media (min-width: 601px) {
+  .chat-stream .msg.drop-card[data-drop-offers] { width: min(100%, 42em); }
+  .drop-card[data-drop-offers] .drop-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .drop-card[data-drop-offers] .drop-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.drop-card[data-drop-offers] .icon-btn { white-space: normal; overflow-wrap: anywhere; }
