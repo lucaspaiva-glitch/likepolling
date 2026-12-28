@@ -138,6 +138,22 @@ test('phone picks go through Brand Book intake when a book is open', () => {
   assert.match(read('drop.js'), /pocketPwa\?\.saveFiles\?\.\(files\)/);
 });
 
+test('browser audio drops offer two populated plans and skip protected audio', async () => {
+  const files = [file('Master.wav', 'fake audio'), file('Cover.png', 'fake picture')];
+  assert.deepEqual(webOffers(files).map(offer => offer.action), ['ucs_organize', 'release_pack', 'asset_prep']);
+  const protectedFile = {...file('private.wav', 'audio'), webkitRelativePath: 'Project/Samples/private.wav'};
+  for (const [action, expected] of [['ucs_organize', /CatID_FXName_Pack\.ext/], ['release_pack', /−14 LUFS.*3000 × 3000/]]) {
+    const result = await webRun([...files, protectedFile], action);
+    assert.match(result.copy, expected);
+    assert.match(result.copy, /Master.wav/);
+    assert.doesNotMatch(result.copy, /private.wav/);
+    assert.equal(result.count, 1);
+    await assert.rejects(webRun([protectedFile], action));
+  }
+  assert.deepEqual(webOffers([]), []);
+  assert.ok(webOffers([protectedFile]).every(offer => !['ucs_organize', 'release_pack'].includes(offer.action)));
+});
+
 test('every drop card string is translated for pt-PT, pt-BR, es-ES, en-US and every other locale', () => {
   const vm = require('node:vm');
   const read = name => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');

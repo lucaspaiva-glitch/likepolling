@@ -214,7 +214,10 @@ impl PersonaId {
             accent_color,
             tagline,
             edition: self.edition_profile(),
-            tone_rules: vec![tone],
+            tone_rules: vec![
+                tone,
+                "You are the buyer’s personal brand manager. Stay in your lane.",
+            ],
             emotion_rules: vec![emotion],
             pushback_rules: vec![pushback],
             example_dialogues: vec![ExampleDialogue {

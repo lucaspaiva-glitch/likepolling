@@ -798,6 +798,7 @@
             </span>
           </button>
           <span class="room-plinth"><span id="roomEditionStamp" class="edition-stamp"></span></span>
+          <span id="roomBrandManager" class="room-brand-manager" hidden></span>
           <div id="auraStatus" class="aura-status" role="status"><span id="statusText">Pocket Bot · Ready</span><span id="reopenHint" hidden>Tap the figure or press Ctrl+Space to reopen</span></div>
         </header>
 
@@ -1851,6 +1852,29 @@ for (const [code, row] of Object.entries(stepTwoStrings)) {
   row.split('|').forEach((value, i) => { workspaceLocales[code][stepTwoKeys[i]] = value; });
 }
 dropKeys.push(...stepTwoKeys.slice(0, 8));
+const audioDropKeys = 'Organize UCS stems|Build release pack|Plan UCS stems|Plan release pack|UCS files ready: {n}|Release files ready: {n}|UCS plan ready: {n}|Release plan ready: {n}|Run the audio export in the desktop app.'.split('|');
+const audioDropStrings = {
+  pt: 'Organizar pistas UCS|Montar pacote musical|Planejar pistas UCS|Planejar pacote musical|Arquivos UCS prontos: {n}|Arquivos de lançamento prontos: {n}|Plano UCS pronto: {n}|Plano de lançamento pronto: {n}|Exporte o áudio no aplicativo para computador.',
+  'pt-PT': 'Organizar pistas UCS|Criar pacote musical|Planear pistas UCS|Planear pacote musical|Ficheiros UCS prontos: {n}|Ficheiros de lançamento prontos: {n}|Plano UCS pronto: {n}|Plano de lançamento pronto: {n}|Exporta o áudio na aplicação para computador.',
+  es: 'Ordenar pistas UCS|Crear paquete musical|Planear pistas UCS|Planear paquete musical|Archivos UCS listos: {n}|Archivos de lanzamiento listos: {n}|Plan UCS listo: {n}|Plan de lanzamiento listo: {n}|Exporta el audio en la aplicación de escritorio.',
+  fr: 'Classer pistes UCS|Créer le dossier musical|Prévoir les pistes UCS|Prévoir le dossier musical|Fichiers UCS prêts : {n}|Fichiers de sortie prêts : {n}|Plan UCS prêt : {n}|Plan de sortie prêt : {n}|Exportez l’audio dans l’application de bureau.',
+  de: 'UCS-Spuren jetzt ordnen|Release-Paket jetzt erstellen|UCS-Spuren jetzt planen|Release-Paket jetzt planen|UCS-Dateien fertig: {n}|Release-Dateien fertig: {n}|UCS-Plan fertig: {n}|Release-Plan fertig: {n}|Exportiere das Audio in der Desktop-App.',
+  ru: 'Разложить дорожки UCS|Собрать пакет релиза|Запланировать дорожки UCS|Запланировать пакет релиза|Файлы UCS готовы: {n}|Файлы релиза готовы: {n}|План UCS готов: {n}|План релиза готов: {n}|Экспортируйте звук в настольном приложении.',
+  uk: 'Розкласти доріжки UCS|Зібрати пакет релізу|Запланувати доріжки UCS|Запланувати пакет релізу|Файли UCS готові: {n}|Файли релізу готові: {n}|План UCS готовий: {n}|План релізу готовий: {n}|Експортуйте звук у настільному застосунку.',
+  zh: '整理 UCS 分轨|制作发行包|规划 UCS 分轨|规划发行包|UCS 文件已就绪：{n}|发行文件已就绪：{n}|UCS 方案已就绪：{n}|发行方案已就绪：{n}|请在桌面应用中导出音频。',
+  hi: 'UCS ट्रैक सजाएं|रिलीज़ पैक बनाएं|UCS ट्रैक योजना|रिलीज़ पैक योजना|UCS फ़ाइलें तैयार: {n}|रिलीज़ फ़ाइलें तैयार: {n}|UCS योजना तैयार: {n}|रिलीज़ योजना तैयार: {n}|डेस्कटॉप ऐप में ऑडियो निर्यात करें।',
+  ko: 'UCS 트랙 정리|발매 패키지 만들기|UCS 트랙 계획|발매 패키지 계획|UCS 파일 준비: {n}개|발매 파일 준비: {n}개|UCS 계획 준비: {n}개|발매 계획 준비: {n}개|데스크톱 앱에서 오디오를 내보내세요.',
+  ja: 'UCS トラック整理|リリースパック作成|UCS の整理計画|リリース計画を作成|UCS ファイル完成：{n}件|リリースファイル完成：{n}件|UCS 計画完成：{n}件|リリース計画完成：{n}件|デスクトップアプリで音声を書き出してください。'
+};
+for (const [code, row] of Object.entries(audioDropStrings)) {
+  row.split('|').forEach((value, i) => { workspaceLocales[code][audioDropKeys[i]] = value; });
+}
+dropKeys.push(...audioDropKeys);
+for (const [code, offline, mic, stop] of [
+  ['pt-PT', 'Sem ligação', 'Micro', 'Parar'],
+  ['pt', 'Sem conexão', 'Microfone', 'Parar'],
+  ['es', 'Sin conexión', 'Micrófono', 'Parar']
+]) Object.assign(workspaceLocales[code], {Offline: offline, Mic: mic, Stop: stop});
 let curLang = 'en';
 function ui(label) {
   const catalog = workspaceLocales[curLang];
@@ -1885,6 +1909,7 @@ function setLang(code, cue = true) {
   curLang = Object.hasOwn(I18N, code) ? code : 'en';
   const t = I18N[curLang];
   document.documentElement.lang = curLang;
+  renderBrandManagerCue();
   localizeLicenseGate();
   document.getElementById('langSelect').value = curLang;
   document.getElementById('chatInput').placeholder = ui('Link or message');
@@ -4169,7 +4194,7 @@ function answerBrandQuestion(goal, question, original = question) {
     if (value) facts[field] = value;
   }
   const produce = () => offlineBrain.reply({persona, question: original, items: draft.items,
-    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state});
+    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang});
   const show = answer => addThreadMessage(goal, 'bot', answer);
   return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : show(produce());
 }
@@ -4232,7 +4257,7 @@ function renderVoiceState() {
   voiceOrb.toggleAttribute('data-listening', !!active);
   voiceMic.setAttribute('aria-pressed', String(!!active));
   const locked = voiceSession?.mode === 'locked' || voiceSession?.mode === 'finishing';
-  voiceMic.textContent = locked ? 'Stop' : 'Mic';
+  voiceMic.textContent = ui(locked ? 'Stop' : 'Mic');
   document.getElementById('cancelListening').hidden = !active;
   document.querySelectorAll('[data-voice-toggle]').forEach(button => {
     button.textContent = locked ? 'Stop and review' : button.dataset.voiceToggle;

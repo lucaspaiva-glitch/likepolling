@@ -21,7 +21,6 @@ function startPocketBot(onReady = () => {}) {
 function startNativeWorkspace() {
   globalThis.startPartners?.();
   const chat = document.getElementById('chatCard');
-  chat.querySelector('.live-pill').textContent = 'Offline';
   pocketDrop.start();
   chat.addEventListener('click', event => {
     const input = event.target.closest('.source-picker')?.querySelector('input[type=file]');

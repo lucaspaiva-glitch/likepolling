@@ -437,6 +437,144 @@ const offlineBrain = (() => {
     return Math.max(pt, es) >= 2 && pt !== es ? (pt > es ? 1 : 2) : 0;
   }
 
+  const profileLocale = code => ['pt-PT', 'en-GB'].includes(code) ? code : code?.split('-')[0];
+  const profiles = {
+    en: ['Your personal brand manager', 'I’m your personal brand manager.',
+      'Warm and direct, I turn creative direction into a brief and a buyer test.',
+      'Calm and decisive, I clarify priorities, ownership and what can wait.',
+      'Measured and evidence-first, I reconcile the numbers and show what’s missing.',
+      'Patient and practical, I listen first, protect originals and help with mixing and music releases.',
+      'Upbeat, without hype: I turn buyer objections into sales copy and measurable tests.'],
+    'pt-PT': ['O teu gestor pessoal de marca', 'Sou o teu gestor pessoal de marca.',
+      'Sou próximo e direto: transformo a direção criativa num plano e num teste com compradores.',
+      'Com calma, ajudo-te a escolher a prioridade, o responsável e o que pode esperar.',
+      'Sou metódico: confiro as contas e mostro os dados que faltam.',
+      'Sou paciente e prático: ouço primeiro, protejo os ficheiros originais e ajudo-te a misturar e a lançar música.',
+      'Com energia e sem exageros: transformo objeções em mensagens de venda e testes mensuráveis.'],
+    pt: ['Seu gestor pessoal de marca', 'Sou seu gestor pessoal de marca.',
+      'Sou próximo e direto: transformo a direção criativa em um plano e um teste com compradores.',
+      'Com calma, ajudo você a escolher a prioridade, o responsável e o que pode esperar.',
+      'Sou metódico: concilio as contas e aponto os dados que faltam.',
+      'Sou paciente e prático: ouço primeiro, protejo os arquivos originais e ajudo na mixagem e no lançamento de músicas.',
+      'Com energia e sem exageros: transformo objeções em mensagens de venda e testes mensuráveis.'],
+    es: ['Tu gestor personal de marca', 'Soy tu gestor personal de marca.',
+      'Soy cercano y directo: convierto la dirección creativa en un plan y una prueba con compradores.',
+      'Con calma, te ayudo a elegir la prioridad, quién se encarga y qué puede esperar.',
+      'Soy metódico: concilio las cuentas y señalo los datos que faltan.',
+      'Soy paciente y práctico: escucho primero, protejo los originales y te ayudo con mezclas y lanzamientos musicales.',
+      'Con energía y sin exagerar: convierto objeciones en mensajes de venta y pruebas medibles.'],
+    fr: ['Votre gestionnaire de marque personnel', 'Je suis votre gestionnaire de marque personnel.',
+      'Direct et chaleureux, je structure vos idées créatives et propose un test auprès des acheteurs.',
+      'Je garde mon calme : je clarifie la priorité, le responsable et ce qui peut attendre.',
+      'Méthodique, je rapproche les comptes et signale les données manquantes.',
+      'Patient et concret, j’écoute, je protège les originaux et je vous aide au mixage et à la sortie musicale.',
+      'Dynamique sans exagérer, je transforme les objections en arguments de vente et en tests mesurables.'],
+    de: ['Dein persönlicher Markenmanager', 'Ich bin dein persönlicher Markenmanager.',
+      'Direkt und zugewandt mache ich aus Ideen einen Kreativplan und einen Käufertest.',
+      'Ich bleibe ruhig, kläre Prioritäten und Zuständigkeiten und sage, was warten kann.',
+      'Ich gleiche sorgfältig die Zahlen ab und zeige, welche Belege fehlen.',
+      'Geduldig und praktisch: Ich höre zuerst zu, schütze Originale und helfe beim Mischen und Veröffentlichen.',
+      'Mit Energie, aber ohne Übertreibung: Ich mache aus Einwänden Verkaufstexte und messbare Tests.'],
+    ru: ['Ваш личный бренд-менеджер', 'Я ваш личный бренд-менеджер.',
+      'Открыто и прямо помогаю оформить творческий замысел и проверить его на покупателях.',
+      'Спокойно расставляю приоритеты: кто отвечает, что делать и что может подождать.',
+      'Внимательно сверяю цифры и отмечаю, каких данных не хватает.',
+      'Терпеливо слушаю, берегу оригиналы и помогаю со сведением и выпуском музыки.',
+      'Энергично и без шумихи превращаю возражения покупателей в тексты и измеримые тесты.'],
+    uk: ['Ваш особистий бренд-менеджер', 'Я ваш особистий бренд-менеджер.',
+      'Прямо і доброзичливо перетворюю творчий задум на план і тест із покупцями.',
+      'Спокійно визначаю пріоритет, відповідального й те, що може зачекати.',
+      'Ретельно звіряю цифри й показую, яких даних бракує.',
+      'Терпляче слухаю, бережу оригінали та допомагаю зводити й випускати музику.',
+      'Енергійно й без перебільшень перетворюю заперечення на тексти для продажу та вимірювані тести.'],
+    zh: ['你的专属品牌经理', '我是你的专属品牌经理。',
+      '我坦诚而热心，把创意方向整理成计划，并邀请买家参与验证。',
+      '我冷静地理清优先事项、负责人和可以暂缓的工作。',
+      '我仔细核对账目，指出缺失的数据。',
+      '我耐心倾听，保护原始文件，协助混音与音乐发行。',
+      '我积极但不夸大，把买家的疑虑变成销售文案和可衡量的测试。'],
+    hi: ['आपका निजी ब्रैंड प्रबंधक', 'मैं आपका निजी ब्रैंड प्रबंधक हूँ।',
+      'मैं आत्मीय और स्पष्ट हूँ: रचनात्मक दिशा को योजना और खरीदारों के साथ परीक्षण में बदलता हूँ।',
+      'मैं शांत रहकर प्राथमिकता, ज़िम्मेदारी और टाले जा सकने वाले काम स्पष्ट करता हूँ।',
+      'मैं ध्यान से हिसाब मिलाता हूँ और बताता हूँ कि कौन-सी जानकारी गायब है।',
+      'मैं धैर्य से सुनता हूँ, मूल फ़ाइलें सुरक्षित रखता हूँ और संगीत की मिक्सिंग और रिलीज़ में मदद करता हूँ।',
+      'मैं उत्साह से, बिना बढ़ा-चढ़ाकर, खरीदारों की आपत्तियों से बिक्री संदेश और मापने योग्य परीक्षण बनाता हूँ।'],
+    ko: ['당신의 개인 브랜드 매니저', '저는 당신의 개인 브랜드 매니저입니다.',
+      '친근하고 솔직하게 창작 방향을 잡고 구매자와 함께 검증합니다.',
+      '차분하게 우선순위와 담당자, 미룰 일을 정리합니다.',
+      '꼼꼼하게 장부를 대조하고 빠진 근거를 찾아냅니다.',
+      '차분히 듣고 원본을 지키며 믹싱과 음악 발매를 돕습니다.',
+      '활기차되 과장 없이 구매자의 반론을 판매 문구와 측정 가능한 실험으로 바꿉니다.'],
+    ja: ['あなた専属のブランドマネージャー', '私はあなた専属のブランドマネージャーです。',
+      '親しみやすく率直に、制作の方針を企画書と購入者テストにまとめます。',
+      '冷静に優先事項、担当者、後回しにすることを整理します。',
+      '丁寧に数字を照合し、不足している根拠を伝えます。',
+      'まず耳を傾け、原本を保護しながらミックスと音楽のリリースを支援します。',
+      '誇張せず前向きに、購入者の疑問を販促文と測定できるテストに変えます。']
+  };
+  const profile = locale => profiles[profileLocale(locale)] || profiles.en;
+  const brandManagerCue = locale => profile(locale)[0];
+  const profileOrder = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+  const names = ['Lucas', 'Walt', 'Arnold', 'Alan', 'Carlos'];
+  const identityIntent = /\b(?:who are you|what (?:can|could|do) you (?:do|help|offer)|how (?:can you|do you) help|what (?:are|is) your (?:role|capabilities)|(?:my |personal )brand manager|quem (?:e voce|es tu|es)|o que (?:voce (?:pode|faz)|podes|fazes)|como (?:voce (?:pode|ajuda)|posso contar contigo|pode me ajudar|podes ajudar)|gestor (?:pessoal|personal) de marca|quien eres|que (?:puedes hacer|haces|ofreces)|como (?:puedes ayudar|me ayudas)|qui (?:es-tu|etes-vous)|que (?:peux-tu|pouvez-vous) faire|wer bist du|was kannst du)\b|кто (?:ты|вы)|кто ти|хто (?:ти|ви)|你是谁|你能做什么|आप कौन|तुम कौन|누구|何者|誰ですか|何ができますか/;
+
+  const dawWorkflows = [
+    [/\breason(?:\s+14)?\b/, 'Reason 14',
+      'Save As to Work_scratch and keep the .reason original. Route through Mix Channels and buses; bypass the Master Section compressor to compare at matched loudness. Use a parallel channel for drum punch; keep bass and kick separate. Bounce Mixer Channels to 24-bit WAV at the project rate, all from the same start and end with tails. Check solo/mute, re-import for alignment and compare the mix bus against the sum.',
+      'Guarda outra sessão em Work_scratch e preserva o original .reason. Encaminha as pistas pelos canais e barramentos do misturador. Compara com e sem o compressor da secção principal ao mesmo volume. Usa um canal paralelo para dar impacto à bateria e mantém o bombo separado do baixo. Exporta os canais do misturador em WAV de 24 bits à frequência do projeto, com início e fim comuns e as caudas. Confere solos e silenciamentos e reimporta para verificar o alinhamento e a soma.',
+      'Salve outra sessão em Work_scratch e preserve o original .reason. Encaminhe as pistas pelos canais e barramentos do mixer. Compare com e sem o compressor da seção principal no mesmo volume. Use um canal paralelo para dar impacto à bateria e separe o bumbo do baixo. Exporte os canais do mixer em WAV de 24 bits na taxa do projeto, com início e fim iguais e as caudas. Confira solos e canais silenciados e importe de novo para verificar o alinhamento e a soma.',
+      'Guarda otra sesión en Work_scratch y conserva el .reason original. Envía las pistas por los canales y buses del mezclador. Compara con y sin el compresor de la sección principal al mismo volumen. Usa un canal paralelo para dar pegada a la batería y separa bombo y bajo. Exporta los canales a WAV de 24 bits a la frecuencia del proyecto con el mismo inicio y fin y sus colas. Revisa solos y silencios y vuelve a importar para comprobar la alineación y la suma.'],
+    [/\bableton(?: live)?\b/, 'Ableton Live',
+      'Save a copy of the Set outside the live project. A/B the Group and Master processing at matched loudness; Utility can audition mono and center the bass. Export Selected Tracks Only over one common Arrangement range with tails; leave Normalize off. Include return effects on stems only when they belong in the sum.',
+      'Guarda uma cópia da sessão fora do projeto ativo. Compara grupos e saída principal ao mesmo volume; usa o Utility para ouvir em mono e centrar os graves. Exporta as pistas selecionadas no mesmo intervalo do arranjo, com caudas e sem normalizar. Inclui os efeitos de retorno apenas se fizerem parte da soma.',
+      'Salve uma cópia da sessão fora do projeto ativo. Compare grupos e saída principal no mesmo volume; use o Utility para ouvir em mono e centralizar os graves. Exporte as pistas selecionadas no mesmo intervalo do arranjo, com caudas e sem normalizar. Inclua efeitos de retorno só se fizerem parte da soma.',
+      'Guarda una copia de la sesión fuera del proyecto activo. Compara grupos y salida principal al mismo volumen; usa Utility para escuchar en mono y centrar los graves. Exporta las pistas seleccionadas en el mismo intervalo del arreglo, con colas y sin normalizar. Incluye los efectos de retorno solo cuando deban sumar.'],
+    [/\blogic(?: pro)?\b/, 'Logic Pro',
+      'Make a Project Alternative or a separate copy. Route Summing Stacks into Stereo Out; compare Linear Phase EQ against bypass at matched loudness with Low Latency Mode off for export. Export tracks over the same cycle range and include audio tails without normalization.',
+      'Cria uma alternativa do projeto ou uma cópia separada. Encaminha os grupos de soma para a saída estéreo; compara o equalizador de fase linear ligado e desligado ao mesmo volume, sem modo de baixa latência na exportação. Exporta as pistas no mesmo intervalo, com caudas e sem normalizar.',
+      'Crie uma alternativa do projeto ou uma cópia separada. Encaminhe os grupos de soma para a saída estéreo; compare o equalizador de fase linear ligado e desligado no mesmo volume, sem modo de baixa latência na exportação. Exporte as pistas no mesmo intervalo, com caudas e sem normalizar.',
+      'Crea una alternativa del proyecto o una copia separada. Envía los grupos de suma a la salida estéreo; compara el ecualizador de fase lineal activo e inactivo al mismo volumen, sin modo de baja latencia al exportar. Exporta pistas en el mismo intervalo, con colas y sin normalizar.'],
+    [/\bfl studio\b/, 'FL Studio',
+      'Copy the .flp and check routing to each Mixer insert. Match levels at the Master and audition stereo separation in mono. Render WAV in Song mode with Split mixer tracks; verify sends, tails and a separate Master bounce without normalizing.',
+      'Copia o .flp e confirma o encaminhamento para cada canal do misturador. Iguala os níveis na saída principal e verifica a separação estéreo em mono. Exporta WAV no modo de música e separa os canais do misturador. Confere envios, caudas e uma versão da saída principal sem normalizar.',
+      'Copie o .flp e confira o roteamento para cada canal do mixer. Iguale os níveis na saída principal e verifique a separação estéreo em mono. Exporte WAV no modo de música e separe os canais do mixer. Confira envios, caudas e uma versão da saída principal sem normalizar.',
+      'Copia el .flp y revisa el enrutamiento de cada canal del mezclador. Iguala niveles en la salida principal y prueba la separación estéreo en mono. Exporta WAV en modo canción y divide los canales del mezclador. Comprueba envíos, colas y una versión de la salida principal sin normalizar.'],
+    [/\breaper\b/, 'Reaper',
+      'Save a new project version. Route tracks to folder buses; use ReaEQ to diagnose with minimal latency, and a separate linear-phase EQ only if it wins the level-matched comparison. Render selected tracks as stems over a shared time selection with tails; verify the master and wet returns separately.',
+      'Guarda uma nova versão do projeto. Encaminha as pistas para barramentos de pasta; usa o ReaEQ para diagnosticar com pouca latência e um equalizador de fase linear separado só se soar melhor ao mesmo volume. Exporta as pistas selecionadas no mesmo intervalo e com caudas; confere a saída principal e os retornos de efeitos à parte.',
+      'Salve uma nova versão do projeto. Encaminhe as pistas para barramentos de pasta; use o ReaEQ para diagnosticar com pouca latência e um equalizador de fase linear separado só se soar melhor no mesmo volume. Exporte as pistas selecionadas no mesmo intervalo e com caudas; confira a saída principal e os retornos de efeitos à parte.',
+      'Guarda otra versión del proyecto. Envía las pistas a buses de carpeta; usa ReaEQ para diagnosticar con poca latencia y un ecualizador de fase lineal aparte solo si suena mejor al mismo volumen. Exporta las pistas seleccionadas en el mismo intervalo con colas; comprueba por separado la salida principal y los retornos.'],
+    [/\bpro tools\b/, 'Pro Tools',
+      'Use Save Copy In to protect the session and media. Group through Aux Inputs and a Master Fader. Confirm Delay Compensation before parallel processing; switch off Low Latency Monitoring for the print. Commit or bounce stems from a common timeline selection with tails and check alignment after re-import.',
+      'Guarda uma cópia com os ficheiros de áudio. Agrupa por entradas auxiliares e usa um fader principal. Confirma a compensação de atraso antes do processamento paralelo; desativa a monitorização de baixa latência para exportar. Consolida ou exporta as pistas no mesmo intervalo com caudas e verifica o alinhamento ao reimportar.',
+      'Salve uma cópia com os arquivos de áudio. Agrupe por entradas auxiliares e use um fader principal. Confira a compensação de atraso antes do processamento paralelo; desative o monitoramento de baixa latência para exportar. Consolide ou exporte as pistas no mesmo intervalo com caudas e confira o alinhamento ao importar.',
+      'Guarda una copia con los archivos de audio. Agrupa con entradas auxiliares y un fader principal. Confirma la compensación de retardo antes del procesamiento paralelo y desactiva la monitorización de baja latencia para exportar. Consolida o exporta las pistas con la misma selección temporal y colas; vuelve a importar para comprobar la alineación.']
+  ];
+  const masterClass = [
+    'Luca Pretolesi · Skrillex FUS / XLNT Show: A/B a gentle Linear Phase EQ low shelf before clipping or limiting instead of a steep low cut. Listen for pre-ringing; skip it if the transient gets worse. Use Zero Latency only for real-time monitoring and bypass that monitoring chain before bouncing. Shape attack and decay by frequency: compare a shorter low-band tail with preserved upper-band punch; don’t use one envelope for the whole mix. Leave about 1 dB of headroom until the final master pass. Check the whole bounce at around −14 LUFS and −1.4 to −1.0 dBTP, not as an obligation to crush dynamics. Check mono bass below 120 Hz. Match levels and check translation on monitors, headphones, phone and a small mono speaker.',
+    'Luca Pretolesi · Skrillex FUS / XLNT Show: compara um ajuste suave nos graves com equalização de fase linear antes do recorte de picos ou da limitação, em vez de um corte acentuado. Se ouvires pré-eco nos transientes, desativa-o. Usa latência zero só para ouvir em tempo real e desativa essa cadeia antes de exportar. Ajusta o ataque e o decaimento por banda: encurta a cauda dos graves sem tirar impacto às bandas altas. Deixa cerca de 1 dB de margem até à masterização final. Mede toda a faixa: cerca de −14 LUFS e −1,4 a −1,0 dBTP, sem sacrificar a dinâmica. Verifica os graves em mono abaixo de 120 Hz. Compara ao mesmo volume em monitores, auscultadores, telemóvel e coluna mono.',
+    'Luca Pretolesi · Skrillex FUS / XLNT Show: compare um ajuste suave nos graves com equalização de fase linear antes do recorte de picos ou da limitação, em vez de um corte acentuado. Se ouvir pré-eco nos transientes, desative-o. Use latência zero só para ouvir em tempo real e desative essa cadeia antes de exportar. Ajuste ataque e decaimento por banda: encurte a cauda dos graves sem tirar o impacto das bandas altas. Deixe cerca de 1 dB de folga até a masterização final. Meça a faixa inteira: cerca de −14 LUFS e −1,4 a −1,0 dBTP, sem sacrificar a dinâmica. Confira os graves em mono abaixo de 120 Hz. Compare no mesmo volume em monitores, fones, celular e caixa mono.',
+    'Luca Pretolesi · Skrillex FUS / XLNT Show: compara un ajuste suave de graves con ecualización de fase lineal antes del recorte de picos o la limitación, en vez de aplicar un corte pronunciado. Si oyes eco previo en los transitorios, desactívalo. Usa latencia cero solo para escuchar en tiempo real y desactiva esa cadena antes de exportar. Ajusta ataque y caída por banda: acorta la cola de graves sin quitar pegada a las bandas altas. Deja alrededor de 1 dB de margen hasta la masterización final. Mide toda la pista: cerca de −14 LUFS y −1,4 a −1,0 dBTP, sin sacrificar la dinámica. Comprueba los graves en mono por debajo de 120 Hz. Compara al mismo nivel en monitores, auriculares, móvil y un altavoz mono.'
+  ];
+  const supportedDawLocale = code => ({'pt-PT': 1, pt: 2, es: 3})[profileLocale(code)] ?? 0;
+
+  function dawReply(text, locale, state) {
+    const explicit = dawWorkflows.filter(([pattern]) => pattern.test(text));
+    const bible = /\b(luca pretolesi|skrillex|xlnt|fus|mastering (?:chain|bible|workflow)|cadeia de masterizacao|cadena de masterizacion|linear phase|fase lineal|fase linear|zero latency|latencia cero|latencia zero)\b/.test(text);
+    const all = /\b(?:all[- ]daws?|all (?:six|the) daws|todos (?:os|los) daws|todas as daw)\b/.test(text);
+    const action = /\b(?:workflow|routing|rout\w*|mix\w*|mezcl\w*|mistur\w*|master\w*|masteriz\w*|stems?|pistas|fluxo|flujo|export\w*)\b/.test(text);
+    const followup = action && /^(?:and|now|what about|e\b|agora|y\b|ahora)/.test(text);
+    const workflows = all ? dawWorkflows : explicit.length ? explicit : followup && state.audioDaw ?
+      dawWorkflows.filter(([, name]) => state.audioDaw.includes(name)) : [];
+    if (!bible && !all && (!workflows.length || !action)) return;
+    if (!bible && workflows.length === 1 && workflows[0] === dawWorkflows[0] &&
+        /\b(refrao|chorus|estribillo)\b/.test(text)) return;
+    if (workflows.length) state.audioDaw = workflows.map(([, name]) => name);
+    const lang = supportedDawLocale(locale);
+    return [...(workflows.length ? workflows : [dawWorkflows[0]]).map(workflow => workflow[1] + ': ' + workflow[lang + 2]),
+      ...(bible || all || /\bmaster\w*\b/.test(text) ? [masterClass[lang]] : [])].join('\n\n');
+  }
+
   const privateWorkflow = [
     '€5 one-time, no subscription. This workflow runs offline on your device; your prompts and files stay there.',
     '€5 uma única vez, sem assinatura. Este fluxo funciona offline no seu aparelho; suas perguntas e arquivos ficam nele.',
@@ -549,14 +687,20 @@ const offlineBrain = (() => {
     ][locale];
   }
 
-  function buyerReply(id, question) {
+  function buyerReply(id, question, locale, state) {
     const text = fold(question);
     const lang = replyLanguage(text);
+    const language = locale || ['en', 'pt', 'es'][lang];
     const audio = id !== 'alan' && /\b(?:mastering|masteriz\w*|lufs|reason 14|eq settings|audio eq|vocal eq|equaliza\w*|ecualiza\w*|limiter settings|headroom|mixagem)\b/.test(text);
     const filing = /\b(?:tax (?:fil\w*|forms?|returns?|deadlines?)|fil(?:e|ing) (?:my |your )?(?:taxes|forms)|legal (?:fil\w*|advice|forms?)|declar\w* (?:de imp\w*|fiscais|fiscales|tributarias)|imposto de renda|as(?:es|sess)or\w* legal)\b/.test(text);
     if (audio || filing) return [audio && handoffs.audio[lang], audio && id === 'walt' && handoffs.original[lang], filing && handoffs.filing[lang]].filter(Boolean).join(' ');
-    const role = /\b(?:what (?:can|could|do) you (?:do|help|offer)|how can you help|how do you help|what (?:are|is) your (?:role|capabilities)|who are you|o que (?:voce (?:pode|faz)|podes|fazes)|como (?:voce (?:pode|ajuda)|pode me ajudar|podes ajudar)|que (?:puedes hacer|haces|ofreces)|como (?:puedes ayudar|me ayudas)|qu(?:em e voce|ien eres))\b/.test(text);
-    if (role) return voice[id].role[lang];
+    if (identityIntent.test(text) || identityIntent.test(question.toLowerCase())) {
+      const i = profileOrder.indexOf(id);
+      const identity = profile(language);
+      const local = profileLocale(language);
+      const existing = ({en: 0, 'en-GB': 0, pt: 1, es: 2})[local];
+      return (existing == null ? names[i] + ' · ' : voice[id].role[existing] + ' ') + identity[1] + ' ' + identity[i + 2];
+    }
     const launch = id === 'carlos' && /\b(?:hook|gancho|headline|growth test|prueba de crecimiento)\b/.test(text)
       && /\b(?:pocket bot|offline|sin conexion|sem conexao)\b/.test(text);
     if (launch) return voice[id].domain[lang];
@@ -573,12 +717,16 @@ const offlineBrain = (() => {
       || (id === 'alan' && /\b(?:chorus|refrao|estribillo|stems|exportar (?:as pistas|las pistas))\b/.test(text)
         && /\b(?:vocal|voz|headroom|folga|margen|reason)\b/.test(text));
     if (domain) return voice[id].domain[lang];
+    if (id === 'alan') {
+      const daw = dawReply(text, language, state);
+      if (daw) return daw;
+    }
     if (lang) return voice[id].next[lang - 1];
   }
 
-  function reply({persona, question, items, context = {}, state = {}}) {
+  function reply({persona, question, items, context = {}, state = {}, locale}) {
     const id = persona === 'arnold' || Object.hasOwn(personaActions, persona) ? persona : 'lucas';
-    const direct = buyerReply(id, question);
+    const direct = buyerReply(id, question, locale, state);
     if (direct) return direct;
     const {documents, facts} = sources(items);
     if (items?.length && items.every(item => item.sample)) delete facts.name;
@@ -732,7 +880,7 @@ const offlineBrain = (() => {
     ].filter(Boolean).join(' · ');
   }
 
-  return {sources, reply, analyzeAudio, inspectSamples, describeAudio};
+  return {sources, reply, brandManagerCue, analyzeAudio, inspectSamples, describeAudio};
 })();
 
 if (typeof module !== 'undefined') module.exports = offlineBrain;

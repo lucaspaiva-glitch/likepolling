@@ -1,9 +1,37 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {reply} = require('../offline-brain.js');
+const {reply, brandManagerCue} = require('../offline-brain.js');
 
 const personas = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
 const ask = (persona, question, options = {}) => reply({persona, question, ...options});
+
+test('each edition introduces its own lane as a personal brand manager in every UI language', () => {
+  const prompts = {
+    'en-US': ['Who are you?', /personal brand manager/i],
+    'en-GB': ['Who are you?', /personal brand manager/i],
+    'pt-PT': ['Quem és tu?', /teu gestor pessoal de marca/],
+    'pt-BR': ['Quem é você?', /gestor pessoal de marca/],
+    'es-ES': ['¿Quién eres?', /gestor personal de marca/],
+    fr: ['Qui êtes-vous ?', /gestionnaire de marque personnel/],
+    de: ['Wer bist du?', /persönlicher Markenmanager/],
+    ru: ['Кто ты?', /личный бренд-менеджер/],
+    uk: ['Хто ти?', /особистий бренд-менеджер/],
+    zh: ['你是谁？', /专属品牌经理/],
+    hi: ['आप कौन हैं?', /निजी ब्रैंड प्रबंधक/],
+    ko: ['누구세요?', /개인 브랜드 매니저/],
+    ja: ['誰ですか？', /専属のブランドマネージャー/]
+  };
+  for (const [locale, [question, cue]] of Object.entries(prompts)) {
+    assert.match(brandManagerCue(locale), cue);
+    const answers = personas.map(persona => ask(persona, question, {locale}));
+    assert.equal(new Set(answers).size, 5);
+    for (const answer of answers) {
+      assert.match(answer, cue);
+      if (!locale.startsWith('en')) assert.doesNotMatch(answer, /personal brand manager|I can|I’m/);
+    }
+  }
+  assert.doesNotMatch(ask('alan', '', {locale: 'en-US'}), /personal brand manager/);
+});
 
 test('project names come from buyer context, not UI defaults or sample files', () => {
   for (const persona of personas) {

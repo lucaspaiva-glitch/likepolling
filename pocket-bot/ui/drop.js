@@ -6,6 +6,7 @@
   const DRAFT_FILE = /\.(txt|md|markdown|json)$/i;
   const PHOTO_FILE = /\.(png|jpe?g|webp)$/i;
   const CSV_FILE = /\.csv$/i;
+  const AUDIO_FILE = /\.(wav|flac|mp3)$/i;
   const MAX_TEXT = 200000;
   const FACT_LINES = [
     ['font', /^(?:brand )?(?:fonts?|typeface|typography)\s*[:=]\s*(.+)$/i],
@@ -64,6 +65,7 @@
 
   function localize() {
     for (const element of document.querySelectorAll('.drop-card [data-i18n]')) counted(element, element.dataset.i18n, element.dataset.n);
+    for (const element of document.querySelectorAll('.drop-card [data-action-label]')) element.textContent = ui(element.dataset.actionLabel);
   }
 
   const columns = () => ['File', 'Folder', 'Bytes'].map(key => ui(key));
@@ -292,9 +294,16 @@
   }
 
   /* Browsers and phones cannot change picked files, so these jobs only prepare text. */
+  function webAudio(files) {
+    return files.filter(file => AUDIO_FILE.test(file.name) && !/(?:^|[\\/])(?:ableton live[\\/]|project[\\/]samples[\\/]|[^\\/]*\.reason[\\/])/i
+      .test(file.webkitRelativePath || file.name));
+  }
+
   function webOffers(files) {
     const offers = [];
     if (!files.length) return offers;
+    if (webAudio(files).length) offers.push({action: 'ucs_organize', label: 'Plan UCS stems'},
+      {action: 'release_pack', label: 'Plan release pack'});
     if (files.some(file => PHOTO_FILE.test(file.name))) offers.push({action: 'asset_prep', label: 'Prep images'});
     if (files.some(file => CSV_FILE.test(file.name) && file.size > 0)) offers.push({action: 'money_clean', label: 'Clean statements'});
     if (files.some(file => DRAFT_FILE.test(file.name) && file.size > 0)) offers.push({action: 'brand_fix', label: 'Fix brand copy'});
@@ -306,6 +315,19 @@
 
   async function webRun(files, action, header = ['File', 'Bytes']) {
     if (!files.length) throw new Error();
+    if (action === 'ucs_organize' || action === 'release_pack') {
+      const audio = webAudio(files);
+      if (!audio.length) throw new Error();
+      return {
+        title: action === 'ucs_organize' ? 'UCS plan ready: {n}' : 'Release plan ready: {n}',
+        count: audio.length,
+        copy: [
+          label('Run the audio export in the desktop app.'),
+          action === 'ucs_organize' ? 'CatID_FXName_Pack.ext' : '−14 LUFS · −1.4…−1.0 dBTP · <120 Hz · 15 s / 30 s · 3000 × 3000',
+          ...audio.map(file => file.name)
+        ].join('\n')
+      };
+    }
     if (action === 'asset_prep') return prepareAssets(files);
     if (action === 'money_clean') return cleanStatements(files);
     if (action === 'brand_fix') return fixDrafts(files);
@@ -330,6 +352,7 @@
     const element = document.createElement('button');
     element.type = 'button';
     element.className = 'icon-btn';
+    element.dataset.actionLabel = label;
     element.textContent = ui(label);
     element.addEventListener('click', async () => {
       element.disabled = true;
@@ -387,7 +410,7 @@
       buttons.push(button('Open Folder', () => window.pocketBridge.open_job_folder({job: result.job})
         .catch(() => say(element, 'Could not open the folder.'))));
     }
-    if (navigator.share && result.copy) buttons.push(button('Share', () => navigator.share({text: result.copy}).catch(() => {})));
+    if (buttons.length < 2 && navigator.share && result.copy) buttons.push(button('Share', () => navigator.share({text: result.copy}).catch(() => {})));
     buttons.push(button('Undo', async () => {
       try {
         await undo();
@@ -435,7 +458,7 @@
       };
       offerCard(plan.files.map(baseName), plan.offers, async action => {
         if (watched) await capture();
-        const result = await window.pocketBridge.job_run({paths: plan.files, action, columns: columns(), folder: plan.folder});
+        const result = await window.pocketBridge.job_run({paths: plan.files, action, columns: columns(), folder: plan.folder, locale: document.documentElement.lang});
         resultCard(result, () => window.pocketBridge.job_undo({job: result.job}));
       });
       if (!watched) await capture();

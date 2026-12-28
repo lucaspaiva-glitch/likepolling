@@ -1,4 +1,5 @@
 pub mod assets_prep;
+pub mod audio_pack;
 pub mod brain;
 pub mod brand_book;
 pub mod brand_fix;

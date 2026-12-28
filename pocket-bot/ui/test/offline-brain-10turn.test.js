@@ -1,5 +1,30 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+
+test('Alan recalls the mix and mastering guide and provides distinct offline DAW workflows', () => {
+  const {reply} = require('../offline-brain.js');
+  const ask = (question, locale, state = {}) => reply({persona: 'alan', question, locale, state});
+  const answer = ask('Give me the Luca Pretolesi Skrillex FUS Bible for all DAWs.', 'en-US');
+  for (const word of ['Reason 14', 'Mix Channels', 'Ableton Live', 'Utility', 'Logic Pro', 'Stereo Out',
+    'FL Studio', 'Split mixer tracks', 'Reaper', 'ReaEQ', 'Pro Tools', 'Delay Compensation']) {
+    assert.ok(answer.includes(word), word);
+  }
+  assert.match(answer, /Linear Phase EQ low shelf before clipping or limiting.*Zero Latency only for real-time monitoring.*attack and decay by frequency.*1 dB of headroom.*−14 LUFS.*−1\.4 to −1\.0 dBTP.*below 120 Hz.*monitors, headphones, phone/s);
+  for (const [locale, question, ending] of [
+    ['pt-PT', 'Qual a cadeia de masterização de Luca Pretolesi no Reason 14?', /auscultadores, telemóvel/],
+    ['pt-BR', 'Qual a cadeia de masterização de Luca Pretolesi no Reason 14?', /fones, celular/],
+    ['es-ES', '¿Cuál es la cadena de masterización de Luca Pretolesi en Reason 14?', /auriculares, móvil/]
+  ]) {
+    const localized = ask(question, locale);
+    assert.match(localized, ending);
+    assert.match(localized, /−14 LUFS.*−1,4 a −1,0 dBTP/);
+    assert.doesNotMatch(localized, /Save As|headroom|clipping or limiting/);
+  }
+  const state = {};
+  assert.match(ask('How do I export stems in Ableton Live?', 'en-US', state), /Utility.*Selected Tracks Only/);
+  assert.match(ask('And how do I master it?', 'en-US', state), /Ableton Live:.*Luca Pretolesi/s);
+  assert.doesNotMatch(ask('What is your role?', 'en-US'), /low shelf/);
+});
 const {sources, reply, analyzeAudio, inspectSamples, describeAudio} = require('../offline-brain.js');
 
 const brief = {

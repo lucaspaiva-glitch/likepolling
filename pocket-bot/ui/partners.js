@@ -96,6 +96,13 @@ async function speakPartnerReply(text) {
   }
 }
 
+function renderBrandManagerCue() {
+  const cue = document.getElementById('roomBrandManager');
+  if (!cue || typeof offlineBrain === 'undefined') return;
+  cue.hidden = !currentPartner;
+  if (currentPartner) cue.textContent = offlineBrain.brandManagerCue(document.documentElement.lang);
+}
+
 function renderPocketRoom(card) {
   const el = id => document.getElementById(id);
   const { edition } = card;
@@ -106,6 +113,7 @@ function renderPocketRoom(card) {
   document.title = edition.window_title;
   el('licenseEditionTitle').textContent = card.display_name;
   el('roomName').textContent = card.display_name;
+  renderBrandManagerCue();
   const figure = `figures/${card.id}-body.webp`;
   for (const id of ['roomEmblem', 'licenseEmblem']) {
     el(id).src = figure;
