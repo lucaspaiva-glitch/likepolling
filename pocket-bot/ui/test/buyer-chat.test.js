@@ -105,6 +105,11 @@ test('Arnold computes inline sales, checks currency and distinguishes unknown de
   assert.match(ask('arnold', '30 units at £12; fees £20; £5 in refunds already deducted.'), /£340 net.*listed deductions only/);
 });
 
+test('a brand-manager framing prefix does not override an inline sales request', () => {
+  assert.match(ask('arnold', 'As my brand manager, compute net from 30 sales at £12 with £20 in fees.'), /£360 gross.*£340 net/);
+  assert.match(ask('arnold', 'Are you my personal brand manager?'), /I’m your personal brand manager/);
+});
+
 test('inline sales refuse mixed suffix currencies and mixed periods', () => {
   for (const question of ['30 units at 12; fees 100€; costs 50 USD.', '30 sales at 100€; fees 10 USD.',
     '30 units at 12 euros; 5 dollars in fees.', '30 units at £12; fees 5 CHF.']) {
