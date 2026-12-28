@@ -77,6 +77,14 @@ impl Bridge {
     ) -> Result<Self> {
         fs::create_dir_all(&data).map_err(unavailable)?;
         let data = data.canonicalize().map_err(unavailable)?;
+        // SQLite refuses symlinked paths, and Android reaches app storage through /data/user/0.
+        let resource_brain = resource_brain.map(|brain| {
+            let dir = brain.parent().and_then(|dir| dir.canonicalize().ok());
+            match (dir, brain.file_name()) {
+                (Some(dir), Some(name)) => dir.join(name),
+                _ => brain,
+            }
+        });
         let workspace_lock = OpenOptions::new()
             .read(true)
             .write(true)
@@ -939,6 +947,26 @@ mod tests {
         );
         bridge.organize_trash(&root, &index).unwrap();
         assert!(dir.path().join("trash/00 - Sample Index.csv").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bundled_brain_opens_through_a_symlinked_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real");
+        let link = dir.path().join("link");
+        fs::create_dir(&real).unwrap();
+        fs::write(real.join(BRAIN_FILE), []).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let bridge = Bridge::new(
+            dir.path().join("app"),
+            Some(link.join(BRAIN_FILE)),
+            None,
+            Box::new(MemoryKeyStore::default()),
+            Box::new(DirectoryTrash(dir.path().join("trash"))),
+        )
+        .unwrap();
+        assert!(open_brain(&bridge.brain_path().unwrap().unwrap()).is_ok());
     }
 
     #[test]
