@@ -55,3 +55,26 @@ test('phone picks go through Brand Book intake when a book is open', () => {
   assert.match(read('index.html'), /!bookOpen\) return window\.pocketDrop\.offerFiles/);
   assert.match(read('drop.js'), /pocketPwa\?\.saveFiles\?\.\(files\)/);
 });
+
+test('every drop card string is translated for pt-PT, pt-BR, es-ES, en-US and every other locale', () => {
+  const vm = require('node:vm');
+  const read = name => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
+  const html = read('index.html');
+  const app = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const sandbox = vm.createContext({});
+  vm.runInContext(app.slice(app.indexOf('const workspaceKeys'), app.indexOf('function briefProgress')), sandbox);
+  const keys = vm.runInContext('dropKeys', sandbox);
+  const source = read('drop.js') + html + read('../crates/pocket-bot-bridge/src/jobs.rs');
+  for (const key of keys) assert(source.includes(key), key);
+  for (const [, key] of read('drop.js').matchAll(/(?:button\(|ui\(|say\(element, |label: |title: )'([^']+)'/g))
+    assert(keys.includes(key) || key.endsWith('talk.'), key);
+  for (const [, key] of read('../crates/pocket-bot-bridge/src/jobs.rs').split('#[cfg(test)]')[0]
+    .matchAll(/(?:label: |\(|^\s+)"([A-Z][a-z][^"{]*(?:\{n\})?)",/gm)) assert(keys.includes(key), key);
+  const locales = [...html.match(/<select id="langSelect"[\s\S]*?<\/select>/)[0].matchAll(/value="([^"]+)"/g)].map(match => match[1]);
+  for (const locale of locales.filter(locale => !locale.startsWith('en'))) {
+    const same = keys.filter(key => vm.runInContext(`curLang = ${JSON.stringify(locale)}; ui(${JSON.stringify(key)})`, sandbox) === key);
+    assert.deepEqual([...same].filter(key => !(key === 'Bytes' && locale === 'fr')), [], locale);
+  }
+  const detect = tag => vm.runInContext(`Object.hasOwn(workspaceStrings, ${JSON.stringify(tag)}) ? ${JSON.stringify(tag)} : ${JSON.stringify(tag.split('-')[0])}`, sandbox);
+  assert.deepEqual(['pt-PT', 'pt-BR', 'es-ES', 'en-US'].map(detect), ['pt-PT', 'pt', 'es', 'en']);
+});

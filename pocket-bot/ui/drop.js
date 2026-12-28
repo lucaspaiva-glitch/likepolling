@@ -54,7 +54,16 @@
     if (tones.length && !fields.has('tone') && !fields.has('voice')) fields.set('tone', [tones.at(-1)]);
   }
 
-  const count = files => `${files.length} file${files.length === 1 ? '' : 's'}`;
+  function counted(element, key, n) {
+    Object.assign(element.dataset, {i18n: key, n});
+    element.textContent = ui(key).replace('{n}', n);
+  }
+
+  function localize() {
+    for (const element of document.querySelectorAll('.drop-card [data-i18n]')) counted(element, element.dataset.i18n, element.dataset.n);
+  }
+
+  const columns = () => ['File', 'Folder', 'Bytes'].map(key => ui(key));
   const folderFor = name => /\.(pdf|docx|txt|md|markdown|json|csv)$/i.test(name) ? 'Documents'
     : /\.(png|jpe?g|svg|webp|gif)$/i.test(name) ? 'Assets'
     : /\.(wav|aiff?|mp3|flac|ogg|opus|m4a)$/i.test(name) ? 'Audio' : 'Review';
@@ -68,7 +77,7 @@
     return offers;
   }
 
-  async function webRun(files, action) {
+  async function webRun(files, action, header = ['File', 'Bytes']) {
     if (action === 'text') {
       let copy = '';
       for (const file of files.filter(file => TEXT_FILE.test(file.name))) {
@@ -77,9 +86,9 @@
       }
       return {title: 'Your text is ready', copy};
     }
-    if (action === 'list') return {title: `Listed ${count(files)}`,
-      copy: ['File,Bytes', ...files.map(file => `${cell(file.name)},${file.size}`)].join('\n')};
-    return {title: `Planned ${count(files)}`,
+    if (action === 'list') return {title: 'Listed files: {n}', count: files.length,
+      copy: [header.map(cell).join(','), ...files.map(file => `${cell(file.name)},${file.size}`)].join('\n')};
+    return {title: 'Planned files: {n}', count: files.length,
       copy: files.map(file => `${file.name} → ${folderFor(file.name)}/${file.name}`).join('\n')};
   }
 
@@ -87,7 +96,7 @@
     const element = document.createElement('button');
     element.type = 'button';
     element.className = 'icon-btn';
-    element.textContent = label;
+    element.textContent = ui(label);
     element.addEventListener('click', async () => {
       element.disabled = true;
       try { await action(element); }
@@ -96,12 +105,16 @@
     return element;
   }
 
-  function card(title, text, buttons, quiet = false) {
+  function card(title, text, buttons, quiet = false, n) {
     const editing = document.querySelector('[data-editor]');
     if (!editing && !quiet) document.getElementById('chatCard').dataset.view = 'chat';
-    const element = addMsg('bot drop-card', `<strong>${escapeHtml(title)}</strong>`);
+    const element = addMsg('bot drop-card', '<strong></strong>');
+    const heading = element.querySelector('strong');
+    if (n == null) heading.textContent = title;
+    else counted(heading, title, n);
     if (text) element.append(Object.assign(document.createElement('pre'), {textContent: text, tabIndex: 0}));
-    element.append(Object.assign(document.createElement('small'), {textContent: BADGE}));
+    element.querySelector('pre')?.setAttribute('data-source-text', '');
+    element.append(Object.assign(document.createElement('small'), {textContent: ui(BADGE)}));
     const row = document.createElement('div');
     row.className = 'drop-actions';
     row.append(...buttons);
@@ -117,7 +130,7 @@
       status.setAttribute('role', 'status');
       element.append(status);
     }
-    status.textContent = message;
+    status.textContent = ui(message);
   }
 
   async function copyText(text) {
@@ -137,7 +150,7 @@
       ? [button('Copy', async () => say(element, await copyText(result.copy) ? 'Copied.' : 'Select the text to copy it.'))] : [];
     if (result.job != null && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
       buttons.push(button('Open Folder', () => window.pocketBridge.open_job_folder({job: result.job})
-        .catch(error => say(element, String(error)))));
+        .catch(() => say(element, 'Could not open the folder.'))));
     }
     if (navigator.share && result.copy) buttons.push(button('Share', () => navigator.share({text: result.copy}).catch(() => {})));
     buttons.push(button('Undo', async () => {
@@ -146,9 +159,10 @@
         element.querySelector('pre')?.remove();
         element.querySelector('.drop-actions').remove();
         say(element, 'Undone. Your originals are as they were.');
-      } catch (error) { say(element, String(error)); }
+      } catch { say(element, 'Could not undo. A file changed since this job ran.'); }
     }));
-    const element = card(result.title, result.copy, buttons, quiet);
+    const element = card(result.count == null && !result.folderName ? ui(result.title) : result.title,
+      result.copy, buttons, quiet, result.count);
     if (result.job != null) element.dataset.job = result.job;
   }
 
@@ -159,19 +173,19 @@
     if (!latest) return;
     const [job, folder] = latest;
     if (!document.querySelector(`.drop-card[data-job="${job}"]`))
-      resultCard({job, title: baseName(folder), copy: ''}, () => window.pocketBridge.job_undo({job}), true);
+      resultCard({job, title: baseName(folder), folderName: true, copy: ''}, () => window.pocketBridge.job_undo({job}), true);
   }
 
   function offerCard(names, offers, run) {
     if (!offers.length) return;
-    const title = names.length === 1 ? names[0] : count(names);
-    const element = card(title, names.length === 1 ? '' : names.join('\n'), offers.map(({action, label}) =>
+    const single = names.length === 1;
+    const element = card(single ? names[0] : 'Files: {n}', single ? '' : names.join('\n'), offers.map(({action, label}) =>
       button(label, async () => {
         try {
           await run(action);
           element.remove();
-        } catch (error) { say(element, String(error)); }
-      })));
+        } catch { say(element, 'Could not finish. Your originals are unchanged.'); }
+      })), false, single ? undefined : names.length);
   }
 
   const baseName = path => String(path).split(/[\\/]/).filter(Boolean).at(-1);
@@ -186,12 +200,12 @@
       };
       offerCard(plan.files.map(baseName), plan.offers, async action => {
         if (watched) await capture();
-        const result = await window.pocketBridge.job_run({paths: plan.files, action});
+        const result = await window.pocketBridge.job_run({paths: plan.files, action, columns: columns()});
         resultCard(result, () => window.pocketBridge.job_undo({job: result.job}));
       });
       if (!watched) await capture();
     } catch {
-      document.getElementById('storageStatus').textContent = 'Could not read those files. The originals were not changed.';
+      document.getElementById('storageStatus').textContent = ui('Could not read those files. The originals were not changed.');
     }
   }
 
@@ -200,7 +214,7 @@
     if (!files.length) return;
     window.pocketPwa?.saveFiles?.(files).catch(() => {});
     offerCard(files.map(file => file.name), webOffers(files), async action => {
-      const result = await webRun(files, action);
+      const result = await webRun(files, action, [ui('File'), ui('Bytes')]);
       resultCard(result, async () => {});
     });
     const sources = await Promise.all(files.slice(0, 128).map(async file => extractBrand(
@@ -246,15 +260,15 @@
     const watch = bar.querySelector('[data-drop=watch]');
     const startWatching = () => window.pocketBridge.watch_folders().then(() => {
       localStorage.setItem(WATCH_KEY, '1');
-      watch.textContent = 'Watching Downloads + Desktop';
+      watch.textContent = ui('Watching Downloads + Desktop');
       watch.disabled = true;
-    }).catch(error => { document.getElementById('storageStatus').textContent = String(error); });
+    }).catch(() => { document.getElementById('storageStatus').textContent = ui('Could not watch those folders.'); });
     watch.hidden = !desktop;
     watch.onclick = startWatching;
     if (desktop && localStorage.getItem(WATCH_KEY)) startWatching();
   }
 
-  const api = {extractBrand, applyMemory, remember, offerPaths, offerFiles, dictate, start, restore, webOffers, webRun};
+  const api = {extractBrand, applyMemory, remember, offerPaths, offerFiles, dictate, start, restore, localize, webOffers, webRun};
   if (typeof window !== 'undefined') window.pocketDrop = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

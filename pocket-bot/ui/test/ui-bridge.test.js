@@ -1032,7 +1032,7 @@ function nativeSoundHarness(brand_book_load) {
     startLicenseGate: onUnlocked => onUnlocked(),
     pocketDrop: {start() {}},
     pocketBridge: {
-      available: true, brand_book_load, onFiles: async () => {},
+      available: true, brand_book_load, onFiles: async () => {}, onWatched: async () => {},
       brand_book_save: async ({workspace}) => { saves.push(workspace); }
     },
     brandDrafts: {}, activeBook: 'personal', personalBook: () => true,

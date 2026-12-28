@@ -32,7 +32,8 @@ pub struct DropPlan {
 #[derive(Debug, Serialize)]
 pub struct JobResult {
     pub job: i64,
-    pub title: String,
+    pub title: &'static str,
+    pub count: usize,
     pub copy: String,
     pub folder: PathBuf,
 }
@@ -82,7 +83,13 @@ impl Bridge {
         Ok(DropPlan { files, offers })
     }
 
-    pub fn job_run(&self, paths: &[PathBuf], action: &str) -> Result<JobResult> {
+    /// `columns` are the file list headings in the buyer's language.
+    pub fn job_run(
+        &self,
+        paths: &[PathBuf],
+        action: &str,
+        columns: &[String],
+    ) -> Result<JobResult> {
         let files = self.drop_files(paths)?;
         let folder = match paths.first() {
             Some(path) if path.is_dir() => self.require_folder(path)?,
@@ -92,7 +99,7 @@ impl Bridge {
                 .ok_or("There are no files to work on.")?
                 .to_path_buf(),
         };
-        let (title, copy, steps) = match action {
+        let (title, count, copy, steps) = match action {
             "sort" => {
                 let steps = sort_steps(&files)?;
                 let lines = steps
@@ -107,16 +114,13 @@ impl Bridge {
                         _ => None,
                     })
                     .collect::<Vec<_>>();
-                (
-                    format!("Sorted {}", count(lines.len())),
-                    lines.join("\n"),
-                    steps,
-                )
+                ("Sorted files: {n}", lines.len(), lines.join("\n"), steps)
             }
             "duplicates" => {
                 let extras = duplicates(&files)?;
                 (
-                    format!("Set aside {}", count(extras.len())),
+                    "Set aside files: {n}",
+                    extras.len(),
                     extras
                         .iter()
                         .map(|path| file_name(path))
@@ -135,10 +139,15 @@ impl Bridge {
                     to,
                     contents: text.clone(),
                 };
-                ("Your text is ready".into(), text, vec![step])
+                ("Your text is ready", 1, text, vec![step])
             }
             "list" => {
-                let mut csv = String::from("File,Folder,Bytes\n");
+                let mut csv = match columns {
+                    [file, folder, bytes] => {
+                        format!("{},{},{}\n", cell(file), cell(folder), cell(bytes))
+                    }
+                    _ => "File,Folder,Bytes\n".into(),
+                };
                 for file in &files {
                     let size = fs::metadata(file).map_err(unavailable)?.len();
                     csv.push_str(&format!(
@@ -151,7 +160,7 @@ impl Bridge {
                     to: unused(&folder, "Pocket Bot file list", "csv")?,
                     contents: csv.clone(),
                 };
-                (format!("Listed {}", count(files.len())), csv, vec![step])
+                ("Listed files: {n}", files.len(), csv, vec![step])
             }
             _ => return Err("That action is unavailable.".into()),
         };
@@ -165,6 +174,7 @@ impl Bridge {
         Ok(JobResult {
             job,
             title,
+            count,
             copy,
             folder,
         })
@@ -230,10 +240,6 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned()
-}
-
-fn count(files: usize) -> String {
-    format!("{files} file{}", if files == 1 { "" } else { "s" })
 }
 
 fn cell(value: &str) -> String {
@@ -341,13 +347,13 @@ mod tests {
         let actions: Vec<_> = plan.offers.iter().map(|offer| offer.action).collect();
         assert_eq!(actions, ["duplicates", "sort", "text"]);
         for action in ["duplicates", "sort", "text", "list"] {
-            let result = bridge.job_run(&paths, action).unwrap();
+            let result = bridge.job_run(&paths, action, &[]).unwrap();
             assert!(!result.copy.is_empty());
             assert_ne!(tree(&paths[0]), before, "{action}");
             bridge.job_undo(result.job).unwrap();
             assert_eq!(tree(&paths[0]), before, "{action}");
         }
-        assert!(bridge.job_run(&paths, "delete").is_err());
+        assert!(bridge.job_run(&paths, "delete", &[]).is_err());
     }
 
     #[test]
@@ -360,7 +366,7 @@ mod tests {
         fs::write(root.join("notes.txt"), "notes").unwrap();
         let paths = bridge.grant_drop([root]).unwrap();
         let before = tree(&paths[0]);
-        let job = bridge.job_run(&paths, "sort").unwrap().job;
+        let job = bridge.job_run(&paths, "sort", &[]).unwrap().job;
         bridge.job_undo(job).unwrap();
         assert_eq!(tree(&paths[0]), before);
     }
@@ -375,7 +381,7 @@ mod tests {
         let paths = bridge.grant_drop([root.clone()]).unwrap();
         let listed = bridge.drop_plan(&paths).unwrap().files;
         fs::write(root.join("later.txt"), "later").unwrap();
-        bridge.job_run(&listed, "sort").unwrap();
+        bridge.job_run(&listed, "sort", &[]).unwrap();
         assert!(root.join("later.txt").is_file());
         assert!(!root.join("notes.txt").exists());
     }
