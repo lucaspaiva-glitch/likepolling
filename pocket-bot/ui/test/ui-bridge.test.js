@@ -717,6 +717,7 @@ test('native chat searches offline from Brand Book intake and chat but preserves
   const taskInput = [];
   Object.assign(sandbox, {
     pocketBridge: api, activeBook: 'personal', endVoice() {}, clearVoiceReview() {}, scrollBrandPanel() {},
+    offlineBrain: require('../offline-brain.js'),
     decisionGoals: {}, enterpriseGoals: {},
     document: {
       querySelector: () => workspace,
