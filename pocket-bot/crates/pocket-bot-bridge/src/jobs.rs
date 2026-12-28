@@ -180,6 +180,13 @@ impl Bridge {
         if steps.is_empty() {
             return Err("Nothing needed changing.".into());
         }
+        // Moves happen beside the originals, so that is the folder to open.
+        let folder = match steps.first() {
+            Some(Step::Move { from, .. } | Step::SetAside { from }) => {
+                from.parent().map(Path::to_path_buf).unwrap_or(folder)
+            }
+            _ => folder,
+        };
         let job = self
             .undo_log()?
             .run(&folder, &steps)
@@ -429,6 +436,11 @@ mod tests {
             .job_run(&plan.files, "list", &[], plan.folder.as_deref())
             .unwrap();
         assert_eq!(result.folder, paths[0]);
+        let sorted = bridge
+            .job_run(&plan.files, "sort", &[], plan.folder.as_deref())
+            .unwrap();
+        assert_eq!(sorted.folder, paths[1].parent().unwrap());
+        assert_eq!(bridge.job_folder(sorted.job).unwrap(), sorted.folder);
     }
 
     #[test]
