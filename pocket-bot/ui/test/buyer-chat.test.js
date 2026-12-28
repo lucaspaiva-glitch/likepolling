@@ -47,6 +47,8 @@ test('an explicitly requested introduction language wins over the interface loca
   assert.match(ask('alan', 'En español, ¿quién eres?', {locale: 'en-US'}), /Soy tu gestor personal de marca/);
   assert.match(ask('alan', 'Em português, quem é você?', {locale: 'es-ES'}), /Sou seu gestor pessoal de marca/);
   assert.match(ask('alan', 'In English, who are you?', {locale: 'pt-PT'}), /I’m your personal brand manager/);
+  assert.match(ask('alan', 'Who are you? Please answer in Spanish.', {locale: 'en-US'}), /Soy tu gestor personal de marca/);
+  assert.match(ask('alan', 'I write lyrics in Spanish. Who are you?', {locale: 'en-US'}), /I’m your personal brand manager/);
 });
 
 test('project names come from buyer context, not UI defaults or sample files', () => {

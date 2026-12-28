@@ -426,16 +426,24 @@ const offlineBrain = (() => {
   };
 
   const fold = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[’]/g, "'");
+  const languagePhrase = '(?:in (?:english|spanish|(?:(?:european|brazilian) )?portuguese)|e[mn] (?:ingles|espanhol|espanol|portugues(?: europeu| brasileiro| de portugal| do brasil)?))';
+  const languagePrefix = new RegExp('^(' + languagePhrase + ')\\s*[,;:–—]\\s*');
+  const languageCommand = new RegExp(
+    '(?:^|[.?!,]\\s+)(?:(?:please|(?:can|could|would) you) )?' +
+    '(?:reply|answer|speak|respond|write|responde(?:r)?|contesta(?:r)?|fala(?:r)?|escreve(?:r)?|escribe|habla)(?: (?:to me|me))? (' +
+    languagePhrase + ')(?=$|[.?!,;:–—])', 'g');
+
   function requestedLanguage(text, locale) {
+    const phrase = text.match(languagePrefix)?.[1] || [...text.matchAll(languageCommand)].at(-1)?.[1];
+    if (!phrase) return;
     const current = profileLocale(locale);
-    if (/\b(?:em portugues|in portuguese|en portugues)\b/.test(text)) {
-      if (/\b(?:portugues (?:europeu|de portugal)|european portuguese)\b/.test(text)) return 'pt-PT';
-      if (/\b(?:portugues (?:brasileiro|do brasil)|brazilian portuguese)\b/.test(text)) return 'pt';
+    if (/portugu/.test(phrase)) {
+      if (/european|europeu|de portugal/.test(phrase)) return 'pt-PT';
+      if (/brazilian|brasileiro|do brasil/.test(phrase)) return 'pt';
       return current === 'pt-PT' ? current : 'pt';
     }
-    if (/\b(?:in (?:european|brazilian) portuguese)\b/.test(text)) return /european portuguese/.test(text) ? 'pt-PT' : 'pt';
-    if (/\b(?:en espanol|in spanish|em espanhol)\b/.test(text)) return 'es';
-    if (/\b(?:in english|en ingles|em ingles)\b/.test(text)) return current === 'en-GB' ? current : 'en';
+    if (/spanish|espanol|espanhol/.test(phrase)) return 'es';
+    return current === 'en-GB' ? current : 'en';
   }
 
   function replyLanguage(text) {
@@ -527,12 +535,11 @@ const offlineBrain = (() => {
   const profileOrder = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
   const names = ['Lucas', 'Walt', 'Arnold', 'Alan', 'Carlos'];
   const identityIntent = /^(?:\b(?:who are you|what (?:can|could|do) you (?:do|help|offer)(?: for me)?(?: right now)?|how (?:can you|do you) help|what (?:are|is) your (?:role|capabilities)|are you (?:a|my|the) (?:personal )?brand manager|quem (?:e voce|es tu|es)|o que (?:voce (?:pode|faz)|podes|fazes)|como (?:voce (?:pode|ajuda)|posso contar contigo|pode me ajudar|podes ajudar)|(?:es|eres|voce e) (?:o teu|o meu|meu|mi|um|un) gestor(?: pessoal| personal)? de marca|quien eres|que (?:puedes hacer|haces|ofreces)|como (?:puedes ayudar|me ayudas)|qui (?:es-tu|etes-vous)|que (?:peux-tu|pouvez-vous) faire|wer bist du|was kannst du)\b|кто (?:ты|вы)|кто ти|хто (?:ти|ви)|你是谁|你能做什么|आप कौन(?: हैं)?|तुम कौन(?: हो)?|누구(?:세요|십니까|야)?|何者|誰ですか|何ができますか)$/;
-  const languagePrefix = /^(?:in (?:english|spanish|(?:(?:european|brazilian) )?portuguese)|e[mn] (?:ingles|espanhol|espanol|portugues(?: europeu| brasileiro| de portugal| do brasil)?))\s*[,;:–—]\s*/;
-
   function isIdentityQuestion(question) {
     const trimmed = question.trim();
     if (trimmed.length > 160 || /[\r\n]/.test(trimmed)) return false;
-    const strip = text => text.replace(languagePrefix, '').replace(/^[¿¡]\s*/, '').replace(/[?!.？。！]+$/, '').trim();
+    const strip = text => text.replace(languagePrefix, '').replace(languageCommand, '')
+      .replace(/^[.?!,;:–—\s¿¡]+/, '').replace(/[?!.？。！]+$/, '').trim();
     return identityIntent.test(strip(fold(trimmed))) || identityIntent.test(strip(trimmed.toLowerCase()));
   }
 
@@ -713,7 +720,8 @@ const offlineBrain = (() => {
     const audio = id !== 'alan' && /\b(?:mastering|masteriz\w*|lufs|reason 14|eq settings|audio eq|vocal eq|equaliza\w*|ecualiza\w*|limiter settings|headroom|mixagem)\b/.test(text);
     const filing = /\b(?:tax (?:fil\w*|forms?|returns?|deadlines?)|fil(?:e|ing) (?:my |your )?(?:taxes|forms)|legal (?:fil\w*|advice|forms?)|declar\w* (?:de imp\w*|fiscais|fiscales|tributarias)|imposto de renda|as(?:es|sess)or\w* legal)\b/.test(text);
     if (audio || filing) return [audio && handoffs.audio[lang], audio && id === 'walt' && handoffs.original[lang], filing && handoffs.filing[lang]].filter(Boolean).join(' ');
-    if (isIdentityQuestion(question)) {
+    const finalQuestion = !/[:\r\n"“”]/.test(question) && question.match(/\.\s+([^.!?]+[?？])\s*$/)?.[1];
+    if (isIdentityQuestion(question) || (finalQuestion && isIdentityQuestion(finalQuestion))) {
       const i = profileOrder.indexOf(id);
       const identity = profile(language);
       const local = profileLocale(language);
