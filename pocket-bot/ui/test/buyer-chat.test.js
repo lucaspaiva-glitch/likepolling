@@ -33,6 +33,12 @@ test('each edition introduces its own lane as a personal brand manager in every 
   assert.doesNotMatch(ask('alan', '', {locale: 'en-US'}), /personal brand manager/);
 });
 
+test('an explicitly requested introduction language wins over the interface locale', () => {
+  assert.match(ask('alan', 'En español, ¿quién eres?', {locale: 'en-US'}), /Soy tu gestor personal de marca/);
+  assert.match(ask('alan', 'Em português, quem é você?', {locale: 'es-ES'}), /Sou seu gestor pessoal de marca/);
+  assert.match(ask('alan', 'In English, who are you?', {locale: 'pt-PT'}), /I’m your personal brand manager/);
+});
+
 test('project names come from buyer context, not UI defaults or sample files', () => {
   for (const persona of personas) {
     assert.doesNotMatch(ask(persona, 'Where should we start?', {context: {name: 'Your Project'}}), /Your Project|^[^—]+ — /i);

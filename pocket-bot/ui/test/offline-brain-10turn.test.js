@@ -24,6 +24,7 @@ test('Alan recalls the mix and mastering guide and provides distinct offline DAW
   assert.match(ask('How do I export stems in Ableton Live?', 'en-US', state), /Utility.*Selected Tracks Only/);
   assert.match(ask('And how do I master it?', 'en-US', state), /Ableton Live:.*Luca Pretolesi/s);
   assert.doesNotMatch(ask('What is your role?', 'en-US'), /low shelf/);
+  assert.match(ask('En español, ¿cómo exporto las pistas en Ableton Live?', 'en-US'), /Ableton Live:.*exporta/);
 });
 const {sources, reply, analyzeAudio, inspectSamples, describeAudio} = require('../offline-brain.js');
 

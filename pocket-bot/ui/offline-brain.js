@@ -426,9 +426,19 @@ const offlineBrain = (() => {
   };
 
   const fold = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[’]/g, "'");
+  function requestedLanguage(text, locale) {
+    const current = profileLocale(locale);
+    if (/\b(?:em portugues|in portuguese|en portugues)\b/.test(text)) {
+      if (/\b(?:portugues (?:europeu|de portugal)|european portuguese)\b/.test(text)) return 'pt-PT';
+      if (/\b(?:portugues (?:brasileiro|do brasil)|brazilian portuguese)\b/.test(text)) return 'pt';
+      return current === 'pt-PT' ? current : 'pt';
+    }
+    if (/\b(?:in (?:european|brazilian) portuguese)\b/.test(text)) return /european portuguese/.test(text) ? 'pt-PT' : 'pt';
+    if (/\b(?:en espanol|in spanish|em espanhol)\b/.test(text)) return 'es';
+    if (/\b(?:in english|en ingles|em ingles)\b/.test(text)) return current === 'en-GB' ? current : 'en';
+  }
+
   function replyLanguage(text) {
-    if (/\b(?:em portugues|in portuguese|en portugues)\b/.test(text)) return 1;
-    if (/\b(?:en espanol|in spanish|em espanhol)\b/.test(text)) return 2;
     const pt = text.match(/\b(?:voce|voces|posso|pode|como|qual|quais|quanto|ajude|vendi|comprei|paguei|copias|taxas|reembolsos|impostos|nao|uma|para|devo|preciso|meu|minha|voz|refrao|primeiro|primeira|mixagem|marca|comprador|gancho|conexao|faca|diga|hoje|ola|guia)\b/g)?.length || 0;
     const es = text.match(/\b(?:puedes|puedo|podrias|puede|quiero|harias|como|cual|cuales|cuanto|dime|diga|escribe|ayudame|vendi|copias|pague|comisiones|reembolsos|impuestos|gastos|una|para|priorizas|cobro|voz|estribillo|marca|comprador|gancho|lanzamiento|conexion|hoy|hola)\b/g)?.length || 0;
     if (/[¿¡]/.test(text)) return 2;
@@ -691,8 +701,9 @@ const offlineBrain = (() => {
 
   function buyerReply(id, question, locale, state) {
     const text = fold(question);
-    const lang = replyLanguage(text);
-    const language = locale || ['en', 'pt', 'es'][lang];
+    const requested = requestedLanguage(text, locale);
+    const lang = requested ? ({en: 0, 'en-GB': 0, pt: 1, 'pt-PT': 1, es: 2})[requested] : replyLanguage(text);
+    const language = requested || locale || ['en', 'pt', 'es'][lang];
     const audio = id !== 'alan' && /\b(?:mastering|masteriz\w*|lufs|reason 14|eq settings|audio eq|vocal eq|equaliza\w*|ecualiza\w*|limiter settings|headroom|mixagem)\b/.test(text);
     const filing = /\b(?:tax (?:fil\w*|forms?|returns?|deadlines?)|fil(?:e|ing) (?:my |your )?(?:taxes|forms)|legal (?:fil\w*|advice|forms?)|declar\w* (?:de imp\w*|fiscais|fiscales|tributarias)|imposto de renda|as(?:es|sess)or\w* legal)\b/.test(text);
     if (audio || filing) return [audio && handoffs.audio[lang], audio && id === 'walt' && handoffs.original[lang], filing && handoffs.filing[lang]].filter(Boolean).join(' ');
