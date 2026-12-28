@@ -808,6 +808,7 @@ test('chat hides intake routing without disabling visible intake', () => {
   const answers = [], notes = [], messages = [];
   const sandbox = vm.createContext({
     activeBook: 'personal', pocketBridge: {available: false}, isPartnerRecallQuestion: () => false,
+    offlineBrain: require('../offline-brain.js'),
     document: {getElementById: id => id === 'chatInput' ? input : card, querySelector: () => workspace},
     endVoice() {}, clearVoiceReview() {}, addThreadMessage: (_goal, role, text) => messages.push([role, text]),
     answerBrandQuestion: (_goal, _low, original) => answers.push(original), webPublicDataQuery: () => undefined,
@@ -824,6 +825,10 @@ test('chat hides intake routing without disabling visible intake', () => {
   card.dataset.view = 'intake';
   input.value = 'A source note';
   sandbox.sendInput();
+  assert.deepEqual(notes, ['A source note']);
+  input.value = '¿Quién eres?';
+  sandbox.sendInput();
+  assert.equal(answers.at(-1), '¿Quién eres?');
   assert.deepEqual(notes, ['A source note']);
 });
 

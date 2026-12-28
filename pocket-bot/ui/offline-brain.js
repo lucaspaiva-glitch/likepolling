@@ -518,6 +518,8 @@ const offlineBrain = (() => {
   const names = ['Lucas', 'Walt', 'Arnold', 'Alan', 'Carlos'];
   const identityIntent = /\b(?:who are you|what (?:can|could|do) you (?:do|help|offer)|how (?:can you|do you) help|what (?:are|is) your (?:role|capabilities)|(?:my |personal )brand manager|quem (?:e voce|es tu|es)|o que (?:voce (?:pode|faz)|podes|fazes)|como (?:voce (?:pode|ajuda)|posso contar contigo|pode me ajudar|podes ajudar)|gestor (?:pessoal|personal) de marca|quien eres|que (?:puedes hacer|haces|ofreces)|como (?:puedes ayudar|me ayudas)|qui (?:es-tu|etes-vous)|que (?:peux-tu|pouvez-vous) faire|wer bist du|was kannst du)\b|кто (?:ты|вы)|кто ти|хто (?:ти|ви)|你是谁|你能做什么|आप कौन|तुम कौन|누구|何者|誰ですか|何ができますか/;
 
+  const isIdentityQuestion = question => identityIntent.test(fold(question)) || identityIntent.test(question.toLowerCase());
+
   const dawWorkflows = [
     [/\breason(?:\s+14)?\b/, 'Reason 14',
       'Save As to Work_scratch and keep the .reason original. Route through Mix Channels and buses; bypass the Master Section compressor to compare at matched loudness. Use a parallel channel for drum punch; keep bass and kick separate. Bounce Mixer Channels to 24-bit WAV at the project rate, all from the same start and end with tails. Check solo/mute, re-import for alignment and compare the mix bus against the sum.',
@@ -694,7 +696,7 @@ const offlineBrain = (() => {
     const audio = id !== 'alan' && /\b(?:mastering|masteriz\w*|lufs|reason 14|eq settings|audio eq|vocal eq|equaliza\w*|ecualiza\w*|limiter settings|headroom|mixagem)\b/.test(text);
     const filing = /\b(?:tax (?:fil\w*|forms?|returns?|deadlines?)|fil(?:e|ing) (?:my |your )?(?:taxes|forms)|legal (?:fil\w*|advice|forms?)|declar\w* (?:de imp\w*|fiscais|fiscales|tributarias)|imposto de renda|as(?:es|sess)or\w* legal)\b/.test(text);
     if (audio || filing) return [audio && handoffs.audio[lang], audio && id === 'walt' && handoffs.original[lang], filing && handoffs.filing[lang]].filter(Boolean).join(' ');
-    if (identityIntent.test(text) || identityIntent.test(question.toLowerCase())) {
+    if (isIdentityQuestion(question)) {
       const i = profileOrder.indexOf(id);
       const identity = profile(language);
       const local = profileLocale(language);
@@ -880,7 +882,7 @@ const offlineBrain = (() => {
     ].filter(Boolean).join(' · ');
   }
 
-  return {sources, reply, brandManagerCue, analyzeAudio, inspectSamples, describeAudio};
+  return {sources, reply, brandManagerCue, isIdentityQuestion, analyzeAudio, inspectSamples, describeAudio};
 })();
 
 if (typeof module !== 'undefined') module.exports = offlineBrain;

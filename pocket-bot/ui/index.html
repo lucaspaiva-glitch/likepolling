@@ -4097,6 +4097,9 @@ function dispatchChatInput(text) {
   const workspace = inChat ? null : document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
+  if (workspace?.hasAttribute('data-born') && offlineBrain.isIdentityQuestion(text)) {
+    return answerBrandQuestion(goal, low, text);
+  }
   if (isPartnerRecallQuestion(low)) {
     const show = reply => addThreadMessage(goal, 'bot', reply);
     return globalThis.window?.pocketChat
