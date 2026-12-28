@@ -26,6 +26,8 @@ pub struct Offer {
 #[derive(Debug, Serialize)]
 pub struct DropPlan {
     pub files: Vec<PathBuf>,
+    /// The first dropped folder, where results are saved.
+    pub folder: Option<PathBuf>,
     pub offers: Vec<Offer>,
 }
 
@@ -80,7 +82,12 @@ impl Bridge {
             });
         }
         offers.truncate(3);
-        Ok(DropPlan { files, offers })
+        let folder = paths.iter().find(|path| path.is_dir()).cloned();
+        Ok(DropPlan {
+            files,
+            folder,
+            offers,
+        })
     }
 
     /// `columns` are the file list headings in the buyer's language.
@@ -89,11 +96,16 @@ impl Bridge {
         paths: &[PathBuf],
         action: &str,
         columns: &[String],
+        into: Option<&Path>,
     ) -> Result<JobResult> {
         let _running = self.jobs.lock().map_err(unavailable)?;
         let files = self.drop_files(paths)?;
-        let folder = match paths.first() {
-            Some(path) if path.is_dir() => self.require_folder(path)?,
+        let folder = match into.or(paths
+            .first()
+            .map(PathBuf::as_path)
+            .filter(|path| path.is_dir()))
+        {
+            Some(path) => self.require_folder(path)?,
             _ => files
                 .first()
                 .and_then(|file| file.parent())
@@ -350,13 +362,13 @@ mod tests {
         let actions: Vec<_> = plan.offers.iter().map(|offer| offer.action).collect();
         assert_eq!(actions, ["duplicates", "sort", "text"]);
         for action in ["duplicates", "sort", "text", "list"] {
-            let result = bridge.job_run(&paths, action, &[]).unwrap();
+            let result = bridge.job_run(&paths, action, &[], None).unwrap();
             assert!(!result.copy.is_empty());
             assert_ne!(tree(&paths[0]), before, "{action}");
             bridge.job_undo(result.job).unwrap();
             assert_eq!(tree(&paths[0]), before, "{action}");
         }
-        assert!(bridge.job_run(&paths, "delete", &[]).is_err());
+        assert!(bridge.job_run(&paths, "delete", &[], None).is_err());
     }
 
     #[test]
@@ -369,7 +381,7 @@ mod tests {
         fs::write(root.join("notes.txt"), "notes").unwrap();
         let paths = bridge.grant_drop([root]).unwrap();
         let before = tree(&paths[0]);
-        let job = bridge.job_run(&paths, "sort", &[]).unwrap().job;
+        let job = bridge.job_run(&paths, "sort", &[], None).unwrap().job;
         bridge.job_undo(job).unwrap();
         assert_eq!(tree(&paths[0]), before);
     }
@@ -384,7 +396,7 @@ mod tests {
         let paths = bridge.grant_drop([root.clone()]).unwrap();
         let listed = bridge.drop_plan(&paths).unwrap().files;
         fs::write(root.join("later.txt"), "later").unwrap();
-        bridge.job_run(&listed, "sort", &[]).unwrap();
+        bridge.job_run(&listed, "sort", &[], None).unwrap();
         assert!(root.join("later.txt").is_file());
         assert!(!root.join("notes.txt").exists());
     }
@@ -401,6 +413,22 @@ mod tests {
             drop(running);
             assert_eq!(latest.join().unwrap(), None);
         });
+    }
+
+    #[test]
+    fn mixed_drop_saves_results_in_the_dropped_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let empty = dir.path().join("empty");
+        fs::create_dir(&empty).unwrap();
+        let notes = dir.path().join("notes.txt");
+        fs::write(&notes, "notes").unwrap();
+        let paths = bridge.grant_drop([empty, notes]).unwrap();
+        let plan = bridge.drop_plan(&paths).unwrap();
+        let result = bridge
+            .job_run(&plan.files, "list", &[], plan.folder.as_deref())
+            .unwrap();
+        assert_eq!(result.folder, paths[0]);
     }
 
     #[test]

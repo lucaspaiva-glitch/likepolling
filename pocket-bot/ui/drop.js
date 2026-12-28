@@ -200,7 +200,7 @@
       };
       offerCard(plan.files.map(baseName), plan.offers, async action => {
         if (watched) await capture();
-        const result = await window.pocketBridge.job_run({paths: plan.files, action, columns: columns()});
+        const result = await window.pocketBridge.job_run({paths: plan.files, action, columns: columns(), folder: plan.folder});
         resultCard(result, () => window.pocketBridge.job_undo({job: result.job}));
       });
       if (!watched) await capture();

@@ -335,9 +335,10 @@ pub async fn job_run(
     paths: Vec<PathBuf>,
     action: String,
     columns: Vec<String>,
+    folder: Option<PathBuf>,
 ) -> Result<JobResult> {
     state.require_license()?;
-    state.job_run(&paths, &action, &columns)
+    state.job_run(&paths, &action, &columns, folder.as_deref())
 }
 
 #[tauri::command]
