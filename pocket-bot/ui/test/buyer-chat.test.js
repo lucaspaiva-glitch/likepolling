@@ -33,6 +33,16 @@ test('each edition introduces its own lane as a personal brand manager in every 
   assert.doesNotMatch(ask('alan', '', {locale: 'en-US'}), /personal brand manager/);
 });
 
+test('direct questions about being a brand manager get an introduction', () => {
+  for (const [locale, question, answer] of [
+    ['en-US', 'Are you a personal brand manager?', /I’m your personal brand manager/],
+    ['en-US', 'Are you a brand manager?', /I’m your personal brand manager/],
+    ['pt-PT', 'És um gestor de marca?', /Sou o teu gestor pessoal de marca/],
+    ['pt-BR', 'Você é um gestor de marca?', /Sou seu gestor pessoal de marca/],
+    ['es-ES', '¿Eres un gestor de marca?', /Soy tu gestor personal de marca/]
+  ]) assert.match(ask('alan', question, {locale}), answer);
+});
+
 test('an explicitly requested introduction language wins over the interface locale', () => {
   assert.match(ask('alan', 'En español, ¿quién eres?', {locale: 'en-US'}), /Soy tu gestor personal de marca/);
   assert.match(ask('alan', 'Em português, quem é você?', {locale: 'es-ES'}), /Sou seu gestor pessoal de marca/);
