@@ -43,6 +43,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function reconciliationLine(data: PocketBotReconciliation) {
   if (data.activeKeys === null) return "License data is unavailable; Gumroad sales cannot be matched to active buyer keys.";
+  if (data.error) return "Pocket Bot sales data is incomplete; these counts are not reliable yet.";
   if (data.sales === 0 && data.activeKeys === 0 && data.serialDelta === 0) return "No Pocket Bot sales or activations yet · serial counters match";
   const activation = data.activationDelta === 0
     ? "Sales and active keys match"
@@ -63,8 +64,8 @@ function PocketBotCard({ data }: { data: PocketBotReconciliation }) {
     .format(new Date(`${data.month}-02T00:00:00Z`));
   const keys = data.activeKeys === null ? "licenses unavailable" : plural(data.activeKeys, "active buyer key");
   const noActivity = data.sales === 0 && data.activeKeys === 0 && data.serialDelta === 0;
-  const reconciled = !noActivity && data.activationDelta === 0 && data.serialDelta === 0;
-  const status = noActivity ? "No sales yet" : reconciled ? "Reconciled" : "Check";
+  const reconciled = !data.error && !noActivity && data.activationDelta === 0 && data.serialDelta === 0;
+  const status = data.error ? "Check" : noActivity ? "No sales yet" : reconciled ? "Reconciled" : "Check";
   return (
     <section aria-labelledby="pocket-bot-check" className="mb-6 rounded-xl border border-emerald-100 bg-white px-4 py-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -72,7 +73,9 @@ function PocketBotCard({ data }: { data: PocketBotReconciliation }) {
         <span className={pill(reconciled)}>{status}</span>
       </div>
       <p className="mt-2 text-lg font-semibold leading-snug text-slate-900">
-        {keys} · {plural(data.sales, "Gumroad sale")} · {fmtUsd2(data.netPayout)} net payout
+        {keys} · {data.salesLoaded
+          ? `${plural(data.sales, "Gumroad sale")} · ${fmtUsd2(data.netPayout)} net payout`
+          : "Gumroad sales unavailable"}
       </p>
       <p className="mt-1 text-sm text-slate-600">{reconciliationLine(data)}</p>
       {data.error && <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-xs text-amber-900">Some Pocket Bot data did not load: {data.error}</p>}
@@ -81,14 +84,18 @@ function PocketBotCard({ data }: { data: PocketBotReconciliation }) {
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
           <p className="font-medium text-slate-900">{monthLabel} break-even</p>
           <p className="tabular-nums text-slate-700">
-            {data.monthSales} of {data.breakEvenMin}–{data.breakEvenMax} sales · {fmtUsd2(data.monthNetPayout)} net
+            {data.salesLoaded
+              ? `${data.monthSales} of ${data.breakEvenMin}–${data.breakEvenMax} sales · ${fmtUsd2(data.monthNetPayout)} net`
+              : "Monthly sales unavailable"}
           </p>
         </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-white" role="progressbar"
-          aria-valuemin={0} aria-valuemax={data.breakEvenMax} aria-valuenow={data.monthSales}
-          aria-label={`${data.monthSales} of ${data.breakEvenMin} to ${data.breakEvenMax} monthly break-even sales`}>
-          <div className="h-full rounded-full bg-emerald-500" style={{ width: `${data.breakEvenProgress}%` }} />
-        </div>
+        {data.salesLoaded && (
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white" role="progressbar"
+            aria-valuemin={0} aria-valuemax={data.breakEvenMax} aria-valuenow={data.monthSales}
+            aria-label={`${data.monthSales} of ${data.breakEvenMin} to ${data.breakEvenMax} monthly break-even sales`}>
+            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${data.breakEvenProgress}%` }} />
+          </div>
+        )}
         <p className="mt-2 text-xs leading-relaxed text-slate-600">
           Net payout is synced Pocket Bot sales minus Gumroad fees; bank deposit timing is not matched here.
         </p>

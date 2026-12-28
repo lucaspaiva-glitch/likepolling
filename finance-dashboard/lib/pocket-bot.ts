@@ -31,6 +31,7 @@ export interface PocketBotCounterRow {
 export interface PocketBotReconciliation {
   configured: boolean;
   licensesConfigured: boolean;
+  salesLoaded: boolean;
   error: string | null;
   month: string;
   activeKeys: number | null;
@@ -51,7 +52,7 @@ export interface PocketBotReconciliation {
   breakEvenProgress: number;
 }
 
-type Metrics = Omit<PocketBotReconciliation, "configured" | "licensesConfigured" | "error">;
+type Metrics = Omit<PocketBotReconciliation, "configured" | "licensesConfigured" | "salesLoaded" | "error">;
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const sum = (rows: Array<{ amount: number }>) => rows.reduce((total, row) => total + row.amount, 0);
@@ -153,7 +154,7 @@ async function loadGumroadRows(): Promise<PocketBotGumroadRow[]> {
   const { data: account, error: accountError } = await db.from("accounts")
     .select("id").eq("external_id", "gumroad:sales").maybeSingle();
   if (accountError) throw new Error(accountError.message);
-  if (!account) return [];
+  if (!account) throw new Error("Gumroad sales have not synced yet");
 
   const rows: PocketBotGumroadRow[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -172,7 +173,7 @@ async function loadGumroadRows(): Promise<PocketBotGumroadRow[]> {
 export async function loadPocketBotReconciliation(today = new Date().toISOString().slice(0, 10)): Promise<PocketBotReconciliation> {
   const licensesConfigured = !!(process.env.LP_SUPABASE_URL && process.env.LP_SUPABASE_KEY);
   if (!isSupabaseConfigured()) {
-    return { ...emptyMetrics(today), configured: false, licensesConfigured, error: null };
+    return { ...emptyMetrics(today), configured: false, licensesConfigured, salesLoaded: false, error: null };
   }
 
   const message = (err: unknown) => err instanceof Error ? err.message : String(err);
@@ -194,5 +195,5 @@ export async function loadPocketBotReconciliation(today = new Date().toISOString
   ]);
   const metrics = summarizePocketBot(gumroad.rows, licenseData.licenses, licenseData.counters, today);
   const error = [gumroad.error, licenseData.error].filter(Boolean).join("; ") || null;
-  return { ...metrics, configured: true, licensesConfigured, error };
+  return { ...metrics, configured: true, licensesConfigured, salesLoaded: !gumroad.error, error };
 }
