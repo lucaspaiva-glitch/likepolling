@@ -76,3 +76,31 @@ test('Arnold computes inline sales, checks currency and distinguishes unknown de
   assert.doesNotMatch(ask('arnold', '30 units at £12 but costs unknown.'), /£360 net/);
   assert.match(ask('arnold', '30 units at £12; fees £20; £5 in refunds already deducted.'), /£340 net.*listed deductions only/);
 });
+
+test('inline sales refuse mixed suffix currencies and mixed periods', () => {
+  for (const question of ['30 units at 12; fees 100€; costs 50 USD.', '30 sales at 100€; fees 10 USD.',
+    '30 units at 12 euros; 5 dollars in fees.', '30 units at £12; fees 5 CHF.']) {
+    assert.match(ask('arnold', question), /one currency/);
+  }
+  assert.match(ask('arnold', '30 sales at 100€; fees 10 €.'), /€3,000 gross.*€2,990 net/);
+  for (const question of ['30 units at £12; monthly fees £20; annual expenses £35.',
+    '30 units at £12; fees £20 per month; expenses £35 per year.', '30 units at £12; January fees £20; February expenses £35.']) {
+    assert.match(ask('arnold', question), /different periods/);
+  }
+  assert.match(ask('arnold', 'Vendi 20 cópias a €5 e paguei €12 de taxas mensais e €30 de gastos anuais.'), /períodos diferentes/);
+  assert.match(ask('arnold', '30 units at £12; monthly fees £20; monthly expenses £35.'), /£305 net/);
+});
+
+test('inline sales skip deducted refunds and include every cost', () => {
+  for (const note of ['(already deducted)', ', already deducted', '(já deduzidos)']) {
+    assert.match(ask('arnold', `30 units at £12; fees £20; refunds £5 ${note}.`), /£340 net/);
+  }
+  assert.match(ask('arnold', '30 units at £12; refunds £5 (already deducted).'), /£360 gross.*£360 net/);
+  for (const [question, net] of [
+    ['30 units at £12; fees £20; COGS £100.', /£240 net/],
+    ['30 units at £12 fees £20 COGS £100', /£240 net/],
+    ['30 units at £12; £20 in fees and £100 cost of goods sold.', /£240 net/],
+    ['30 units at £12; fees £20; COGS £2 per unit.', /£280 net/],
+    ['30 units at £12; fees 10%; COGS 25%.', /£234 net/]
+  ]) assert.match(ask('arnold', question), net);
+});

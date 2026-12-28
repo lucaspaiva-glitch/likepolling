@@ -460,26 +460,74 @@ const offlineBrain = (() => {
     ]
   };
 
+  const saleSigns = {'r$': 'BRL', 'us$': 'USD', '$': 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY',
+    euro: 'EUR', euros: 'EUR', dollar: 'USD', dollars: 'USD', dolares: 'USD', reais: 'BRL',
+    pound: 'GBP', pounds: 'GBP', libra: 'GBP', libras: 'GBP'};
+  const saleSign = /(?:R\$|US\$|USD|BRL|EUR|GBP|CHF|CAD|AUD|JPY|\$|€|£|¥)/.source;
+  const saleSuffix = /(?:(?:R\$|US\$|\$|€|£|¥)|(?:USD|BRL|EUR|GBP|CHF|CAD|AUD|JPY|euros?|dollars?|d[oó]lares|reais|pounds?|libras?)\b)(?!\s*\d)/.source;
+  const saleNumber = numeral + /(?:\s*(?:million|thousand|[km])\b)?/.source;
+  const saleMoney = '(?:' + saleSign + '\\s*)?' + saleNumber + '(?:\\s*' + saleSuffix + ')?';
+
+  function saleAmount(raw) {
+    const matched = raw.match(new RegExp('^(' + saleSign + ')?\\s*(' + saleNumber + ')\\s*(' + saleSuffix + ')?\\s*(%)?$', 'i'));
+    const value = amount(matched?.[2])?.value;
+    if (value === undefined) return;
+    const currencies = [matched[1], matched[3]].filter(Boolean)
+      .map(sign => saleSigns[fold(sign)] || sign.toUpperCase());
+    return {value, currencies, percent: Boolean(matched[4])};
+  }
+
+  function salePeriods(text) {
+    const periods = [
+      ['day', /\b(?:daily|per day|a day|diari[oa]s?|por dia)\b|\/day\b/],
+      ['week', /\b(?:weekly|per week|a week|semana(?:l|is|les)|por semana)\b|\/(?:week|wk)\b/],
+      ['month', /\b(?:monthly|per month|a month|mensa(?:l|is)|mensual(?:es)?|por mes|ao mes|al mes)\b|\/(?:month|mo)\b/],
+      ['quarter', /\b(?:quarterly|per quarter|a quarter|trimestra(?:l|is|les)|por trimestre)\b/],
+      ['year', /\b(?:annual(?:ly)?|yearly|per year|a year|anua(?:l|is|les)|por ano|ao ano|al ano)\b|\/(?:year|yr)\b/]
+    ].filter(([, pattern]) => pattern.test(text)).map(([period]) => period);
+    const months = new Set([...text.matchAll(/\b(january|february|april|june|july|august|september|october|november|december|janeiro|fevereiro|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|enero|febrero|mayo|junio|julio|septiembre|octubre|noviembre|diciembre)\b|\b(?:in|for|em|en|de) (march|may|marco|marzo)\b|\b(march|may)(?= (?:\d{4}|sales|fees|costs|expenses|refunds|cogs)\b)/g)]
+      .map(match => match[1] || match[2] || match[3]));
+    const quarters = new Set(text.match(/\bq[1-4]\b/g));
+    if (months.size && !periods.includes('month')) periods.push('month');
+    if (quarters.size && !periods.includes('quarter')) periods.push('quarter');
+    return periods.length > 1 || months.size > 1 || quarters.size > 1;
+  }
+
   function inlineSales(text, locale) {
     const unitWords = '(?:sales|units|copies|orders|vendas|unidades|c[oó]pias|pedidos|ventas)';
     const count = text.match(new RegExp('(?:^|[^\\d.,])(' + numeral + ')\\s+' + unitWords
-      + '(?:\\s+(?:sold|vendidas?|vendidos?))?\\s+(?:at|for|a|por|each at|priced at)\\s+(' + moneyToken + ')(?!\\d|[.,]\\d)', 'i'));
+      + '(?:\\s+(?:sold|vendidas?|vendidos?))?\\s+(?:at|for|a|por|each at|priced at)\\s+(' + saleMoney + ')(?!\\d|[.,]\\d)', 'i'));
     if (!count) return;
     const qty = amount(count[1]);
-    const price = amount(count[2]);
-    const parsed = [
-      ['fees?|taxas?|comiss[oõ]es|comisiones?', false],
-      ['(?:software(?: costs?)?|costs?|expenses?|custos?(?: de software)?|gastos?(?: de software)?)', false],
-      ['refunds?|reembolsos?|devolu[cç][oõ]es|devoluciones?', true]
-    ].map(([labels, refund]) => {
-      const before = '(?:\\s+(?:in|for|de|em|en|por))?\\s+(?:' + labels + ')\\b';
-      const after = '\\b(?:' + labels + ')\\b\\s*(?:of |de |were |was )?[:=]?\\s*(' + moneyToken + ')(?!\\d|[.,]\\d)';
-      const pattern = new RegExp('(' + moneyToken + ')' + before + '|' + after, 'gi');
-      return [...text.matchAll(pattern)].filter(m => !refund || !/^\s*(?:already deducted|j[aá] deduzid|ya deducid)/i.test(text.slice(m.index + m[0].length)))
-        .map(m => amount(m[1] || m[2]));
-    }).flat();
-    if (!parsed.length) return;
-    const currencies = new Set([price, ...parsed].map(m => m?.currency).filter(Boolean));
+    const price = saleAmount(count[2]);
+    const refunds = 'refunds?|reembolsos?|devolu[cç][oõ]es|devoluciones?';
+    const labels = '(?:fees?|taxas?|comiss[oõ]es|comisiones?|cogs|cmv|cost of goods(?: sold)?|unit costs?'
+      + '|software(?: costs?)?|costs?|expenses?|custos?(?: de software)?|gastos?(?: de software)?|' + refunds + ')';
+    const perUnit = '(?:(?:per|por) (?:unit|sale|copy|order|unidade|unidad|venda|venta|c[oó]pia|pedido)|each)';
+    const value = '(' + saleMoney + '(?:\\s*%)?)';
+    const adjective = '(?:weekly|monthly|quarterly|annual|yearly|semanal(?:es)?|semanais|mensa(?:l|is)|mensual(?:es)?|trimestra(?:l|is|les)|anua(?:l|is|les))';
+    const pattern = new RegExp(value + '(?:\\s+' + perUnit + ')?(?:\\s+(?:in|for|of|de|em|en|por))?'
+      + '(?:\\s+' + adjective + ')?\\s+' + labels + '\\b(?:\\s+' + perUnit + ')?'
+      + '|\\b' + labels + '\\b(?:\\s+' + adjective + ')?(?:\\s+' + perUnit + ')?\\s*(?:of |de |were |was |is |are )?[:=]?\\s*' + value
+      + '(?!\\d|[.,]\\d)(?:\\s+' + perUnit + ')?', 'gi');
+    const rest = text.slice(0, count.index) + ';' + text.slice(count.index + count[0].length);
+    let excluded = false;
+    const parsed = [...rest.matchAll(pattern)].filter(m => {
+      const deducted = new RegExp('\\b(?:' + refunds + ')\\b', 'i').test(m[0])
+        && /^\s*[([,–—-]?\s*(?:(?:which (?:were|was) )?already deducted|j[aá] deduzid|ya deducid)/i.test(rest.slice(m.index + m[0].length));
+      excluded ||= deducted;
+      return !deducted;
+    }).map(m => {
+      const deduction = saleAmount(m[1] || m[2]);
+      return deduction && {...deduction, perUnit: new RegExp(perUnit + '|unit costs?', 'i').test(m[0])};
+    });
+    if (!parsed.length && !excluded) return;
+    if (salePeriods(fold(text))) {
+      return ['These figures cover different periods. Restate sales and every deduction for the same period before I subtract them.',
+        'Esses valores são de períodos diferentes. Informe vendas e todas as deduções para o mesmo período antes de eu subtrair.',
+        'Estas cifras son de periodos distintos. Indica las ventas y todas las deducciones del mismo periodo antes de restarlas.'][locale];
+    }
+    const currencies = new Set([price, ...parsed].flatMap(m => m?.currencies || []));
     if (!Number.isInteger(qty?.value) || qty.value <= 0 || !price || price.value < 0 || parsed.some(m => !m || m.value < 0) || currencies.size > 1) {
       return ['Check the inputs first: use a positive whole sales count and nonnegative prices and deductions in one currency.',
         'Confira os dados: use uma quantidade inteira e positiva, preço e deduções não negativos, e uma só moeda.',
@@ -490,7 +538,9 @@ const offlineBrain = (() => {
       ...(currency ? {style:'currency', currency} : {}), minimumFractionDigits:0, maximumFractionDigits:2
     }).format(v).replace(/\s(?=\d)/g, '').replace(/\s+€$/, ' €');
     const gross = Math.round(qty.value * price.value * 100) / 100;
-    const net = Math.round((gross - parsed.reduce((sum, m) => sum + m.value, 0)) * 100) / 100;
+    const deductions = parsed.reduce((sum, m) => sum + (m.percent ? gross * m.value / 100
+      : m.perUnit ? qty.value * m.value : m.value), 0);
+    const net = Math.round((gross - deductions) * 100) / 100;
     const margin = gross ? new Intl.NumberFormat(['en-US','pt-BR','es-ES'][locale], {style:'percent', maximumFractionDigits:2}).format(net / gross) : '—';
     return [
       `${fmt(gross)} gross (${qty.value} × ${fmt(price.value)}), ${fmt(net)} net before tax, ${margin} margin on gross. Using listed deductions only. Reconcile order and refund IDs with the payout report so no refund gets deducted twice.`,
