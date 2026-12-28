@@ -90,6 +90,7 @@ impl Bridge {
         action: &str,
         columns: &[String],
     ) -> Result<JobResult> {
+        let _running = self.jobs.lock().map_err(unavailable)?;
         let files = self.drop_files(paths)?;
         let folder = match paths.first() {
             Some(path) if path.is_dir() => self.require_folder(path)?,
@@ -181,12 +182,14 @@ impl Bridge {
     }
 
     pub fn job_undo(&self, job: i64) -> Result<usize> {
+        let _running = self.jobs.lock().map_err(unavailable)?;
         self.undo_log()?
             .undo(job)
             .map_err(|error| error.to_string())
     }
 
     pub fn job_latest(&self) -> Result<Option<(i64, PathBuf)>> {
+        let _running = self.jobs.lock().map_err(unavailable)?;
         let log = self.undo_log()?;
         log.latest()
             .map_err(unavailable)?
@@ -384,6 +387,20 @@ mod tests {
         bridge.job_run(&listed, "sort", &[]).unwrap();
         assert!(root.join("later.txt").is_file());
         assert!(!root.join("notes.txt").exists());
+    }
+
+    #[test]
+    fn latest_job_waits_for_a_running_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        std::thread::scope(|scope| {
+            let running = bridge.jobs.lock().unwrap();
+            let latest = scope.spawn(|| bridge.job_latest().unwrap());
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            assert!(!latest.is_finished());
+            drop(running);
+            assert_eq!(latest.join().unwrap(), None);
+        });
     }
 
     #[test]

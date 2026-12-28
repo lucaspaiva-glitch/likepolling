@@ -57,6 +57,8 @@ pub struct Bridge {
     keys: Box<dyn KeyStore>,
     trash: Box<dyn TrashAdapter>,
     brand: Mutex<Option<BrandStore>>,
+    /// Held while a job runs or undoes, so a half-journaled job is never offered for Undo.
+    jobs: Mutex<()>,
     tts: Box<dyn TtsEngine>,
     activating: AtomicBool,
     files: Mutex<HashSet<PathBuf>>,
@@ -111,6 +113,7 @@ impl Bridge {
             keys,
             trash,
             brand: Mutex::new(None),
+            jobs: Mutex::new(()),
             tts,
             activating: AtomicBool::new(false),
             files: Mutex::new(HashSet::new()),
