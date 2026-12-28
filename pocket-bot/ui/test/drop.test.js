@@ -41,3 +41,10 @@ test('phone and browser drops offer three jobs that only prepare text', async ()
   assert.match((await webRun(files, 'list')).copy, /"'=cmd\.png",1/);
   assert.match((await webRun(files, 'sort')).copy, /note\.txt → Documents\/note\.txt/);
 });
+
+test('watched arrivals never enter an open Brand Book or brand memory by themselves', () => {
+  const read = name => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
+  assert.match(read('native.js'), /onWatched\(async paths => \{\s*if \([^)]*\) await pocketDrop\.offerPaths\(paths, true\);\s*\}\)/);
+  assert.match(read('drop.js'), /if \(!watched\) await capture\(\);/);
+  assert.match(read('../src-tauri/src/commands.rs'), /"pocket-bot-watched"/);
+});

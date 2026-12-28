@@ -50,6 +50,9 @@ function startNativeWorkspace() {
     const files = await nativeFiles(paths);
     if (!chat.hidden) receiveChatDrop({pocketFiles: files, preventDefault() {}});
   })).catch(() => {});
+  pocketBridge.onWatched(async paths => {
+    if (!chat.inert && !chat.hidden) await pocketDrop.offerPaths(paths, true);
+  }).catch(() => {});
 }
 
 async function nativeFileAction(workspace, action) {

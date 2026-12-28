@@ -393,7 +393,7 @@ pub async fn watch_folders(app: AppHandle) -> Result<()> {
         let handle = app.clone();
         let watch = FolderWatch::start(&folders, Duration::from_secs(2), move |files| {
             if let Ok(paths) = handle.state::<Bridge>().grant_drop(files) {
-                let _ = handle.emit_to("main", "pocket-bot-files", paths);
+                let _ = handle.emit_to("main", "pocket-bot-watched", paths);
             }
         })?;
         *app.state::<Watching>()

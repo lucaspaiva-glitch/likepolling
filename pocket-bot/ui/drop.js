@@ -97,7 +97,8 @@
   }
 
   function card(title, text, buttons) {
-    document.getElementById('chatCard').dataset.view = 'chat';
+    const editing = document.querySelector('[data-editor]');
+    if (!editing) document.getElementById('chatCard').dataset.view = 'chat';
     const element = addMsg('bot drop-card', `<strong>${escapeHtml(title)}</strong>`);
     if (text) element.append(Object.assign(document.createElement('pre'), {textContent: text, tabIndex: 0}));
     element.append(Object.assign(document.createElement('small'), {textContent: BADGE}));
@@ -105,7 +106,7 @@
     row.className = 'drop-actions';
     row.append(...buttons);
     element.append(row);
-    element.scrollIntoView({block: 'start'});
+    if (!editing) element.scrollIntoView({block: 'start'});
     return element;
   }
 
@@ -163,16 +164,20 @@
 
   const baseName = path => String(path).split(/[\\/]/).filter(Boolean).at(-1);
 
-  async function offerPaths(paths) {
+  async function offerPaths(paths, watched = false) {
     if (!paths.length) return;
     try {
       const plan = await window.pocketBridge.drop_plan({paths});
+      const capture = async () => {
+        const sources = await window.pocketBridge.ingest_paths({paths: plan.files.slice(0, 128)});
+        await remember(sources.flatMap(({name, outcome}) => extractBrand(outcome.Extracted?.Text || '', name)));
+      };
       offerCard(plan.files.map(baseName), plan.offers, async action => {
+        if (watched) await capture();
         const result = await window.pocketBridge.job_run({paths: plan.files, action});
         resultCard(result, () => window.pocketBridge.job_undo({job: result.job}));
       });
-      const sources = await window.pocketBridge.ingest_paths({paths: plan.files.slice(0, 128)});
-      await remember(sources.flatMap(({name, outcome}) => extractBrand(outcome.Extracted?.Text || '', name)));
+      if (!watched) await capture();
     } catch {
       document.getElementById('storageStatus').textContent = 'Could not read those files. The originals were not changed.';
     }

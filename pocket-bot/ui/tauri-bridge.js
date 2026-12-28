@@ -21,6 +21,9 @@
   bridge.onFiles = async callback => {
     if (available) await window.__TAURI__?.event?.listen('pocket-bot-files', event => callback(event.payload));
   };
+  bridge.onWatched = async callback => {
+    if (available) await window.__TAURI__?.event?.listen('pocket-bot-watched', event => callback(event.payload));
+  };
   bridge.onUpdateProgress = async callback => {
     if (available) return window.__TAURI__?.event?.listen('pocket-bot-update-progress', event => callback(event.payload));
   };
