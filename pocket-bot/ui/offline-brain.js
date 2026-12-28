@@ -526,9 +526,15 @@ const offlineBrain = (() => {
   const brandManagerCue = locale => profile(locale)[0];
   const profileOrder = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
   const names = ['Lucas', 'Walt', 'Arnold', 'Alan', 'Carlos'];
-  const identityIntent = /\b(?:who are you|what (?:can|could|do) you (?:do|help|offer)|how (?:can you|do you) help|what (?:are|is) your (?:role|capabilities)|are you (?:my|the) (?:personal )?brand manager|quem (?:e voce|es tu|es)|o que (?:voce (?:pode|faz)|podes|fazes)|como (?:voce (?:pode|ajuda)|posso contar contigo|pode me ajudar|podes ajudar)|(?:es|eres|voce e) (?:o teu|o meu|meu|mi) gestor (?:pessoal|personal) de marca|quien eres|que (?:puedes hacer|haces|ofreces)|como (?:puedes ayudar|me ayudas)|qui (?:es-tu|etes-vous)|que (?:peux-tu|pouvez-vous) faire|wer bist du|was kannst du)\b|кто (?:ты|вы)|кто ти|хто (?:ти|ви)|你是谁|你能做什么|आप कौन|तुम कौन|누구|何者|誰ですか|何ができますか/;
+  const identityIntent = /^(?:\b(?:who are you|what (?:can|could|do) you (?:do|help|offer)(?: for me)?(?: right now)?|how (?:can you|do you) help|what (?:are|is) your (?:role|capabilities)|are you (?:my|the) (?:personal )?brand manager|quem (?:e voce|es tu|es)|o que (?:voce (?:pode|faz)|podes|fazes)|como (?:voce (?:pode|ajuda)|posso contar contigo|pode me ajudar|podes ajudar)|(?:es|eres|voce e) (?:o teu|o meu|meu|mi) gestor (?:pessoal|personal) de marca|quien eres|que (?:puedes hacer|haces|ofreces)|como (?:puedes ayudar|me ayudas)|qui (?:es-tu|etes-vous)|que (?:peux-tu|pouvez-vous) faire|wer bist du|was kannst du)\b|кто (?:ты|вы)|кто ти|хто (?:ти|ви)|你是谁|你能做什么|आप कौन(?: हैं)?|तुम कौन(?: हो)?|누구(?:세요|십니까|야)?|何者|誰ですか|何ができますか)$/;
+  const languagePrefix = /^(?:in (?:english|spanish|(?:(?:european|brazilian) )?portuguese)|e[mn] (?:ingles|espanhol|espanol|portugues(?: europeu| brasileiro| de portugal| do brasil)?))\s*[,;:–—]\s*/;
 
-  const isIdentityQuestion = question => identityIntent.test(fold(question)) || identityIntent.test(question.toLowerCase());
+  function isIdentityQuestion(question) {
+    const trimmed = question.trim();
+    if (trimmed.length > 160 || /[\r\n]/.test(trimmed)) return false;
+    const strip = text => text.replace(languagePrefix, '').replace(/^[¿¡]\s*/, '').replace(/[?!.？。！]+$/, '').trim();
+    return identityIntent.test(strip(fold(trimmed))) || identityIntent.test(strip(trimmed.toLowerCase()));
+  }
 
   const dawWorkflows = [
     [/\breason(?:\s+14)?\b/, 'Reason 14',

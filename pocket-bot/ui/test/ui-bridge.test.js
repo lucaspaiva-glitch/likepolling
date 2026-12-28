@@ -831,6 +831,13 @@ test('chat hides intake routing without disabling visible intake', () => {
   sandbox.sendInput();
   assert.equal(answers.at(-1), '¿Quién eres?');
   assert.deepEqual(notes, ['A source note']);
+  const brandNotes = ['The campaign opens with “Who are you?”', 'Audience: new artists\nOpening line: Who are you?'];
+  for (const note of brandNotes) {
+    input.value = note;
+    sandbox.sendInput();
+  }
+  assert.deepEqual(notes, ['A source note', ...brandNotes]);
+  assert.equal(answers.at(-1), '¿Quién eres?');
 });
 
 test('multilingual GDP and inflation prompts use canonical offline queries', () => {
