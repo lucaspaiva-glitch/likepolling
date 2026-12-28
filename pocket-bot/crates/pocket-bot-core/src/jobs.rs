@@ -136,6 +136,14 @@ impl UndoLog {
         Ok(())
     }
 
+    pub fn latest(&self) -> Result<Option<i64>, JobError> {
+        Ok(self.db.query_row(
+            "SELECT MAX(job_id) FROM undo_log WHERE undone=0 AND kind != 'mkdir'",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Puts originals back and sets created files aside. Nothing is ever deleted.
     pub fn undo(&self, job: i64) -> Result<usize, JobError> {
         let entries = self
@@ -228,7 +236,9 @@ mod tests {
         };
         let job = log.run(dir.path(), &[step]).unwrap();
         fs::write(&to, "mine").unwrap();
+        assert_eq!(log.latest().unwrap(), Some(job));
         assert_eq!(log.undo(job).unwrap(), 0);
+        assert_eq!(log.latest().unwrap(), None);
         assert_eq!(fs::read_to_string(to).unwrap(), "mine");
     }
 

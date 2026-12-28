@@ -142,6 +142,7 @@ pub fn run() {
             commands::drop_plan,
             commands::job_run,
             commands::job_undo,
+            commands::job_latest,
             commands::open_job_folder,
             commands::brand_memory,
             commands::watch_folders,

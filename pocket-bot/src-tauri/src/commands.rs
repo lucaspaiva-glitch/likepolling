@@ -346,6 +346,12 @@ pub async fn job_undo(state: State<'_, Bridge>, job: i64) -> Result<usize> {
 }
 
 #[tauri::command]
+pub async fn job_latest(state: State<'_, Bridge>) -> Result<Option<(i64, PathBuf)>> {
+    state.require_license()?;
+    state.job_latest()
+}
+
+#[tauri::command]
 pub async fn open_job_folder(state: State<'_, Bridge>, job: i64) -> Result<()> {
     state.require_license()?;
     let folder = state.job_folder(job)?;

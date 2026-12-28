@@ -1608,6 +1608,7 @@ function resetSim(initial = false, nativeState = null) {
     const c = document.getElementById('c-' + f); if (c) c.textContent = 'waiting';
   });
   for (const {role, text} of brandDrafts[activeBook]?.thread || []) addThreadMessage(activeBook, role, text, false);
+  window.pocketDrop?.restore();
   showHome();
   runPreflightVisual();
 }
@@ -1927,6 +1928,7 @@ function switchBook(goal) {
   for (const {role, text} of brandDrafts[goal].thread || []) addThreadMessage(goal, role, text, false);
   persistPersonal();
   showHome(goal);
+  window.pocketDrop?.restore();
 }
 
 function inferBrandKind(text) {

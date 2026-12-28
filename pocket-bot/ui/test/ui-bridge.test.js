@@ -20,7 +20,7 @@ const commands = [
   'tts_status', 'tts_set_enabled', 'tts_speak', 'tts_stop',
   'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
   'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1',
-  'drop_plan', 'job_run', 'job_undo', 'open_job_folder', 'brand_memory', 'watch_folders',
+  'drop_plan', 'job_run', 'job_undo', 'job_latest', 'open_job_folder', 'brand_memory', 'watch_folders',
   'pick_sources', 'pick_source_folder', 'pick_brain', 'read_pdf', 'save_markdown',
   'updater_check', 'updater_install'
 ];

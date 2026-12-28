@@ -96,9 +96,9 @@
     return element;
   }
 
-  function card(title, text, buttons) {
+  function card(title, text, buttons, quiet = false) {
     const editing = document.querySelector('[data-editor]');
-    if (!editing) document.getElementById('chatCard').dataset.view = 'chat';
+    if (!editing && !quiet) document.getElementById('chatCard').dataset.view = 'chat';
     const element = addMsg('bot drop-card', `<strong>${escapeHtml(title)}</strong>`);
     if (text) element.append(Object.assign(document.createElement('pre'), {textContent: text, tabIndex: 0}));
     element.append(Object.assign(document.createElement('small'), {textContent: BADGE}));
@@ -106,7 +106,7 @@
     row.className = 'drop-actions';
     row.append(...buttons);
     element.append(row);
-    if (!editing) element.scrollIntoView({block: 'start'});
+    if (!editing && !quiet) element.scrollIntoView({block: 'start'});
     return element;
   }
 
@@ -132,13 +132,14 @@
     }
   }
 
-  function resultCard(result, undo) {
-    const buttons = [button('Copy', async () => say(element, await copyText(result.copy) ? 'Copied.' : 'Select the text to copy it.'))];
+  function resultCard(result, undo, quiet) {
+    const buttons = result.copy
+      ? [button('Copy', async () => say(element, await copyText(result.copy) ? 'Copied.' : 'Select the text to copy it.'))] : [];
     if (result.job != null && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
       buttons.push(button('Open Folder', () => window.pocketBridge.open_job_folder({job: result.job})
         .catch(error => say(element, String(error)))));
     }
-    if (navigator.share) buttons.push(button('Share', () => navigator.share({text: result.copy}).catch(() => {})));
+    if (navigator.share && result.copy) buttons.push(button('Share', () => navigator.share({text: result.copy}).catch(() => {})));
     buttons.push(button('Undo', async () => {
       try {
         await undo();
@@ -147,7 +148,18 @@
         say(element, 'Undone. Your originals are as they were.');
       } catch (error) { say(element, String(error)); }
     }));
-    const element = card(result.title, result.copy, buttons);
+    const element = card(result.title, result.copy, buttons, quiet);
+    if (result.job != null) element.dataset.job = result.job;
+  }
+
+  /* The undo log outlives the chat, so the latest job keeps its Undo after a restart or book switch. */
+  async function restore() {
+    if (!window.pocketBridge.available) return;
+    const latest = await window.pocketBridge.job_latest().catch(() => null);
+    if (!latest) return;
+    const [job, folder] = latest;
+    if (!document.querySelector(`.drop-card[data-job="${job}"]`))
+      resultCard({job, title: baseName(folder), copy: ''}, () => window.pocketBridge.job_undo({job}), true);
   }
 
   function offerCard(names, offers, run) {
@@ -210,6 +222,7 @@
 
   function start() {
     remember([]);
+    restore();
     const bar = document.getElementById('dropBar');
     if (!bar || !bar.hidden) return;
     bar.hidden = false;
@@ -241,7 +254,7 @@
     if (desktop && localStorage.getItem(WATCH_KEY)) startWatching();
   }
 
-  const api = {extractBrand, applyMemory, remember, offerPaths, offerFiles, dictate, start, webOffers, webRun};
+  const api = {extractBrand, applyMemory, remember, offerPaths, offerFiles, dictate, start, restore, webOffers, webRun};
   if (typeof window !== 'undefined') window.pocketDrop = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

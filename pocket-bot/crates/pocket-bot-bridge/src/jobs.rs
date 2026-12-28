@@ -176,6 +176,14 @@ impl Bridge {
             .map_err(|error| error.to_string())
     }
 
+    pub fn job_latest(&self) -> Result<Option<(i64, PathBuf)>> {
+        let log = self.undo_log()?;
+        log.latest()
+            .map_err(unavailable)?
+            .map(|job| Ok((job, log.folder(job).map_err(unavailable)?)))
+            .transpose()
+    }
+
     pub fn job_folder(&self, job: i64) -> Result<PathBuf> {
         self.undo_log()?.folder(job).map_err(unavailable)
     }
