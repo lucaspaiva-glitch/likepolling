@@ -265,8 +265,9 @@ function nativeBrainChatQuery(text) {
   if (trend && !(trend === 'tech' && /\byoutube\b/i.test(input))) {
     const {countries} = nativeBrainCountries(input, folded);
     const country = countries.length && regionCode(countries[0]);
-    const [query, domain] = trendSearches[trend];
-    return {query, domain, trend, ...(country && {country})};
+    const topic = trend === 'consumer' && !country && /\b(?:worldwide|global(?:ly)?)\b/i.test(folded) ? 'worldwide' : trend;
+    const [query, domain] = trendSearches[topic];
+    return {query, domain, trend: topic, ...(country && {country})};
   }
   if (!publicData && !economy && !rankings) return;
 
@@ -336,14 +337,21 @@ async function queryNativeBrain({queries, trend, ...args}) {
     if (args.domain !== 'world_bank' || !result.available || result.documents.length || !undated || undated === query) return result;
     return pocketBridge.brain_query({...args, query: undated});
   }));
-  const documents = results.flatMap(result => result.documents);
-  return {available: results.every(result => result.available),
-    documents: trend && trend !== 'tech' ? documents.filter(doc => isChartEntry(doc, trend)) : documents};
+  const available = results.every(result => result.available);
+  let documents = results.flatMap(result => result.documents);
+  if (trend && trend !== 'tech') documents = documents.filter(doc => isChartEntry(doc, trend));
+  // Only the live refresh carries a worldwide chart.
+  if (trend === 'worldwide' && available && !documents.length) {
+    return queryNativeBrain({...args, query: trendSearches.consumer[0], trend: 'consumer'});
+  }
+  return {available, documents};
 }
 
 function isChartEntry(doc, trend) {
-  return doc.source_table === (trend === 'music' ? 'youtube_music_chart' : 'youtube_trending') &&
-    (trend !== 'gaming' || brainDetails(doc).category === 'Gaming');
+  const chart = {music: 'youtube_music_chart', worldwide: 'youtube_worldwide'}[trend] || 'youtube_trending';
+  if (trend === 'consumer' && doc.source_table === 'youtube_worldwide') return true;
+  // Refreshed records have no video category, only the chart name "Trending".
+  return doc.source_table === chart && (trend !== 'gaming' || ['Gaming', 'Trending'].includes(brainDetails(doc).category));
 }
 
 const worldBankMetrics = {
@@ -364,8 +372,9 @@ function nativeBrainYear(doc) {
 const trendSearches = {
   tech: ['github', 'github_ai'],
   gaming: ['youtube trending Gaming', 'rankings'],
-  music: ['youtube music chart', 'rankings'],
-  consumer: ['YouTube Trending', 'rankings']
+  music: ['youtube music', 'rankings'],
+  consumer: ['YouTube Trending', 'rankings'],
+  worldwide: ['YouTube Worldwide Trending', 'rankings']
 };
 
 function consumerTrendTopic(folded) {

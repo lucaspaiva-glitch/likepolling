@@ -16,7 +16,7 @@ test('consumer and creator trend questions route to public data; writing request
   const sandbox = load({});
   for (const [text, query, domain, country] of [
     ['gaming trends in Brazil', 'youtube trending Gaming', 'rankings', 'BR'],
-    ['music charts in Germany', 'youtube music chart', 'rankings', 'DE'],
+    ['music charts in Germany', 'youtube music', 'rankings', 'DE'],
     ['consumer demand in Japan', 'YouTube Trending', 'rankings', 'JP'],
     ['tech trends', 'github', 'github_ai'],
     ['top technology trends on YouTube', 'YouTube technology', 'rankings'],
@@ -71,6 +71,33 @@ test('offline trend results keep the requested market and chart', async () => {
     assert.deepEqual([...result.documents].map(doc => doc.title), titles);
   }
   assert.deepEqual({...calls[0]}, {query: 'youtube trending Gaming', domain: 'rankings', country: 'BR'});
+});
+
+// Records written by brain_refresh.rs: no table label, category_id or video category.
+const refreshed = (source_table, category, title) => ({source_table, title,
+  country_code: category === 'Worldwide Trending' ? null : 'US', ref_date: '2026-01-02',
+  body: `YouTube · ${category}\nRank 1\nMaker\nTopics: ${category}; ${title}\nTitle hook: ${title}`,
+  metadata_json: JSON.stringify({rank: 1, video_id: title, category, hook: title})});
+
+test('offline trend searches match refreshed records as well as exported ones', async () => {
+  const exported = normalizeRowToDocument('youtube_trending', {country_code: 'US', rank: 2, video_id: 'x',
+    title: 'National hit', category_id: 22, fetched_at: '2026-01-02T00:00:00Z'});
+  const records = [exported, refreshed('youtube_trending', 'Trending', 'Gaming night'),
+    refreshed('youtube_music_chart', 'Music', 'New song'),
+    refreshed('youtube_worldwide', 'Worldwide Trending', 'World hit')];
+  let bundle = records;
+  // Same all-words rule as the FTS search in brain.rs.
+  const words = text => text.toLowerCase().match(/[\p{L}\p{N}]+/gu);
+  const sandbox = load({pocketBridge: {brain_query: async ({query, country}) => ({available: true,
+    documents: bundle.filter(doc => (!country || doc.country_code === country) &&
+      words(query).every(word => words(doc.title + ' ' + doc.body).includes(word)))})}});
+  const titles = async text => [...(await sandbox.queryNativeBrain(sandbox.nativeBrainChatQuery(text))).documents]
+    .map(doc => doc.title);
+  assert.deepEqual(await titles('gaming trends in US'), ['Gaming night']);
+  assert.deepEqual(await titles('music trends in US'), ['New song']);
+  assert.deepEqual(await titles('worldwide consumer trends'), ['World hit']);
+  bundle = [exported];
+  assert.deepEqual(await titles('global consumer trends'), ['National hit']);
 });
 
 test('live gaming and music questions use their own charts and open with a takeaway', async () => {
