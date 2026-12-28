@@ -265,14 +265,13 @@ window.pocketStreamEdges = (() => {
     const box = stream.getBoundingClientRect();
     const above = stream.scrollTop > 1;
     const below = stream.scrollHeight - stream.clientHeight - stream.scrollTop > 1;
-    const inset = parseFloat(getComputedStyle(stream).paddingTop) || 0;
     for (const item of stream.querySelectorAll(':scope > :not([data-history]), :scope > [data-history] > *')) {
       const {top, height} = item.getBoundingClientRect();
       const start = box.top - top;
       const end = box.bottom - top;
       const stops = [];
-      if (above && height && start + inset > 0) stops.push(`transparent ${start + 2}px`, `#000 ${start + inset}px`);
-      if (below && height && end - 32 < height) stops.push(`#000 ${end - 32}px`, `transparent ${end - 4}px`);
+      if (above && height && start + 40 > 0) stops.push(`transparent ${start + 2}px`, `#000 ${start + 40}px`);
+      if (below && height && end - 18 < height) stops.push(`#000 ${end - 18}px`, `transparent ${end}px`);
       const mask = stops.length ? `linear-gradient(to bottom, ${stops.join(', ')})` : '';
       item.style.webkitMaskImage = mask;
       item.style.maskImage = mask;

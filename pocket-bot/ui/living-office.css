@@ -54,15 +54,15 @@ html[data-edition] .office-room .chat-stream {
 html[data-edition] .chat-card[data-view=chat] .chat-stream {
   --stream-clearance: clamp(7px, 1dvh, 14px);
   --stream-padding: clamp(12px, 2dvh, 24px);
+  --stream-padding-end: clamp(18px, 2.6dvh, 24px);
   position: absolute;
   inset: min(32%, 100cqw * (var(--upper-band) - var(--wall-top)) + var(--stream-clearance))
     calc(100cqw * var(--wall-right))
     min(32%, 100cqw * (var(--lower-band) - var(--wall-bottom)) + var(--stream-clearance))
     calc(100cqw * var(--wall-left));
-  padding: var(--stream-padding) 4px;
-  scroll-padding-block: var(--stream-padding);
+  padding: var(--stream-padding) 4px var(--stream-padding-end);
+  scroll-padding-block: var(--stream-padding) var(--stream-padding-end);
   gap: clamp(6px, 1.9vw, 23px);
-  scrollbar-width: thin;
 }
 .chat-stream [data-history]:not(:has(.thread-text)),
 .chat-card[data-view=chat] .chat-stream > .brand-workspace { display: none; }
@@ -77,8 +77,11 @@ html[data-edition=walt] .office-room { --message-tint: 244 237 220; }
 html[data-edition=arnold] .office-room { --message-tint: 227 237 250; }
 html[data-edition=alan] .office-room { --message-tint: 245 233 215; }
 html[data-edition=carlos] .office-room { --message-tint: 240 230 250; }
+html[data-edition] .office-room .chat-stream::-webkit-scrollbar,
+html[data-edition] .office-room .chat-stream::-webkit-scrollbar-button { display: none; }
 html[data-edition] .office-room .chat-stream {
-  scrollbar-color: #14121059 transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   --ink: #141210;
   --text-main: #141210;
   --text-soft: #141210;

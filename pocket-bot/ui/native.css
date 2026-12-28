@@ -206,6 +206,16 @@ html[data-edition] .sim-bar {
 }
 html[data-edition].pocket-native .sim-bar { background: transparent; }
 html[data-edition] .sim-bar :is(summary, .native-window button) { color: inherit; border-color: var(--line); }
+html[data-edition] .sim-bar .native-window button {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border-radius: 999px;
+}
 html[data-edition] .sim-controls { background: var(--studio); color: var(--ink); }
 .room-plaque {
   display: grid;
@@ -674,7 +684,7 @@ html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden]
   gap: 0;
 }
 html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden])) .room-figure {
-  --figure-height: calc(var(--gallery-height, 22dvh) - 43px);
+  --figure-height: calc(var(--gallery-height, 22dvh) - 50px);
 }
 html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden])) .room-plinth {
   width: max(178px, calc(var(--gallery-height, 22dvh) * .85));

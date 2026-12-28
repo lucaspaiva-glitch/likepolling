@@ -357,7 +357,10 @@ test('every card and the history pill in the room share the bubble glass, never 
   assert.match(selectors, /\.office-room \.chat-stream \[data-history\] > summary,/);
   assert.match(glass, /\n\s*color:\s*#141210;/);
   assert.doesNotMatch(css.match(/\n\.chat-stream \[data-history\] > summary \{([^}]+)\}/)[1], /background|color/);
-  const room = css.match(/\.office-room \.chat-stream \{\s*scrollbar-color:([^}]+)\}/)[1];
+  const room = css.match(/\.office-room \.chat-stream \{\s*scrollbar-width: none;([^}]+)\}/)[1];
+  assert.match(room, /-ms-overflow-style: none;/);
+  assert.match(css, /\.chat-stream::-webkit-scrollbar,\n[^\n{]+::-webkit-scrollbar-button \{ display: none; \}/);
+  assert.match(css, /padding: var\(--stream-padding\) 4px var\(--stream-padding-end\);/);
   for (const token of ['--surface', '--studio']) {
     assert.match(room, new RegExp(`${token}: #ffffff[0-6][\\da-f];`));
   }
@@ -366,7 +369,7 @@ test('every card and the history pill in the room share the bubble glass, never 
 
 test('whatever runs past the chat scroll edges fades out instead of being sliced', () => {
   const window = {};
-  const context = vm.createContext({window, getComputedStyle: () => ({paddingTop: '12px'})});
+  const context = vm.createContext({window});
   vm.runInContext(read('living-office.js').toString(), context);
   const item = (top, height) => ({style: {}, getBoundingClientRect: () => ({top, height})});
   const [gone, leading, inside, trailing, tall] = [item(20, 40), item(90, 60), item(200, 60), item(380, 90), item(60, 600)];
@@ -377,9 +380,9 @@ test('whatever runs past the chat scroll edges fades out instead of being sliced
   };
   window.pocketStreamEdges.update(stream);
   assert.equal(inside.style.maskImage, '');
-  assert.equal(leading.style.maskImage, 'linear-gradient(to bottom, transparent 12px, #000 22px)');
-  assert.equal(trailing.style.maskImage, 'linear-gradient(to bottom, #000 -12px, transparent 16px)');
-  assert.equal(tall.style.maskImage, 'linear-gradient(to bottom, transparent 42px, #000 52px, #000 308px, transparent 336px)');
+  assert.equal(leading.style.maskImage, 'linear-gradient(to bottom, transparent 12px, #000 50px)');
+  assert.equal(trailing.style.maskImage, 'linear-gradient(to bottom, #000 2px, transparent 20px)');
+  assert.equal(tall.style.maskImage, 'linear-gradient(to bottom, transparent 42px, #000 80px, #000 322px, transparent 340px)');
   for (const element of [gone, leading, trailing, tall]) {
     assert.equal(element.style.webkitMaskImage, element.style.maskImage);
   }
@@ -394,4 +397,13 @@ test('the top-bar sound button never paints a highlight box', () => {
   assert.match(rule, /background: transparent;/);
   assert.match(rule, /box-shadow: none;/);
   assert.match(css, /#chatMuteBtn \{ -webkit-tap-highlight-color: transparent; \}/);
+});
+
+test('the window close button stays a 32px circle and the room figure keeps headroom', () => {
+  const css = read('native.css').toString();
+  const rule = css.match(/\.sim-bar \.native-window button \{([^}]+)\}/)[1];
+  for (const line of ['width: 32px;', 'height: 32px;', 'min-height: 32px;', 'aspect-ratio: 1 / 1;', 'flex-shrink: 0;', 'border-radius: 999px;']) {
+    assert(rule.includes(line), line);
+  }
+  assert.match(css, /--figure-height: calc\(var\(--gallery-height, 22dvh\) - 50px\);/);
 });
