@@ -48,3 +48,10 @@ test('watched arrivals never enter an open Brand Book or brand memory by themsel
   assert.match(read('drop.js'), /if \(!watched\) await capture\(\);/);
   assert.match(read('../src-tauri/src/commands.rs'), /"pocket-bot-watched"/);
 });
+
+test('phone picks go through Brand Book intake when a book is open', () => {
+  const read = name => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
+  assert.match(read('drop.js'), /if \(files\.length\) receiveChatDrop\(\{pocketFiles: files/);
+  assert.match(read('index.html'), /!bookOpen\) return window\.pocketDrop\.offerFiles/);
+  assert.match(read('drop.js'), /pocketPwa\?\.saveFiles\?\.\(files\)/);
+});

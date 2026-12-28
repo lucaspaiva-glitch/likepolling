@@ -186,6 +186,7 @@
   async function offerFiles(list) {
     const files = [...list].filter(file => !file.name.startsWith('.'));
     if (!files.length) return;
+    window.pocketPwa?.saveFiles?.(files).catch(() => {});
     offerCard(files.map(file => file.name), webOffers(files), async action => {
       const result = await webRun(files, action);
       resultCard(result, async () => {});
@@ -219,7 +220,7 @@
       input.onchange = () => {
         const files = [...input.files];
         input.value = '';
-        offerFiles(files);
+        if (files.length) receiveChatDrop({pocketFiles: files, preventDefault() {}});
       };
       input.click();
     };

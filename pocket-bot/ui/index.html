@@ -2261,7 +2261,8 @@ function receiveChatDrop(event) {
   if (!files.length && !links.length) return;
   event.preventDefault();
   let workspace = card.querySelector('.brand-workspace');
-  if (files.length && !links.length && !workspace?.hasAttribute('data-editor')) return window.pocketDrop.offerFiles(files);
+  const bookOpen = workspace?.hasAttribute('data-editor') || workspace?.hasAttribute('data-born') && card.dataset.view !== 'chat';
+  if (files.length && !links.length && !bookOpen) return window.pocketDrop.offerFiles(files);
   if (workspace && card.dataset.view === 'chat') card.dataset.view = workspace.hasAttribute('data-born') ? 'intake' : 'workspace';
   if (workspace?.hasAttribute('data-editor')) {
     const goal = workspace.dataset.goal;
