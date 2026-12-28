@@ -810,7 +810,7 @@ test('chat hides intake routing without disabling visible intake', () => {
     activeBook: 'personal', pocketBridge: {available: false}, isPartnerRecallQuestion: () => false,
     document: {getElementById: id => id === 'chatInput' ? input : card, querySelector: () => workspace},
     endVoice() {}, clearVoiceReview() {}, addThreadMessage: (_goal, role, text) => messages.push([role, text]),
-    answerBrandQuestion: (_goal, _low, original) => answers.push(original),
+    answerBrandQuestion: (_goal, _low, original) => answers.push(original), webPublicDataQuery: () => undefined,
     finishBorn: (_workspace, _files, _links, _samples, submitted) => notes.push(...submitted)
   });
   vm.runInContext(appRange('function sendInput(', 'function addThreadMessage('), sandbox);
@@ -1265,6 +1265,71 @@ test('GDP and inflation prompts keep unaliased countries and every side of a com
     ['GDP growth of India and China in 2024', ['India', 'China'], 'GDP growth 2024']
   ]) assert.deepEqual(ask(text), {query: [...countries, metric].join(' '), domain: 'world_bank',
     queries: countries.map(country => `${country} ${metric}`)});
+});
+
+test('browser public-data questions use live figures or say so, never the persona fallback', async () => {
+  const input = {}, messages = [], answers = [], requests = [];
+  const tiles = [
+    {label: 'Economy size (GDP)', value: 30769700000000, year: 2025},
+    {label: 'Economic growth', value: 2.2, year: 2025},
+    {label: 'Inflation (prices)', value: 2.9, year: 2024},
+    {label: 'Population', value: 341784857, year: 2025}
+  ];
+  let respond;
+  const navigator = {onLine: true};
+  const sandbox = vm.createContext({
+    navigator, AbortSignal, curLang: 'en', activeBook: 'personal', pocketBridge: {available: false},
+    fetch: async url => { requests.push(url); return respond(url); },
+    isPartnerRecallQuestion: () => false, endVoice() {}, clearVoiceReview() {}, finishBorn: assert.fail,
+    document: {getElementById: id => id === 'chatInput' ? input : {dataset: {view: 'chat'}}, querySelector: () => null},
+    addThreadMessage: (_goal, role, text) => messages.push([role, text]),
+    answerBrandQuestion: (_goal, _low, original) => answers.push(original)
+  });
+  vm.runInContext(native + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  const ask = async question => {
+    input.value = question;
+    await vm.runInContext('sendInput()', sandbox);
+    assert.equal(messages.at(-1)[0], 'bot');
+    return messages.at(-1)[1];
+  };
+  const unavailable = 'The full offline public-data bundle lives in the Windows, Mac, and Android apps. Connect to the internet to check live Like Polling data here, or drop your own file for offline help.';
+
+  respond = () => ({ok: true, json: async () => ({key_stats: {kind: 'country', tiles}})});
+  for (const question of ['US GDP', 'us gdp']) {
+    const reply = await ask(question);
+    assert.equal(requests.at(-1), '/api/report?about=United%20States');
+    assert.match(reply, /economy was worth \$30\.77T in 2025\. Source: World Bank\./);
+    assert.match(reply, /growth rate was 2\.2% in 2025/);
+    assert.doesNotMatch(reply, /inflation|population|NY\.GDP/i);
+  }
+  assert.match(await ask('Inflation in the US'), /inflation was 2\.9% in 2024/);
+  assert.match(await ask('What is the population of Brazil?'), /population was 341,784,857 people/);
+  assert.equal(requests.at(-1), '/api/report?about=Brazil');
+  assert.match(await ask('What is inflation?'), /^Name a country/);
+
+  respond = () => ({ok: true, json: async () => ({items: [{title: 'Clip', channel_title: 'Maker'}]})});
+  assert.match(await ask('top YouTube videos in Brazil'), /trending in BR\n\n1\. Clip · Maker/);
+  assert.equal(requests.at(-1), '/api/v1/trending?country=BR');
+
+  for (const failure of [() => { throw new TypeError('Failed to fetch'); }, () => ({ok: false, status: 503}),
+    () => ({ok: true, json: async () => ({key_stats: null})})]) {
+    respond = failure;
+    assert.equal(await ask('US GDP'), unavailable);
+  }
+  navigator.onLine = false;
+  const sent = requests.length;
+  for (const question of ['US GDP', 'World Bank stats for France', 'US unemployment', 'Search Like Polling data for coffee']) {
+    assert.equal(await ask(question), unavailable);
+  }
+  assert.equal(requests.length, sent);
+  assert.deepEqual(answers, []);
+
+  for (const question of ['Our target population is students', 'Write a hook for my coffee shop']) {
+    input.value = question;
+    await vm.runInContext('sendInput()', sandbox);
+    assert.equal(answers.at(-1), question);
+  }
+  assert.equal(answers.length, 2);
 });
 
 test('YouTube rankings about the economy stay in rankings', () => {

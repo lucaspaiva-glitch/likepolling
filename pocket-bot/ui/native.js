@@ -384,6 +384,76 @@ async function renderNativeBrainResults(card, args) {
   } catch { updateResults('Could not search this offline bundle.'); }
 }
 
+const webDataUnavailable = 'The full offline public-data bundle lives in the Windows, Mac, and Android apps. Connect to the internet to check live Like Polling data here, or drop your own file for offline help.';
+const liveStatCodes = {
+  'Economy size (GDP)': 'NY.GDP.MKTP.CD', 'Economic growth': 'NY.GDP.MKTP.KD.ZG', 'GDP per person': 'NY.GDP.PCAP.CD',
+  'Inflation (prices)': 'FP.CPI.TOTL.ZG', 'Unemployment': 'SL.UEM.TOTL.ZS', 'Population': 'SP.POP.TOTL'
+};
+
+// Phone keyboards often leave "us gdp" in lower case; "tell us" stays a pronoun.
+function upperUs(text) {
+  return text.replace(/(?<!\b(?:give|tell|show|send|for)\s)\bus(?=\s+(?:gdp|inflation|population|unemployment)\b)/gi, 'US');
+}
+
+function webPublicDataQuery(text) {
+  const input = upperUs(text);
+  const brain = nativeBrainChatQuery(input);
+  if (brain || /^https?:\/\//i.test(text)) return brain;
+  const folded = foldBrainText(input);
+  if (!/\b(?:population|populacao|poblacion|bevolkerung|unemployment|desemprego|desempleo|chomage|arbeitslosigkeit)\b/i.test(folded)) return;
+  if (/\b(?:world|global|rate)\b/i.test(folded) || nativeBrainCountries(input, folded).countries.length) {
+    return {query: text, domain: 'world_bank'};
+  }
+}
+
+function regionCode(name) {
+  const english = new Intl.DisplayNames(['en'], {type: 'region', fallback: 'none'});
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  return letters.flatMap(first => letters.map(second => first + second)).find(code => english.of(code) === name);
+}
+
+async function webPublicDataReply(text, {domain}) {
+  const input = upperUs(text);
+  const folded = foldBrainText(input);
+  const {countries} = nativeBrainCountries(input, folded);
+  if (domain === 'world_bank' && !countries.length) return 'Name a country to check live World Bank figures here, for example “US GDP”.';
+  if (!domain || navigator.onLine === false) return webDataUnavailable;
+  const get = async path => {
+    const response = await fetch(path, {signal: AbortSignal.timeout(12000)});
+    if (!response.ok) throw new Error('Live data ' + response.status);
+    return response.json();
+  };
+  try {
+    if (domain === 'rankings') {
+      const country = countries.length ? regionCode(countries[0]) : trendsCountry(curLang);
+      const {items} = await get('/api/v1/trending?country=' + country);
+      const rows = items.slice(0, 5).map((item, index) => `${index + 1}. ${item.title} · ${item.channel_title}`);
+      return rows.length ? `Live Like Polling data · YouTube trending in ${country}\n\n${rows.join('\n')}` : webDataUnavailable;
+    }
+    const growth = /\b(?:growth|crecimiento|crescimento|croissance|wachstum)\b/i.test(folded);
+    const perPerson = /\b(?:per (?:capita|person)|pro kopf|por habitante|par habitant)\b/i.test(folded);
+    const gdp = /\b(?:gdp|gross domestic product|pib|bip|produto interno bruto|producto interno bruto|produit interieur brut|bruttoinlandsprodukt)\b/i.test(folded);
+    const wanted = [
+      perPerson && 'NY.GDP.PCAP.CD',
+      growth && 'NY.GDP.MKTP.KD.ZG',
+      /\b(?:inflation|inflacao|inflacion)\b/i.test(folded) && 'FP.CPI.TOTL.ZG',
+      /\b(?:unemployment|desemprego|desempleo|chomage|arbeitslosigkeit)\b/i.test(folded) && 'SL.UEM.TOTL.ZS',
+      /\b(?:population|populacao|poblacion|bevolkerung)\b/i.test(folded) && 'SP.POP.TOTL'
+    ].filter(Boolean);
+    if (gdp && !growth && !perPerson) wanted.unshift('NY.GDP.MKTP.CD', 'NY.GDP.MKTP.KD.ZG', 'NY.GDP.PCAP.CD');
+    const codes = wanted.length ? wanted : Object.values(liveStatCodes);
+    const results = await Promise.all(countries.map(async country => {
+      const {key_stats: stats} = await get('/api/report?about=' + encodeURIComponent(country));
+      return (stats?.kind === 'country' ? stats.tiles : [])
+        .filter(tile => codes.includes(liveStatCodes[tile.label]))
+        .map(tile => nativeBrainRow({title: country + ':', ref_date: String(tile.year),
+          body: `World Bank indicator ${liveStatCodes[tile.label]}: ${tile.value}`}).join('\n'));
+    }));
+    const rows = results.flat();
+    return rows.length ? `Live Like Polling data\n\n${rows.join('\n\n')}` : webDataUnavailable;
+  } catch { return webDataUnavailable; }
+}
+
 function trendsCountry(locale) {
   return ({'en-GB': 'GB', pt: 'BR', 'pt-PT': 'PT', es: 'ES', fr: 'FR', de: 'DE',
     ru: 'RU', uk: 'UA', zh: 'CN', hi: 'IN', ko: 'KR', ja: 'JP'})[locale] || 'US';
