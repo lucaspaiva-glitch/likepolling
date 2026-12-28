@@ -1,0 +1,78 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const {normalizeRowToDocument} = require('../../../lib/pocket-brain-export.js');
+
+const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const load = globals => {
+  const sandbox = vm.createContext(globals);
+  vm.runInContext(read('native.js'), sandbox);
+  return sandbox;
+};
+
+test('consumer and creator trend questions route to public data; writing requests do not', () => {
+  const sandbox = load({});
+  for (const [text, query, domain] of [
+    ['gaming trends in Brazil', 'Gaming Brazil', 'rankings'],
+    ['What music is in demand? Show music charts', 'Music', 'rankings'],
+    ['consumer demand in Japan', 'YouTube Trending Japan', 'rankings'],
+    ['tech trends', 'github', 'github_ai'],
+    ['macro stats for Brazil', 'Brazil GDP', 'world_bank']
+  ]) {
+    const route = sandbox.nativeBrainChatQuery(text);
+    assert.deepEqual([route?.query, route?.domain], [query, domain], text);
+  }
+  for (const text of ['Write a post about gaming trends', 'What should our music demand plan be?']) {
+    assert.equal(sandbox.nativeBrainChatQuery(text), undefined, text);
+  }
+});
+
+test('offline brain rows lead with a buyer takeaway and plain numbers, without raw codes', () => {
+  const sandbox = load({});
+  const video = normalizeRowToDocument('youtube_trending', {country_code: 'BR', rank: 1, video_id: 'abc',
+    title: 'New game trailer', channel_title: 'Studio', category_id: 20, view_count: 1234567, like_count: 61728,
+    published_at: '2026-01-01T00:00:00Z', fetched_at: '2026-01-02T00:00:00Z'});
+  const docs = [video,
+    normalizeRowToDocument('country_indicators', {country_code: 'BR', indicator: 'NY.GDP.MKTP.CD', year: 2024, value: 2185821610689}),
+    normalizeRowToDocument('gdelt_country_daily', {day: '2026-01-01', country_code: 'BR', root_code: '04', events: 1500, articles: 9000}),
+    normalizeRowToDocument('company_financials', {cik: 1, year: 2025, name: 'Acme', revenue: 1250000000, profit: -3000000}),
+    normalizeRowToDocument('github_new_devs_weekly', {day: '2026-01-01', country_code: 'BR', accounts: 12345})];
+  for (const doc of docs) {
+    const shown = [sandbox.buyerTakeaway([doc]), ...sandbox.nativeBrainRow(doc)].join('\n');
+    assert.match(shown, /^Takeaway: /);
+    assert.doesNotMatch(shown, /NY\.GDP|Event code|View momentum|Title hook|youtube trending|gdelt country|2185821610689|1234567/);
+  }
+  assert.match(sandbox.buyerTakeaway([video]), /New game trailer.*Brazil, about 1\.2M views a day/);
+  assert.deepEqual([...sandbox.nativeBrainRow(video)],
+    ['New game trailer', 'Studio · Brazil · #1 · about 1.2M views a day · 5.0% of viewers liked it']);
+  assert.match(sandbox.nativeBrainRow(docs[3])[1], /Revenue \$1\.3B · Profit −\$3M/);
+  assert.equal(sandbox.buyerTakeaway([]), '');
+});
+
+test('live gaming and music questions use their own charts and open with a takeaway', async () => {
+  const paths = [];
+  const sandbox = load({
+    navigator: {onLine: true}, curLang: 'en', AbortSignal,
+    fetch: async url => {
+      paths.push(url);
+      const items = [{title: 'Top clip', channel_title: 'Maker', view_count: 2500000, views_per_day: 500000}];
+      return {ok: true, json: async () => url.endsWith('gaming')
+        ? {countries: {BR: [{title: 'Top game', channel_title: 'Player', view_count: 2500000}]}} : {items}};
+    }
+  });
+  const ask = text => sandbox.webPublicDataReply(text, sandbox.webPublicDataQuery(text));
+  assert.match(await ask('gaming trends in Brazil'),
+    /^Takeaway: “Top game” tops YouTube gaming in BR, 2\.5M views so far\..*\n\n.*\n\n1\. Top game · Player · 2\.5M views$/s);
+  assert.match(await ask('music trends in Brazil'), /^Takeaway: “Top clip” tops YouTube music in BR, about 500K views a day\./);
+  assert.match(await ask('top YouTube music videos in Brazil'), /YouTube music in BR/);
+  assert.deepEqual(paths, ['/api/v1/gaming', '/api/v1/music?country=BR', '/api/v1/music?country=BR']);
+});
+
+test('intake shares the chat view wall-safe stream and the worker cache is refreshed', () => {
+  assert.match(read('living-office.css'),
+    /\.chat-card:is\(\[data-view=chat\], \[data-view=intake\]\) \.chat-stream \{[^}]*position: absolute;[^}]*--wall-top[^}]*--wall-bottom/);
+  assert.doesNotMatch(read('native.css'), /\[data-view=intake\] \.office-room/);
+  assert.match(read('../../pocket-bot-sw.js'), /pocket-bot-shell-v11/);
+});
