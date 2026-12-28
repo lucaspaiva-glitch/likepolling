@@ -695,11 +695,13 @@
 <script src="partners.js"></script>
 <script src="offline-brain.js"></script>
 <script src="license.js"></script>
+<script src="drop.js"></script>
 <script src="native.js"></script>
 <script src="updater.js"></script>
 <link rel="stylesheet" href="native.css">
 <link rel="stylesheet" href="living-office.css">
 <link rel="stylesheet" href="pwa.css">
+<link rel="stylesheet" href="drop.css">
 <script src="living-office.js"></script>
 </head>
 <body>
@@ -807,8 +809,6 @@
             </div>
             <div class="chat-controls">
               <button class="icon-btn" id="goalsBtn" onclick="playCue('tap'); showHome()">My book</button>
-              <button class="icon-btn" type="button" id="pwaPickFiles" hidden>Files</button>
-              <input id="pwaFiles" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.doc,.docx" hidden>
               <button class="icon-btn" id="chatMuteBtn" onclick="toggleMute()" aria-pressed="false">Sound on</button>
               <details class="head-settings">
                 <summary aria-label="Settings" title="Settings">⚙</summary>
@@ -872,6 +872,13 @@
           </div>
 
           <div class="chat-composer">
+            <div id="dropBar" class="drop-bar" hidden>
+              <button type="button" class="icon-btn" data-drop="folder">Scan Folder</button>
+              <button type="button" class="icon-btn" data-drop="files">Pick Files</button>
+              <button type="button" class="icon-btn" data-drop="watch" hidden>Watch Downloads + Desktop</button>
+              <input id="dropFolder" type="file" webkitdirectory multiple hidden>
+              <input id="dropFiles" type="file" multiple hidden>
+            </div>
             <div class="chat-input-row">
               <div class="composer-well">
                 <svg class="composer-link" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="m10 13 4-4m-6.5 2.5 4.8-5a4 4 0 0 1 5.7 5.6l-2.9 3m1.4-2.6-4.8 5a4 4 0 0 1-5.7-5.6l2.9-3"/></svg>
@@ -1551,6 +1558,7 @@ function addMsg(role, html, scrollToEnd = true) {
   d.className = 'msg ' + role;
   d.innerHTML = html;
   s.appendChild(d);
+  if (role.startsWith('user') && (window.pocketBridge?.available || window.pocketPwa)) window.pocketDrop.remember(window.pocketDrop.extractBrand(d.textContent));
   if (scrollToEnd) s.scrollTop = s.scrollHeight;
   return d;
 }
@@ -1600,6 +1608,7 @@ function resetSim(initial = false, nativeState = null) {
     const c = document.getElementById('c-' + f); if (c) c.textContent = 'waiting';
   });
   for (const {role, text} of brandDrafts[activeBook]?.thread || []) addThreadMessage(activeBook, role, text, false);
+  window.pocketDrop?.restore();
   showHome();
   runPreflightVisual();
 }
@@ -1790,22 +1799,39 @@ Object.assign(workspaceLocales.pt, {
   'Listening demo': 'Demo escutando',
   'Markdown (.md)': 'Markdown (.md)'
 });
-const voiceKeys = 'Hold Mic or Ctrl+Space to talk|Listening on this device|Hands-free listening|Transcribing on this device…|Downloading the voice model…|Voice is ready. Hold Mic to talk.|Cancel download|Stop voice|You’re offline. Connect once to download voice, then tap Mic again.|The voice download failed. Tap Mic to try again.|The voice model was damaged and removed. Tap Mic to download it again.|Couldn’t save the voice model. Free some space, then tap Mic.|Microphone unavailable. Check the device and its permission.|No speech heard. Try again.|The voice model could not be loaded. Restart Pocket Bot.|Couldn’t transcribe that. Try again.|This processor is too old for voice.'.split('|');
+const voiceKeys = 'Tap Mic to dictate|Tap the mic on your keyboard, then talk.|Press your Mac’s Dictation key (F5, or Fn twice), then talk.|Press Windows + H, then talk.|Use your system dictation, then talk.'.split('|');
 const voiceStrings = {
-  pt: 'Segure o Mic ou Ctrl+Espaço para falar|Ouvindo neste dispositivo|Ouvindo no modo mãos livres|Transcrevendo neste dispositivo…|Baixando o modelo de voz…|Voz pronta. Segure o Mic para falar.|Cancelar download|Parar voz|Você está offline. Conecte-se uma vez para baixar a voz e toque no Mic de novo.|O download da voz falhou. Toque no Mic para tentar de novo.|O modelo de voz estava corrompido e foi removido. Toque no Mic para baixar de novo.|Não foi possível salvar o modelo de voz. Libere espaço e toque no Mic.|Microfone indisponível. Verifique o aparelho e a permissão.|Nenhuma fala detectada. Tente de novo.|Não foi possível carregar o modelo de voz. Reinicie o Pocket Bot.|Não foi possível transcrever. Tente de novo.|Este processador é antigo demais para a voz.',
-  'pt-PT': 'Mantenha premido o Mic ou Ctrl+Espaço para falar|A ouvir neste dispositivo|A ouvir em modo mãos livres|A transcrever neste dispositivo…|A transferir o modelo de voz…|Voz pronta. Mantenha premido o Mic para falar.|Cancelar transferência|Parar voz|Está offline. Ligue-se uma vez para transferir a voz e toque novamente no Mic.|A transferência da voz falhou. Toque no Mic para tentar novamente.|O modelo de voz estava danificado e foi removido. Toque no Mic para o transferir novamente.|Não foi possível guardar o modelo de voz. Liberte espaço e toque no Mic.|Microfone indisponível. Verifique o dispositivo e a permissão.|Não se ouviu fala. Tente novamente.|Não foi possível carregar o modelo de voz. Reinicie o Pocket Bot.|Não foi possível transcrever. Tente novamente.|Este processador é demasiado antigo para a voz.',
-  es: 'Mantén pulsado Mic o Ctrl+Espacio para hablar|Escuchando en este dispositivo|Escuchando en manos libres|Transcribiendo en este dispositivo…|Descargando el modelo de voz…|La voz está lista. Mantén pulsado Mic para hablar.|Cancelar descarga|Detener voz|No hay conexión. Conéctate una vez para descargar la voz y vuelve a tocar Mic.|Falló la descarga de voz. Toca Mic para reintentar.|El modelo de voz estaba dañado y se eliminó. Toca Mic para descargarlo de nuevo.|No se pudo guardar el modelo de voz. Libera espacio y toca Mic.|Micrófono no disponible. Revisa el dispositivo y su permiso.|No se oyó voz. Inténtalo de nuevo.|No se pudo cargar el modelo de voz. Reinicia Pocket Bot.|No se pudo transcribir. Inténtalo de nuevo.|Este procesador es demasiado antiguo para la voz.',
-  fr: 'Maintenez Mic ou Ctrl+Espace pour parler|Écoute sur cet appareil|Écoute mains libres|Transcription sur cet appareil…|Téléchargement du modèle vocal…|La voix est prête. Maintenez Mic pour parler.|Annuler le téléchargement|Arrêter la voix|Vous êtes hors ligne. Connectez-vous une fois pour télécharger la voix, puis touchez Mic.|Le téléchargement de la voix a échoué. Touchez Mic pour réessayer.|Le modèle vocal était endommagé et a été supprimé. Touchez Mic pour le retélécharger.|Impossible d’enregistrer le modèle vocal. Libérez de l’espace, puis touchez Mic.|Micro indisponible. Vérifiez l’appareil et son autorisation.|Aucune parole détectée. Réessayez.|Impossible de charger le modèle vocal. Redémarrez Pocket Bot.|Transcription impossible. Réessayez.|Ce processeur est trop ancien pour la voix.',
-  de: 'Zum Sprechen Mic oder Strg+Leertaste halten|Hört auf diesem Gerät zu|Hört freihändig zu|Transkription auf diesem Gerät…|Sprachmodell wird geladen…|Sprache ist bereit. Zum Sprechen Mic halten.|Download abbrechen|Sprache stoppen|Du bist offline. Verbinde dich einmal zum Laden der Sprache und tippe erneut auf Mic.|Der Sprach-Download ist fehlgeschlagen. Tippe auf Mic für einen neuen Versuch.|Das Sprachmodell war beschädigt und wurde entfernt. Tippe auf Mic, um es neu zu laden.|Sprachmodell nicht gespeichert. Schaffe Speicherplatz und tippe auf Mic.|Mikrofon nicht verfügbar. Prüfe Gerät und Berechtigung.|Keine Sprache gehört. Versuche es erneut.|Sprachmodell konnte nicht geladen werden. Starte Pocket Bot neu.|Transkription fehlgeschlagen. Versuche es erneut.|Dieser Prozessor ist für die Sprachfunktion zu alt.',
-  ru: 'Удерживайте Mic или Ctrl+Пробел, чтобы говорить|Слушаю на этом устройстве|Слушаю без удержания|Расшифровка на этом устройстве…|Загрузка голосовой модели…|Голос готов. Удерживайте Mic, чтобы говорить.|Отменить загрузку|Остановить голос|Нет сети. Подключитесь один раз, чтобы скачать голос, и снова нажмите Mic.|Не удалось скачать голос. Нажмите Mic, чтобы повторить.|Голосовая модель была повреждена и удалена. Нажмите Mic, чтобы скачать снова.|Не удалось сохранить голосовую модель. Освободите место и нажмите Mic.|Микрофон недоступен. Проверьте устройство и разрешение.|Речь не слышна. Попробуйте ещё раз.|Не удалось загрузить голосовую модель. Перезапустите Pocket Bot.|Не удалось расшифровать. Попробуйте ещё раз.|Этот процессор слишком старый для голоса.',
-  uk: 'Утримуйте Mic або Ctrl+Пробіл, щоб говорити|Слухаю на цьому пристрої|Слухаю без утримання|Розшифрування на цьому пристрої…|Завантаження голосової моделі…|Голос готовий. Утримуйте Mic, щоб говорити.|Скасувати завантаження|Зупинити голос|Немає мережі. Підключіться один раз, щоб завантажити голос, і знову натисніть Mic.|Не вдалося завантажити голос. Натисніть Mic, щоб повторити.|Голосова модель була пошкоджена й видалена. Натисніть Mic, щоб завантажити знову.|Не вдалося зберегти голосову модель. Звільніть місце й натисніть Mic.|Мікрофон недоступний. Перевірте пристрій і дозвіл.|Мовлення не чути. Спробуйте ще раз.|Не вдалося відкрити голосову модель. Перезапустіть Pocket Bot.|Не вдалося розшифрувати. Спробуйте ще раз.|Цей процесор занадто старий для голосу.',
-  zh: '按住 Mic 或 Ctrl+空格键说话|正在本机聆听|免提聆听中|正在本机转写…|正在下载语音模型…|语音已就绪。按住 Mic 说话。|取消下载|停止语音|当前离线。请联网一次下载语音，然后再点 Mic。|语音下载失败。点 Mic 重试。|语音模型已损坏并删除。点 Mic 重新下载。|无法保存语音模型。请释放空间后点 Mic。|麦克风不可用。请检查设备和权限。|没有听到说话。请重试。|无法加载语音模型。请重启 Pocket Bot。|无法转写。请重试。|此处理器过旧，无法使用语音。',
-  hi: 'बोलने के लिए Mic या Ctrl+Space दबाए रखें|इसी डिवाइस पर सुन रहा है|हैंड्स-फ़्री सुन रहा है|इसी डिवाइस पर लिखा जा रहा है…|वॉइस मॉडल डाउनलोड हो रहा है…|आवाज़ तैयार है। बोलने के लिए Mic दबाए रखें।|डाउनलोड रद्द करें|आवाज़ रोकें|आप ऑफ़लाइन हैं। आवाज़ डाउनलोड करने के लिए एक बार इंटरनेट से जुड़ें, फिर Mic दबाएँ।|आवाज़ डाउनलोड नहीं हुई। दोबारा कोशिश के लिए Mic दबाएँ।|वॉइस मॉडल खराब था और हटा दिया गया। दोबारा डाउनलोड के लिए Mic दबाएँ।|वॉइस मॉडल सेव नहीं हुआ। जगह खाली करें, फिर Mic दबाएँ।|माइक उपलब्ध नहीं है। डिवाइस और अनुमति जाँचें।|कोई आवाज़ सुनाई नहीं दी। फिर कोशिश करें।|वॉइस मॉडल लोड नहीं हुआ। Pocket Bot दोबारा शुरू करें।|लिखा नहीं जा सका। फिर कोशिश करें।|यह प्रोसेसर वॉइस के लिए बहुत पुराना है।',
-  ko: 'Mic 또는 Ctrl+Space를 길게 눌러 말하세요|이 기기에서 듣는 중|핸즈프리로 듣는 중|이 기기에서 받아쓰는 중…|음성 모델 다운로드 중…|음성이 준비됐어요. Mic를 길게 눌러 말하세요.|다운로드 취소|음성 중지|오프라인입니다. 한 번 연결해 음성을 내려받은 뒤 Mic를 다시 누르세요.|음성 다운로드에 실패했어요. Mic를 눌러 다시 시도하세요.|손상된 음성 모델을 삭제했어요. Mic를 눌러 다시 내려받으세요.|음성 모델을 저장하지 못했어요. 공간을 확보한 뒤 Mic를 누르세요.|마이크를 사용할 수 없어요. 장치와 권한을 확인하세요.|말소리가 들리지 않았어요. 다시 시도하세요.|음성 모델을 불러오지 못했어요. Pocket Bot을 다시 시작하세요.|받아쓰지 못했어요. 다시 시도하세요.|이 프로세서는 너무 오래되어 음성을 사용할 수 없어요.',
-  ja: 'Mic または Ctrl+Space を長押しして話す|この端末で聞き取り中|ハンズフリーで聞き取り中|この端末で文字起こし中…|音声モデルをダウンロード中…|音声の準備ができました。Mic を長押しして話せます。|ダウンロードを中止|音声を停止|オフラインです。一度接続して音声をダウンロードし、もう一度 Mic を押してください。|音声のダウンロードに失敗しました。Mic を押して再試行してください。|破損した音声モデルを削除しました。Mic を押して再ダウンロードしてください。|音声モデルを保存できません。空き容量を増やして Mic を押してください。|マイクを使えません。機器と権限を確認してください。|声が聞き取れませんでした。もう一度お試しください。|音声モデルを読み込めません。Pocket Bot を再起動してください。|文字起こしできませんでした。もう一度お試しください。|このプロセッサは古いため音声を利用できません。'
+  pt: 'Toque no Mic para ditar|Toque no microfone do teclado e fale.|Pressione a tecla de Ditado do Mac (F5 ou Fn duas vezes) e fale.|Pressione Windows + H e fale.|Use o ditado do sistema e fale.',
+  'pt-PT': 'Toque no Mic para ditar|Toque no microfone do teclado e fale.|Prima a tecla de Ditado do Mac (F5 ou Fn duas vezes) e fale.|Prima Windows + H e fale.|Use o ditado do sistema e fale.',
+  es: 'Toca Mic para dictar|Toca el micrófono del teclado y habla.|Pulsa la tecla de Dictado del Mac (F5 o Fn dos veces) y habla.|Pulsa Windows + H y habla.|Usa el dictado del sistema y habla.',
+  fr: 'Touchez Mic pour dicter|Touchez le micro du clavier, puis parlez.|Appuyez sur la touche Dictée du Mac (F5 ou deux fois Fn), puis parlez.|Appuyez sur Windows + H, puis parlez.|Utilisez la dictée du système, puis parlez.',
+  de: 'Zum Diktieren auf Mic tippen|Tippe auf das Mikrofon der Tastatur und sprich.|Drücke die Diktiertaste am Mac (F5 oder zweimal Fn) und sprich.|Drücke Windows + H und sprich.|Nutze die Systemdiktierfunktion und sprich.',
+  ru: 'Нажмите Mic, чтобы диктовать|Нажмите микрофон на клавиатуре и говорите.|Нажмите клавишу диктовки на Mac (F5 или дважды Fn) и говорите.|Нажмите Windows + H и говорите.|Включите системную диктовку и говорите.',
+  uk: 'Натисніть Mic, щоб диктувати|Торкніться мікрофона на клавіатурі й говоріть.|Натисніть клавішу диктування на Mac (F5 або двічі Fn) і говоріть.|Натисніть Windows + H і говоріть.|Увімкніть системне диктування й говоріть.',
+  zh: '点 Mic 听写|点键盘上的麦克风，然后说话。|按 Mac 的听写键（F5，或连按两次 Fn），然后说话。|按 Windows + H，然后说话。|使用系统听写，然后说话。',
+  hi: 'बोलकर लिखने के लिए Mic दबाएँ|कीबोर्ड पर माइक दबाएँ, फिर बोलें।|Mac की डिक्टेशन कुंजी (F5, या Fn दो बार) दबाएँ, फिर बोलें।|Windows + H दबाएँ, फिर बोलें।|सिस्टम डिक्टेशन इस्तेमाल करें, फिर बोलें।',
+  ko: 'Mic를 눌러 받아쓰기|키보드의 마이크를 누른 뒤 말하세요.|Mac 받아쓰기 키(F5 또는 Fn 두 번)를 누른 뒤 말하세요.|Windows + H를 누른 뒤 말하세요.|시스템 받아쓰기를 켠 뒤 말하세요.',
+  ja: 'Mic を押して音声入力|キーボードのマイクをタップして話してください。|Mac の音声入力キー（F5、または Fn を2回）を押して話してください。|Windows + H を押して話してください。|システムの音声入力を使って話してください。'
 };
 for (const [code, row] of Object.entries(voiceStrings)) {
   Object.assign(workspaceLocales[code], Object.fromEntries(row.split('|').map((value, i) => [voiceKeys[i], value])));
+}
+const dropKeys = 'Scan Folder|Pick Files|Watch Downloads + Desktop|Watching Downloads + Desktop|Originals untouched · 1-Click Undo|Copy|Open Folder|Share|Undo|Copied.|Select the text to copy it.|Undone. Your originals are as they were.|Set aside duplicates|Sort into folders|Gather the text|Make a file list|Plan the folders|Your text is ready|Files: {n}|Sorted files: {n}|Listed files: {n}|Planned files: {n}|Set aside files: {n}|Could not read those files. The originals were not changed.|Could not finish. Your originals are unchanged.|Could not undo. A file changed since this job ran.|Could not open the folder.|Could not watch those folders.|File|Folder|Bytes|Dictate'.split('|');
+const dropStrings = {
+  pt: 'Escanear pasta|Escolher arquivos|Vigiar Downloads + Área de Trabalho|Vigiando Downloads + Área de Trabalho|Originais intactos · Desfazer com 1 clique|Copiar|Abrir pasta|Compartilhar|Desfazer|Copiado.|Selecione o texto para copiar.|Desfeito. Seus originais estão como antes.|Separar duplicados|Organizar em pastas|Juntar o texto|Criar lista de arquivos|Planejar as pastas|Seu texto está pronto|Arquivos: {n}|Arquivos organizados: {n}|Arquivos listados: {n}|Arquivos planejados: {n}|Arquivos separados: {n}|Não foi possível ler esses arquivos. Os originais não foram alterados.|Não foi possível concluir. Seus originais não foram alterados.|Não foi possível desfazer. Um arquivo mudou depois desta tarefa.|Não foi possível abrir a pasta.|Não foi possível vigiar essas pastas.|Arquivo|Pasta|Tamanho (bytes)|Ditar',
+  'pt-PT': 'Analisar pasta|Escolher ficheiros|Vigiar Transferências + Ambiente de Trabalho|A vigiar Transferências + Ambiente de Trabalho|Originais intactos · Anular com 1 clique|Copiar|Abrir pasta|Partilhar|Anular|Copiado.|Selecione o texto para o copiar.|Anulado. Os seus originais estão como antes.|Separar duplicados|Organizar em pastas|Reunir o texto|Criar lista de ficheiros|Planear as pastas|O seu texto está pronto|Ficheiros: {n}|Ficheiros organizados: {n}|Ficheiros listados: {n}|Ficheiros planeados: {n}|Ficheiros separados: {n}|Não foi possível ler esses ficheiros. Os originais não foram alterados.|Não foi possível concluir. Os seus originais não foram alterados.|Não foi possível anular. Um ficheiro mudou depois desta tarefa.|Não foi possível abrir a pasta.|Não foi possível vigiar essas pastas.|Ficheiro|Pasta|Tamanho (bytes)|Ditar',
+  es: 'Escanear carpeta|Elegir archivos|Vigilar Descargas + Escritorio|Vigilando Descargas + Escritorio|Originales intactos · Deshacer en 1 clic|Copiar|Abrir carpeta|Compartir|Deshacer|Copiado.|Selecciona el texto para copiarlo.|Deshecho. Tus originales están como antes.|Apartar duplicados|Ordenar en carpetas|Reunir el texto|Crear lista de archivos|Planificar las carpetas|Tu texto está listo|Archivos: {n}|Archivos ordenados: {n}|Archivos listados: {n}|Archivos planificados: {n}|Archivos apartados: {n}|No se pudieron leer esos archivos. Los originales no se han cambiado.|No se pudo terminar. Tus originales no se han cambiado.|No se pudo deshacer. Un archivo cambió después de esta tarea.|No se pudo abrir la carpeta.|No se pudieron vigilar esas carpetas.|Archivo|Carpeta|Tamaño (bytes)|Dictar',
+  fr: 'Analyser un dossier|Choisir des fichiers|Surveiller Téléchargements + Bureau|Surveillance de Téléchargements + Bureau|Originaux intacts · Annulation en 1 clic|Copier|Ouvrir le dossier|Partager|Annuler|Copié.|Sélectionnez le texte pour le copier.|Annulé. Vos originaux sont comme avant.|Mettre les doublons de côté|Ranger dans des dossiers|Rassembler le texte|Créer la liste des fichiers|Prévoir les dossiers|Votre texte est prêt|Fichiers : {n}|Fichiers rangés : {n}|Fichiers listés : {n}|Fichiers prévus : {n}|Fichiers mis de côté : {n}|Impossible de lire ces fichiers. Les originaux n’ont pas été modifiés.|Impossible de terminer. Vos originaux sont inchangés.|Annulation impossible. Un fichier a changé depuis cette tâche.|Impossible d’ouvrir le dossier.|Impossible de surveiller ces dossiers.|Fichier|Dossier|Taille (octets)|Dicter',
+  de: 'Ordner scannen|Dateien wählen|Downloads + Desktop überwachen|Downloads + Desktop werden überwacht|Originale unberührt · Rückgängig mit 1 Klick|Kopieren|Ordner öffnen|Teilen|Rückgängig|Kopiert.|Markiere den Text, um ihn zu kopieren.|Rückgängig gemacht. Deine Originale sind wie vorher.|Duplikate beiseitelegen|In Ordner sortieren|Text zusammenfassen|Dateiliste erstellen|Ordner planen|Dein Text ist fertig|Dateien: {n}|Sortierte Dateien: {n}|Gelistete Dateien: {n}|Geplante Dateien: {n}|Beiseitegelegte Dateien: {n}|Diese Dateien konnten nicht gelesen werden. Die Originale wurden nicht geändert.|Konnte nicht abgeschlossen werden. Deine Originale sind unverändert.|Rückgängig nicht möglich. Eine Datei wurde seitdem geändert.|Der Ordner konnte nicht geöffnet werden.|Diese Ordner konnten nicht überwacht werden.|Datei|Ordner|Größe (Byte)|Diktieren',
+  ru: 'Сканировать папку|Выбрать файлы|Следить за «Загрузками» и рабочим столом|Слежу за «Загрузками» и рабочим столом|Оригиналы не тронуты · отмена в 1 клик|Копировать|Открыть папку|Поделиться|Отменить|Скопировано.|Выделите текст, чтобы скопировать.|Отменено. Оригиналы как прежде.|Отложить дубликаты|Разложить по папкам|Собрать текст|Составить список файлов|Спланировать папки|Ваш текст готов|Файлы: {n}|Разложено файлов: {n}|Файлов в списке: {n}|Файлов в плане: {n}|Отложено файлов: {n}|Не удалось прочитать эти файлы. Оригиналы не изменены.|Не удалось завершить. Оригиналы не изменены.|Не удалось отменить. Файл изменился после задания.|Не удалось открыть папку.|Не удалось следить за этими папками.|Файл|Папка|Размер (байт)|Диктовать',
+  uk: 'Сканувати теку|Вибрати файли|Стежити за «Завантаженнями» та робочим столом|Стежу за «Завантаженнями» та робочим столом|Оригінали не змінені · скасування в 1 клік|Копіювати|Відкрити теку|Поділитися|Скасувати|Скопійовано.|Виділіть текст, щоб скопіювати.|Скасовано. Оригінали як раніше.|Відкласти дублікати|Розкласти по теках|Зібрати текст|Скласти список файлів|Спланувати теки|Ваш текст готовий|Файли: {n}|Розкладено файлів: {n}|Файлів у списку: {n}|Файлів у плані: {n}|Відкладено файлів: {n}|Не вдалося прочитати ці файли. Оригінали не змінені.|Не вдалося завершити. Оригінали не змінені.|Не вдалося скасувати. Файл змінився після завдання.|Не вдалося відкрити теку.|Не вдалося стежити за цими теками.|Файл|Тека|Розмір (байт)|Диктувати',
+  zh: '扫描文件夹|选择文件|监视“下载”和桌面|正在监视“下载”和桌面|原文件不受影响 · 一键撤销|复制|打开文件夹|分享|撤销|已复制。|请选中文本进行复制。|已撤销。原文件保持原样。|移开重复文件|分类到文件夹|汇总文字|生成文件清单|规划文件夹|文字已备好|文件：{n}|已分类文件：{n}|清单文件：{n}|规划文件：{n}|移开文件：{n}|无法读取这些文件。原文件未更改。|无法完成。原文件未更改。|无法撤销。文件在此任务后已更改。|无法打开文件夹。|无法监视这些文件夹。|文件|文件夹|字节数|听写',
+  hi: 'फ़ोल्डर स्कैन करें|फ़ाइलें चुनें|डाउनलोड + डेस्कटॉप पर नज़र रखें|डाउनलोड + डेस्कटॉप पर नज़र है|मूल फ़ाइलें सुरक्षित · 1 क्लिक में पूर्ववत|कॉपी करें|फ़ोल्डर खोलें|साझा करें|पूर्ववत करें|कॉपी हो गया।|कॉपी करने के लिए टेक्स्ट चुनें।|पूर्ववत हो गया। मूल फ़ाइलें पहले जैसी हैं।|डुप्लिकेट अलग रखें|फ़ोल्डरों में लगाएँ|टेक्स्ट इकट्ठा करें|फ़ाइल सूची बनाएँ|फ़ोल्डर योजना बनाएँ|आपका टेक्स्ट तैयार है|फ़ाइलें: {n}|लगाई गई फ़ाइलें: {n}|सूचीबद्ध फ़ाइलें: {n}|योजना में फ़ाइलें: {n}|अलग रखी फ़ाइलें: {n}|ये फ़ाइलें पढ़ी नहीं जा सकीं। मूल फ़ाइलें नहीं बदलीं।|काम पूरा नहीं हुआ। मूल फ़ाइलें नहीं बदलीं।|पूर्ववत नहीं हो सका। इस काम के बाद कोई फ़ाइल बदली है।|फ़ोल्डर नहीं खुल सका।|इन फ़ोल्डरों पर नज़र नहीं रखी जा सकी।|फ़ाइल|फ़ोल्डर|बाइट|बोलकर लिखें',
+  ko: '폴더 스캔|파일 선택|다운로드 + 바탕 화면 감시|다운로드 + 바탕 화면 감시 중|원본 그대로 · 클릭 한 번으로 실행 취소|복사|폴더 열기|공유|실행 취소|복사했습니다.|복사할 텍스트를 선택하세요.|실행 취소했습니다. 원본은 그대로입니다.|중복 파일 따로 두기|폴더별로 정리|텍스트 모으기|파일 목록 만들기|폴더 계획 세우기|텍스트가 준비됐습니다|파일: {n}|정리한 파일: {n}|목록 파일: {n}|계획한 파일: {n}|따로 둔 파일: {n}|파일을 읽지 못했습니다. 원본은 변경되지 않았습니다.|완료하지 못했습니다. 원본은 변경되지 않았습니다.|실행 취소하지 못했습니다. 작업 후 파일이 변경됐습니다.|폴더를 열지 못했습니다.|폴더를 감시하지 못했습니다.|파일|폴더|바이트|받아쓰기',
+  ja: 'フォルダをスキャン|ファイルを選択|ダウンロード + デスクトップを監視|ダウンロード + デスクトップを監視中|元ファイルはそのまま · ワンクリックで元に戻す|コピー|フォルダを開く|共有|元に戻す|コピーしました。|テキストを選択してコピーしてください。|元に戻しました。元ファイルは以前のままです。|重複ファイルをよける|フォルダに仕分け|テキストをまとめる|ファイル一覧を作成|フォルダ分けを計画|テキストができました|ファイル：{n}|仕分けたファイル：{n}|一覧のファイル：{n}|計画したファイル：{n}|よけたファイル：{n}|ファイルを読み込めませんでした。元ファイルは変更されていません。|完了できませんでした。元ファイルは変更されていません。|元に戻せませんでした。作業後にファイルが変更されています。|フォルダを開けませんでした。|フォルダを監視できませんでした。|ファイル|フォルダ|バイト|音声入力'
+};
+for (const [code, row] of Object.entries(dropStrings)) {
+  row.split('|').forEach((value, i) => { workspaceLocales[code][dropKeys[i]] ??= value; });
 }
 let curLang = 'en';
 function ui(label) {
@@ -1847,6 +1873,7 @@ function setLang(code, cue = true) {
   document.querySelector('.send-btn').textContent = t.ask;
   document.querySelector('.tester-menu > summary').textContent = ui('Tester Tools');
   localizeWorkspace();
+  window.pocketDrop?.localize();
   const preview = document.querySelector('[data-brief-preview]');
   if (preview) {
     preview.setAttribute('aria-label', ui('Brief preview'));
@@ -1919,6 +1946,7 @@ function switchBook(goal) {
   for (const {role, text} of brandDrafts[goal].thread || []) addThreadMessage(goal, role, text, false);
   persistPersonal();
   showHome(goal);
+  window.pocketDrop?.restore();
 }
 
 function inferBrandKind(text) {
@@ -2253,6 +2281,8 @@ function receiveChatDrop(event) {
   if (!files.length && !links.length) return;
   event.preventDefault();
   let workspace = card.querySelector('.brand-workspace');
+  const bookOpen = workspace?.hasAttribute('data-editor') || workspace?.hasAttribute('data-born') && card.dataset.view !== 'chat';
+  if (files.length && !links.length && !bookOpen) return window.pocketDrop.offerFiles(files);
   if (workspace && card.dataset.view === 'chat') card.dataset.view = workspace.hasAttribute('data-born') ? 'intake' : 'workspace';
   if (workspace?.hasAttribute('data-editor')) {
     const goal = workspace.dataset.goal;
@@ -2667,6 +2697,7 @@ function readBrandContext(goal) {
     positioning: values('positioning term'),
     banned: [...values('banned claim'), ...values('avoid')]
   };
+  window.pocketDrop?.applyMemory(fields, locks);
   const nameKeys = ['company name', 'brand name', 'project name', 'artist name', 'channel name', 'name', 'project'];
   const inferredName = sources.map(item => inferSourceFields(item.text).find(([key]) => nameKeys.includes(key))?.[1]
     || item.text.match(/^#\s+(.+)$/m)?.[1]?.trim()).find(Boolean);
@@ -4186,13 +4217,12 @@ function renderVoiceState() {
   voiceMic.textContent = locked ? 'Stop' : 'Mic';
   document.getElementById('cancelListening').hidden = !active;
   document.querySelectorAll('[data-voice-toggle]').forEach(button => {
-    button.textContent = locked ? (pocketBridge.available ? ui('Stop voice') : 'Stop and review') : button.dataset.voiceToggle;
+    button.textContent = locked ? 'Stop and review' : button.dataset.voiceToggle;
   });
-  if (pocketBridge.available) return renderNativeVoice(!!active, locked);
   voiceStatus.toggleAttribute('data-idle', !active);
   if (!active) {
     voiceStatus.removeAttribute('data-stt-language');
-    voiceStatus.textContent = voiceIdleText;
+    voiceStatus.textContent = usesOsDictation() ? ui('Tap Mic to dictate') : voiceIdleText;
     return;
   }
   const {label, language} = voiceSession.sample;
@@ -4202,7 +4232,7 @@ function renderVoiceState() {
 
 function startVoice(mode, pointerId) {
   globalThis.stopPartnerSpeech?.();
-  if (pocketBridge.available) return startNativeVoice(mode, pointerId);
+  if (usesOsDictation()) return window.pocketDrop.dictate();
   if (voiceSession || !voiceMic.getClientRects().length) return;
   clearVoiceReview();
   const born = document.querySelector('#chatStream > [data-born]');
@@ -4222,7 +4252,6 @@ function endVoice(transcribe) {
   clearTimeout(voiceTapTimer);
   voiceSession = null;
   renderVoiceState();
-  if (session.native) return void finishNativeVoice(session, transcribe);
   if (!transcribe) return;
   voiceReview = {target, born, workspace};
   const preview = document.getElementById('voiceTranscript');
@@ -4270,18 +4299,12 @@ function confirmVoiceReview() {
 function releaseVoiceHold() {
   if (performance.now() - voiceSession.startedAt >= voiceTapMax) return endVoice(true);
   voiceSession.mode = 'waiting';
-  if (voiceSession.native) voiceSession = releaseNativeTap(voiceSession);
   renderVoiceState();
   voiceTapTimer = setTimeout(() => endVoice(false), voiceDoubleTapWindow);
 }
 
 function lockVoice() {
   clearTimeout(voiceTapTimer);
-  if (voiceSession.native) {
-    const {released} = voiceSession;
-    voiceSession = null;
-    return startNativeVoice('locked', null, released);
-  }
   voiceSession.mode = 'locked';
   voiceSession.pointerId = null;
   renderVoiceState();
@@ -4295,8 +4318,16 @@ function toggleBornVoice() {
   }
 }
 
+function usesOsDictation() {
+  return pocketBridge.available || !!window.pocketPwa;
+}
+
+function cancelVoice() {
+  if (voiceSession) endVoice(false);
+}
+
 voiceMic.addEventListener('pointerdown', event => {
-  if (event.button !== 0 || !event.isPrimary) return;
+  if (usesOsDictation() || event.button !== 0 || !event.isPrimary) return;
   event.preventDefault();
   if (voiceSession?.mode === 'waiting') lockVoice();
   else if (voiceSession?.mode === 'locked') {
@@ -4319,6 +4350,7 @@ function cancelVoicePointer(event) {
 voiceMic.addEventListener('pointercancel', cancelVoicePointer);
 voiceMic.addEventListener('lostpointercapture', cancelVoicePointer);
 voiceMic.addEventListener('click', event => {
+  if (usesOsDictation()) return window.pocketDrop.dictate();
   if (event.detail !== 0) return;
   if (voiceSession?.mode === 'locked') endVoice(true);
   else startVoice('locked');
@@ -4327,7 +4359,7 @@ voiceMic.addEventListener('click', event => {
 document.addEventListener('keydown', event => {
   if (document.documentElement.classList.contains('pocket-locked')) return;
   if (event.key === 'Escape') globalThis.stopPartnerSpeech?.();
-  if (event.key === 'Escape' && (voiceSession || voiceReview || nativeVoice.phase !== 'idle')) {
+  if (event.key === 'Escape' && (voiceSession || voiceReview)) {
     event.preventDefault();
     cancelVoice();
     clearVoiceReview(true);
@@ -4381,15 +4413,13 @@ if (window.pocketPwa) {
     window.startPartners();
     resetSim(true, workspace);
     document.getElementById('chatCard').dataset.view = 'chat';
-    document.getElementById('pwaFiles').addEventListener('change', event => {
-      const files = [...event.target.files];
-      event.target.value = '';
-      if (files.length) receiveChatDrop({pocketFiles: files, preventDefault() {}});
-    });
-    document.getElementById('pwaPickFiles').addEventListener('click', () => document.getElementById('pwaFiles').click());
-    document.getElementById('pwaPickFiles').hidden = false;
+    window.pocketDrop.start();
   });
 } else startPocketBot(startPocketUpdater);
+if (usesOsDictation()) {
+  voiceStatus.textContent = ui('Tap Mic to dictate');
+  voiceMic.title = ui('Dictate') + ' · Ctrl+Space';
+}
 </script>
 <!-- Mozilla PDF.js 5.4.296, Apache-2.0
 

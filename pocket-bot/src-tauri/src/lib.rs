@@ -13,7 +13,6 @@ use pocket_bot_core::platform::UnavailableTrash;
 use pocket_bot_core::platform::{DesktopKeyStore, DesktopTrash};
 #[cfg(all(mobile, not(target_os = "android")))]
 use pocket_bot_core::platform::{KeyStore, LocalKey, UnavailableTrash};
-use pocket_bot_voice::service::VoiceService;
 #[cfg(all(mobile, not(target_os = "android")))]
 use std::io;
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
@@ -90,7 +89,8 @@ pub fn run() {
             #[cfg(all(mobile, not(target_os = "android")))]
             let (keys, trash, downloads) =
                 (Box::new(MobileKeyStore), Box::new(UnavailableTrash), None);
-            app.manage(VoiceService::new(data.join("models")));
+            #[cfg(desktop)]
+            app.manage(commands::Watching::default());
             app.manage(
                 Bridge::new(data, resources, downloads, keys, trash)
                     .map_err(std::io::Error::other)?,
@@ -103,7 +103,7 @@ pub fn run() {
                     if bridge.require_license().is_err() {
                         return;
                     }
-                    if let Ok(paths) = bridge.grant_files(paths.iter().cloned()) {
+                    if let Ok(paths) = bridge.grant_drop(paths.iter().cloned()) {
                         let _ = window.emit_to(window.label(), "pocket-bot-files", paths);
                     }
                 }
@@ -139,12 +139,13 @@ pub fn run() {
             commands::brain_status,
             commands::brain_query,
             commands::net_fetch_v1,
-            commands::voice_status,
-            commands::voice_prepare,
-            commands::voice_cancel_download,
-            commands::voice_start,
-            commands::voice_cancel,
-            commands::voice_stop,
+            commands::drop_plan,
+            commands::job_run,
+            commands::job_undo,
+            commands::job_latest,
+            commands::open_job_folder,
+            commands::brand_memory,
+            commands::watch_folders,
             updater::updater_check,
             updater::updater_install,
         ])

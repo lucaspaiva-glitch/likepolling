@@ -8,8 +8,8 @@
     'partner_memory_list', 'partner_memory_upsert', 'partner_memory_delete',
     'tts_status', 'tts_set_enabled', 'tts_speak', 'tts_stop',
     'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
-    'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1', 'voice_status',
-    'voice_prepare', 'voice_cancel_download', 'voice_start', 'voice_stop', 'voice_cancel',
+    'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1',
+    'drop_plan', 'job_run', 'job_undo', 'job_latest', 'open_job_folder', 'brand_memory', 'watch_folders',
     'pick_sources', 'pick_source_folder', 'pick_brain', 'read_pdf', 'read_audio', 'save_markdown',
     'updater_check', 'updater_install'
   ];
@@ -20,6 +20,9 @@
   }
   bridge.onFiles = async callback => {
     if (available) await window.__TAURI__?.event?.listen('pocket-bot-files', event => callback(event.payload));
+  };
+  bridge.onWatched = async callback => {
+    if (available) await window.__TAURI__?.event?.listen('pocket-bot-watched', event => callback(event.payload));
   };
   bridge.onUpdateProgress = async callback => {
     if (available) return window.__TAURI__?.event?.listen('pocket-bot-update-progress', event => callback(event.payload));

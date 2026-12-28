@@ -1,0 +1,466 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use pocket_bot_core::{
+    brand_book::BrandFact,
+    ingest::{Extracted, IngestOutcome, ingest_file},
+    jobs::{Step, UndoLog},
+    organize::{category, find_duplicates},
+};
+use serde::Serialize;
+
+use super::{Bridge, Result, unavailable};
+
+const UNDO_FILE: &str = "undo.sqlite";
+const MAX_DROP_FILES: usize = 500;
+const MAX_COPY: usize = 200_000;
+
+#[derive(Debug, Serialize)]
+pub struct Offer {
+    pub action: &'static str,
+    pub label: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DropPlan {
+    pub files: Vec<PathBuf>,
+    /// The first dropped folder, where results are saved.
+    pub folder: Option<PathBuf>,
+    pub offers: Vec<Offer>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct JobResult {
+    pub job: i64,
+    pub title: &'static str,
+    pub count: usize,
+    pub copy: String,
+    pub folder: PathBuf,
+}
+
+impl Bridge {
+    /// Only call for paths supplied by native drag/drop or the folder watcher.
+    pub fn grant_drop(&self, paths: impl IntoIterator<Item = PathBuf>) -> Result<Vec<PathBuf>> {
+        let mut approved = vec![];
+        for path in paths {
+            if path.is_dir() {
+                approved.extend(self.grant_folder(&path));
+            } else {
+                approved.extend(self.grant_files([path])?);
+            }
+        }
+        Ok(approved)
+    }
+
+    pub fn drop_plan(&self, paths: &[PathBuf]) -> Result<DropPlan> {
+        let files = self.drop_files(paths)?;
+        let mut offers = vec![];
+        if !duplicates(&files)?.is_empty() {
+            offers.push(Offer {
+                action: "duplicates",
+                label: "Set aside duplicates",
+            });
+        }
+        if !sort_steps(&files)?.is_empty() {
+            offers.push(Offer {
+                action: "sort",
+                label: "Sort into folders",
+            });
+        }
+        if !gathered_text(&files).is_empty() {
+            offers.push(Offer {
+                action: "text",
+                label: "Gather the text",
+            });
+        }
+        if !files.is_empty() {
+            offers.push(Offer {
+                action: "list",
+                label: "Make a file list",
+            });
+        }
+        offers.truncate(3);
+        let folder = paths.iter().find(|path| path.is_dir()).cloned();
+        Ok(DropPlan {
+            files,
+            folder,
+            offers,
+        })
+    }
+
+    /// `columns` are the file list headings in the buyer's language.
+    pub fn job_run(
+        &self,
+        paths: &[PathBuf],
+        action: &str,
+        columns: &[String],
+        into: Option<&Path>,
+    ) -> Result<JobResult> {
+        let _running = self.jobs.lock().map_err(unavailable)?;
+        let files = self.drop_files(paths)?;
+        let folder = match into.or(paths
+            .first()
+            .map(PathBuf::as_path)
+            .filter(|path| path.is_dir()))
+        {
+            Some(path) => self.require_folder(path)?,
+            _ => files
+                .first()
+                .and_then(|file| file.parent())
+                .ok_or("There are no files to work on.")?
+                .to_path_buf(),
+        };
+        let (title, count, copy, steps) = match action {
+            "sort" => {
+                let steps = sort_steps(&files)?;
+                let lines = steps
+                    .iter()
+                    .filter_map(|step| match step {
+                        Step::Move { from, to } => Some(format!(
+                            "{} → {}/{}",
+                            file_name(from),
+                            to.parent().map(file_name).unwrap_or_default(),
+                            file_name(to)
+                        )),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                ("Sorted files: {n}", lines.len(), lines.join("\n"), steps)
+            }
+            "duplicates" => {
+                let extras = duplicates(&files)?;
+                (
+                    "Set aside files: {n}",
+                    extras.len(),
+                    extras
+                        .iter()
+                        .map(|path| file_name(path))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    extras
+                        .into_iter()
+                        .map(|from| Step::SetAside { from })
+                        .collect(),
+                )
+            }
+            "text" => {
+                let text = gathered_text(&files);
+                let to = unused(&folder, "Pocket Bot copy", "md")?;
+                let step = Step::Create {
+                    to,
+                    contents: text.clone(),
+                };
+                ("Your text is ready", 1, text, vec![step])
+            }
+            "list" => {
+                let mut csv = match columns {
+                    [file, folder, bytes] => {
+                        format!("{},{},{}\n", cell(file), cell(folder), cell(bytes))
+                    }
+                    _ => "File,Folder,Bytes\n".into(),
+                };
+                for file in &files {
+                    let size = fs::metadata(file).map_err(unavailable)?.len();
+                    csv.push_str(&format!(
+                        "{},{},{size}\n",
+                        cell(&file_name(file)),
+                        cell(&file.parent().map(file_name).unwrap_or_default())
+                    ));
+                }
+                let step = Step::Create {
+                    to: unused(&folder, "Pocket Bot file list", "csv")?,
+                    contents: csv.clone(),
+                };
+                ("Listed files: {n}", files.len(), csv, vec![step])
+            }
+            _ => return Err("That action is unavailable.".into()),
+        };
+        if steps.is_empty() {
+            return Err("Nothing needed changing.".into());
+        }
+        // Moves happen beside the originals, so that is the folder to open.
+        let folder = match steps.first() {
+            Some(Step::Move { from, .. } | Step::SetAside { from }) => {
+                from.parent().map(Path::to_path_buf).unwrap_or(folder)
+            }
+            _ => folder,
+        };
+        let job = self
+            .undo_log()?
+            .run(&folder, &steps)
+            .map_err(|_| "Could not finish. Your originals are unchanged.")?;
+        Ok(JobResult {
+            job,
+            title,
+            count,
+            copy,
+            folder,
+        })
+    }
+
+    pub fn job_undo(&self, job: i64) -> Result<usize> {
+        let _running = self.jobs.lock().map_err(unavailable)?;
+        self.undo_log()?
+            .undo(job)
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn job_latest(&self) -> Result<Option<(i64, PathBuf)>> {
+        let _running = self.jobs.lock().map_err(unavailable)?;
+        let log = self.undo_log()?;
+        log.latest()
+            .map_err(unavailable)?
+            .map(|job| Ok((job, log.folder(job).map_err(unavailable)?)))
+            .transpose()
+    }
+
+    pub fn job_folder(&self, job: i64) -> Result<PathBuf> {
+        self.undo_log()?.folder(job).map_err(unavailable)
+    }
+
+    pub fn brand_memory(&self, facts: &[BrandFact]) -> Result<Vec<BrandFact>> {
+        self.with_brand(|store| {
+            store.brand_memory_add(facts).map_err(unavailable)?;
+            store.brand_memory_list().map_err(unavailable)
+        })
+    }
+
+    fn undo_log(&self) -> Result<UndoLog> {
+        UndoLog::open(&self.data.join(UNDO_FILE)).map_err(unavailable)
+    }
+
+    /// Dropped files plus the visible top level of dropped folders.
+    fn drop_files(&self, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        let mut files = vec![];
+        for path in paths {
+            if path.is_dir() {
+                let root = self.require_folder(path)?;
+                let mut children = vec![];
+                for entry in fs::read_dir(&root).map_err(unavailable)? {
+                    let entry = entry.map_err(unavailable)?;
+                    if entry.file_type().map_err(unavailable)?.is_file()
+                        && !entry.file_name().to_string_lossy().starts_with('.')
+                    {
+                        children.push(entry.path());
+                    }
+                }
+                children.sort();
+                files.extend(children);
+            } else if path.exists() {
+                files.push(self.require_file(path)?);
+            }
+        }
+        files.truncate(MAX_DROP_FILES);
+        Ok(files)
+    }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn cell(value: &str) -> String {
+    let guard = if value.starts_with(['=', '+', '-', '@']) {
+        "'"
+    } else {
+        ""
+    };
+    format!("\"{guard}{}\"", value.replace('"', "\"\""))
+}
+
+fn unused(folder: &Path, stem: &str, extension: &str) -> Result<PathBuf> {
+    (1..100)
+        .map(|n| {
+            folder.join(if n == 1 {
+                format!("{stem}.{extension}")
+            } else {
+                format!("{stem} {n}.{extension}")
+            })
+        })
+        .find(|path| !path.exists())
+        .ok_or_else(|| "There are too many results with this name.".into())
+}
+
+fn sort_steps(files: &[PathBuf]) -> Result<Vec<Step>> {
+    let mut taken = std::collections::HashSet::new();
+    let mut steps = vec![];
+    for from in files {
+        let (Some(parent), Some(name)) = (from.parent(), from.file_name()) else {
+            continue;
+        };
+        let folder = category(from);
+        if parent.ends_with(folder) || parent.join(folder).is_file() {
+            continue;
+        }
+        let to = parent.join(folder).join(name);
+        if !to.exists() && taken.insert(to.clone()) {
+            steps.push(Step::Move {
+                from: from.clone(),
+                to,
+            });
+        }
+    }
+    Ok(steps)
+}
+
+fn duplicates(files: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    Ok(find_duplicates(files)
+        .map_err(unavailable)?
+        .into_iter()
+        .flat_map(|group| group.into_iter().skip(1))
+        .collect())
+}
+
+fn gathered_text(files: &[PathBuf]) -> String {
+    let mut text = String::new();
+    for file in files {
+        let body = match ingest_file(file) {
+            IngestOutcome::Extracted(Extracted::Text(body)) => body,
+            _ => continue,
+        };
+        if body.trim().is_empty() || text.len() + body.len() > MAX_COPY {
+            continue;
+        }
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(body.trim());
+        text.push('\n');
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::bridge_for;
+
+    fn tree(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut files: Vec<_> = fs::read_dir(root)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_file())
+            .map(|path| (path.clone(), fs::read(path).unwrap()))
+            .collect();
+        files.sort();
+        files
+    }
+
+    #[test]
+    fn dropped_folder_offers_jobs_that_undo_to_byte_identical_originals() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let root = dir.path().join("messy");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("caption.txt"), "New drop on Friday").unwrap();
+        fs::write(root.join("logo.png"), [137u8, 80, 78, 71, 0]).unwrap();
+        fs::write(root.join("logo copy.png"), [137u8, 80, 78, 71, 0]).unwrap();
+        let paths = [root.clone()];
+        assert!(bridge.drop_plan(&paths).is_err());
+
+        let paths = bridge.grant_drop(paths).unwrap();
+        let before = tree(&paths[0]);
+        let plan = bridge.drop_plan(&paths).unwrap();
+        let actions: Vec<_> = plan.offers.iter().map(|offer| offer.action).collect();
+        assert_eq!(actions, ["duplicates", "sort", "text"]);
+        for action in ["duplicates", "sort", "text", "list"] {
+            let result = bridge.job_run(&paths, action, &[], None).unwrap();
+            assert!(!result.copy.is_empty());
+            assert_ne!(tree(&paths[0]), before, "{action}");
+            bridge.job_undo(result.job).unwrap();
+            assert_eq!(tree(&paths[0]), before, "{action}");
+        }
+        assert!(bridge.job_run(&paths, "delete", &[], None).is_err());
+    }
+
+    #[test]
+    fn a_file_named_like_a_sort_folder_still_undoes() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let root = dir.path().join("messy");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("Documents"), "a file").unwrap();
+        fs::write(root.join("notes.txt"), "notes").unwrap();
+        let paths = bridge.grant_drop([root]).unwrap();
+        let before = tree(&paths[0]);
+        let job = bridge.job_run(&paths, "sort", &[], None).unwrap().job;
+        bridge.job_undo(job).unwrap();
+        assert_eq!(tree(&paths[0]), before);
+    }
+
+    #[test]
+    fn approving_the_listed_files_leaves_later_arrivals_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let root = dir.path().join("messy");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("notes.txt"), "notes").unwrap();
+        let paths = bridge.grant_drop([root.clone()]).unwrap();
+        let listed = bridge.drop_plan(&paths).unwrap().files;
+        fs::write(root.join("later.txt"), "later").unwrap();
+        bridge.job_run(&listed, "sort", &[], None).unwrap();
+        assert!(root.join("later.txt").is_file());
+        assert!(!root.join("notes.txt").exists());
+    }
+
+    #[test]
+    fn latest_job_waits_for_a_running_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        std::thread::scope(|scope| {
+            let running = bridge.jobs.lock().unwrap();
+            let latest = scope.spawn(|| bridge.job_latest().unwrap());
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            assert!(!latest.is_finished());
+            drop(running);
+            assert_eq!(latest.join().unwrap(), None);
+        });
+    }
+
+    #[test]
+    fn mixed_drop_saves_results_in_the_dropped_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let empty = dir.path().join("empty");
+        fs::create_dir(&empty).unwrap();
+        let notes = dir.path().join("notes.txt");
+        fs::write(&notes, "notes").unwrap();
+        let paths = bridge.grant_drop([empty, notes]).unwrap();
+        let plan = bridge.drop_plan(&paths).unwrap();
+        let result = bridge
+            .job_run(&plan.files, "list", &[], plan.folder.as_deref())
+            .unwrap();
+        assert_eq!(result.folder, paths[0]);
+        let sorted = bridge
+            .job_run(&plan.files, "sort", &[], plan.folder.as_deref())
+            .unwrap();
+        assert_eq!(sorted.folder, paths[1].parent().unwrap());
+        assert_eq!(bridge.job_folder(sorted.job).unwrap(), sorted.folder);
+    }
+
+    #[test]
+    fn brand_memory_persists_without_repeats() {
+        let dir = tempfile::tempdir().unwrap();
+        let fact = |kind: &str, value: &str| BrandFact {
+            kind: kind.into(),
+            value: value.into(),
+        };
+        let bridge = bridge_for(dir.path());
+        bridge
+            .brand_memory(&[fact("color", "#112233"), fact("banned", "Guaranteed")])
+            .unwrap();
+        *bridge.brand.lock().unwrap() = None;
+        let facts = bridge
+            .brand_memory(&[fact("banned", "guaranteed")])
+            .unwrap();
+        assert_eq!(
+            facts,
+            [fact("color", "#112233"), fact("banned", "Guaranteed")]
+        );
+    }
+}

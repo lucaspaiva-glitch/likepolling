@@ -66,23 +66,6 @@ impl AndroidHost {
             .map(|_| ())
             .map_err(|err| err.to_string())
     }
-
-    pub async fn require_microphone(&self) -> Result<(), String> {
-        #[derive(Deserialize)]
-        struct MicrophonePermission {
-            granted: bool,
-        }
-        let permission = self
-            .0
-            .run_mobile_plugin_async::<MicrophonePermission>("requestMicrophone", json!({}))
-            .await
-            .map_err(|_| "microphone")?;
-        if permission.granted {
-            Ok(())
-        } else {
-            Err("microphone".into())
-        }
-    }
 }
 
 #[cfg(target_os = "android")]

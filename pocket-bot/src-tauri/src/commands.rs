@@ -1,19 +1,28 @@
 use std::{collections::BTreeMap, io, path::PathBuf};
 
-use pocket_bot_bridge::Bridge;
+#[cfg(desktop)]
+use pocket_bot_bridge::FolderWatch;
+use pocket_bot_bridge::{Bridge, DropPlan, JobResult};
 use pocket_bot_core::{
-    brand_book::{BrandBook, PartnerMemoryEntry},
+    brand_book::{BrandBook, BrandFact, PartnerMemoryEntry},
     license::{LicenseError, LicenseStatus},
     persona::{PartnerCard, PersonaId},
     platform::FilePickerAdapter,
     voice::{TtsStatus, TtsSynthesisResult},
 };
-use pocket_bot_voice::service::{VoiceService, VoiceStatus};
 use serde_json::Value;
+#[cfg(desktop)]
+use std::{sync::Mutex, time::Duration};
+#[cfg(desktop)]
+use tauri::Emitter;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 type Result<T> = std::result::Result<T, String>;
+
+#[cfg(desktop)]
+#[derive(Default)]
+pub struct Watching(Mutex<Option<FolderWatch>>);
 
 fn with_file_dialog<T>(
     app: &AppHandle,
@@ -315,61 +324,92 @@ pub async fn net_fetch_v1(state: State<'_, Bridge>, endpoint: String) -> Result<
 }
 
 #[tauri::command]
-pub async fn voice_status(
-    bridge: State<'_, Bridge>,
-    voice: State<'_, VoiceService>,
-) -> Result<VoiceStatus> {
-    bridge.require_license()?;
-    Ok(voice.status())
+pub async fn drop_plan(state: State<'_, Bridge>, paths: Vec<PathBuf>) -> Result<DropPlan> {
+    state.require_license()?;
+    state.drop_plan(&paths)
 }
 
 #[tauri::command]
-pub async fn voice_prepare(
-    bridge: State<'_, Bridge>,
-    voice: State<'_, VoiceService>,
-) -> Result<VoiceStatus> {
-    bridge.require_license()?;
-    Ok(voice.prepare())
+pub async fn job_run(
+    state: State<'_, Bridge>,
+    paths: Vec<PathBuf>,
+    action: String,
+    columns: Vec<String>,
+    folder: Option<PathBuf>,
+) -> Result<JobResult> {
+    state.require_license()?;
+    state.job_run(&paths, &action, &columns, folder.as_deref())
 }
 
 #[tauri::command]
-pub async fn voice_cancel_download(
-    bridge: State<'_, Bridge>,
-    voice: State<'_, VoiceService>,
-) -> Result<()> {
-    bridge.require_license()?;
-    voice.cancel_download();
-    Ok(())
+pub async fn job_undo(state: State<'_, Bridge>, job: i64) -> Result<usize> {
+    state.require_license()?;
+    state.job_undo(job)
 }
 
 #[tauri::command]
-pub async fn voice_start(
-    _app: AppHandle,
-    bridge: State<'_, Bridge>,
-    voice: State<'_, VoiceService>,
-) -> Result<u64> {
-    bridge.require_license()?;
-    #[cfg(target_os = "android")]
-    _app.state::<crate::android::AndroidHost>()
-        .require_microphone()
-        .await?;
-    Ok(voice.start()?)
+pub async fn job_latest(state: State<'_, Bridge>) -> Result<Option<(i64, PathBuf)>> {
+    state.require_license()?;
+    state.job_latest()
 }
 
 #[tauri::command]
-pub async fn voice_cancel(voice: State<'_, VoiceService>, session: u64) -> Result<()> {
-    voice.cancel(session);
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn voice_stop(app: AppHandle, session: u64, locale: String) -> Result<String> {
-    if let Err(err) = app.state::<Bridge>().require_license() {
-        app.state::<VoiceService>().cancel(session);
-        return Err(err);
+pub async fn open_job_folder(state: State<'_, Bridge>, job: i64) -> Result<()> {
+    state.require_license()?;
+    let folder = state.job_folder(job)?;
+    #[cfg(desktop)]
+    {
+        let opener = if cfg!(target_os = "windows") {
+            "explorer"
+        } else if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        std::process::Command::new(opener)
+            .arg(folder)
+            .spawn()
+            .map(|_| ())
+            .map_err(|_| "Could not open that folder.".into())
     }
-    tauri::async_runtime::spawn_blocking(move || app.state::<VoiceService>().stop(session, &locale))
-        .await
-        .map_err(|_| "transcribe")?
-        .map_err(Into::into)
+    #[cfg(mobile)]
+    {
+        let _ = folder;
+        Err("Folders cannot be opened on this device.".into())
+    }
+}
+
+#[tauri::command]
+pub async fn brand_memory(
+    state: State<'_, Bridge>,
+    facts: Vec<BrandFact>,
+) -> Result<Vec<BrandFact>> {
+    state.require_license()?;
+    state.brand_memory(&facts)
+}
+
+/// Watches Downloads and Desktop until the app closes.
+#[tauri::command]
+pub async fn watch_folders(app: AppHandle) -> Result<()> {
+    app.state::<Bridge>().require_license()?;
+    #[cfg(desktop)]
+    {
+        let folders: Vec<_> = [app.path().download_dir(), app.path().desktop_dir()]
+            .into_iter()
+            .filter_map(std::result::Result::ok)
+            .collect();
+        let handle = app.clone();
+        let watch = FolderWatch::start(&folders, Duration::from_secs(2), move |files| {
+            if let Ok(paths) = handle.state::<Bridge>().grant_drop(files) {
+                let _ = handle.emit_to("main", "pocket-bot-watched", paths);
+            }
+        })?;
+        *app.state::<Watching>()
+            .0
+            .lock()
+            .map_err(|_| "Could not watch those folders.")? = Some(watch);
+        Ok(())
+    }
+    #[cfg(mobile)]
+    Err("Folder watching is unavailable on this device.".into())
 }
