@@ -874,7 +874,7 @@
             <div class="chat-input-row">
               <div class="composer-well">
                 <svg class="composer-link" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="m10 13 4-4m-6.5 2.5 4.8-5a4 4 0 0 1 5.7 5.6l-2.9 3m1.4-2.6-4.8 5a4 4 0 0 1-5.7-5.6l2.9-3"/></svg>
-                <input id="chatInput" type="text" aria-label="Message or link" placeholder="Link or message" onkeydown="if(event.key==='Enter') sendInput()" />
+                <input id="chatInput" type="text" dir="auto" aria-label="Message or link" placeholder="Link or message" onkeydown="if(event.key==='Enter') sendInput()" />
                 <button id="micBtn" type="button" aria-pressed="false" aria-describedby="voiceStatus" aria-keyshortcuts="Control+Space" title="Hold to talk · Double-tap to lock · Ctrl+Space">Mic</button>
               </div>
               <button class="send-btn" onclick="sendInput()">Ask</button>
@@ -4012,9 +4012,14 @@ function sendInput() {
   clearVoiceReview();
   const inp = document.getElementById('chatInput'), text = inp.value.trim();
   if (!text) return; inp.value = '';
+  const chat = globalThis.window?.pocketChat;
+  return chat?.afterPending ? chat.afterPending(() => dispatchChatInput(text)) : dispatchChatInput(text);
+}
+
+function dispatchChatInput(text) {
   const low = text.toLowerCase();
-  const inWebChat = globalThis.window?.pocketPwa && document.getElementById('chatCard').dataset.view === 'chat';
-  const workspace = inWebChat ? null : document.querySelector('#chatStream > .brand-workspace');
+  const inChat = document.getElementById('chatCard')?.dataset?.view === 'chat';
+  const workspace = inChat ? null : document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
   if (isPartnerRecallQuestion(low)) {
@@ -4038,6 +4043,12 @@ function sendInput() {
   }
   const brainQuery = pocketBridge.available && nativeBrainChatQuery(text);
   if (brainQuery) return showNativeBrainChat(brainQuery);
+  const publicQuery = !pocketBridge.available && webPublicDataQuery(text);
+  if (publicQuery) {
+    const produce = () => webPublicDataReply(text, publicQuery);
+    const show = reply => addThreadMessage(goal, 'bot', reply);
+    return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
+  }
   if (/\b(?:what should go into|what should i include in|what belongs in|how (?:do|can) i (?:build|start))\b.*\bbrand book\b/.test(low)) {
     answerBrandQuestion(goal, low, text);
   } else if (workspace?.hasAttribute('data-born') && !/^(?:what|how|who|why|where|when|can|could|does|do|is|are)\b.*\?$/i.test(text)) {
@@ -4080,6 +4091,7 @@ function addThreadMessage(goal, role, text, save = true) {
   }
   const message = addMsg(role, escapeHtml(text), role === 'bot');
   message.classList.add('thread-text');
+  message.dir = 'auto';
   message.dataset.latestMessage = '';
   if (save) message.dataset.chatArriving = '';
   if (save && role === 'bot') {
@@ -4097,6 +4109,7 @@ function answerBrandQuestion(goal, question, original = question) {
   const persona = currentPartner?.id || 'lucas';
   const state = (draft.brainState ??= {})[persona] ??= {};
   const facts = {...context.facts};
+  if (context.sampleRules) delete facts.name;
   if (draft.name.trim()) facts.name = context.name;
   if (context.okr) facts.goal = context.okr;
   if (context.text('colors')) facts.colors = context.text('colors');
@@ -4105,7 +4118,8 @@ function answerBrandQuestion(goal, question, original = question) {
     const value = draft.briefInputs?.[key] || (!facts[field] && context.text(key));
     if (value) facts[field] = value;
   }
-  const produce = () => offlineBrain.reply({persona, question: original, items: draft.items, context: {name: context.name, facts}, state});
+  const produce = () => offlineBrain.reply({persona, question: original, items: draft.items,
+    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state});
   const show = answer => addThreadMessage(goal, 'bot', answer);
   return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : show(produce());
 }

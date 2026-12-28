@@ -232,6 +232,37 @@ test('failed or cleared replies do not leave dots behind or render stale text', 
   assert.equal(card['data-office-thinking'], false);
 });
 
+test('queued follow-ups wait for unresolved replies, in submission order', async () => {
+  const {chat, elements, advance} = chatHarness(true);
+  const turns = [];
+  let complete, fail;
+  const ask = (question, produce) => chat.afterPending(() => {
+    turns.push(question);
+    return chat.reply(produce, answer => turns.push(answer));
+  });
+  const first = ask('First question', () => new Promise(resolve => { complete = resolve; }));
+  const second = ask('Second question', () => 'Second answer');
+  const third = ask('Third question', () => 'Third answer');
+  assert.deepEqual(turns, ['First question']);
+  complete('First answer');
+  await Promise.all([first, second, third]);
+  assert.deepEqual(turns, ['First question', 'First answer', 'Second question', 'Second answer', 'Third question', 'Third answer']);
+
+  const failed = chat.reply(() => new Promise((_, reject) => { fail = reject; }), assert.fail);
+  const afterFailure = ask('After failure', () => 'Kept');
+  fail(new Error('Unavailable'));
+  await assert.rejects(failed, /Unavailable/);
+  await afterFailure;
+  assert.deepEqual(turns.slice(-2), ['After failure', 'Kept']);
+
+  const cleared = chat.reply(() => new Promise(resolve => { complete = resolve; }), assert.fail);
+  const afterClear = chat.afterPending(assert.fail);
+  elements[0].remove();
+  advance(560);
+  complete('Previous book');
+  await Promise.all([cleared, afterClear]);
+});
+
 test('a follow-up during the typing pause keeps the live and reopened Brand Book turns paired', async () => {
   const {elements, scheduled, stream, context} = chatHarness();
   const draft = {built: true};
@@ -279,6 +310,8 @@ test('a follow-up during the typing pause keeps the live and reopened Brand Book
     assert.deepEqual(byData('history').children.map(node => node.textContent), ['First question', 'First answer']);
     assert.equal(byData('currentQuestion').textContent, 'Follow-up question');
     assert.equal(byData('latestMessage').textContent, 'Follow-up answer');
+    assert.equal(byData('currentQuestion').dir, 'auto');
+    assert.equal(byData('latestMessage').dir, 'auto');
   };
   checkTurns();
   assert.deepEqual(JSON.parse(saved).thread.map(({text}) => text),
@@ -286,6 +319,11 @@ test('a follow-up during the typing pause keeps the live and reopened Brand Book
   context.brandDrafts.personal = JSON.parse(saved);
   vm.runInContext("switchBook('personal')", context);
   checkTurns();
+});
+
+test('the composer and chat bubbles use content-based direction and logical text alignment', () => {
+  assert.match(read('index.html').toString(), /<input id="chatInput"[^>]+dir="auto"/);
+  assert.match(read('living-office.css').toString(), /\.chat-stream \.thread-text, #chatInput \{ text-align: start; \}/);
 });
 
 test('the split-flap boards use SVG text and keep their edition-specific labels and counters', () => {
@@ -348,4 +386,62 @@ test('new pulses replace pending pulses, do not animate closed chat, and do not 
   assert.equal(card['data-office-thinking'], true);
   office.setThinking('simulation', false);
   assert.equal(card['data-office-thinking'], false);
+});
+
+test('every card and the history pill in the room share the bubble glass, never a white board', () => {
+  const css = read('living-office.css').toString();
+  const [, selectors, glass] = css.match(/((?:^html\[data-edition\][^\n{]+,\n)+html\[data-edition\][^\n{]+)\{([^}]*--message-alpha: \.68;[^}]*)\}/m);
+  assert.match(selectors, /\.office-room \.chat-stream \.msg,/);
+  assert.match(selectors, /\.office-room \.chat-stream \[data-history\] > summary,/);
+  assert.match(glass, /\n\s*color:\s*#141210;/);
+  assert.doesNotMatch(css.match(/\n\.chat-stream \[data-history\] > summary \{([^}]+)\}/)[1], /background|color/);
+  const room = css.match(/\.office-room \.chat-stream \{\s*scrollbar-width: none;([^}]+)\}/)[1];
+  assert.match(room, /-ms-overflow-style: none;/);
+  assert.match(css, /\.chat-stream::-webkit-scrollbar,\n[^\n{]+::-webkit-scrollbar-button \{ display: none; \}/);
+  assert.match(css, /padding: var\(--stream-padding\) 4px var\(--stream-padding-end\);/);
+  for (const token of ['--surface', '--studio']) {
+    assert.match(room, new RegExp(`${token}: #ffffff[0-6][\\da-f];`));
+  }
+  assert.match(room, /--key-face: linear-gradient\(#ffffff[0-6][\da-f], #ffffff[0-6][\da-f]\);/);
+});
+
+test('whatever runs past the chat scroll edges fades out instead of being sliced', () => {
+  const window = {};
+  const context = vm.createContext({window});
+  vm.runInContext(read('living-office.js').toString(), context);
+  const item = (top, height) => ({style: {}, getBoundingClientRect: () => ({top, height})});
+  const [gone, leading, inside, trailing, tall] = [item(20, 40), item(90, 60), item(200, 60), item(380, 90), item(60, 600)];
+  const stream = {
+    scrollTop: 50, scrollHeight: 900, clientHeight: 300,
+    getBoundingClientRect: () => ({top: 100, bottom: 400}),
+    querySelectorAll: () => [gone, leading, inside, trailing, tall]
+  };
+  window.pocketStreamEdges.update(stream);
+  assert.equal(inside.style.maskImage, '');
+  assert.equal(leading.style.maskImage, 'linear-gradient(to bottom, transparent 12px, #000 50px)');
+  assert.equal(trailing.style.maskImage, 'linear-gradient(to bottom, #000 2px, transparent 20px)');
+  assert.equal(tall.style.maskImage, 'linear-gradient(to bottom, transparent 42px, #000 80px, #000 322px, transparent 340px)');
+  for (const element of [gone, leading, trailing, tall]) {
+    assert.equal(element.style.webkitMaskImage, element.style.maskImage);
+  }
+  Object.assign(stream, {scrollTop: 0, scrollHeight: 300});
+  window.pocketStreamEdges.update(stream);
+  for (const element of [gone, leading, inside, trailing, tall]) assert.equal(element.style.maskImage, '');
+});
+
+test('the top-bar sound button never paints a highlight box', () => {
+  const css = read('native.css').toString();
+  const rule = css.match(/\.chat-controls > #chatMuteBtn:is\(:hover, :focus, :active, \[aria-pressed\]\) \{([^}]+)\}/)[1];
+  assert.match(rule, /background: transparent;/);
+  assert.match(rule, /box-shadow: none;/);
+  assert.match(css, /#chatMuteBtn \{ -webkit-tap-highlight-color: transparent; \}/);
+});
+
+test('the window close button stays a 32px circle and the room figure keeps headroom', () => {
+  const css = read('native.css').toString();
+  const rule = css.match(/\.sim-bar \.native-window button \{([^}]+)\}/)[1];
+  for (const line of ['width: 32px;', 'height: 32px;', 'min-height: 32px;', 'aspect-ratio: 1 / 1;', 'flex-shrink: 0;', 'border-radius: 999px;']) {
+    assert(rule.includes(line), line);
+  }
+  assert.match(css, /--figure-height: calc\(var\(--gallery-height, 22dvh\) - 50px\);/);
 });

@@ -705,6 +705,7 @@ test('native chat searches offline from Brand Book intake and chat but preserves
     return search();
   }}});
   const input = {value: ''};
+  const chatCard = {dataset: {view: 'intake'}};
   const copyForm = {};
   const workspace = {dataset: {goal: 'personal'}, hasAttribute: name => name === (intake ? 'data-born' : 'data-book'),
     querySelector: () => copyForm};
@@ -715,11 +716,11 @@ test('native chat searches offline from Brand Book intake and chat but preserves
   const answers = [];
   const taskInput = [];
   Object.assign(sandbox, {
-    pocketBridge: api, endVoice() {}, clearVoiceReview() {}, scrollBrandPanel() {},
+    pocketBridge: api, activeBook: 'personal', endVoice() {}, clearVoiceReview() {}, scrollBrandPanel() {},
     decisionGoals: {}, enterpriseGoals: {},
     document: {
       querySelector: () => workspace,
-      getElementById: id => id === 'chatInput' ? input : {
+      getElementById: id => id === 'chatInput' ? input : id === 'chatCard' ? chatCard : {
         toggleAttribute: (name, enabled) => lookingUp.push([name, enabled])
       }
     },
@@ -740,6 +741,7 @@ test('native chat searches offline from Brand Book intake and chat but preserves
       state = {};
       const card = {
         querySelector: selector => state[selector] ??= {},
+        closest: () => null,
         insertBefore(results, form) {
           assert.equal(results, state['[data-brain-results]']);
           assert.equal(form, state.form);
@@ -773,6 +775,7 @@ test('native chat searches offline from Brand Book intake and chat but preserves
     available: true, documents: [{title: 'Brazil: Economy size (GDP)', body: 'World Bank: <value>'}]
   }));
   assert.match(cardTitle, /Live Data \/ GDP/);
+  assert.equal(chatCard.dataset.view, 'chat');
   assert.match(result.innerHTML, /Brazil: Economy size \(GDP\).*World Bank: &lt;value&gt;/);
   assert.deepEqual(calls.at(-1), ['brain_query', {query: 'Brazil GDP', domain: 'world_bank'}]);
 
@@ -796,6 +799,53 @@ test('native chat searches offline from Brand Book intake and chat but preserves
   await ask('What should go into my Brand Book?', {}, assert.fail);
   assert.deepEqual(answers, ['what should go into my brand book?']);
   assert.equal(calls.length, 4);
+});
+
+test('chat hides intake routing without disabling visible intake', () => {
+  const input = {};
+  const card = {dataset: {view: 'chat'}};
+  const workspace = {dataset: {goal: 'personal'}, hasAttribute: name => name === 'data-born'};
+  const answers = [], notes = [], messages = [];
+  const sandbox = vm.createContext({
+    activeBook: 'personal', pocketBridge: {available: false}, isPartnerRecallQuestion: () => false,
+    document: {getElementById: id => id === 'chatInput' ? input : card, querySelector: () => workspace},
+    endVoice() {}, clearVoiceReview() {}, addThreadMessage: (_goal, role, text) => messages.push([role, text]),
+    answerBrandQuestion: (_goal, _low, original) => answers.push(original), webPublicDataQuery: () => undefined,
+    finishBorn: (_workspace, _files, _links, _samples, submitted) => notes.push(...submitted)
+  });
+  vm.runInContext(appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  for (const text of ['', '  ', '🙂', 'A follow-up statement', 'مرحبا، ما هو الناتج المحلي الإجمالي؟']) {
+    input.value = text;
+    sandbox.sendInput();
+  }
+  assert.deepEqual(answers, ['🙂', 'A follow-up statement', 'مرحبا، ما هو الناتج المحلي الإجمالي؟']);
+  assert.deepEqual(messages, answers.map(text => ['user', text]));
+  assert.deepEqual(notes, []);
+  card.dataset.view = 'intake';
+  input.value = 'A source note';
+  sandbox.sendInput();
+  assert.deepEqual(notes, ['A source note']);
+});
+
+test('multilingual GDP and inflation prompts use canonical offline queries', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(native, sandbox);
+  for (const [text, query] of [
+    ['Olá! Qual é o PIB do Brasil e como você pode me ajudar com estratégia?', 'Brazil GDP'],
+    ['¿Cuál es la inflación y cómo organizo mi proyecto?', 'Inflation'],
+    ['Quelle est le PIB de la France ?', 'France GDP'],
+    ['Wie hoch ist das BIP von Deutschland?', 'Germany GDP'],
+    ['こんにちは、アメリカのGDPと今後の戦略を教えてください', 'United States GDP'],
+    ['مرحبا، ما هو الناتج المحلي الإجمالي للولايات المتحدة؟', 'United States GDP'],
+    ['PIB por habitante de Portugal', 'Portugal GDP per person'],
+    ['GDP growth in France in 2024', 'France GDP growth 2024'],
+    ['What is the GDP of South Africa?', 'GDP South Africa']
+  ]) {
+    assert.deepEqual({...sandbox.nativeBrainChatQuery(text)}, {query, domain: 'world_bank'});
+  }
+  for (const text of ['', 'Bonjour, quelles sont les tendances récentes ?', 'https://example.test/PIB']) {
+    assert.equal(sandbox.nativeBrainChatQuery(text), undefined);
+  }
 });
 
 test('offline YouTube ranking queries preserve market and topic terms', () => {
@@ -822,16 +872,67 @@ test('offline GDP rows show the newest data first and format legacy World Bank a
         {title: 'Brazil GDP', ref_date: '1990', body: 'World Bank indicator NY.GDP.MKTP.CD: 450200000000'}
       ]
     })},
-    card: {querySelector: () => results},
+    card: {querySelector: () => results, closest: () => null},
     decisionRows: rows => JSON.stringify(rows)
   });
   vm.runInContext(native, sandbox);
   await vm.runInContext("renderNativeBrainResults(card, {query: 'Brazil GDP', domain: 'world_bank'})", sandbox);
   assert.deepEqual(JSON.parse(results.innerHTML), [
-    ['Brazil GDP · 2024', 'World Bank indicator NY.GDP.MKTP.CD: $2.19T'],
-    ['Brazil GDP · 2015', 'World Bank indicator NY.GDP.MKTP.CD: $1.80T'],
-    ['Brazil GDP · 1990', 'World Bank indicator NY.GDP.MKTP.CD: $450.2B']
+    ['Brazil · Economy size (GDP) · 2024', 'For Brazil, the economy was worth $2.19T in 2024. Source: World Bank.'],
+    ['Brazil · Economy size (GDP) · 2015', 'For Brazil, the economy was worth $1.80T in 2015. Source: World Bank.'],
+    ['Brazil · Economy size (GDP) · 1990', 'For Brazil, the economy was worth $450.2B in 1990. Source: World Bank.']
   ]);
+});
+
+test('data cards explain World Bank numbers without surfacing indicator codes or guessing units', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(native, sandbox);
+  for (const [code, value, expected] of [
+    ['NY.GDP.PCAP.PP.CD', '85809.91', /economic output per person adjusted for local prices was \$85,810 \(international dollars\)/],
+    ['NY.GDP.MKTP.CD', '2.918e13', /economy was worth \$29.18T/],
+    ['NY.GDP.MKTP.KD.ZG', '2.8', /annual growth rate was 2.8%/],
+    ['FP.CPI.TOTL.ZG', '-0.4', /consumer price inflation was −0.4%/],
+    ['SP.POP.TOTL', '340100000', /population was 340,100,000 people/],
+    ['AB.NEW.CODE', '12700', /reported value was 12,700/],
+    ['NY.GDP.PCAP.CD', 'null', /No value is available/]
+  ]) {
+    const [title, body] = sandbox.nativeBrainRow({title: 'United States: ' + code, ref_date: '2024',
+      body: `World Bank indicator ${code}: ${value}`});
+    assert.match(title, /United States .* 2024/);
+    assert.match(body, expected);
+    assert.match(body, /Source: World Bank\./);
+    assert.ok(![title, body].join(' ').includes(code));
+  }
+  assert.deepEqual([...sandbox.nativeBrainRow({title: 'Video title', body: 'YouTube Rank 1'})], ['Video title', 'YouTube Rank 1']);
+});
+
+test('async cards pin chat only at the bottom and refresh fades on success, empty and failed results', async () => {
+  for (const [gap, outcome] of [[0, 'rows'], [12, 'rows'], [90, 'rows'], [0, 'empty'], [0, 'error']]) {
+    const positions = [], fades = [];
+    let complete, fail;
+    const stream = {scrollHeight: 500, clientHeight: 200, scrollTop: 200,
+      scrollTo({top, behavior}) { positions.push([top, behavior]); this.scrollTop = top - this.clientHeight; }};
+    const results = {set innerHTML(_) { stream.scrollHeight += 1000; }};
+    const sandbox = vm.createContext({
+      window: {pocketStreamEdges: {update: node => fades.push(node.scrollTop)}},
+      document: {getElementById: () => ({toggleAttribute() {}})},
+      pocketBridge: {brain_query: () => new Promise((resolve, reject) => { complete = resolve; fail = reject; })},
+      card: {querySelector: () => results, closest: () => stream},
+      decisionRows: rows => JSON.stringify(rows)
+    });
+    vm.runInContext(native, sandbox);
+    const pending = sandbox.renderNativeBrainResults(sandbox.card, {query: 'United States GDP', domain: 'world_bank'});
+    assert.equal(results.textContent, 'Searching locally…');
+    stream.scrollTop = 300 - gap;
+    if (outcome === 'error') fail(new Error('Offline'));
+    else complete({available: true, documents: outcome === 'empty' ? [] : [{title: 'GDP', body: 'World Bank'}]});
+    await pending;
+    assert.deepEqual(positions, gap <= 24 ? [[stream.scrollHeight, 'instant']] : []);
+    if (outcome === 'rows') assert.equal(stream.scrollTop, gap <= 24 ? 1300 : 210);
+    else assert.equal(results.textContent, outcome === 'empty' ? 'No matching records.' : 'Could not search this offline bundle.');
+    assert.deepEqual(fades, [stream.scrollTop]);
+  }
+  assert.match(read('native.css'), /\[data-brain-results\] \+ form input\[name=query\] \{\s*min-width: 0;\s*max-width: 100%;\s*text-overflow: ellipsis;/);
 });
 
 test('memory questions do not become copy review or brief draft input', async () => {
@@ -1126,4 +1227,133 @@ test('locked v23 strings, 13 locales, and offline exclusions are preserved', () 
     ['en', 'en-GB', 'pt', 'pt-PT', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']);
   assert.doesNotMatch(html + bridge + native, /\/api\/metrics|wikipedia\.org|role=["'](?:tab|tablist)["']/i);
   for (const [, script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(script);
+});
+
+test('native organize card typed without a Brand Book task opens in the chat view', async () => {
+  const chatCard = {dataset: {view: 'intake'}};
+  let task = null;
+  const sandbox = vm.createContext({
+    playCue() {}, startBookTask() {}, addMsg: () => { throw new Error('card added'); },
+    document: {querySelector: selector => selector === '[data-book]' ? task : null, getElementById: () => chatCard}
+  });
+  vm.runInContext(native, sandbox);
+  await assert.rejects(vm.runInContext("openNativeOrganize('personal')", sandbox), /card added/);
+  assert.equal(chatCard.dataset.view, 'chat');
+  chatCard.dataset.view = 'workspace';
+  task = {dataset: {goal: 'personal'}};
+  await assert.rejects(vm.runInContext("openNativeOrganize('personal')", sandbox), /card added/);
+  assert.equal(chatCard.dataset.view, 'workspace');
+});
+
+test('GDP and inflation prompts keep unaliased countries and every side of a comparison', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(native, sandbox);
+  const ask = text => JSON.parse(JSON.stringify(sandbox.nativeBrainChatQuery(text)));
+  for (const [text, query] of [
+    ['PIB dos EUA', 'United States GDP'],
+    ['PIB de EE.UU.', 'United States GDP'],
+    ['PIB do Canadá', 'Canada GDP'],
+    ['¿Cuál es el PIB de México?', 'Mexico GDP'],
+    ['Wie hoch ist das BIP von Südafrika?', 'South Africa GDP'],
+    ['インドのGDPは', 'India GDP'],
+    ['ما هو الناتج المحلي الإجمالي لكندا؟', 'Canada GDP'],
+    ['PIB da Guiné-Bissau', 'Guinea-Bissau GDP']
+  ]) assert.deepEqual(ask(text), {query, domain: 'world_bank'});
+  for (const [text, countries, metric] of [
+    ['Compare o PIB do Brasil e de Portugal', ['Brazil', 'Portugal'], 'GDP'],
+    ['Inflation in Canada vs the US', ['Canada', 'United States'], 'Inflation'],
+    ['GDP growth of India and China in 2024', ['India', 'China'], 'GDP growth 2024']
+  ]) assert.deepEqual(ask(text), {query: [...countries, metric].join(' '), domain: 'world_bank',
+    queries: countries.map(country => `${country} ${metric}`)});
+});
+
+test('browser public-data questions use live figures or say so, never the persona fallback', async () => {
+  const input = {}, messages = [], answers = [], requests = [];
+  const tiles = [
+    {label: 'Economy size (GDP)', value: 30769700000000, year: 2025},
+    {label: 'Economic growth', value: 2.2, year: 2025},
+    {label: 'Inflation (prices)', value: 2.9, year: 2024},
+    {label: 'Population', value: 341784857, year: 2025}
+  ];
+  let respond;
+  const navigator = {onLine: true};
+  const sandbox = vm.createContext({
+    navigator, AbortSignal, curLang: 'en', activeBook: 'personal', pocketBridge: {available: false},
+    fetch: async url => { requests.push(url); return respond(url); },
+    isPartnerRecallQuestion: () => false, endVoice() {}, clearVoiceReview() {}, finishBorn: assert.fail,
+    document: {getElementById: id => id === 'chatInput' ? input : {dataset: {view: 'chat'}}, querySelector: () => null},
+    addThreadMessage: (_goal, role, text) => messages.push([role, text]),
+    answerBrandQuestion: (_goal, _low, original) => answers.push(original)
+  });
+  vm.runInContext(native + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  const ask = async question => {
+    input.value = question;
+    await vm.runInContext('sendInput()', sandbox);
+    assert.equal(messages.at(-1)[0], 'bot');
+    return messages.at(-1)[1];
+  };
+  const unavailable = 'The full offline public-data bundle lives in the Windows, Mac, and Android apps. Connect to the internet to check live Like Polling data here, or drop your own file for offline help.';
+
+  respond = () => ({ok: true, json: async () => ({key_stats: {kind: 'country', tiles}})});
+  for (const question of ['US GDP', 'us gdp']) {
+    const reply = await ask(question);
+    assert.equal(requests.at(-1), '/api/report?about=United%20States');
+    assert.match(reply, /economy was worth \$30\.77T in 2025\. Source: World Bank\./);
+    assert.match(reply, /growth rate was 2\.2% in 2025/);
+    assert.doesNotMatch(reply, /inflation|population|NY\.GDP/i);
+  }
+  assert.match(await ask('Inflation in the US'), /inflation was 2\.9% in 2024/);
+  assert.match(await ask('What is the population of Brazil?'), /population was 341,784,857 people/);
+  assert.equal(requests.at(-1), '/api/report?about=Brazil');
+  assert.match(await ask('What is inflation?'), /^Name a country/);
+
+  respond = () => ({ok: true, json: async () => ({items: [{title: 'Clip', channel_title: 'Maker'}]})});
+  assert.match(await ask('top YouTube videos in Brazil'), /trending in BR\n\n1\. Clip · Maker/);
+  assert.equal(requests.at(-1), '/api/v1/trending?country=BR');
+
+  for (const failure of [() => { throw new TypeError('Failed to fetch'); }, () => ({ok: false, status: 503}),
+    () => ({ok: true, json: async () => ({key_stats: null})})]) {
+    respond = failure;
+    assert.equal(await ask('US GDP'), unavailable);
+  }
+  navigator.onLine = false;
+  const sent = requests.length;
+  for (const question of ['US GDP', 'World Bank stats for France', 'US unemployment', 'Search Like Polling data for coffee']) {
+    assert.equal(await ask(question), unavailable);
+  }
+  assert.equal(requests.length, sent);
+  assert.deepEqual(answers, []);
+
+  for (const question of ['Our target population is students', 'Write a hook for my coffee shop']) {
+    input.value = question;
+    await vm.runInContext('sendInput()', sandbox);
+    assert.equal(answers.at(-1), question);
+  }
+  assert.equal(answers.length, 2);
+});
+
+test('YouTube rankings about the economy stay in rankings', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(native, sandbox);
+  for (const [text, query] of [
+    ['YouTube trending videos about inflation', 'YouTube inflation'],
+    ['top YouTube videos about GDP in Brazil', 'YouTube GDP Brazil']
+  ]) assert.deepEqual({...sandbox.nativeBrainChatQuery(text)}, {query, domain: 'rankings'});
+});
+
+test('offline lookups search each compared country and fall back when a year is not indexed', async () => {
+  const calls = [];
+  const sandbox = vm.createContext({pocketBridge: {brain_query: async args => {
+    calls.push({...args});
+    return {available: true, documents: /\d{4}/.test(args.query) ? [] : [{title: args.query}]};
+  }}});
+  vm.runInContext(native, sandbox);
+  const result = await sandbox.queryNativeBrain({query: 'Brazil Portugal GDP 2024', domain: 'world_bank',
+    queries: ['Brazil GDP 2024', 'Portugal GDP 2024']});
+  assert.deepEqual([...result.documents].map(doc => doc.title), ['Brazil GDP', 'Portugal GDP']);
+  assert.deepEqual(calls.map(call => call.query).sort(), ['Brazil GDP', 'Brazil GDP 2024', 'Portugal GDP', 'Portugal GDP 2024']);
+  assert(calls.every(call => call.domain === 'world_bank' && !('queries' in call)));
+  calls.length = 0;
+  await sandbox.queryNativeBrain({query: 'Events in 2024'});
+  assert.equal(calls.length, 1);
 });

@@ -185,8 +185,9 @@ window.pocketOffice = (() => {
 window.pocketChat = (() => {
   const motion = () => matchMedia('(prefers-reduced-motion: reduce)');
   const pausedReplies = new Set();
+  let pendingReply;
 
-  function thinking(stream, before = null) {
+  function markThinking(stream, before = null) {
     const bubble = document.createElement('div');
     bubble.className = 'msg bot thread-text';
     bubble.dataset.chatTyping = '';
@@ -194,26 +195,46 @@ window.pocketChat = (() => {
     bubble.append(...Array.from({length: 3}, () => document.createElement('span')));
     stream.insertBefore(bubble, before);
     window.pocketOffice.setThinking('chat', true);
-    return () => {
+    const active = () => bubble.isConnected;
+    const finish = () => {
       const connected = bubble.isConnected;
       bubble.remove();
       window.pocketOffice.setThinking('chat', Boolean(stream.querySelector('[data-chat-typing]')));
       return connected;
     };
+    return {active, finish};
+  }
+
+  function thinking(stream, before) {
+    return markThinking(stream, before).finish;
+  }
+
+  function afterPending(send) {
+    const pending = pendingReply;
+    return pending?.active() ? pending.done.then(current => current ? afterPending(send) : undefined) : send();
   }
 
   async function reply(produce, show) {
     const card = document.getElementById('chatCard');
     const stream = document.getElementById('chatStream');
     card.dataset.view = 'chat';
-    const finish = thinking(stream);
+    const {active, finish} = markThinking(stream);
     stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
     const started = performance.now();
+    let pending, connected;
     try {
       const result = produce();
+      if (typeof result !== 'string') {
+        let release;
+        const done = new Promise(resolve => { release = resolve; });
+        pendingReply = pending = {active, done, release};
+      }
       const text = typeof result === 'string' ? result : await result;
       const pause = Math.max(0, 420 - (performance.now() - started));
-      const deliver = () => { if (finish()) show(text); };
+      const deliver = () => {
+        connected = finish();
+        if (connected) show(text);
+      };
       if (motion().matches || !pause) return deliver();
       await new Promise((resolve, reject) => {
         const complete = () => {
@@ -228,8 +249,13 @@ window.pocketChat = (() => {
         pausedReplies.add(complete);
       });
     } catch (error) {
-      finish();
+      connected = finish() || connected;
       throw error;
+    } finally {
+      if (pending) {
+        if (pendingReply === pending) pendingReply = undefined;
+        pending.release(connected);
+      }
     }
   }
 
@@ -255,5 +281,40 @@ window.pocketChat = (() => {
     message.replaceChildren(...chunks);
   }
 
-  return {thinking, reply, reveal, flushReplies};
+  return {thinking, reply, reveal, flushReplies, afterPending};
 })();
+
+// Fades what runs past an edge of the chat scroller. Each bubble is masked rather than
+// the scroller, which would stop their backdrop-filter from seeing the room.
+window.pocketStreamEdges = (() => {
+  function update(stream) {
+    const box = stream.getBoundingClientRect();
+    const above = stream.scrollTop > 1;
+    const below = stream.scrollHeight - stream.clientHeight - stream.scrollTop > 1;
+    for (const item of stream.querySelectorAll(':scope > :not([data-history]), :scope > [data-history] > *')) {
+      const {top, height} = item.getBoundingClientRect();
+      const start = box.top - top;
+      const end = box.bottom - top;
+      const stops = [];
+      if (above && height && start + 40 > 0) stops.push(`transparent ${start + 2}px`, `#000 ${start + 40}px`);
+      if (below && height && end - 18 < height) stops.push(`#000 ${end - 18}px`, `transparent ${end}px`);
+      const mask = stops.length ? `linear-gradient(to bottom, ${stops.join(', ')})` : '';
+      item.style.webkitMaskImage = mask;
+      item.style.maskImage = mask;
+    }
+  }
+
+  function watch(stream) {
+    const refresh = () => update(stream);
+    for (const type of ['scroll', 'toggle', 'animationend']) stream.addEventListener(type, refresh, true);
+    new ResizeObserver(refresh).observe(stream);
+    new MutationObserver(refresh).observe(stream, {childList: true, subtree: true, attributeFilter: ['class', 'hidden', 'open']});
+  }
+
+  return {update, watch};
+})();
+
+globalThis.document?.addEventListener?.('DOMContentLoaded', () => {
+  const stream = document.getElementById('chatStream');
+  if (stream) window.pocketStreamEdges.watch(stream);
+});

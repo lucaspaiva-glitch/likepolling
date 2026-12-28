@@ -206,6 +206,16 @@ html[data-edition] .sim-bar {
 }
 html[data-edition].pocket-native .sim-bar { background: transparent; }
 html[data-edition] .sim-bar :is(summary, .native-window button) { color: inherit; border-color: var(--line); }
+html[data-edition] .sim-bar .native-window button {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border-radius: 999px;
+}
 html[data-edition] .sim-controls { background: var(--studio); color: var(--ink); }
 .room-plaque {
   display: grid;
@@ -494,7 +504,7 @@ html[data-edition] .live-pill {
 html[data-edition] .chat-stream { padding: 12px; background: #f5f5f3; }
 html[data-edition] .chat-stream > * { flex-shrink: 0; }
 .chat-stream [data-history] > summary { color: var(--text-soft); cursor: pointer; font-size: 13px; }
-.chat-stream [data-history] > .msg.user { width: fit-content; margin-inline-start: auto; }
+.chat-stream [data-history] > .msg.user { width: fit-content; margin-left: auto; }
 .chat-stream [data-history][open] > summary { margin-bottom: 8px; }
 .chat-stream [data-history] > .msg + .msg { margin-top: 8px; }
 .chat-stream .msg.bot > .book-section:only-child { border-top: 0; margin-top: 0; padding-top: 0; }
@@ -504,6 +514,11 @@ html[data-edition] .chat-stream [data-brain-results]:not(:empty) {
 }
 html[data-edition] .chat-stream [data-brain-results] dt { color: var(--ink); }
 html[data-edition] .chat-stream [data-brain-results] dd + dt { margin-top: 6px; }
+.chat-stream [data-brain-results] + form input[name=query] {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
 html[data-edition] .chat-card[data-dragging]::after {
   color: var(--accent-ink);
   background: var(--accent-wash);
@@ -612,6 +627,11 @@ html[data-edition] .chat-card :is(.chat-controls > button, .head-settings > summ
   background: #39353030;
 }
 html[data-edition] .chat-card :is(.chat-controls > button, .head-settings > summary, #micBtn) { position: relative; }
+html[data-edition] .chat-card .chat-controls > #chatMuteBtn:is(:hover, :focus, :active, [aria-pressed]) {
+  background: transparent;
+  box-shadow: none;
+}
+#chatMuteBtn { -webkit-tap-highlight-color: transparent; }
 .head-settings { margin-inline-start: auto; }
 html[data-edition] #chatCard .head-settings > summary { font-size: 0; }
 html[data-edition] .chat-card #micBtn { min-height: 42px; padding-inline: clamp(8px, 1.8vw, 25px); border-radius: 0 999px 999px 0; }
@@ -669,7 +689,7 @@ html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden]
   gap: 0;
 }
 html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden])) .room-figure {
-  --figure-height: calc(var(--gallery-height, 22dvh) - 43px);
+  --figure-height: calc(var(--gallery-height, 22dvh) - 50px);
 }
 html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=chat]:not([hidden])) .room-plinth {
   width: max(178px, calc(var(--gallery-height, 22dvh) * .85));

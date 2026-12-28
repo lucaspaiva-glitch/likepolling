@@ -184,21 +184,99 @@ async function withPocketThinking(action) {
 async function searchNativeBrain(form) {
   const query = String(new FormData(form).get('query') || '').trim();
   if (!query) return;
-  return renderNativeBrainResults(form.closest('aside'), {query});
+  const parsed = nativeBrainChatQuery(query);
+  return renderNativeBrainResults(form.closest('aside'), parsed?.queries ? {...parsed, query} : {query});
+}
+
+const nativeBrainAliases = [
+  ['United States', /\b(?:united states(?: of america)?|estados unidos|etats unis|vereinigte staaten|eua|ee\.? ?uu|u\.s\.?a?)\b|米国|アメリカ|(?:ال|لل)ولايات المتحدة/gi],
+  ['Brazil', /\b(?:brazil|brasil|bresil|brasilien)\b|ブラジル|البرازيل/gi],
+  ['United Kingdom', /\b(?:united kingdom|great britain|reino unido|royaume uni|vereinigtes konigreich|u\.?k\.?)\b|英国|イギリス|المملكة المتحدة/gi],
+  ['France', /\b(?:france|franca|francia|frankreich)\b|フランス|فرنسا/gi],
+  ['Germany', /\b(?:germany|alemanha|alemania|allemagne|deutschland)\b|ドイツ|المانيا/gi],
+  ['Japan', /\b(?:japan|japao|japon)\b|日本|اليابان/gi],
+  ['Spain', /\b(?:spain|espanha|espana|espagne|spanien)\b|スペイン|اسبانيا/gi],
+  ['Portugal', /\bportugal\b|ポルトガル|البرتغال/gi]
+];
+let nativeRegionNames;
+
+function foldBrainText(text) {
+  return text.replace(/[’']/g, '').normalize('NFD')
+    .replace(/([\p{Script=Latin}\p{Script=Arabic}])\p{M}+/gu, '$1').normalize('NFC');
+}
+
+function regionAliases() {
+  if (nativeRegionNames) return nativeRegionNames;
+  const locales = ['en', 'pt', 'pt-PT', 'es', 'fr', 'de', 'ja', 'ar']
+    .map(locale => new Intl.DisplayNames([locale], {type: 'region', fallback: 'none'}));
+  const names = new Map();
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  for (const code of letters.flatMap(first => letters.map(second => first + second))) {
+    if (/^(?:XA|XB|ZZ)$/.test(code)) continue;
+    const english = locales[0].of(code);
+    if (!english) continue;
+    for (const region of locales) {
+      const alias = foldBrainText(region.of(code) || '').replace(/-/g, ' ').toLowerCase();
+      if (alias && !names.has(alias)) names.set(alias, english);
+    }
+  }
+  return nativeRegionNames = [...names].map(([alias, name]) => {
+    const source = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = /\p{Script=Latin}/u.test(alias) ? `(?<![\\p{L}\\p{N}])${source}(?![\\p{L}\\p{N}])`
+      : /\p{Script=Arabic}/u.test(alias)
+        ? `(?<![\\p{L}])[وفبكل]?${alias.startsWith('ال') ? `(?:ال|لل)${source.slice(2)}` : source}(?![\\p{L}])`
+        : source;
+    return [name, new RegExp(pattern, 'giu'), alias];
+  });
+}
+
+function nativeBrainCountries(input, folded) {
+  const text = folded.replace(/-/g, ' ');
+  const german = /\b(?:bip|bruttoinlandsprodukt)\b/i.test(text);
+  const find = ([name, pattern], aliased) => [...text.matchAll(pattern)]
+    .map(match => ({name, aliased, start: match.index, end: match.index + match[0].length}));
+  const matches = [
+    ...nativeBrainAliases.flatMap(entry => find(entry, true)),
+    ...regionAliases().filter(([, , alias]) => german || alias !== 'island').flatMap(entry => find(entry)),
+    ...(/\bUSA?\b/.test(input) ? find(['United States', /\bUSA?\b/gi], true) : [])
+  ].sort((a, b) => b.end - b.start - (a.end - a.start) || Boolean(b.aliased) - Boolean(a.aliased));
+  const found = [];
+  for (const match of matches) {
+    if (found.every(other => match.end <= other.start || match.start >= other.end)) found.push(match);
+  }
+  found.sort((a, b) => a.start - b.start);
+  return {countries: [...new Set(found.map(match => match.name))], aliased: found.some(match => match.aliased)};
 }
 
 function nativeBrainChatQuery(text) {
   if (/^https?:\/\//i.test(text)) return;
   const input = text.replace(/[’']/g, '');
+  const folded = foldBrainText(input);
   const publicData = /\blike polling\b/i.test(input) &&
     (/\blike polling\s*:/i.test(input) || /\b(?:data|trends?|rankings?|search|look up|news|gdelt)\b/i.test(input));
-  const economy = /\b(?:gdp|gross domestic product|world bank)\b/i.test(input);
+  const localizedGdp = /\b(?:pib|bip|produto interno bruto|producto interno bruto|produit interieur brut|bruttoinlandsprodukt)\b|الناتج المحلي الاجمالي|国内総生産/i;
+  const localizedInflation = /\b(?:inflacao|inflacion)\b|التضخم|インフレ/i;
+  const inflation = /\binflation\b/i.test(input) || localizedInflation.test(folded);
+  const gdp = /\b(?:gdp|gross domestic product)\b/i.test(input) || localizedGdp.test(folded);
   const rankings = /\byoutube\b/i.test(input) && /\b(?:top|trend(?:ing|s)?|rank(?:s|ed|ings?)?|charts?)\b/i.test(input);
+  const economy = !rankings && (gdp || inflation || /\bworld bank\b/i.test(input));
   if (!publicData && !economy && !rankings) return;
 
   const searchTerms = query => (query.match(/[\p{L}\p{N}]+/gu) || []).filter(word =>
     !/^(?:what|whats|is|are|the|of|for|in|on|a|an|show|me|tell|about|give|latest|current|please|data|and|from)$/i.test(word));
   if (economy) {
+    const {countries, aliased} = nativeBrainCountries(input, folded);
+    const metric = gdp
+      ? /\b(?:per (?:capita|person)|pro kopf|por habitante|par habitant)\b|一人当たり|للفرد/i.test(folded) ? 'GDP per person'
+        : /\b(?:growth|crecimiento|crescimento|croissance|wachstum)\b|成長|نمو/i.test(folded) ? 'GDP growth' : 'GDP'
+      : inflation ? 'Inflation' : '';
+    if (metric && (aliased || countries.length > 1 || localizedGdp.test(folded) || localizedInflation.test(folded) ||
+      /[\p{Script=Arabic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(folded))) {
+      const year = input.match(/\b(?:19|20)\d{2}\b/)?.[0];
+      const search = names => [...names, metric, year].filter(Boolean).join(' ');
+      return {query: search(countries), domain: 'world_bank',
+        ...(countries.length > 1 && {queries: countries.map(country => search([country]))})};
+    }
     const query = input.replace(/\bgross domestic product\b/gi, 'GDP')
       .replace(/\b(?:U\.?S\.?A?\.?|United States of America)\b/gi, 'United States')
       .replace(/\b(?:U\.?K\.?|Great Britain)\b/gi, 'United Kingdom')
@@ -224,6 +302,7 @@ function showNativeBrainChat(args) {
   card.querySelector('input[name=query]').value = args.query;
   card.querySelector('[data-brain-status]').textContent = 'Results from the offline brain.';
   card.insertBefore(card.querySelector('[data-brain-results]'), card.querySelector('form'));
+  document.getElementById('chatCard').dataset.view = 'chat';
   scrollBrandPanel(message);
   const chat = globalThis.window?.pocketChat;
   if (chat) message.dataset.chatArriving = '';
@@ -233,32 +312,146 @@ function showNativeBrainChat(args) {
   });
 }
 
+async function queryNativeBrain({queries, ...args}) {
+  const results = await Promise.all((queries || [args.query]).map(async query => {
+    const result = await pocketBridge.brain_query({...args, query});
+    const undated = query.replace(/\b(?:19|20)\d{2}\b/g, '').replace(/\s+/g, ' ').trim();
+    if (args.domain !== 'world_bank' || !result.available || result.documents.length || !undated || undated === query) return result;
+    return pocketBridge.brain_query({...args, query: undated});
+  }));
+  return {available: results.every(result => result.available), documents: results.flatMap(result => result.documents)};
+}
+
+const worldBankMetrics = {
+  'NY.GDP.MKTP.CD': ['Economy size (GDP)', 'the economy was worth', 'USD', true],
+  'NY.GDP.MKTP.KD.ZG': ['GDP growth', 'the economy’s annual growth rate was', '%'],
+  'NY.GDP.PCAP.CD': ['GDP per person', 'economic output per person was', 'USD'],
+  'NY.GDP.PCAP.PP.CD': ['GDP per person, adjusted for purchasing power', 'economic output per person adjusted for local prices was', 'PPP'],
+  'NY.GDP.MKTP.PP.CD': ['Economy size (GDP), adjusted for purchasing power', 'the economy adjusted for local prices was worth', 'PPP', true],
+  'FP.CPI.TOTL.ZG': ['Inflation', 'annual consumer price inflation was', '%'],
+  'SL.UEM.TOTL.ZS': ['Unemployment', 'the unemployment rate was', '%'],
+  'SP.POP.TOTL': ['Population', 'the population was', 'people']
+};
+
+function nativeBrainYear(doc) {
+  return String(doc.ref_date || '').match(/^\d{4}/)?.[0] || '';
+}
+
+function nativeBrainRow(doc) {
+  const code = /\b[A-Z]{2,}(?:\.[A-Z0-9]{2,}){2,}\b/g;
+  const measurement = doc.body.match(/\bWorld Bank indicator\s+([A-Z0-9.]+):\s*([^\n]*)/i);
+  if (!measurement) return [doc.title, doc.body.slice(0, 500)];
+  const id = measurement[1].toUpperCase();
+  const [label, meaning, unit, compact] = worldBankMetrics[id] || ['Economic indicator', 'the reported value was'];
+  const raw = measurement[2].trim();
+  const value = /^[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/i.test(raw) ? Number(raw) : NaN;
+  const year = nativeBrainYear(doc);
+  const place = doc.title.includes(':') ? doc.title.split(':')[0].trim() : doc.title
+    .replace(/\s+(?:GDP(?: per (?:person|capita)| growth)?|inflation|unemployment|population)$/i, '').replace(code, '').trim();
+  const title = [place, label, year].filter(Boolean).join(' · ');
+  if (!Number.isFinite(value)) return [title, 'No value is available in this snapshot. Source: World Bank.'];
+  const absolute = Math.abs(value);
+  const prefix = (value < 0 ? '−' : '') + (unit === 'USD' || unit === 'PPP' ? '$' : '');
+  const magnitude = compact && [[1e12,'T',2], [1e9,'B',1], [1e6,'M',1]].find(([scale]) => absolute >= scale);
+  const unitLabel = unit === 'PPP' ? ' (international dollars)' : unit === '%' ? '%' : unit === 'people' ? ' people' : '';
+  const formatted = prefix + (magnitude ? (absolute / magnitude[0]).toFixed(magnitude[2]) + magnitude[1]
+    : absolute.toLocaleString('en-US', {maximumFractionDigits: unit === 'USD' || unit === 'PPP' || unit === 'people' ? 0 : 2})) + unitLabel;
+  const takeaway = place ? 'For ' + place + ', ' + meaning : meaning[0].toUpperCase() + meaning.slice(1);
+  return [title, takeaway + ' ' + formatted + (year ? ' in ' + year : '') + '. Source: World Bank.'];
+}
+
 async function renderNativeBrainResults(card, args) {
   const results = card.querySelector('[data-brain-results]');
+  const updateResults = (content, html = false) => {
+    const stream = card.closest('#chatCard[data-view=chat] #chatStream');
+    const atEnd = stream && stream.scrollHeight - stream.clientHeight - stream.scrollTop <= 24;
+    if (html) results.innerHTML = content;
+    else results.textContent = content;
+    if (atEnd) stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
+    if (stream) globalThis.window?.pocketStreamEdges?.update(stream);
+  };
   results.textContent = 'Searching locally…';
   try {
-    const {available, documents} = await withPocketThinking(() => pocketBridge.brain_query(args));
+    const {available, documents} = await withPocketThinking(() => queryNativeBrain(args));
     if (!available || !documents.length) {
-      results.textContent = available ? 'No matching records.' : 'Choose an offline bundle first.';
+      updateResults(available ? 'No matching records.' : 'Choose an offline bundle first.');
       return;
     }
     const gdp = args.domain === 'world_bank' && /\bgdp\b/i.test(args.query);
-    const year = doc => String(doc.ref_date || '').match(/^\d{4}/)?.[0] || '';
-    const ordered = gdp ? [...documents].sort((a, b) => year(b).localeCompare(year(a))) : documents;
-    results.innerHTML = decisionRows(ordered.map(doc => [
-      gdp && year(doc) ? doc.title + ' · ' + year(doc) : doc.title,
-      (gdp ? doc.body.replace(/(World Bank indicator NY\.GDP\.MKTP\.CD:\s*)(-?\d+(?:\.\d+)?)(?=\s|$)/gi, (_, lead, raw) => {
-        const value = Number(raw);
-        const abs = Math.abs(value);
-        const sign = value < 0 ? '−$' : '$';
-        if (abs >= 1e12) return lead + sign + (abs / 1e12).toFixed(2) + 'T';
-        if (abs >= 1e9) return lead + sign + (abs / 1e9).toFixed(1) + 'B';
-        if (abs >= 1e6) return lead + sign + (abs / 1e6).toFixed(1) + 'M';
-        return lead + sign + abs.toLocaleString('en-US', {maximumFractionDigits: 2});
-      }) : doc.body).slice(0, 500)
-    ]));
+    const ordered = gdp ? [...documents].sort((a, b) => nativeBrainYear(b).localeCompare(nativeBrainYear(a))) : documents;
+    updateResults(decisionRows(ordered.map(nativeBrainRow)), true);
     return true;
-  } catch { results.textContent = 'Could not search this offline bundle.'; }
+  } catch { updateResults('Could not search this offline bundle.'); }
+}
+
+const webDataUnavailable = 'The full offline public-data bundle lives in the Windows, Mac, and Android apps. Connect to the internet to check live Like Polling data here, or drop your own file for offline help.';
+const liveStatCodes = {
+  'Economy size (GDP)': 'NY.GDP.MKTP.CD', 'Economic growth': 'NY.GDP.MKTP.KD.ZG', 'GDP per person': 'NY.GDP.PCAP.CD',
+  'Inflation (prices)': 'FP.CPI.TOTL.ZG', 'Unemployment': 'SL.UEM.TOTL.ZS', 'Population': 'SP.POP.TOTL'
+};
+
+// Phone keyboards often leave "us gdp" in lower case; "tell us" stays a pronoun.
+function upperUs(text) {
+  return text.replace(/(?<!\b(?:give|tell|show|send|for)\s)\bus(?=\s+(?:gdp|inflation|population|unemployment)\b)/gi, 'US');
+}
+
+function webPublicDataQuery(text) {
+  const input = upperUs(text);
+  const brain = nativeBrainChatQuery(input);
+  if (brain || /^https?:\/\//i.test(text)) return brain;
+  const folded = foldBrainText(input);
+  if (!/\b(?:population|populacao|poblacion|bevolkerung|unemployment|desemprego|desempleo|chomage|arbeitslosigkeit)\b/i.test(folded)) return;
+  if (/\b(?:world|global|rate)\b/i.test(folded) || nativeBrainCountries(input, folded).countries.length) {
+    return {query: text, domain: 'world_bank'};
+  }
+}
+
+function regionCode(name) {
+  const english = new Intl.DisplayNames(['en'], {type: 'region', fallback: 'none'});
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  return letters.flatMap(first => letters.map(second => first + second)).find(code => english.of(code) === name);
+}
+
+async function webPublicDataReply(text, {domain}) {
+  const input = upperUs(text);
+  const folded = foldBrainText(input);
+  const {countries} = nativeBrainCountries(input, folded);
+  if (domain === 'world_bank' && !countries.length) return 'Name a country to check live World Bank figures here, for example “US GDP”.';
+  if (!domain || navigator.onLine === false) return webDataUnavailable;
+  const get = async path => {
+    const response = await fetch(path, {signal: AbortSignal.timeout(12000)});
+    if (!response.ok) throw new Error('Live data ' + response.status);
+    return response.json();
+  };
+  try {
+    if (domain === 'rankings') {
+      const country = countries.length ? regionCode(countries[0]) : trendsCountry(curLang);
+      const {items} = await get('/api/v1/trending?country=' + country);
+      const rows = items.slice(0, 5).map((item, index) => `${index + 1}. ${item.title} · ${item.channel_title}`);
+      return rows.length ? `Live Like Polling data · YouTube trending in ${country}\n\n${rows.join('\n')}` : webDataUnavailable;
+    }
+    const growth = /\b(?:growth|crecimiento|crescimento|croissance|wachstum)\b/i.test(folded);
+    const perPerson = /\b(?:per (?:capita|person)|pro kopf|por habitante|par habitant)\b/i.test(folded);
+    const gdp = /\b(?:gdp|gross domestic product|pib|bip|produto interno bruto|producto interno bruto|produit interieur brut|bruttoinlandsprodukt)\b/i.test(folded);
+    const wanted = [
+      perPerson && 'NY.GDP.PCAP.CD',
+      growth && 'NY.GDP.MKTP.KD.ZG',
+      /\b(?:inflation|inflacao|inflacion)\b/i.test(folded) && 'FP.CPI.TOTL.ZG',
+      /\b(?:unemployment|desemprego|desempleo|chomage|arbeitslosigkeit)\b/i.test(folded) && 'SL.UEM.TOTL.ZS',
+      /\b(?:population|populacao|poblacion|bevolkerung)\b/i.test(folded) && 'SP.POP.TOTL'
+    ].filter(Boolean);
+    if (gdp && !growth && !perPerson) wanted.unshift('NY.GDP.MKTP.CD', 'NY.GDP.MKTP.KD.ZG', 'NY.GDP.PCAP.CD');
+    const codes = wanted.length ? wanted : Object.values(liveStatCodes);
+    const results = await Promise.all(countries.map(async country => {
+      const {key_stats: stats} = await get('/api/report?about=' + encodeURIComponent(country));
+      return (stats?.kind === 'country' ? stats.tiles : [])
+        .filter(tile => codes.includes(liveStatCodes[tile.label]))
+        .map(tile => nativeBrainRow({title: country + ':', ref_date: String(tile.year),
+          body: `World Bank indicator ${liveStatCodes[tile.label]}: ${tile.value}`}).join('\n'));
+    }));
+    const rows = results.flat();
+    return rows.length ? `Live Like Polling data\n\n${rows.join('\n\n')}` : webDataUnavailable;
+  } catch { return webDataUnavailable; }
 }
 
 function trendsCountry(locale) {
@@ -400,6 +593,7 @@ async function openNativeOrganize(goal) {
   const workspace = document.querySelector('[data-book]');
   if (workspace?.dataset.goal === goal) startBookTask(workspace, 'organize', 'Previewing file cleanup');
   document.querySelector('.organize-card')?.remove();
+  if (!workspace) document.getElementById('chatCard').dataset.view = 'chat';
   const card = addMsg('bot organize-card', `
     <strong>Tidy my files</strong>
     <p>Choose a folder to preview moves. Files only move after you confirm.</p>
