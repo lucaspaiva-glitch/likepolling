@@ -94,8 +94,15 @@ impl UndoLog {
                 let hash = blake3::hash(contents.as_bytes()).to_hex().to_string();
                 let mut file = File::options().write(true).create_new(true).open(to)?;
                 self.record(job, "create", to, to, &hash)?;
-                file.write_all(contents.as_bytes())?;
-                file.sync_all()?;
+                if let Err(error) = file
+                    .write_all(contents.as_bytes())
+                    .and_then(|()| file.sync_all())
+                {
+                    let aside = trash_path(job, to)?;
+                    fs::create_dir_all(parent(&aside)?)?;
+                    renamest::rename_exclusive(to, &aside)?;
+                    return Err(error.into());
+                }
             }
         }
         Ok(())
@@ -163,7 +170,9 @@ impl UndoLog {
             if moved(entry) && entry.destination.exists() {
                 renamest::rename_exclusive(&entry.destination, &entry.source)?;
                 restored += 1;
-            } else if entry.kind == "create" && entry.destination.exists() {
+            } else if entry.kind == "create"
+                && digest(&entry.destination).is_ok_and(|hash| hash == entry.digest)
+            {
                 let to = trash_path(job, &entry.destination)?;
                 fs::create_dir_all(parent(&to)?)?;
                 renamest::rename_exclusive(&entry.destination, &to)?;
@@ -207,6 +216,21 @@ fn digest(path: &Path) -> Result<String, JobError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn undo_leaves_a_replaced_result_where_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = UndoLog::open(&dir.path().join("undo.sqlite")).unwrap();
+        let to = dir.path().join("result.md");
+        let step = Step::Create {
+            to: to.clone(),
+            contents: "made".into(),
+        };
+        let job = log.run(dir.path(), &[step]).unwrap();
+        fs::write(&to, "mine").unwrap();
+        assert_eq!(log.undo(job).unwrap(), 0);
+        assert_eq!(fs::read_to_string(to).unwrap(), "mine");
+    }
 
     fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         let mut files: Vec<_> = fs::read_dir(root)
