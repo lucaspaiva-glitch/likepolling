@@ -232,6 +232,37 @@ test('failed or cleared replies do not leave dots behind or render stale text', 
   assert.equal(card['data-office-thinking'], false);
 });
 
+test('queued follow-ups wait for unresolved replies, in submission order', async () => {
+  const {chat, elements, advance} = chatHarness(true);
+  const turns = [];
+  let complete, fail;
+  const ask = (question, produce) => chat.afterPending(() => {
+    turns.push(question);
+    return chat.reply(produce, answer => turns.push(answer));
+  });
+  const first = ask('First question', () => new Promise(resolve => { complete = resolve; }));
+  const second = ask('Second question', () => 'Second answer');
+  const third = ask('Third question', () => 'Third answer');
+  assert.deepEqual(turns, ['First question']);
+  complete('First answer');
+  await Promise.all([first, second, third]);
+  assert.deepEqual(turns, ['First question', 'First answer', 'Second question', 'Second answer', 'Third question', 'Third answer']);
+
+  const failed = chat.reply(() => new Promise((_, reject) => { fail = reject; }), assert.fail);
+  const afterFailure = ask('After failure', () => 'Kept');
+  fail(new Error('Unavailable'));
+  await assert.rejects(failed, /Unavailable/);
+  await afterFailure;
+  assert.deepEqual(turns.slice(-2), ['After failure', 'Kept']);
+
+  const cleared = chat.reply(() => new Promise(resolve => { complete = resolve; }), assert.fail);
+  const afterClear = chat.afterPending(assert.fail);
+  elements[0].remove();
+  advance(560);
+  complete('Previous book');
+  await Promise.all([cleared, afterClear]);
+});
+
 test('a follow-up during the typing pause keeps the live and reopened Brand Book turns paired', async () => {
   const {elements, scheduled, stream, context} = chatHarness();
   const draft = {built: true};
@@ -279,6 +310,8 @@ test('a follow-up during the typing pause keeps the live and reopened Brand Book
     assert.deepEqual(byData('history').children.map(node => node.textContent), ['First question', 'First answer']);
     assert.equal(byData('currentQuestion').textContent, 'Follow-up question');
     assert.equal(byData('latestMessage').textContent, 'Follow-up answer');
+    assert.equal(byData('currentQuestion').dir, 'auto');
+    assert.equal(byData('latestMessage').dir, 'auto');
   };
   checkTurns();
   assert.deepEqual(JSON.parse(saved).thread.map(({text}) => text),
@@ -286,6 +319,11 @@ test('a follow-up during the typing pause keeps the live and reopened Brand Book
   context.brandDrafts.personal = JSON.parse(saved);
   vm.runInContext("switchBook('personal')", context);
   checkTurns();
+});
+
+test('the composer and chat bubbles use content-based direction and logical text alignment', () => {
+  assert.match(read('index.html').toString(), /<input id="chatInput"[^>]+dir="auto"/);
+  assert.match(read('living-office.css').toString(), /\.chat-stream \.thread-text, #chatInput \{ text-align: start; \}/);
 });
 
 test('the split-flap boards use SVG text and keep their edition-specific labels and counters', () => {

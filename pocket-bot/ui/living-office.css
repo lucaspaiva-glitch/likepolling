@@ -115,7 +115,8 @@ html[data-edition] .chat-stream .msg.thread-text {
   line-height: 1.32;
   animation: none;
 }
-.chat-stream .thread-text.user { margin-inline-start: auto; }
+.chat-stream .thread-text, #chatInput { text-align: start; }
+.chat-stream .thread-text.user { margin-left: auto; }
 .chat-stream [data-chat-typing] {
   display: flex;
   align-items: center;

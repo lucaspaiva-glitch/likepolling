@@ -716,7 +716,7 @@ test('native chat searches offline from Brand Book intake and chat but preserves
   const answers = [];
   const taskInput = [];
   Object.assign(sandbox, {
-    pocketBridge: api, endVoice() {}, clearVoiceReview() {}, scrollBrandPanel() {},
+    pocketBridge: api, activeBook: 'personal', endVoice() {}, clearVoiceReview() {}, scrollBrandPanel() {},
     decisionGoals: {}, enterpriseGoals: {},
     document: {
       querySelector: () => workspace,
@@ -741,6 +741,7 @@ test('native chat searches offline from Brand Book intake and chat but preserves
       state = {};
       const card = {
         querySelector: selector => state[selector] ??= {},
+        closest: () => null,
         insertBefore(results, form) {
           assert.equal(results, state['[data-brain-results]']);
           assert.equal(form, state.form);
@@ -800,6 +801,53 @@ test('native chat searches offline from Brand Book intake and chat but preserves
   assert.equal(calls.length, 4);
 });
 
+test('chat hides intake routing without disabling visible intake', () => {
+  const input = {};
+  const card = {dataset: {view: 'chat'}};
+  const workspace = {dataset: {goal: 'personal'}, hasAttribute: name => name === 'data-born'};
+  const answers = [], notes = [], messages = [];
+  const sandbox = vm.createContext({
+    activeBook: 'personal', pocketBridge: {available: false}, isPartnerRecallQuestion: () => false,
+    document: {getElementById: id => id === 'chatInput' ? input : card, querySelector: () => workspace},
+    endVoice() {}, clearVoiceReview() {}, addThreadMessage: (_goal, role, text) => messages.push([role, text]),
+    answerBrandQuestion: (_goal, _low, original) => answers.push(original),
+    finishBorn: (_workspace, _files, _links, _samples, submitted) => notes.push(...submitted)
+  });
+  vm.runInContext(appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  for (const text of ['', '  ', '🙂', 'A follow-up statement', 'مرحبا، ما هو الناتج المحلي الإجمالي؟']) {
+    input.value = text;
+    sandbox.sendInput();
+  }
+  assert.deepEqual(answers, ['🙂', 'A follow-up statement', 'مرحبا، ما هو الناتج المحلي الإجمالي؟']);
+  assert.deepEqual(messages, answers.map(text => ['user', text]));
+  assert.deepEqual(notes, []);
+  card.dataset.view = 'intake';
+  input.value = 'A source note';
+  sandbox.sendInput();
+  assert.deepEqual(notes, ['A source note']);
+});
+
+test('multilingual GDP and inflation prompts use canonical offline queries', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(native, sandbox);
+  for (const [text, query] of [
+    ['Olá! Qual é o PIB do Brasil e como você pode me ajudar com estratégia?', 'Brazil GDP'],
+    ['¿Cuál es la inflación y cómo organizo mi proyecto?', 'Inflation'],
+    ['Quelle est le PIB de la France ?', 'France GDP'],
+    ['Wie hoch ist das BIP von Deutschland?', 'Germany GDP'],
+    ['こんにちは、アメリカのGDPと今後の戦略を教えてください', 'United States GDP'],
+    ['مرحبا، ما هو الناتج المحلي الإجمالي للولايات المتحدة؟', 'United States GDP'],
+    ['PIB por habitante de Portugal', 'Portugal GDP per person'],
+    ['GDP growth in France in 2024', 'France GDP growth 2024'],
+    ['What is the GDP of South Africa?', 'GDP South Africa']
+  ]) {
+    assert.deepEqual({...sandbox.nativeBrainChatQuery(text)}, {query, domain: 'world_bank'});
+  }
+  for (const text of ['', 'Bonjour, quelles sont les tendances récentes ?', 'https://example.test/PIB']) {
+    assert.equal(sandbox.nativeBrainChatQuery(text), undefined);
+  }
+});
+
 test('offline YouTube ranking queries preserve market and topic terms', () => {
   const sandbox = vm.createContext({});
   vm.runInContext(native, sandbox);
@@ -824,7 +872,7 @@ test('offline GDP rows show the newest data first and format legacy World Bank a
         {title: 'Brazil GDP', ref_date: '1990', body: 'World Bank indicator NY.GDP.MKTP.CD: 450200000000'}
       ]
     })},
-    card: {querySelector: () => results},
+    card: {querySelector: () => results, closest: () => null},
     decisionRows: rows => JSON.stringify(rows)
   });
   vm.runInContext(native, sandbox);
@@ -834,6 +882,35 @@ test('offline GDP rows show the newest data first and format legacy World Bank a
     ['Brazil GDP · 2015', 'World Bank indicator NY.GDP.MKTP.CD: $1.80T'],
     ['Brazil GDP · 1990', 'World Bank indicator NY.GDP.MKTP.CD: $450.2B']
   ]);
+});
+
+test('async cards pin chat only at the bottom and refresh fades on success, empty and failed results', async () => {
+  for (const [gap, outcome] of [[0, 'rows'], [12, 'rows'], [90, 'rows'], [0, 'empty'], [0, 'error']]) {
+    const positions = [], fades = [];
+    let complete, fail;
+    const stream = {scrollHeight: 500, clientHeight: 200, scrollTop: 200,
+      scrollTo({top, behavior}) { positions.push([top, behavior]); this.scrollTop = top - this.clientHeight; }};
+    const results = {set innerHTML(_) { stream.scrollHeight += 1000; }};
+    const sandbox = vm.createContext({
+      window: {pocketStreamEdges: {update: node => fades.push(node.scrollTop)}},
+      document: {getElementById: () => ({toggleAttribute() {}})},
+      pocketBridge: {brain_query: () => new Promise((resolve, reject) => { complete = resolve; fail = reject; })},
+      card: {querySelector: () => results, closest: () => stream},
+      decisionRows: rows => JSON.stringify(rows)
+    });
+    vm.runInContext(native, sandbox);
+    const pending = sandbox.renderNativeBrainResults(sandbox.card, {query: 'United States GDP', domain: 'world_bank'});
+    assert.equal(results.textContent, 'Searching locally…');
+    stream.scrollTop = 300 - gap;
+    if (outcome === 'error') fail(new Error('Offline'));
+    else complete({available: true, documents: outcome === 'empty' ? [] : [{title: 'GDP', body: 'World Bank'}]});
+    await pending;
+    assert.deepEqual(positions, gap <= 24 ? [[stream.scrollHeight, 'instant']] : []);
+    if (outcome === 'rows') assert.equal(stream.scrollTop, gap <= 24 ? 1300 : 210);
+    else assert.equal(results.textContent, outcome === 'empty' ? 'No matching records.' : 'Could not search this offline bundle.');
+    assert.deepEqual(fades, [stream.scrollTop]);
+  }
+  assert.match(read('native.css'), /\[data-brain-results\] \+ form input\[name=query\] \{\s*min-width: 0;\s*max-width: 100%;\s*text-overflow: ellipsis;/);
 });
 
 test('memory questions do not become copy review or brief draft input', async () => {
