@@ -33,11 +33,11 @@ test('remembered facts apply to later deliverables without overriding their sour
   delete global.localStorage;
 });
 
-test('phone and browser drops offer three jobs that only prepare text', async () => {
+test('browser drops prioritize contextual actions and keep the generic fallbacks', async () => {
   const files = [file('note.txt', ' Friday drop '), file('=cmd.png', 'x')];
-  const foundationOffers = picks => webOffers(picks).map(offer => offer.action).filter(action => ['text', 'list', 'sort'].includes(action));
-  assert.deepEqual(foundationOffers(files), ['text', 'list', 'sort']);
-  assert.deepEqual(foundationOffers([files[1]]), ['list', 'sort']);
+  assert.deepEqual(webOffers(files).map(offer => offer.action), ['asset_prep', 'brand_fix', 'deliverables']);
+  assert.deepEqual(webOffers([files[1]]).map(offer => offer.action), ['asset_prep', 'deliverables', 'list']);
+  assert.deepEqual(webOffers([files[0]]).map(offer => offer.action), ['brand_fix', 'deliverables', 'text']);
   assert.equal((await webRun(files, 'text')).copy, 'Friday drop');
   assert.match((await webRun(files, 'list')).copy, /"'=cmd\.png",1/);
   assert.match((await webRun(files, 'sort')).copy, /note\.txt → Documents\/note\.txt/);
@@ -52,12 +52,13 @@ test('browser drops offer useful Step 2 jobs and apply Brand Memory to the copie
       {kind: 'tone', value: 'friendly'}, {kind: 'asset', value: 'Sun logo'},
       {kind: 'banned', value: 'guaranteed results'}]);
     const draft = file('launch.md', 'Guaranteed RESULTS on Friday');
-    const json = file('story.json', '{"post":"Guaranteed results today","value":12}');
+    const json = file('story.json', '{"post":"Guaranteed\\u0020results today","value":9007199254740993,"Guaranteed results":true}');
+    const untouched = file('untouched.json', '  { "id": 9007199254740993123456789, "escaped":"\\u0041" }\n');
     const photo = file('Lisboa-sunset.webp');
     const csv = file('ads.csv', 'Date,Description,Amount,Currency');
     const files = [draft, json, photo, csv];
     assert.deepEqual(webOffers(files).map(offer => offer.action),
-      ['asset_prep', 'money_clean', 'brand_fix', 'deliverables', 'text', 'list', 'sort']);
+      ['asset_prep', 'money_clean', 'brand_fix']);
     assert.deepEqual(webOffers([file('blank.csv')]).map(offer => offer.action), ['deliverables', 'list', 'sort']);
     const assets = await webRun(files, 'asset_prep');
     assert.equal(assets.count, 1);
@@ -65,7 +66,8 @@ test('browser drops offer useful Step 2 jobs and apply Brand Memory to the copie
     const fix = await webRun(files, 'brand_fix');
     assert.equal(fix.count, 2);
     assert.match(fix.copy, /launch\.md\non Friday\nRemoved wording\n− “Guaranteed RESULTS” × 1/);
-    assert.match(fix.copy, /"post": " today",\n  "value": 12/);
+    assert.ok(fix.copy.includes('{"post":" today","value":9007199254740993,"Guaranteed results":true}'));
+    assert.ok((await webRun([untouched], 'brand_fix')).copy.includes('untouched.json\n' + await untouched.text() + '\nNo saved claims matched.'));
     assert.match(fix.copy, /Locked assets: Sun logo/);
     const pack = await webRun(files, 'deliverables');
     assert.equal(pack.count, 4);
@@ -99,6 +101,17 @@ test('browser statement cleaning parses quoted and decimal-comma CSV, stays loca
   assert.equal(result.copy.match(/Possible duplicate charge/g).length, 2);
   assert.match(result.copy, /Retail "shop" · -100\.00 EUR · Personal · Unusually large charge/);
   assert.match(result.copy, /Bank · -25\.00 — · Needs review · Unknown currency; excluded from totals/);
+});
+
+test('browser statements keep refund credits positive and count processing fees once', async () => {
+  const bank = file('bank.csv', 'Date,Description,Debit,Credit,Currency,Category,Type\n2026-12-01,Refund,,10,EUR,Business,Refund');
+  const shop = file('shop.csv', 'Date,Description,Amount,Currency,Category,Processing Fee\n2026-12-01,Sale,90,EUR,Business,3');
+  const net = file('net.csv', 'Date,Description,Net,Currency,Category,Fee\n2026-12-02,Sale,50,EUR,Business,4');
+  const result = await webRun([bank, shop, net, shop], 'money_clean');
+  assert.match(result.copy, /Duplicates removed: 1\nBusiness · EUR\nRevenue: 150\.00 · Expenses: 3\.00 · Net: 147\.00\nMargin: 98% · Break-even revenue: 3\.00/);
+  assert.match(result.copy, /Refund · 10\.00 EUR/);
+  const badFee = file('fee.csv', 'Date,Description,Amount,Fee\n2026-12-01,Sale,100,bad');
+  await assert.rejects(webRun([badFee], 'money_clean'));
 });
 
 test('browser drop jobs do not return empty or fabricated results for missing, malformed, or unsupported inputs', async () => {
@@ -148,8 +161,8 @@ test('every drop card string is translated for pt-PT, pt-BR, es-ES, en-US and ev
   assert.deepEqual(['pt-PT', 'pt-BR', 'es-ES', 'en-US'].map(detect), ['pt-PT', 'pt', 'es', 'en']);
   const copy = code => Array.from(vm.runInContext(`curLang = ${JSON.stringify(code)}; stepTwoKeys.map(ui)`, sandbox));
   const english = copy('en');
-  assert.deepEqual(english.slice(0, 8), ['Prep assets & thumbnails', 'Prepared assets: {n}', 'Clean money & statements',
-    'Statement exports: {n}', 'Fix & export brand-safe copy', 'Brand-safe files: {n}', 'Export finished pack', 'Finished files: {n}']);
+  assert.deepEqual(english.slice(0, 8), ['Prep images', 'Prepared assets: {n}', 'Clean statements',
+    'Statement exports: {n}', 'Fix brand copy', 'Brand-safe files: {n}', 'Export pack', 'Finished files: {n}']);
   for (const locale of locales.filter(locale => !locale.startsWith('en'))) {
     const strings = copy(locale);
     const translated = vm.runInContext(`stepTwoKeys.every(key => Object.hasOwn(workspaceLocales[${JSON.stringify(locale)}], key))`, sandbox);

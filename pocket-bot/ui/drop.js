@@ -124,13 +124,21 @@
     const draftsAndDiffs = contents.map((text, i) => {
       const removed = new Map();
       const clean = claimCleaner(word => removed.set(word, (removed.get(word) ?? 0) + 1));
-      const fixJson = value => typeof value === 'string' ? clean(value) : Array.isArray(value) ? value.map(fixJson)
-        : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, child]) => [key, fixJson(child)])) : value;
-      const fixed = /\.json$/i.test(drafts[i].name) ? JSON.stringify(fixJson(JSON.parse(text)), null, 2) : clean(text);
+      const json = /\.json$/i.test(drafts[i].name);
+      let fixed;
+      if (json) {
+        JSON.parse(text);
+        fixed = text.replace(/("(?:[^"\\]|\\[\s\S])*")(?=\s*:)|"(?:[^"\\]|\\[\s\S])*"/g, (token, key) => {
+          if (key) return token;
+          const value = JSON.parse(token);
+          const cleaned = clean(value);
+          return cleaned === value ? token : JSON.stringify(cleaned);
+        });
+      } else fixed = clean(text).trim();
       const diff = removed.size
         ? [label('Removed wording'), ...Array.from(removed, ([word, count]) => `− “${word}” × ${count}`)]
         : [label(facts.some(fact => fact.kind === 'banned') ? 'No saved claims matched.' : 'No banned claims are saved.')];
-      return [drafts[i].name, fixed.trim(), ...diff, ...brandNotes(claimCleaner())].join('\n');
+      return [drafts[i].name, fixed, ...diff, ...brandNotes(claimCleaner())].join('\n');
     });
     return {title: 'Brand-safe files: {n}', count: drafts.length, copy: draftsAndDiffs.join('\n\n')};
   }
@@ -179,6 +187,7 @@
       const usage = col('use', 'category', 'categoria', 'classification');
       const reference = col('reference', 'referencia', 'id', 'chargeid', 'transactionid', 'saleid');
       const kind = col('direction', 'transactiontype', 'type');
+      const feeColumn = amount >= 0 && !header[amount].startsWith('net') ? col('fee', 'fees', 'gumroadfee', 'stripefee', 'processingfee') : -1;
       return rows.slice(1).map(row => {
         const when = row[date], what = row[description];
         if (!when || !what || row.length !== header.length) throw new Error();
@@ -188,13 +197,15 @@
         if (code !== '—' && !/^[A-Z]{3}$/.test(code)) throw new Error();
         let cents = amount >= 0 ? minorUnits(raw) : Math.abs(row[credit] ? minorUnits(row[credit]) : 0) - Math.abs(row[debit] ? minorUnits(row[debit]) : 0);
         if (!raw || !Number.isSafeInteger(cents)) throw new Error();
-        if (spend >= 0 || ['debit', 'expense', 'withdrawal', 'refund', 'chargeback', 'fee'].includes(columnKey(row[kind] ?? ''))) cents = -Math.abs(cents);
+        if (amount >= 0 && (spend >= 0 || ['debit', 'expense', 'withdrawal', 'refund', 'chargeback', 'fee'].includes(columnKey(row[kind] ?? '')))) cents = -Math.abs(cents);
+        const fee = row[feeColumn] ? Math.abs(minorUnits(row[feeColumn])) : 0;
+        if (!Number.isSafeInteger(fee)) throw new Error();
         const category = columnKey(row[usage] ?? '');
         const group = ['personal', 'private', 'pessoal'].includes(category) ? 'Personal'
           : ['business', 'work', 'professional', 'profissional', 'empresa', 'negocio'].includes(category) ||
             spend >= 0 || col('saleid', 'chargeid', 'productname') >= 0 ? 'Business' : 'Needs review';
         const source = header.map((key, i) => [key, row[i]]).sort(([left], [right]) => left.localeCompare(right));
-        return {when, what, code, cents, group, ref: row[reference] ?? '', source};
+        return {when, what, code, cents, fee, group, ref: row[reference] ?? '', source};
       });
     }
     throw new Error();
@@ -223,12 +234,13 @@
     }
     const chargeKey = ({when, what, code, cents}) => JSON.stringify([when, what.toLowerCase(), code, cents]);
     for (const row of unique.values()) {
-      const {group, code, cents} = row;
+      const {group, code, cents, fee} = row;
       if (code !== '—') {
         const key = `${group}:${code}`;
         if (!totals.has(key)) totals.set(key, {group, code, revenue: 0, expense: 0});
         const total = totals.get(key);
         if (cents < 0) total.expense -= cents; else total.revenue += cents;
+        total.expense += fee;
         if (![total.revenue, total.expense].every(Number.isSafeInteger)) throw new Error();
       }
       if (cents >= 0) continue;
@@ -283,13 +295,13 @@
   function webOffers(files) {
     const offers = [];
     if (!files.length) return offers;
-    if (files.some(file => PHOTO_FILE.test(file.name))) offers.push({action: 'asset_prep', label: 'Prep assets & thumbnails'});
-    if (files.some(file => CSV_FILE.test(file.name) && file.size > 0)) offers.push({action: 'money_clean', label: 'Clean money & statements'});
-    if (files.some(file => DRAFT_FILE.test(file.name) && file.size > 0)) offers.push({action: 'brand_fix', label: 'Fix & export brand-safe copy'});
-    offers.push({action: 'deliverables', label: 'Export finished pack'});
+    if (files.some(file => PHOTO_FILE.test(file.name))) offers.push({action: 'asset_prep', label: 'Prep images'});
+    if (files.some(file => CSV_FILE.test(file.name) && file.size > 0)) offers.push({action: 'money_clean', label: 'Clean statements'});
+    if (files.some(file => DRAFT_FILE.test(file.name) && file.size > 0)) offers.push({action: 'brand_fix', label: 'Fix brand copy'});
+    offers.push({action: 'deliverables', label: 'Export pack'});
     if (files.some(file => TEXT_FILE.test(file.name) && file.size > 0)) offers.push({action: 'text', label: 'Gather the text'});
     offers.push({action: 'list', label: 'Make a file list'}, {action: 'sort', label: 'Plan the folders'});
-    return offers;
+    return offers.slice(0, 3);
   }
 
   async function webRun(files, action, header = ['File', 'Bytes']) {
@@ -402,7 +414,7 @@
   function offerCard(names, offers, run) {
     if (!offers.length) return;
     const single = names.length === 1;
-    const element = card(single ? names[0] : 'Files: {n}', single ? '' : names.join(' · '), offers.map(({action, label}) =>
+    const element = card(single ? names[0] : 'Files: {n}', single ? '' : names.join(' · '), offers.slice(0, 3).map(({action, label}) =>
       button(label, async () => {
         try {
           await run(action);

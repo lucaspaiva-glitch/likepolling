@@ -64,37 +64,37 @@ impl Bridge {
             (
                 files.iter().any(|file| assets_prep::supports(file)),
                 "asset_prep",
-                "Prep assets & thumbnails",
+                "Prep images",
             ),
             (
                 files.iter().any(|file| money_cleaner::supports(file)),
                 "money_clean",
-                "Clean money & statements",
+                "Clean statements",
             ),
             (
                 files.iter().any(|file| brand_fix::supports(file)),
                 "brand_fix",
-                "Fix & export brand-safe copy",
+                "Fix brand copy",
             ),
-            (!files.is_empty(), "deliverables", "Export finished pack"),
+            (!files.is_empty(), "deliverables", "Export pack"),
         ] {
             if supported {
                 offers.push(Offer { action, label });
             }
         }
-        if !duplicates(&files)?.is_empty() {
+        if offers.len() < 3 && !duplicates(&files)?.is_empty() {
             offers.push(Offer {
                 action: "duplicates",
                 label: "Set aside duplicates",
             });
         }
-        if !sort_steps(&files)?.is_empty() {
+        if offers.len() < 3 && !sort_steps(&files)?.is_empty() {
             offers.push(Offer {
                 action: "sort",
                 label: "Sort into folders",
             });
         }
-        if !gathered_text(&files).is_empty() {
+        if offers.len() < 3 && !gathered_text(&files).is_empty() {
             offers.push(Offer {
                 action: "text",
                 label: "Gather the text",
@@ -106,6 +106,7 @@ impl Bridge {
                 label: "Make a file list",
             });
         }
+        offers.truncate(3);
         let folder = paths.iter().find(|path| path.is_dir()).cloned();
         Ok(DropPlan {
             files,
@@ -431,18 +432,7 @@ mod tests {
         let before = tree(&paths[0]);
         let plan = bridge.drop_plan(&paths).unwrap();
         let actions: Vec<_> = plan.offers.iter().map(|offer| offer.action).collect();
-        assert_eq!(
-            actions,
-            [
-                "asset_prep",
-                "brand_fix",
-                "deliverables",
-                "duplicates",
-                "sort",
-                "text",
-                "list"
-            ]
-        );
+        assert_eq!(actions, ["asset_prep", "brand_fix", "deliverables"]);
         for action in ["duplicates", "sort", "text", "list"] {
             let result = bridge.job_run(&paths, action, &[], None).unwrap();
             assert!(!result.copy.is_empty());
@@ -566,6 +556,13 @@ mod tests {
                 .any(|offer| offer.action == "money_clean")
         );
         assert!(plan.offers.iter().any(|offer| offer.action == "brand_fix"));
+        assert_eq!(
+            plan.offers
+                .iter()
+                .map(|offer| offer.action)
+                .collect::<Vec<_>>(),
+            ["money_clean", "brand_fix", "deliverables"]
+        );
         for (action, folders, count) in [
             ("deliverables", "deliverables", 5),
             ("money_clean", "money", 3),

@@ -57,6 +57,7 @@ impl Use {
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Transaction {
     date: String,
+    time: String,
     description: String,
     currency: String,
     cents: i64,
@@ -112,8 +113,37 @@ fn canonical(value: &str) -> String {
         .collect()
 }
 
-fn date(value: &str) -> Option<String> {
-    let value = value.trim().split(['T', ' ']).next()?;
+fn date_order<'a>(dates: impl Iterator<Item = &'a str>) -> Option<bool> {
+    let mut day_first = false;
+    let mut month_first = false;
+    for value in dates {
+        let parts: Vec<_> = value
+            .trim()
+            .split(['T', ' '])
+            .next()?
+            .split(['-', '/', '.'])
+            .collect();
+        if let [a, b, c] = parts.as_slice()
+            && c.len() == 4
+            && a.len() < 4
+            && let (Ok(a), Ok(b)) = (a.parse::<u32>(), b.parse::<u32>())
+        {
+            day_first |= a > 12 && b <= 12;
+            month_first |= b > 12 && a <= 12;
+        }
+    }
+    match (day_first, month_first) {
+        (true, false) => Some(true),
+        (false, true) => Some(false),
+        _ => None,
+    }
+}
+
+fn date(value: &str, day_first: Option<bool>) -> Option<(String, String)> {
+    let (value, time) = value
+        .trim()
+        .split_once(['T', ' '])
+        .unwrap_or((value.trim(), ""));
     let parts: Vec<_> = value.split(['-', '/', '.']).collect();
     let [a, b, c] = parts.as_slice() else {
         return None;
@@ -129,6 +159,12 @@ fn date(value: &str) -> Option<String> {
         (c_num, b_num, a_num)
     } else if c.len() == 4 && (b_num > 12 || a_num == b_num) {
         (c_num, a_num, b_num)
+    } else if c.len() == 4 {
+        if day_first? {
+            (c_num, b_num, a_num)
+        } else {
+            (c_num, a_num, b_num)
+        }
     } else {
         return None;
     };
@@ -140,7 +176,8 @@ fn date(value: &str) -> Option<String> {
         1..=12 => 31,
         _ => return None,
     };
-    (year >= 1900 && (1..=days).contains(&day)).then(|| format!("{year:04}-{month:02}-{day:02}"))
+    (year >= 1900 && (1..=days).contains(&day))
+        .then(|| (format!("{year:04}-{month:02}-{day:02}"), time.trim().into()))
 }
 
 fn amount(value: &str) -> Option<i64> {
@@ -210,6 +247,31 @@ fn currency(code: &str, source: &str) -> Option<String> {
     )
 }
 
+fn cell_text(data: &Data) -> String {
+    match data {
+        Data::DateTime(_) => data
+            .as_datetime()
+            .map(|date| date.to_string())
+            .unwrap_or_default(),
+        data => data.to_string(),
+    }
+}
+
+fn cell_amount(data: &Data) -> Option<i64> {
+    const MAX_CENTS: i64 = 1_000_000_000_000_00;
+    match data {
+        Data::Int(value) => value
+            .checked_mul(100)
+            .filter(|value| value.unsigned_abs() <= MAX_CENTS as u64),
+        Data::Float(value) => {
+            let cents = (value * 100.0).round();
+            (cents.is_finite() && cents.abs() <= MAX_CENTS as f64).then_some(cents as i64)
+        }
+        Data::String(value) => amount(value),
+        _ => None,
+    }
+}
+
 struct Schema {
     date: usize,
     description: usize,
@@ -217,6 +279,7 @@ struct Schema {
     debit: Option<usize>,
     credit: Option<usize>,
     currency: Option<usize>,
+    spend_currency: Option<String>,
     usage: Option<usize>,
     reference: Option<usize>,
     kind: Option<usize>,
@@ -232,8 +295,11 @@ fn col(headers: &[String], names: &[&str]) -> Option<usize> {
 }
 
 impl Schema {
-    fn new(row: &[String]) -> Option<Self> {
-        let h = row.iter().map(|s| canonical(s)).collect::<Vec<_>>();
+    fn new(row: &[Data]) -> Option<Self> {
+        let h = row
+            .iter()
+            .map(|s| canonical(&cell_text(s)))
+            .collect::<Vec<_>>();
         let has = |values| col(&h, values);
         let date = has(&[
             "date",
@@ -268,15 +334,15 @@ impl Schema {
             "descricao",
             "descripcion",
         ])?;
-        let spend = has(&[
-            "amountspent",
-            "amountspendusd",
-            "amountspenteur",
-            "amountspentbrl",
-            "amountspend",
-            "spend",
-            "cost",
-        ]);
+        let spend_currency = h.iter().enumerate().find_map(|(i, key)| {
+            let suffix = key.strip_prefix("amountspent")?;
+            (suffix.len() == 3 && suffix.bytes().all(|b| b.is_ascii_lowercase()))
+                .then(|| (i, suffix.to_ascii_uppercase()))
+        });
+        let spend = spend_currency
+            .as_ref()
+            .map(|(i, _)| *i)
+            .or_else(|| has(&["amountspent", "amountspend", "spend", "cost"]));
         let primary = spend.or_else(|| {
             has(&[
                 "amount",
@@ -325,6 +391,7 @@ impl Schema {
                 "moeda",
                 "moneda",
             ]),
+            spend_currency: spend_currency.map(|(_, code)| code),
             usage: has(&[
                 "use",
                 "category",
@@ -365,53 +432,65 @@ impl Schema {
         })
     }
 
-    fn read(&self, row: &[String]) -> Option<Vec<Transaction>> {
-        let get =
-            |index: Option<usize>| index.and_then(|idx| row.get(idx)).map_or("", |s| s.trim());
-        let date = date(row.get(self.date)?)?;
-        let description = row.get(self.description)?.trim();
+    fn read(&self, row: &[Data], day_first: Option<bool>) -> Option<Vec<Transaction>> {
+        let cell = |index: Option<usize>| index.and_then(|idx| row.get(idx));
+        let get = |index| {
+            cell(index)
+                .map_or_else(String::new, cell_text)
+                .trim()
+                .to_owned()
+        };
+        let (date, time) = date(&cell_text(row.get(self.date)?), day_first)?;
+        let description = get(Some(self.description));
         if description.is_empty() {
             return None;
         }
-        let kind = canonical(get(self.kind));
+        let kind = canonical(&get(self.kind));
         let raw = get(self.primary);
         let debit = get(self.debit);
         let credit = get(self.credit);
-        let currency = currency(get(self.currency), &format!("{raw}{debit}{credit}"))?;
-        let mut cents = if self.primary.is_some() {
-            amount(raw)?
+        let code = get(self.currency);
+        let code = if code.is_empty() {
+            self.spend_currency.as_deref().unwrap_or("")
         } else {
-            let optional = |value: &str| {
+            &code
+        };
+        let currency = currency(code, &format!("{raw}{debit}{credit}"))?;
+        let mut cents = if self.primary.is_some() {
+            cell_amount(cell(self.primary)?)?
+        } else {
+            let optional = |index, value: &str| {
                 if value.is_empty() {
                     Some(0)
                 } else {
-                    amount(value)
+                    cell_amount(cell(index)?)
                 }
             };
             if debit.is_empty() && credit.is_empty() {
                 return None;
             }
-            optional(credit)?
+            optional(self.credit, &credit)?
                 .abs()
-                .checked_sub(optional(debit)?.abs())?
+                .checked_sub(optional(self.debit, &debit)?.abs())?
         };
-        if self.spend
-            || matches!(
-                kind.as_str(),
-                "debit"
-                    | "expense"
-                    | "withdrawal"
-                    | "refund"
-                    | "chargeback"
-                    | "fee"
-                    | "debito"
-                    | "cargo"
-                    | "despesa"
-            )
+        if self.primary.is_some()
+            && (self.spend
+                || matches!(
+                    kind.as_str(),
+                    "debit"
+                        | "expense"
+                        | "withdrawal"
+                        | "refund"
+                        | "chargeback"
+                        | "fee"
+                        | "debito"
+                        | "cargo"
+                        | "despesa"
+                ))
         {
             cents = -cents.abs();
         }
-        let usage = match canonical(get(self.usage)).as_str() {
+        let usage = match canonical(&get(self.usage)).as_str() {
             "business" | "work" | "professional" | "empresa" | "profissional" | "negocio" => {
                 Use::Business
             }
@@ -419,19 +498,20 @@ impl Schema {
             _ if self.business => Use::Business,
             _ => Use::Review,
         };
-        let reference = get(self.reference).to_owned();
+        let reference = get(self.reference);
         let txn = |description: String, cents| Transaction {
             date: date.clone(),
+            time: time.clone(),
             description,
             cents,
             currency: currency.clone(),
             usage,
             reference: reference.clone(),
         };
-        let mut result = vec![txn(description.into(), cents)];
+        let mut result = vec![txn(description.clone(), cents)];
         let fee = get(self.fee);
         if !fee.is_empty()
-            && let Some(fee) = amount(fee)
+            && let Some(fee) = cell(self.fee).and_then(cell_amount)
         {
             if fee != 0 {
                 result.push(txn(format!("{description} / fee"), -fee.abs()));
@@ -443,7 +523,7 @@ impl Schema {
     }
 }
 
-fn tabular(rows: Vec<Vec<String>>) -> Result<Vec<Transaction>, ExportError> {
+fn tabular(rows: &[Vec<Data>]) -> Result<Vec<Transaction>, ExportError> {
     let (i, schema) = rows
         .iter()
         .take(25)
@@ -451,14 +531,24 @@ fn tabular(rows: Vec<Vec<String>>) -> Result<Vec<Transaction>, ExportError> {
         .find_map(|(i, row)| Schema::new(row).map(|s| (i, s)))
         .ok_or(ExportError::Invalid)?;
     let mut result = vec![];
+    let dates: Vec<_> = rows[i + 1..]
+        .iter()
+        .filter_map(|row| row.get(schema.date))
+        .map(cell_text)
+        .collect();
+    let day_first = date_order(dates.iter().map(String::as_str));
     for row in &rows[i + 1..] {
-        if row.iter().all(|cell| cell.trim().is_empty()) {
+        if row.iter().all(|cell| match cell {
+            Data::Empty => true,
+            Data::String(text) => text.trim().is_empty(),
+            _ => false,
+        }) {
             continue;
         }
         if result.len() >= MAX_ROWS {
             return Err(ExportError::TooLarge);
         }
-        result.extend(schema.read(row).ok_or(ExportError::Invalid)?);
+        result.extend(schema.read(row, day_first).ok_or(ExportError::Invalid)?);
         if result.len() > MAX_ROWS {
             return Err(ExportError::TooLarge);
         }
@@ -479,12 +569,12 @@ fn csv_rows(bytes: &[u8]) -> Result<Vec<Transaction>, ExportError> {
             rows.push(
                 row.map_err(|_| ExportError::Invalid)?
                     .iter()
-                    .map(str::to_owned)
+                    .map(|value| Data::String(value.into()))
                     .collect::<Vec<_>>(),
             );
         }
         if rows.iter().take(25).any(|row| Schema::new(row).is_some()) {
-            return tabular(rows);
+            return tabular(&rows);
         }
     }
     Err(ExportError::Invalid)
@@ -502,22 +592,10 @@ fn sheet_rows(bytes: Vec<u8>) -> Result<Vec<Transaction>, ExportError> {
         if sheet.height() > MAX_ROWS + 25 || sheet.width() > 500 {
             return Err(ExportError::TooLarge);
         }
-        let rows = sheet
-            .rows()
-            .map(|row| {
-                row.iter()
-                    .map(|data| match data {
-                        Data::DateTime(_) | Data::DateTimeIso(_) => {
-                            data.as_date().map(|d| d.to_string()).unwrap_or_default()
-                        }
-                        data => data.to_string(),
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>();
+        let rows = sheet.rows().map(<[Data]>::to_vec).collect::<Vec<_>>();
         if rows.iter().take(25).any(|row| Schema::new(row).is_some()) {
             recognized = true;
-            result.extend(tabular(rows)?);
+            result.extend(tabular(&rows)?);
             if result.len() > MAX_ROWS {
                 return Err(ExportError::TooLarge);
             }
@@ -563,7 +641,8 @@ fn pdf_rows(bytes: &[u8]) -> Result<Vec<Transaction>, ExportError> {
                     return Err(ExportError::Invalid);
                 }
                 result.push(Transaction {
-                    date: date(&parts[1]).ok_or(ExportError::Invalid)?,
+                    date: parts[1].into(),
+                    time: String::new(),
                     description: parts[2].into(),
                     currency: currency(parts.get(4).map_or("", |m| m.as_str()), &parts[3])
                         .ok_or(ExportError::Invalid)?,
@@ -585,6 +664,10 @@ fn pdf_rows(bytes: &[u8]) -> Result<Vec<Transaction>, ExportError> {
     if result.is_empty() {
         Err(ExportError::Invalid)
     } else {
+        let day_first = date_order(result.iter().map(|row| row.date.as_str()));
+        for row in &mut result {
+            (row.date, row.time) = date(&row.date, day_first).ok_or(ExportError::Invalid)?;
+        }
         Ok(result)
     }
 }
@@ -596,14 +679,6 @@ fn format_money(cents: i64) -> String {
         cents.unsigned_abs() / 100,
         cents.unsigned_abs() % 100
     )
-}
-
-fn csv_cell(text: &str) -> String {
-    if text.trim_start().starts_with(['=', '+', '-', '@']) || text.starts_with(['\t', '\r', '\n']) {
-        format!("'{text}")
-    } else {
-        text.into()
-    }
 }
 
 fn write_error<T>(_: T) -> ExportError {
@@ -734,11 +809,11 @@ pub fn prepare(
         let flags = flags.join("; ");
         csv.write_record([
             txn.date.clone(),
-            csv_cell(&txn.description),
+            export::csv_cell(&txn.description),
             txn.currency.clone(),
             format_money(txn.cents),
             txn.usage.label().into(),
-            csv_cell(&txn.reference),
+            export::csv_cell(&txn.reference),
             flags.clone(),
         ])
         .map_err(write_error)?;

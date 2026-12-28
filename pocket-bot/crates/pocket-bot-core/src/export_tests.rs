@@ -1,6 +1,6 @@
 use std::{
     fs,
-    io::{Cursor, Read},
+    io::{Cursor, Read, Write},
     path::Path,
 };
 
@@ -277,6 +277,124 @@ fn brand_fix_preserves_office_runs_and_structured_draft_formats() {
     let report = String::from_utf8(bytes(&output, "launch-brand-safe-diff.md")).unwrap();
     assert!(report.contains("Removed “GUARANTEED RESULTS” (1)"));
     assert!(report.contains("reference found"));
+}
+
+#[test]
+fn statement_import_keeps_distinct_times_and_reads_credit_dates_spend_and_numeric_cells() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let bank = root.join("bank.csv");
+    fs::write(
+        &bank,
+        concat!(
+            "Date,Description,Debit,Credit,Currency,Category,Type\n",
+            "05/11/2026 10:01:00,Ads,10,,EUR,Business,Debit\n",
+            "05/11/2026 10:01:00,Ads,10,,EUR,Business,Debit\n",
+            "05/11/2026 10:02:00,Ads,10,,EUR,Business,Debit\n",
+            "20/11/2026,Refund,,7,EUR,Business,Refund\n",
+        ),
+    )
+    .unwrap();
+    let ads = root.join("ads.csv");
+    fs::write(
+        &ads,
+        "Date,Campaign Name,Amount Spent (USD)\n2026-11-05,Search,17.50\n",
+    )
+    .unwrap();
+    let sales = root.join("sales.xlsx");
+    let mut workbook = rust_xlsxwriter::Workbook::new();
+    let sheet = workbook.add_worksheet();
+    sheet
+        .write_row(
+            0,
+            0,
+            [
+                "Date",
+                "Description",
+                "Amount",
+                "Currency",
+                "Category",
+                "Fee",
+            ],
+        )
+        .unwrap();
+    sheet.write_row(1, 0, ["2026-11-06", "Sale"]).unwrap();
+    sheet.write_number(1, 2, 1.234).unwrap();
+    sheet.write_row(1, 3, ["USD", "Business"]).unwrap();
+    sheet.write_number(1, 5, 0.125).unwrap();
+    workbook.save(&sales).unwrap();
+    let output = money_cleaner::prepare(&[bank, ads, sales], root, &[]).unwrap();
+    let tax = String::from_utf8(bytes(&output, "tax.csv")).unwrap();
+    assert_eq!(tax.matches("2026-11-05,Ads,EUR,-10.00").count(), 2);
+    assert_eq!(tax.matches("1 duplicate(s) removed").count(), 1);
+    assert!(tax.contains("2026-11-20,Refund,EUR,7.00,Business"));
+    assert!(tax.contains("Search,USD,-17.50,Business"));
+    assert!(tax.contains("Sale,USD,1.23,Business"));
+    assert!(tax.contains("Sale / fee,USD,-0.13,Business"));
+}
+
+#[test]
+fn brand_fix_neutralizes_csv_cells_and_reviews_both_office_soft_breaks() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let csv = root.join("draft.csv");
+    let cells = [
+        "Guaranteed results=1",
+        "+1",
+        "-1",
+        "@name",
+        "\ttext",
+        "\rtext",
+        "Safe",
+    ];
+    let mut writer = csv::Writer::from_path(&csv).unwrap();
+    writer.write_record(cells).unwrap();
+    writer.flush().unwrap();
+    let mut inputs = vec![csv];
+    for (ext, part, prefix) in [
+        ("docx", "word/document.xml", "w"),
+        ("pptx", "ppt/slides/slide1.xml", "a"),
+    ] {
+        let path = root.join(format!("draft-{ext}.{ext}"));
+        let mut writer = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        writer
+            .start_file(part, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        write!(writer, "<{prefix}:p><{prefix}:r><{prefix}:t>GUARANTEED</{prefix}:t></{prefix}:r><{prefix}:br/><{prefix}:r><{prefix}:t>RESULTS stay safe.</{prefix}:t></{prefix}:r></{prefix}:p>").unwrap();
+        if ext == "pptx" {
+            writer
+                .start_file(
+                    "ppt/presentation.xml",
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .unwrap();
+            writer.write_all(b"<p:presentation/>").unwrap();
+        }
+        writer.finish().unwrap();
+        inputs.push(path);
+    }
+    let output = brand_fix::prepare(&inputs, root, &memory()).unwrap();
+    let clean = bytes(&output, "draft-brand-safe.csv");
+    let mut reader = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .from_reader(&*clean);
+    let cells = reader.records().next().unwrap().unwrap();
+    assert!(
+        cells
+            .iter()
+            .eq(["'=1", "'+1", "'-1", "'@name", "'\ttext", "'\rtext", "Safe"])
+    );
+    for (ext, part, prefix) in [
+        ("docx", "word/document.xml", "w"),
+        ("pptx", "ppt/slides/slide1.xml", "a"),
+    ] {
+        let out = bytes(&output, &format!("draft-{ext}-brand-safe.{ext}"));
+        let mut zip = ZipArchive::new(Cursor::new(out)).unwrap();
+        let mut xml = String::new();
+        zip.by_name(part).unwrap().read_to_string(&mut xml).unwrap();
+        assert!(!xml.contains("GUARANTEED") && !xml.contains("RESULTS"));
+        assert!(xml.contains("stay safe.") && xml.contains(&format!("<{prefix}:br/>")));
+    }
 }
 
 #[test]

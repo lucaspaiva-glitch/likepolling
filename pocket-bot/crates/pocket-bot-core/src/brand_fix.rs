@@ -207,7 +207,11 @@ fn text_copy(bytes: Vec<u8>, kind: &str, review: &mut Review<'_>) -> Result<Vec<
             for record in reader.records() {
                 let record = record.map_err(|_| ExportError::Invalid)?;
                 writer
-                    .write_record(record.iter().map(|cell| review.clean(cell)))
+                    .write_record(
+                        record
+                            .iter()
+                            .map(|cell| export::csv_cell(&review.clean(cell))),
+                    )
                     .map_err(|_| ExportError::Write)?;
             }
             writer.into_inner().map_err(|_| ExportError::Write)
@@ -267,7 +271,7 @@ fn office_copy(bytes: Vec<u8>, review: &mut Review<'_>) -> Result<Vec<u8>, Expor
 fn office_xml(source: &str, review: &mut Review<'_>) -> Result<String, ExportError> {
     let mut reader = Reader::from_str(source);
     let mut field = None;
-    let mut nodes = Vec::<(Range<usize>, String)>::new();
+    let mut nodes = Vec::<(Option<Range<usize>>, String)>::new();
     let mut edits = vec![];
     loop {
         let offset = reader.buffer_position() as usize;
@@ -289,7 +293,12 @@ fn office_xml(source: &str, review: &mut Review<'_>) -> Result<String, ExportErr
                 let start = field.take().ok_or(ExportError::Invalid)?;
                 let decoded = quick_xml::escape::unescape(&source[start..offset])
                     .map_err(|_| ExportError::Invalid)?;
-                nodes.push((start..offset, decoded.into_owned()));
+                nodes.push((Some(start..offset), decoded.into_owned()));
+            }
+            Event::Empty(tag) | Event::Start(tag)
+                if matches!(tag.name().as_ref(), "w:br" | "a:br") =>
+            {
+                nodes.push((None, " ".into()));
             }
             Event::End(tag) if matches!(tag.name().as_ref(), "w:p" | "a:p" | "m:oMathPara") => {
                 review_nodes(&mut nodes, review, &mut edits);
@@ -309,7 +318,7 @@ fn office_xml(source: &str, review: &mut Review<'_>) -> Result<String, ExportErr
 }
 
 fn review_nodes(
-    nodes: &mut Vec<(Range<usize>, String)>,
+    nodes: &mut Vec<(Option<Range<usize>>, String)>,
     review: &mut Review<'_>,
     edits: &mut Vec<(Range<usize>, String)>,
 ) {
@@ -335,7 +344,7 @@ fn review_nodes(
                 changed = true;
             }
         }
-        if changed {
+        if changed && let Some(source) = source {
             edits.push((source, xml(&text)));
         }
         start = end;

@@ -147,6 +147,14 @@ impl<'a> Style<'a> {
     }
 }
 
+pub(crate) fn csv_cell(text: &str) -> String {
+    if text.trim_start().starts_with(['=', '+', '-', '@']) || text.starts_with(['\t', '\r', '\n']) {
+        format!("'{text}")
+    } else {
+        text.into()
+    }
+}
+
 pub(crate) fn xml(text: &str) -> String {
     let text = text.replace(
         |c: char| c.is_control() && !matches!(c, '\t' | '\r' | '\n'),
