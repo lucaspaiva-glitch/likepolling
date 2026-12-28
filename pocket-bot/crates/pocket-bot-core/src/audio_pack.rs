@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashSet, VecDeque},
     fs::{self, File},
     io::{self, Cursor},
     path::{Path, PathBuf},
@@ -444,8 +444,8 @@ fn decode(path: &Path) -> Result<Decoded> {
     let mut spec = (0, 0);
     let (mut mid, mut side) = (0.0, 0.0);
     let mut low = None;
-    let (mut frames, mut start, mut power, mut best, mut best_len) = (0, 0, 0.0, -1.0, 0);
-    let (mut window, mut hook) = (Vec::new(), Vec::new());
+    let (mut frames, mut start, mut power, mut best) = (0, 0, 0.0, -1.0);
+    let (mut window, mut hook) = (VecDeque::<f32>::new(), Vec::new());
     loop {
         let packet = match format.next_packet() {
             Ok(packet) => packet,
@@ -478,7 +478,8 @@ fn decode(path: &Path) -> Result<Decoded> {
             return Err("Audio contains invalid samples".into());
         }
         meter.as_mut().unwrap().add_frames_f32(samples)?;
-        let block = spec.0 as usize * 30 * spec.1 as usize;
+        let block_frames = spec.0 as usize * 30;
+        let block = block_frames * spec.1 as usize;
         for frame in samples.chunks_exact(spec.1 as usize) {
             if let [l, r] = frame {
                 let [left, right] = low.as_mut().unwrap();
@@ -491,18 +492,19 @@ fn decode(path: &Path) -> Result<Decoded> {
                     side += (l - r).powi(2);
                 }
             }
-            power += frame.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
-            window.extend_from_slice(frame);
-            frames += 1;
-            if window.len() == block {
-                if power > best {
-                    start = frames - block / spec.1 as usize;
-                    best = power;
-                    best_len = window.len();
-                    std::mem::swap(&mut hook, &mut window);
+            for &sample in frame {
+                if window.len() == block {
+                    power -= f64::from(window.pop_front().unwrap()).powi(2);
                 }
-                power = 0.0;
-                window.clear();
+                power += f64::from(sample).powi(2);
+                window.push_back(sample);
+            }
+            frames += 1;
+            if frames % block_frames == 0 && power > best {
+                start = frames - block_frames;
+                best = power;
+                hook.clear();
+                hook.extend(window.iter().copied());
             }
         }
     }
@@ -511,8 +513,10 @@ fn decode(path: &Path) -> Result<Decoded> {
     if frames == 0 {
         return Err("No decoded audio".into());
     }
-    if best_len == 0 {
-        hook = window;
+    if frames % (rate as usize * 30) != 0 && power > best {
+        start = frames - window.len() / channels as usize;
+        hook.clear();
+        hook.extend(window);
     }
     let peak = (0..channels)
         .map(|c| meter.true_peak(c))
@@ -843,6 +847,33 @@ mod tests {
         fs::write(&bad, b"not a wave").unwrap();
         assert!(release(&[bad], root.path(), "en").is_err());
         assert!(!root.path().join("Release").exists());
+    }
+
+    #[test]
+    fn hook_selection_includes_the_final_full_window() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("Master.wav");
+        let rate = 8_000;
+        for (loud_from, expected_start) in [(30, 10), (0, 0)] {
+            let mut wav = hound::WavWriter::create(
+                &path,
+                hound::WavSpec {
+                    channels: 1,
+                    sample_rate: rate,
+                    bits_per_sample: 16,
+                    sample_format: hound::SampleFormat::Int,
+                },
+            )
+            .unwrap();
+            for frame in 0..40 * rate {
+                let loud = (loud_from..loud_from + 10).contains(&(frame / rate));
+                wav.write_sample(if loud { 16_000_i16 } else { 0 }).unwrap();
+            }
+            wav.finalize().unwrap();
+            let decoded = decode(&path).unwrap();
+            assert_eq!(decoded.start, (expected_start * rate) as usize);
+            assert_eq!(decoded.hook.len(), (30 * rate) as usize);
+        }
     }
 
     #[test]
