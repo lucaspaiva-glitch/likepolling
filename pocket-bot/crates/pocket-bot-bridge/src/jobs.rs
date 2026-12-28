@@ -4,9 +4,12 @@ use std::{
 };
 
 use pocket_bot_core::{
+    assets_prep,
     brand_book::BrandFact,
+    brand_fix, deliverables,
     ingest::{Extracted, IngestOutcome, ingest_file},
     jobs::{Step, UndoLog},
+    money_cleaner,
     organize::{category, find_duplicates},
 };
 use serde::Serialize;
@@ -57,19 +60,41 @@ impl Bridge {
     pub fn drop_plan(&self, paths: &[PathBuf]) -> Result<DropPlan> {
         let files = self.drop_files(paths)?;
         let mut offers = vec![];
-        if !duplicates(&files)?.is_empty() {
+        for (supported, action, label) in [
+            (
+                files.iter().any(|file| assets_prep::supports(file)),
+                "asset_prep",
+                "Prep images",
+            ),
+            (
+                files.iter().any(|file| money_cleaner::supports(file)),
+                "money_clean",
+                "Clean statements",
+            ),
+            (
+                files.iter().any(|file| brand_fix::supports(file)),
+                "brand_fix",
+                "Fix brand copy",
+            ),
+            (!files.is_empty(), "deliverables", "Export pack"),
+        ] {
+            if supported {
+                offers.push(Offer { action, label });
+            }
+        }
+        if offers.len() < 3 && !duplicates(&files)?.is_empty() {
             offers.push(Offer {
                 action: "duplicates",
                 label: "Set aside duplicates",
             });
         }
-        if !sort_steps(&files)?.is_empty() {
+        if offers.len() < 3 && !sort_steps(&files)?.is_empty() {
             offers.push(Offer {
                 action: "sort",
                 label: "Sort into folders",
             });
         }
-        if !gathered_text(&files).is_empty() {
+        if offers.len() < 3 && !gathered_text(&files).is_empty() {
             offers.push(Offer {
                 action: "text",
                 label: "Gather the text",
@@ -112,6 +137,44 @@ impl Bridge {
                 .ok_or("There are no files to work on.")?
                 .to_path_buf(),
         };
+        if matches!(
+            action,
+            "deliverables" | "asset_prep" | "money_clean" | "brand_fix"
+        ) {
+            let facts = self.with_brand(|store| store.brand_memory_list().map_err(unavailable))?;
+            let (title, prepare): (_, fn(&[PathBuf], &Path, &[BrandFact]) -> _) = match action {
+                "deliverables" => ("Finished files: {n}", deliverables::prepare),
+                "asset_prep" => ("Prepared assets: {n}", assets_prep::prepare),
+                "money_clean" => ("Statement exports: {n}", money_cleaner::prepare),
+                _ => ("Brand-safe files: {n}", brand_fix::prepare),
+            };
+            let output = prepare(&files, &folder, &facts).map_err(|error| error.to_string())?;
+            let job = self
+                .undo_log()?
+                .run(&folder, &output.steps)
+                .map_err(|_| "Could not finish. Your originals are unchanged.")?;
+            let mut copy = output.copy;
+            if copy.is_empty() {
+                copy = output
+                    .steps
+                    .iter()
+                    .filter_map(|step| match step {
+                        Step::Create { to, .. } | Step::CreateBytes { to, .. } => {
+                            Some(file_name(to))
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+            }
+            return Ok(JobResult {
+                job,
+                title,
+                count: output.steps.len(),
+                copy,
+                folder: output.folder,
+            });
+        }
         let (title, count, copy, steps) = match action {
             "sort" => {
                 let steps = sort_steps(&files)?;
@@ -212,12 +275,12 @@ impl Bridge {
         let log = self.undo_log()?;
         log.latest()
             .map_err(unavailable)?
-            .map(|job| Ok((job, log.folder(job).map_err(unavailable)?)))
+            .map(|job| Ok((job, log.output_folder(job).map_err(unavailable)?)))
             .transpose()
     }
 
     pub fn job_folder(&self, job: i64) -> Result<PathBuf> {
-        self.undo_log()?.folder(job).map_err(unavailable)
+        self.undo_log()?.output_folder(job).map_err(unavailable)
     }
 
     pub fn brand_memory(&self, facts: &[BrandFact]) -> Result<Vec<BrandFact>> {
@@ -252,6 +315,8 @@ impl Bridge {
                 files.push(self.require_file(path)?);
             }
         }
+        let mut seen = std::collections::HashSet::new();
+        files.retain(|file| seen.insert(file.clone()));
         files.truncate(MAX_DROP_FILES);
         Ok(files)
     }
@@ -367,7 +432,7 @@ mod tests {
         let before = tree(&paths[0]);
         let plan = bridge.drop_plan(&paths).unwrap();
         let actions: Vec<_> = plan.offers.iter().map(|offer| offer.action).collect();
-        assert_eq!(actions, ["duplicates", "sort", "text"]);
+        assert_eq!(actions, ["asset_prep", "brand_fix", "deliverables"]);
         for action in ["duplicates", "sort", "text", "list"] {
             let result = bridge.job_run(&paths, action, &[], None).unwrap();
             assert!(!result.copy.is_empty());
@@ -462,5 +527,65 @@ mod tests {
             facts,
             [fact("color", "#112233"), fact("banned", "Guaranteed")]
         );
+    }
+
+    #[test]
+    fn exports_from_the_approved_drop_with_saved_brand_memory_and_persistent_undo() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let root = dir.path().join("incoming");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("copy.txt"), "Guaranteed returns. Open on Friday.").unwrap();
+        fs::write(
+            root.join("statement.csv"),
+            "Date,Description,Amount,Currency,Use\n2026-11-02,Sale,30.00,EUR,Business\n",
+        )
+        .unwrap();
+        let original = tree(&root);
+        bridge
+            .brand_memory(&[BrandFact {
+                kind: "banned".into(),
+                value: "guaranteed returns".into(),
+            }])
+            .unwrap();
+        let paths = bridge.grant_drop([root.clone()]).unwrap();
+        let plan = bridge.drop_plan(&paths).unwrap();
+        assert!(
+            plan.offers
+                .iter()
+                .any(|offer| offer.action == "money_clean")
+        );
+        assert!(plan.offers.iter().any(|offer| offer.action == "brand_fix"));
+        assert_eq!(
+            plan.offers
+                .iter()
+                .map(|offer| offer.action)
+                .collect::<Vec<_>>(),
+            ["money_clean", "brand_fix", "deliverables"]
+        );
+        for (action, folders, count) in [
+            ("deliverables", "deliverables", 5),
+            ("money_clean", "money", 3),
+            ("brand_fix", "brand-safe", 4),
+        ] {
+            let result = bridge
+                .job_run(&plan.files, action, &[], plan.folder.as_deref())
+                .unwrap();
+            assert_eq!(result.folder, root.join(folders));
+            assert_eq!(result.count, count);
+            assert!(!result.copy.is_empty());
+            assert_eq!(
+                bridge.job_latest().unwrap(),
+                Some((result.job, result.folder.clone()))
+            );
+            assert_eq!(bridge.job_folder(result.job).unwrap(), result.folder);
+            if action == "brand_fix" {
+                let copy = fs::read_to_string(result.folder.join("copy-brand-safe.txt")).unwrap();
+                assert_eq!(copy, ". Open on Friday.");
+            }
+            assert_eq!(bridge.job_undo(result.job).unwrap(), count);
+            assert!(!result.folder.exists());
+            assert_eq!(tree(&root), original);
+        }
     }
 }
