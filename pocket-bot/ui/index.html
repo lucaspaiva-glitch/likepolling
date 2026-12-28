@@ -379,6 +379,7 @@
   .brand-workspace h2 { font-size: 17px; line-height: 1.25; margin: 0 0 4px; }
   .brand-workspace h3 { font-size: 14px; margin: 0 0 3px; }
   .brand-workspace .meta-foot { font-size: 12px; }
+  .buyer-takeaway { margin: 8px 0; }
   [data-born-status]:empty { display: none; }
   .brand-field { display: block; margin-top: 9px; font-size: 12px; font-weight: 600; }
   .brand-field :is(input, textarea) {
@@ -2742,8 +2743,8 @@ function verdictLine({status, reason}) {
   return `<p class="decision-verdict"><strong>${status}</strong> — ${escapeHtml(reason)}</p>`;
 }
 
-function decisionRows(rows, demo = false) {
-  return `<dl>${rows.map(([label, value, quotes]) => `<dt><strong>${escapeHtml(label)}</strong></dt><dd${quotes ? ' data-brief-quotes="' + escapeHtml(JSON.stringify(quotes)) + '"' : demo ? ' data-demo-copy' : ''}>${escapeHtml(value)}</dd>`).join('')}</dl>`;
+function decisionRows(rows, demo = false, takeaway = '') {
+  return `${takeaway ? `<p class="buyer-takeaway"><strong>${escapeHtml(takeaway)}</strong></p>` : ''}<dl>${rows.map(([label, value, quotes]) => `<dt><strong>${escapeHtml(label)}</strong></dt><dd${quotes ? ' data-brief-quotes="' + escapeHtml(JSON.stringify(quotes)) + '"' : demo ? ' data-demo-copy' : ''}>${escapeHtml(value)}</dd>`).join('')}</dl>`;
 }
 
 const decisionGoals = {innovation: 'Test an idea', packAudit: 'Check a design', creative: 'Make a brief', creator: 'Brief a creator'};

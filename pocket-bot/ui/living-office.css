@@ -51,7 +51,7 @@ html[data-edition] .office-room .chat-stream {
   z-index: 1;
   background: transparent;
 }
-html[data-edition] .chat-card[data-view=chat] .chat-stream {
+html[data-edition] .chat-card:is([data-view=chat], [data-view=intake]) .chat-stream {
   --stream-clearance: clamp(7px, 1dvh, 14px);
   --stream-padding: clamp(12px, 2dvh, 24px);
   --stream-padding-end: clamp(18px, 2.6dvh, 24px);
@@ -275,7 +275,7 @@ html[data-edition] .chat-card .chat-input-row:has(#chatInput:not(:placeholder-sh
   .office-scene * { animation: none; transition: none; }
 }
 @media (max-width: 600px) {
-  html[data-edition] .chat-card[data-view=chat] .chat-stream { gap: 5px; }
+  html[data-edition] .chat-card:is([data-view=chat], [data-view=intake]) .chat-stream { gap: 5px; }
   html[data-edition=carlos] .chat-stream .msg.bot.thread-text { text-wrap: balance; }
 }
 @keyframes office-breathe { from { opacity: .11; } to { opacity: .66; } }
