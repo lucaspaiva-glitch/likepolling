@@ -258,7 +258,7 @@ fn sort_steps(files: &[PathBuf]) -> Result<Vec<Step>> {
             continue;
         };
         let folder = category(from);
-        if parent.ends_with(folder) {
+        if parent.ends_with(folder) || parent.join(folder).is_file() {
             continue;
         }
         let to = parent.join(folder).join(name);
@@ -340,6 +340,21 @@ mod tests {
             assert_eq!(tree(&paths[0]), before, "{action}");
         }
         assert!(bridge.job_run(&paths, "delete").is_err());
+    }
+
+    #[test]
+    fn a_file_named_like_a_sort_folder_still_undoes() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let root = dir.path().join("messy");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("Documents"), "a file").unwrap();
+        fs::write(root.join("notes.txt"), "notes").unwrap();
+        let paths = bridge.grant_drop([root]).unwrap();
+        let before = tree(&paths[0]);
+        let job = bridge.job_run(&paths, "sort").unwrap().job;
+        bridge.job_undo(job).unwrap();
+        assert_eq!(tree(&paths[0]), before);
     }
 
     #[test]
