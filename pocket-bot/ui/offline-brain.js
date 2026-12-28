@@ -582,12 +582,27 @@ const offlineBrain = (() => {
     'Luca Pretolesi · Skrillex FUS / XLNT Show: compara un ajuste suave de graves con ecualización de fase lineal antes del recorte de picos o la limitación, en vez de aplicar un corte pronunciado. Si oyes eco previo en los transitorios, desactívalo. Usa latencia cero solo para escuchar en tiempo real y desactiva esa cadena antes de exportar. Ajusta ataque y caída por banda: acorta la cola de graves sin quitar pegada a las bandas altas. Deja alrededor de 1 dB de margen hasta la masterización final. Mide toda la pista: cerca de −14 LUFS y −1,4 a −1,0 dBTP, sin sacrificar la dinámica. Comprueba los graves en mono por debajo de 120 Hz. Compara al mismo nivel en monitores, auriculares, móvil y un altavoz mono.'
   ];
   const supportedDawLocale = code => ({'pt-PT': 1, pt: 2, es: 3})[profileLocale(code)] ?? 0;
+  const vocalBalance = [
+    'Loop the chorus and compare the lead vocal in the full mix. Automate a small lift on the vocal track only where it gets buried. If guitars or synths still mask it, automate a small dip in those tracks instead of raising the whole mix. A/B at matched loudness and leave peak headroom.',
+    'Repete o refrão e ouve a voz principal na mistura completa. Automatiza uma pequena subida na pista de voz só onde fica tapada. Se as guitarras ou os sintetizadores ainda a abafarem, baixa um pouco essas pistas em vez de subir toda a mistura. Compara ao mesmo volume e deixa margem de pico.',
+    'Repita o refrão e ouça a voz principal na mixagem completa. Automatize um pequeno aumento na pista de voz só onde ela some. Se guitarras ou sintetizadores ainda encobrirem a voz, abaixe essas pistas um pouco em vez de aumentar toda a mixagem. Compare no mesmo volume e deixe margem de pico.',
+    'Repite el estribillo y escucha la voz principal en la mezcla completa. Automatiza una pequeña subida en la pista vocal solo donde queda enterrada. Si las guitarras o los sintetizadores aún la tapan, baja un poco esas pistas en vez de subir toda la mezcla. Compara al mismo volumen y deja margen de pico.'
+  ];
+  const abletonVocalAutomation = [
+    'In Arrangement View, enable Automation Mode (A with the computer MIDI keyboard off) and select the vocal track’s Mixer → Track Volume envelope.',
+    'Na vista de arranjo, ativa o modo de automação e seleciona a curva de volume da pista de voz no misturador.',
+    'Na vista de arranjo, ative o modo de automação e selecione a curva de volume da pista de voz no mixer.',
+    'En la vista de arreglo, activa el modo de automatización y selecciona la curva de volumen de la pista vocal en el mezclador.'
+  ];
 
   function dawReply(text, locale, state) {
     const explicit = dawWorkflows.filter(([pattern]) => pattern.test(text));
     const bible = /\b(luca pretolesi|skrillex|xlnt|fus|mastering (?:chain|bible|workflow)|cadeia de masterizacao|cadena de masterizacion|linear phase|fase lineal|fase linear|zero latency|latencia cero|latencia zero)\b/.test(text);
     const all = /\b(?:all[- ]daws?|all (?:six|the) daws|todos (?:os|los) daws|todas as daw)\b/.test(text);
-    const action = /\b(?:workflow|routing|rout\w*|mix\w*|mezcl\w*|mistur\w*|master\w*|masteriz\w*|stems?|pistas|fluxo|flujo|export\w*)\b/.test(text);
+    const exportStems = /\b(?:stems?|pistas|export\w*)\b/.test(text);
+    const buriedVocal = /\b(?:vocals?|voz|vozes|voces)\b/.test(text)
+      && /\b(?:buried|quiet|too low|masked|drowned out|tapad[oa]|abafad[oa]|enterrad[oa]|baixa|baja|some|desaparece)\b/.test(text);
+    const action = exportStems || buriedVocal || /\b(?:workflow|routing|rout\w*|mix\w*|mezcl\w*|mistur\w*|master\w*|masteriz\w*|fluxo|flujo)\b/.test(text);
     const followup = action && /^(?:and|now|what about|e\b|agora|y\b|ahora)/.test(text);
     const workflows = all ? dawWorkflows : explicit.length ? explicit : followup && state.audioDaw ?
       dawWorkflows.filter(([, name]) => state.audioDaw.includes(name)) : [];
@@ -596,7 +611,15 @@ const offlineBrain = (() => {
         /\b(refrao|chorus|estribillo)\b/.test(text)) return;
     if (workflows.length) state.audioDaw = workflows.map(([, name]) => name);
     const lang = supportedDawLocale(locale);
-    return [...(workflows.length ? workflows : [dawWorkflows[0]]).map(workflow => workflow[1] + ': ' + workflow[lang + 2]),
+    return [...(workflows.length ? workflows : [dawWorkflows[0]]).map(workflow => {
+      const [, name] = workflow;
+      if (!buriedVocal) return name + ': ' + workflow[lang + 2];
+      return name + ': ' + [
+        name === 'Ableton Live' && abletonVocalAutomation[lang],
+        vocalBalance[lang],
+        exportStems && workflow[lang + 2]
+      ].filter(Boolean).join(' ');
+    }),
       ...(bible || all || /\bmaster\w*\b/.test(text) ? [masterClass[lang]] : [])].join('\n\n');
   }
 

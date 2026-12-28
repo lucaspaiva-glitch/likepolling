@@ -23,6 +23,12 @@ test('Alan recalls the mix and mastering guide and provides distinct offline DAW
   const state = {};
   assert.match(ask('How do I export stems in Ableton Live?', 'en-US', state), /Utility.*Selected Tracks Only/);
   assert.match(ask('My chorus vocal is missing from my stems in Ableton Live. How do I export it?', 'en-US'), /^Ableton Live:.*Selected Tracks Only/);
+  const buried = ask('How do I fix a buried chorus vocal in Ableton Live?', 'en-US');
+  assert.match(buried, /^Ableton Live:.*Arrangement View.*Track Volume.*Automate a small lift.*mask it/);
+  assert.doesNotMatch(buried, /Selected Tracks Only|Reason 14/);
+  assert.match(ask('La voz queda enterrada en el estribillo en Ableton Live. ¿Qué hago?', 'es-ES'),
+    /^Ableton Live:.*modo de automatización.*Automatiza una pequeña subida/);
+  assert.match(ask('My chorus vocal is too quiet in Reaper. How do I fix it?', 'en-US'), /^Reaper:.*Automate a small lift/);
   assert.match(ask('And how do I master it?', 'en-US', state), /Ableton Live:.*Luca Pretolesi/s);
   assert.doesNotMatch(ask('What is your role?', 'en-US'), /low shelf/);
   assert.match(ask('En español, ¿cómo exporto las pistas en Ableton Live?', 'en-US'), /Ableton Live:.*Exporta las pistas/);
