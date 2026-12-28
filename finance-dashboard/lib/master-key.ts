@@ -3,7 +3,7 @@
 // `recovery` names WHERE the codes are kept, never the codes themselves.
 
 export type Owner = "company" | "personal" | "unknown";
-export type AccountType = "Team" | "Personal" | "Not verified";
+export type AccountType = "Team" | "Personal" | "Not verified" | "Asset";
 export type Handover = "Ready" | "Needs doc";
 
 export interface MasterKeyAccount {
@@ -54,11 +54,21 @@ export const masterKeyAccounts: MasterKeyAccount[] = [
   },
   {
     service: "Gumroad",
-    use: "Sells reports and ad spots",
+    use: "Sells Pocket Bot and ad spots",
     owner: "company",
     type: "Personal",
     note: "Single creator account; Gumroad has no team accounts.",
     costNote: "No monthly bill; Gumroad keeps its fees from each sale.",
+    recovery: NOT_RECORDED,
+    handover: "Needs doc",
+  },
+  {
+    service: "Pocket Bot release signing",
+    use: "Android update keystore and live buyer builds",
+    owner: "unknown",
+    type: "Asset",
+    note: "Keystore like-polling-pocket-bot.jks · alias like-polling-release · SHA-256 c323 90cf 1398 2f84 ac9e d6a1 fcf2 9c5e 11a0 9145 4a69 5da8 0439 1d11 ba06 fb65. Passwords are never stored in Vault or code. Live Gumroad builds: Windows, macOS and Android v0.1.0; iPhone uses the live web app.",
+    costNote: "No monthly bill; signing asset, no vendor charge.",
     recovery: NOT_RECORDED,
     handover: "Needs doc",
   },
