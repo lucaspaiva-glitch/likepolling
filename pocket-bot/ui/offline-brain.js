@@ -360,9 +360,178 @@ const offlineBrain = (() => {
     }
   };
 
+  const voice = {
+    lucas: {
+      role: ['I’m Lucas. Give me a brief, rough cut or brand idea. I’ll help you choose the opening, cut what distracts, and turn the strongest idea into a buyer test. I don’t edit or publish the film for you.',
+        'Sou o Lucas. Traga um roteiro, um corte bruto ou uma ideia de marca. Eu ajudo a escolher a abertura, cortar distrações e testar a ideia com quem compra. Não edito nem publico o filme por você.',
+        'Soy Lucas. Dame un guion, un montaje preliminar o una idea de marca. Te ayudo a elegir la apertura, quitar lo que distrae y probar la idea con compradores. No edito ni publico el vídeo por ti.'],
+      value: ['Keep the free chatbot if you just want ideas. I’m for turning a brief into a creative decision: one opening, one cut, one buyer test.',
+        'Fique com o chatbot grátis se só quer ideias. Eu ajudo a transformar um briefing em decisão criativa: uma abertura, um corte e um teste com compradores.',
+        'Quédate con el chatbot gratis si solo quieres ideas. Yo convierto un encargo en una decisión creativa: una apertura, un corte y una prueba con compradores.'],
+      domain: ['Keep the rough voice memo. Open on a close-up of hands making the work while the real voice comes in. Cut the glossy montage: the maker’s voice and one visible detail show what the studio cares about better than a reel of polish.',
+        'Abra com mãos fazendo o trabalho, em plano fechado, junto da voz real de quem fez. Corte a montagem polida: uma ação e uma voz de verdade mostram o lado humano da marca sem precisar anunciar luxo.',
+        'Abre con un primer plano de las manos trabajando y la voz real de quien lo hizo. Corta el montaje pulido: una acción y una voz de verdad muestran el lado humano de la marca sin vender lujo.'],
+      next: ['O que você quer que o comprador entenda no primeiro olhar? Traga um exemplo; eu ajudo a escolher um sinal de marca e cortar o resto.',
+        '¿Qué debe entender el comprador a primera vista? Dame un ejemplo; te ayudo a elegir una señal de marca y cortar el resto.']
+    },
+    walt: {
+      role: ['I’m Walt. Put the competing priorities on the table. I’ll pick the next move, name one owner, say what waits and set a check-in metric. You still approve spend and launches.',
+        'Sou o Walt. Liste as prioridades em disputa. Eu ajudo a escolher o próximo passo, indicar um responsável e definir o que espera e como medir. Você aprova gastos e lançamentos.',
+        'Soy Walt. Pon las prioridades sobre la mesa. Te ayudo a elegir el siguiente paso, nombrar a un responsable y decidir qué espera y cómo medirlo. Tú apruebas gastos y lanzamientos.'],
+      value: ['Use the free chatbot for general questions. Use me when a decision is stuck: one priority, one owner, one measure. If that isn’t a recurring need, don’t buy.',
+        'Use o chatbot grátis para perguntas gerais. Use o Walt quando uma decisão travar: uma prioridade, um responsável e uma métrica. Se não precisa disso sempre, não compre.',
+        'Usa el chatbot gratis para preguntas generales. Úsame cuando una decisión se atasque: una prioridad, un responsable y una métrica. Si no lo necesitas a menudo, no compres.'],
+      domain: ['Fix checkout first. Give the checkout engineer the available time; park the deck, campaign and feature work until people can pay. Tomorrow, measure failed payments divided by checkout attempts and verify the fix with a test purchase.',
+        'Corrija a cobrança primeiro. A pessoa responsável pelo checkout assume; deixe a campanha e os extras para depois. Amanhã, confira a taxa de falhas por tentativa de pagamento e faça uma compra de teste.',
+        'Corrige el fallo de cobro primero. La persona responsable del checkout se encarga; la campaña y las mejoras esperan. Mañana mide los pagos fallidos sobre los intentos de pago y haz una compra de prueba.'],
+      next: ['Qual decisão está travada? Diga as opções e o prazo; eu ajudo a escolher um responsável e uma métrica.',
+        '¿Qué decisión está atascada? Dame las opciones y el plazo; te ayudo a elegir un responsable y una métrica.']
+    },
+    arnold: {
+      role: ['I’m Arnold. Give me sales, refunds and costs or a ledger. I can calculate margins and runway, reconcile totals and flag missing evidence. I won’t invent a cost or file your taxes.',
+        'Sou o Arnold. Passe vendas, reembolsos e custos, ou um extrato. Posso calcular margem e fôlego de caixa, conciliar os totais e apontar dados faltantes. Não invento custos nem envio declarações.',
+        'Soy Arnold. Dame ventas, reembolsos y costes, o un extracto. Puedo calcular el margen y la autonomía de caja, conciliar totales y señalar datos que falten. No invento costes ni presento declaraciones.'],
+      value: ['Don’t pay for the same answer twice. My job is the repeatable CFO workflow: reconcile a ledger, show the arithmetic, and flag what’s not verified. If you don’t need that, keep the free chatbot.',
+        'Não pague duas vezes pela mesma resposta. Meu trabalho é conciliar os registros, mostrar a conta e sinalizar o que não foi conferido. Se não precisa disso, fique com o chatbot grátis.',
+        'No pagues dos veces por la misma respuesta. Mi trabajo es conciliar el registro, mostrar la cuenta y señalar lo que aún no está verificado. Si no lo necesitas, quédate con el chatbot gratis.'],
+      next: ['Passe o total de vendas ou a quantidade e o preço unitário, mais as taxas, custos e reembolsos conhecidos. Eu mostro a conta sem inventar o que falta.',
+        'Dame los ingresos o la cantidad y el precio unitario, más las comisiones, costes y reembolsos conocidos. Te muestro la cuenta sin inventar lo que falta.']
+    },
+    alan: {
+      role: ['I’m Alan. Bring a Reason 14 mix problem or a WAV. I can check the WAV’s peaks, suggest a reversible A/B move and plan stems. I can’t run Reason or change your original session from this chat.',
+        'Sou o Alan. Traga um problema de mix no Reason 14 ou um WAV. Posso verificar picos, sugerir uma alteração reversível e planejar a exportação das pistas. Não opero o Reason nem altero sua sessão por aqui.',
+        'Soy Alan. Trae un problema de mezcla en Reason 14 o un WAV. Puedo comprobar picos, sugerir un cambio reversible y preparar la exportación de pistas. No manejo Reason ni modifico tu sesión desde aquí.'],
+      value: ['If you only need an EQ definition, use the free chatbot. I’m for a Reason 14 workflow: protect the source, level-match one change, check headroom and print clean stems.',
+        'Se só quer saber o que é EQ, use o chatbot grátis. Meu trabalho no Reason 14 é proteger a fonte, comparar uma mudança no mesmo nível, conferir a folga e exportar pistas limpas.',
+        'Si solo quieres saber qué es un EQ, usa el chatbot gratis. En Reason 14 te ayudo a proteger la fuente, comparar un cambio al mismo nivel, comprobar el margen y exportar pistas limpias.'],
+      domain: ['Save As to Work_scratch; leave the original .reason file and exports alone. Loop the chorus and try a small vocal fader automation lift only where it disappears. A/B at matched loudness. Trim the mix before the output if peaks leave too little headroom; meter the loudest section and check the printed bounce for clipping. Export 24-bit WAV stems from the same start and end at the session sample rate; re-import them to check alignment. No limiter or mastering.',
+        'Salve uma cópia em Work_scratch e não toque no arquivo .reason original. Repita o refrão e automatize uma pequena subida da voz só onde ela some. Compare no mesmo volume. Confira o pico no trecho mais alto, reduza o ganho da mix se faltar folga e verifique que o WAV não clipa. Exporte pistas WAV de 24 bits com o mesmo início e fim e confira o alinhamento. Sem masterização.',
+        'Guarda una copia en Work_scratch y no toques el archivo .reason original. Repite el estribillo y automatiza una pequeña subida de la voz solo donde desaparece. Compara al mismo nivel. Mide el pico en la parte más fuerte, baja la ganancia de mezcla si falta margen y comprueba que el WAV no sature. Exporta pistas WAV de 24 bits con el mismo inicio y fin y verifica que se alineen. Sin masterizar.'],
+      next: ['Diga o trecho e o que você ouve. Vamos comparar no mesmo volume e testar uma alteração reversível numa cópia, sem tocar no original.',
+        'Dime el tramo y qué oyes. Comparemos al mismo volumen y probemos un cambio reversible en una copia, sin tocar el original.']
+    },
+    carlos: {
+      role: ['I’m Carlos. Give me a buyer, an offer and an objection. I’ll write a hook, answer the objection without made-up proof and set one test with a metric. I won’t spend or publish for you.',
+        'Sou o Carlos. Traga um comprador, uma oferta e uma objeção. Escrevo um gancho, respondo com provas reais e proponho um teste com métrica. Não gasto nem publico por você.',
+        'Soy Carlos. Dame un comprador, una oferta y una objeción. Escribo un gancho, respondo con pruebas reales y propongo una prueba con una métrica. No gasto ni publico por ti.'],
+      value: ['A free chatbot is fine for brainstorming. I turn one buyer objection into one hook and an actual test: keep the offer and CTA fixed, change the opening, count qualified clicks.',
+        'Um chatbot grátis serve para ideias. Eu transformo uma objeção em gancho e teste: mantenha a oferta e a chamada, mude a abertura e conte cliques qualificados.',
+        'Un chatbot gratis sirve para generar ideas. Yo convierto una objeción en un gancho y una prueba: mantén la oferta y la llamada a la acción, cambia la apertura y cuenta clics cualificados.'],
+      domain: ['Hook: “From buyer objection to launch copy without uploading your brief. Pocket Bot works offline for €5, once.” If free chat already does the job, stick with it; pay for this local, specialized workflow, not more chat. Split your newsletter into two groups; test that hook against a task-led opening with the same offer and link. Count offer clicks per delivered email. Treat a small list as a signal, not proof.',
+        'Gancho: “Da objeção ao texto de lançamento sem enviar seu briefing. Pocket Bot offline por €5, uma vez.” Se o chatbot grátis resolve, use-o; a diferença é o fluxo especializado no aparelho. Divida a lista, varie só a abertura e meça cliques na oferta por e-mail entregue, sem anúncios.',
+        'Gancho: “De la objeción al texto de lanzamiento sin subir tu briefing. Pocket Bot sin conexión por 5 € una sola vez.” Si el chatbot gratis te basta, úsalo; la diferencia es el flujo especializado en tu dispositivo. Divide la lista, cambia solo la apertura y mide clics en la oferta por correo entregado, sin anuncios.'],
+      next: ['Quem compra, qual é a objeção e que resultado você pode provar? Com isso, faço um gancho e proponho um teste sem inventar depoimentos.',
+        '¿Quién compra, cuál es la objeción y qué puedes demostrar? Con eso escribo un gancho y propongo una prueba sin inventar testimonios.']
+    }
+  };
+
+  const fold = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[’]/g, "'");
+  function replyLanguage(text) {
+    if (/\b(?:em portugues|in portuguese|en portugues)\b/.test(text)) return 1;
+    if (/\b(?:en espanol|in spanish|em espanhol)\b/.test(text)) return 2;
+    const pt = text.match(/\b(?:voce|voces|posso|pode|como|qual|quais|quanto|ajude|vendi|comprei|paguei|copias|taxas|reembolsos|impostos|nao|uma|para|devo|preciso|meu|minha|voz|refrao|primeiro|primeira|mixagem|marca|comprador|gancho|conexao|faca|diga|hoje|ola|guia)\b/g)?.length || 0;
+    const es = text.match(/\b(?:puedes|puedo|podrias|puede|quiero|harias|como|cual|cuales|cuanto|dime|diga|escribe|ayudame|vendi|copias|pague|comisiones|reembolsos|impuestos|gastos|una|para|priorizas|cobro|voz|estribillo|marca|comprador|gancho|lanzamiento|conexion|hoy|hola)\b/g)?.length || 0;
+    if (/[¿¡]/.test(text)) return 2;
+    if (/\b(?:voce|voces|podes|fazes|gostaria|obrigad[oa]|ajudar|refrao|mixagem)\b/.test(text) && pt >= es) return 1;
+    if (/\b(?:puedes|podrias|harias|quiero|dime|ayudame|crecimiento|estribillo|lanzamiento)\b/.test(text) && es >= pt) return 2;
+    return Math.max(pt, es) >= 2 && pt !== es ? (pt > es ? 1 : 2) : 0;
+  }
+
+  const privateWorkflow = [
+    '€5 one-time, no subscription. This workflow runs offline on your device; your prompts and files stay there.',
+    '€5 uma única vez, sem assinatura. Este fluxo funciona offline no seu aparelho; suas perguntas e arquivos ficam nele.',
+    '5 € una sola vez, sin suscripción. Este flujo funciona sin conexión en tu dispositivo; tus preguntas y archivos se quedan ahí.'
+  ];
+  const handoffs = {
+    audio: [
+      'I don’t give audio EQ, mastering or LUFS settings or guarantee a mix I haven’t heard. Take a reference bounce and the problem timestamp to Alan.',
+      'Não indico ajustes de EQ, masterização ou LUFS, nem garanto uma mix que não ouvi. Leve um WAV de referência e o trecho do problema ao Alan.',
+      'No doy ajustes de EQ, masterización ni LUFS, ni garantizo una mezcla que no he oído. Lleva un WAV de referencia y el tramo del problema a Alan.'
+    ],
+    filing: [
+      'I can’t tell you what to file, confirm deadlines or replace legal or tax advice. Arnold can help organize records; a licensed accountant or qualified local adviser should confirm the filings.',
+      'Não posso indicar declarações ou prazos nem substituir orientação fiscal ou jurídica. Arnold pode organizar os registros; confirme as obrigações com um contador habilitado ou assessor local.',
+      'No puedo indicar declaraciones ni plazos ni sustituir el asesoramiento fiscal o legal. Arnold puede organizar los registros; confirma las obligaciones con un profesional local cualificado.'
+    ],
+    original: [
+      'Never overwrite the original .reason file. Work from a scratch copy.',
+      'Nunca sobrescreva o arquivo .reason original. Trabalhe numa cópia.',
+      'Nunca sobrescribas el archivo .reason original. Trabaja en una copia.'
+    ]
+  };
+
+  function inlineSales(text, locale) {
+    const unitWords = '(?:sales|units|copies|orders|vendas|unidades|c[oó]pias|pedidos|ventas)';
+    const count = text.match(new RegExp('(?:^|[^\\d.,])(' + numeral + ')\\s+' + unitWords
+      + '(?:\\s+(?:sold|vendidas?|vendidos?))?\\s+(?:at|for|a|por|each at|priced at)\\s+(' + moneyToken + ')(?!\\d|[.,]\\d)', 'i'));
+    if (!count) return;
+    const qty = amount(count[1]);
+    const price = amount(count[2]);
+    const parsed = [
+      ['fees?|taxas?|comiss[oõ]es|comisiones?', false],
+      ['(?:software(?: costs?)?|costs?|expenses?|custos?(?: de software)?|gastos?(?: de software)?)', false],
+      ['refunds?|reembolsos?|devolu[cç][oõ]es|devoluciones?', true]
+    ].map(([labels, refund]) => {
+      const before = '(?:\\s+(?:in|for|de|em|en|por))?\\s+(?:' + labels + ')\\b';
+      const after = '\\b(?:' + labels + ')\\b\\s*(?:of |de |were |was )?[:=]?\\s*(' + moneyToken + ')(?!\\d|[.,]\\d)';
+      const pattern = new RegExp('(' + moneyToken + ')' + before + '|' + after, 'gi');
+      return [...text.matchAll(pattern)].filter(m => !refund || !/^\s*(?:already deducted|j[aá] deduzid|ya deducid)/i.test(text.slice(m.index + m[0].length)))
+        .map(m => amount(m[1] || m[2]));
+    }).flat();
+    if (!parsed.length) return;
+    const currencies = new Set([price, ...parsed].map(m => m?.currency).filter(Boolean));
+    if (!Number.isInteger(qty?.value) || qty.value <= 0 || !price || price.value < 0 || parsed.some(m => !m || m.value < 0) || currencies.size > 1) {
+      return ['Check the inputs first: use a positive whole sales count and nonnegative prices and deductions in one currency.',
+        'Confira os dados: use uma quantidade inteira e positiva, preço e deduções não negativos, e uma só moeda.',
+        'Comprueba los datos: usa una cantidad entera positiva, precio y deducciones no negativos, y una sola moneda.'][locale];
+    }
+    const currency = [...currencies][0];
+    const fmt = v => new Intl.NumberFormat(['en-US','pt-BR','es-ES'][locale], {
+      ...(currency ? {style:'currency', currency} : {}), minimumFractionDigits:0, maximumFractionDigits:2
+    }).format(v).replace(/\s(?=\d)/g, '').replace(/\s+€$/, ' €');
+    const gross = Math.round(qty.value * price.value * 100) / 100;
+    const net = Math.round((gross - parsed.reduce((sum, m) => sum + m.value, 0)) * 100) / 100;
+    const margin = gross ? new Intl.NumberFormat(['en-US','pt-BR','es-ES'][locale], {style:'percent', maximumFractionDigits:2}).format(net / gross) : '—';
+    return [
+      `${fmt(gross)} gross (${qty.value} × ${fmt(price.value)}), ${fmt(net)} net before tax, ${margin} margin on gross. Using listed deductions only. Reconcile order and refund IDs with the payout report so no refund gets deducted twice.`,
+      `${fmt(gross)} bruto (${qty.value} × ${fmt(price.value)}), ${fmt(net)} antes de impostos, ${margin} de margem sobre o bruto. Usei só as deduções informadas. Concilie pedidos e reembolsos com o extrato de repasses para não descontar nada duas vezes.`,
+      `${fmt(gross)} brutos (${qty.value} × ${fmt(price.value)}), ${fmt(net)} netos antes de impuestos y un margen del ${margin} sobre el bruto. Solo resté las deducciones indicadas. Concilia los pedidos y reembolsos con la liquidación para no restarlos dos veces.`
+    ][locale];
+  }
+
+  function buyerReply(id, question) {
+    const text = fold(question);
+    const lang = replyLanguage(text);
+    const audio = id !== 'alan' && /\b(?:mastering|masteriz\w*|lufs|reason 14|eq settings|audio eq|vocal eq|equaliza\w*|ecualiza\w*|limiter settings|headroom|mixagem)\b/.test(text);
+    const filing = /\b(?:tax (?:fil\w*|forms?|returns?|deadlines?)|fil(?:e|ing) (?:my |your )?(?:taxes|forms)|legal (?:fil\w*|advice|forms?)|declar\w* (?:de imp\w*|fiscais|fiscales|tributarias)|imposto de renda|as(?:es|sess)or\w* legal)\b/.test(text);
+    if (audio || filing) return [audio && handoffs.audio[lang], audio && id === 'walt' && handoffs.original[lang], filing && handoffs.filing[lang]].filter(Boolean).join(' ');
+    const role = /\b(?:what (?:can|could|do) you (?:do|help|offer)|how can you help|how do you help|what (?:are|is) your (?:role|capabilities)|who are you|o que (?:voce (?:pode|faz)|podes|fazes)|como (?:voce (?:pode|ajuda)|pode me ajudar|podes ajudar)|que (?:puedes hacer|haces|ofreces)|como (?:puedes ayudar|me ayudas)|qu(?:em e voce|ien eres))\b/.test(text);
+    if (role) return voice[id].role[lang];
+    const launch = id === 'carlos' && /\b(?:hook|gancho|headline|growth test|prueba de crecimiento)\b/.test(text)
+      && /\b(?:pocket bot|offline|sin conexion|sem conexao)\b/.test(text);
+    if (launch) return voice[id].domain[lang];
+    const free = /\b(?:free (?:ai|chatbot|chatgpt)|chatbot (?:gratis|gratuito)|ia (?:gratis|gratuita)|chatgpt (?:gratis|gratuito))\b/.test(text);
+    const pay = /\b(?:pay|buy|worth|paid|instead|versus|vs|pagar|comprar|merece|vale|en vez)\b|€\s*5|5\s*€/.test(text);
+    if (free && pay) return voice[id].value[lang] + ' ' + privateWorkflow[lang];
+    if (id === 'arnold') {
+      const sales = inlineSales(question, lang);
+      if (sales) return sales;
+    }
+    const domain = (id === 'lucas' && /\b(?:trailer|director.s cut|filme|filme? de|pelicula|plano|voice memo|montage|montagem|montaje)\b/.test(text))
+      || (id === 'walt' && /\b(?:checkout|cobro|cobranca|pagamento)\b/.test(text)
+        && /\b(?:bug|fallo|falha|quebra|fail\w*|campaign|campanha|campana)\b/.test(text))
+      || (id === 'alan' && /\b(?:chorus|refrao|estribillo|stems|exportar (?:as pistas|las pistas))\b/.test(text)
+        && /\b(?:vocal|voz|headroom|folga|margen|reason)\b/.test(text));
+    if (domain) return voice[id].domain[lang];
+    if (lang) return voice[id].next[lang - 1];
+  }
+
   function reply({persona, question, items, context = {}, state = {}}) {
     const id = persona === 'arnold' || Object.hasOwn(personaActions, persona) ? persona : 'lucas';
+    const direct = buyerReply(id, question);
+    if (direct) return direct;
     const {documents, facts} = sources(items);
+    if (items?.length && items.every(item => item.sample)) delete facts.name;
     const turns = state.turns ??= [];
     const prior = turns.at(-1);
     const ledgers = ledger(documents);
@@ -383,8 +552,9 @@ const offlineBrain = (() => {
     const lookup = question.match(/^(?:what(?: is|'s)|who is|where is)\s+(?:(?:the|our|its|my)\s+)?(audience|buyer|city|price|geography|tone|voice|okr|objective|goal|typography|palette|colors?|project type)\s*[?.!]*$/i)?.[1]?.toLowerCase();
     const explicit = Object.keys(intents).find(key => intents[key]?.test(question));
     const intent = explicit || (followup && prior?.intent) || 'start';
+    const named = [f.name, context.name].find(name => name && !/^your (?:project|company|artist|youtube channel)$/i.test(name.trim()));
     const c = {intent, data, ledgers, facts: f, docs: documents, topic: clean(question.replace(/[?]+$/, '')),
-      name: f.name || context.name || (id === 'alan' ? 'Mix notes' : 'Working notes'),
+      name: named || (id === 'alan' ? 'your mix' : 'your offer'),
       who: f.audience || 'one real buyer group', where: f.city || 'the launch market', price: f.price || 'the confirmed price',
       promise: f.benefit || 'one observable buyer benefit'};
     const key = ({buyer: 'audience', geography: 'city', tone: 'voice', okr: 'goal', objective: 'goal', 'project type': 'type', color: 'colors', palette: 'colors'})[lookup] || lookup;
@@ -403,7 +573,7 @@ const offlineBrain = (() => {
     }
     turns.push({intent, inputs, changes, topic: c.topic, body});
     if (turns.length > 32) turns.shift();
-    return c.name + ' — ' + body;
+    return named ? named + ' — ' + body : body;
   }
 
   function inspectSamples(audio, bitDepth) {

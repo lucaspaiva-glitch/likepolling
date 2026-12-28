@@ -878,10 +878,32 @@ test('offline GDP rows show the newest data first and format legacy World Bank a
   vm.runInContext(native, sandbox);
   await vm.runInContext("renderNativeBrainResults(card, {query: 'Brazil GDP', domain: 'world_bank'})", sandbox);
   assert.deepEqual(JSON.parse(results.innerHTML), [
-    ['Brazil GDP · 2024', 'World Bank indicator NY.GDP.MKTP.CD: $2.19T'],
-    ['Brazil GDP · 2015', 'World Bank indicator NY.GDP.MKTP.CD: $1.80T'],
-    ['Brazil GDP · 1990', 'World Bank indicator NY.GDP.MKTP.CD: $450.2B']
+    ['Brazil · Economy size (GDP) · 2024', 'For Brazil, the economy was worth $2.19T in 2024. Source: World Bank.'],
+    ['Brazil · Economy size (GDP) · 2015', 'For Brazil, the economy was worth $1.80T in 2015. Source: World Bank.'],
+    ['Brazil · Economy size (GDP) · 1990', 'For Brazil, the economy was worth $450.2B in 1990. Source: World Bank.']
   ]);
+});
+
+test('data cards explain World Bank numbers without surfacing indicator codes or guessing units', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(native, sandbox);
+  for (const [code, value, expected] of [
+    ['NY.GDP.PCAP.PP.CD', '85809.91', /economic output per person adjusted for local prices was \$85,810 \(international dollars\)/],
+    ['NY.GDP.MKTP.CD', '2.918e13', /economy was worth \$29.18T/],
+    ['NY.GDP.MKTP.KD.ZG', '2.8', /annual growth rate was 2.8%/],
+    ['FP.CPI.TOTL.ZG', '-0.4', /consumer price inflation was −0.4%/],
+    ['SP.POP.TOTL', '340100000', /population was 340,100,000 people/],
+    ['AB.NEW.CODE', '12700', /reported value was 12,700/],
+    ['NY.GDP.PCAP.CD', 'null', /No value is available/]
+  ]) {
+    const [title, body] = sandbox.nativeBrainRow({title: 'United States: ' + code, ref_date: '2024',
+      body: `World Bank indicator ${code}: ${value}`});
+    assert.match(title, /United States .* 2024/);
+    assert.match(body, expected);
+    assert.match(body, /Source: World Bank\./);
+    assert.ok(![title, body].join(' ').includes(code));
+  }
+  assert.deepEqual([...sandbox.nativeBrainRow({title: 'Video title', body: 'YouTube Rank 1'})], ['Video title', 'YouTube Rank 1']);
 });
 
 test('async cards pin chat only at the bottom and refresh fades on success, empty and failed results', async () => {

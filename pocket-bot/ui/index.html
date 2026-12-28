@@ -4103,6 +4103,7 @@ function answerBrandQuestion(goal, question, original = question) {
   const persona = currentPartner?.id || 'lucas';
   const state = (draft.brainState ??= {})[persona] ??= {};
   const facts = {...context.facts};
+  if (context.sampleRules) delete facts.name;
   if (draft.name.trim()) facts.name = context.name;
   if (context.okr) facts.goal = context.okr;
   if (context.text('colors')) facts.colors = context.text('colors');
@@ -4111,7 +4112,8 @@ function answerBrandQuestion(goal, question, original = question) {
     const value = draft.briefInputs?.[key] || (!facts[field] && context.text(key));
     if (value) facts[field] = value;
   }
-  const produce = () => offlineBrain.reply({persona, question: original, items: draft.items, context: {name: context.name, facts}, state});
+  const produce = () => offlineBrain.reply({persona, question: original, items: draft.items,
+    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state});
   const show = answer => addThreadMessage(goal, 'bot', answer);
   return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : show(produce());
 }

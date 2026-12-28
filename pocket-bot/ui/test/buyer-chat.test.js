@@ -1,0 +1,78 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {reply} = require('../offline-brain.js');
+
+const personas = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+const ask = (persona, question, options = {}) => reply({persona, question, ...options});
+
+test('project names come from buyer context, not UI defaults or sample files', () => {
+  for (const persona of personas) {
+    assert.doesNotMatch(ask(persona, 'Where should we start?', {context: {name: 'Your Project'}}), /Your Project|^[^—]+ — /i);
+  }
+  const example = {label: 'sample.md', text: '# Demo Product', sample: true};
+  assert.doesNotMatch(ask('lucas', 'Where should we start?', {items: [example]}), /Demo Product/);
+  assert.match(ask('lucas', 'Where should we start?', {context: {name: 'Bay Studio'}}), /^Bay Studio — /);
+});
+
+test('capabilities and the one-time value answer are specific to each edition', () => {
+  const roles = [/brief.*rough cut.*buyer test/, /next move.*owner.*metric/, /ledger.*margins and runway/, /Reason 14.*WAV.*stems/, /buyer.*objection.*hook/];
+  const values = [/creative decision/, /priority.*owner.*measure/, /ledger.*arithmetic/, /Reason 14.*headroom/, /hook.*qualified clicks/];
+  for (const [i, bot] of personas.entries()) {
+    const role = ask(bot, i % 2 ? 'How can you help?' : 'What can you do for me right now?');
+    const value = ask(bot, 'Is this worth €5 versus a free chatbot?');
+    assert.match(role, roles[i]);
+    assert.match(value, values[i]);
+    assert.match(value, /€5 one-time, no subscription.*offline on your device.*prompts and files stay there/);
+  }
+});
+
+test('out-of-lane requests politely refuse and offer a specific handoff', () => {
+  for (const [bot, question, expected] of [
+    ['lucas', 'Tell me what tax forms to file and give me EQ settings for this vocal.', /don’t give audio EQ.*to Alan.*can’t tell you what to file.*Arnold.*accountant/],
+    ['walt', 'Give me a Reason 14 mastering chain and overwrite my session.', /don’t give.*to Alan.*Never overwrite the original \.reason file/],
+    ['arnold', 'Can you guarantee a LUFS target for mastering?', /don’t give.*guarantee.*to Alan/],
+    ['alan', 'Which tax filings and deadlines apply to me?', /can’t tell you what to file.*Arnold.*accountant/],
+    ['carlos', 'Prescribe vocal EQ for a muddy singer.', /don’t give audio EQ.*to Alan/]
+  ]) {
+    const answer = ask(bot, question);
+    assert.match(answer, expected);
+    assert.doesNotMatch(answer, /Mark the first audible problem|To revise the result/);
+  }
+  assert.match(ask('alan', 'Quais declarações fiscais devo enviar?'), /Não posso.*Arnold.*contador/);
+});
+
+test('Portuguese and Spanish replies stay in-language and on-task after English turns', () => {
+  for (const [bot, question, expected] of [
+    ['lucas', 'Responda em português: qual plano abre o filme?', /Abra com mãos.*Corte a montagem/],
+    ['walt', 'En español: ¿qué priorizas, un fallo de cobro o una campaña?', /Corrige el fallo.*se encarga.*mide los pagos fallidos/],
+    ['arnold', 'Como posso conferir meus custos?', /Passe o total de vendas/],
+    ['alan', 'No Reason 14 a voz some no refrão. Como devo exportar as pistas?', /cópia.*refrão.*pico.*Exporte pistas/s],
+    ['carlos', 'Escribe un gancho para un bot sin conexión por 5 €.', /Gancho.*sin subir tu briefing.*mide clics/]
+  ]) {
+    const state = {};
+    ask(bot, 'What can you do for me right now?', {state});
+    const answer = ask(bot, question, {state});
+    assert.match(answer, expected);
+    assert.doesNotMatch(answer, /Your Project|To revise the result/);
+  }
+  assert.match(ask('carlos', 'O que você pode fazer?'), /Sou o Carlos/);
+  assert.match(ask('walt', '¿Vale la pena pagar por esto en vez de un chatbot gratuito?'), /una sola vez, sin suscripción.*sin conexión/);
+});
+
+test('domain briefs answer the actual creative, CEO, audio and launch tasks', () => {
+  assert.match(ask('lucas', 'Give me a director’s cut for a trailer with a rough memo and montage.'), /Keep the rough voice memo.*close-up.*Cut the glossy montage/);
+  assert.match(ask('walt', 'What comes first: a checkout bug or a prettier deck?'), /Fix checkout first.*engineer.*park the deck.*failed payments/);
+  assert.match(ask('alan', 'Vocal disappears in the chorus. I need headroom and stems.'), /Work_scratch.*vocal fader automation.*headroom.*24-bit WAV stems/);
+  assert.match(ask('carlos', 'Give me an offline Pocket Bot launch hook with a growth test.'), /Hook:.*€5, once.*Split your newsletter.*clicks per delivered email/);
+});
+
+test('Arnold computes inline sales, checks currency and distinguishes unknown deductions from zero', () => {
+  assert.match(ask('arnold', '80 sales at €5, €52 in fees, €90 in software costs, and €35 in refunds not yet deducted. Compute net and margin.'),
+    /€400 gross.*€223 net before tax.*55\.75% margin.*Reconcile order and refund IDs/);
+  assert.match(ask('arnold', 'Vendi 20 cópias a €5 e paguei €12 de taxas e €30 de software. Calcule o resultado antes de impostos.'),
+    /€100 bruto.*€58 antes de impostos.*58% de margem.*Concilie/);
+  assert.match(ask('arnold', '30 units at £12; fees £20; expenses £35; refunds £5.'), /£360 gross.*£300 net.*83\.33%/);
+  assert.match(ask('arnold', '30 units at £12; fees €20.'), /one currency/);
+  assert.doesNotMatch(ask('arnold', '30 units at £12 but costs unknown.'), /£360 net/);
+  assert.match(ask('arnold', '30 units at £12; fees £20; £5 in refunds already deducted.'), /£340 net.*listed deductions only/);
+});

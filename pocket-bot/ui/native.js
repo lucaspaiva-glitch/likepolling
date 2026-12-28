@@ -322,6 +322,44 @@ async function queryNativeBrain({queries, ...args}) {
   return {available: results.every(result => result.available), documents: results.flatMap(result => result.documents)};
 }
 
+const worldBankMetrics = {
+  'NY.GDP.MKTP.CD': ['Economy size (GDP)', 'the economy was worth', 'USD', true],
+  'NY.GDP.MKTP.KD.ZG': ['GDP growth', 'the economy’s annual growth rate was', '%'],
+  'NY.GDP.PCAP.CD': ['GDP per person', 'economic output per person was', 'USD'],
+  'NY.GDP.PCAP.PP.CD': ['GDP per person, adjusted for purchasing power', 'economic output per person adjusted for local prices was', 'PPP'],
+  'NY.GDP.MKTP.PP.CD': ['Economy size (GDP), adjusted for purchasing power', 'the economy adjusted for local prices was worth', 'PPP', true],
+  'FP.CPI.TOTL.ZG': ['Inflation', 'annual consumer price inflation was', '%'],
+  'SL.UEM.TOTL.ZS': ['Unemployment', 'the unemployment rate was', '%'],
+  'SP.POP.TOTL': ['Population', 'the population was', 'people']
+};
+
+function nativeBrainYear(doc) {
+  return String(doc.ref_date || '').match(/^\d{4}/)?.[0] || '';
+}
+
+function nativeBrainRow(doc) {
+  const code = /\b[A-Z]{2,}(?:\.[A-Z0-9]{2,}){2,}\b/g;
+  const measurement = doc.body.match(/\bWorld Bank indicator\s+([A-Z0-9.]+):\s*([^\n]*)/i);
+  if (!measurement) return [doc.title, doc.body.slice(0, 500)];
+  const id = measurement[1].toUpperCase();
+  const [label, meaning, unit, compact] = worldBankMetrics[id] || ['Economic indicator', 'the reported value was'];
+  const raw = measurement[2].trim();
+  const value = /^[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/i.test(raw) ? Number(raw) : NaN;
+  const year = nativeBrainYear(doc);
+  const place = doc.title.includes(':') ? doc.title.split(':')[0].trim() : doc.title
+    .replace(/\s+(?:GDP(?: per (?:person|capita)| growth)?|inflation|unemployment|population)$/i, '').replace(code, '').trim();
+  const title = [place, label, year].filter(Boolean).join(' · ');
+  if (!Number.isFinite(value)) return [title, 'No value is available in this snapshot. Source: World Bank.'];
+  const absolute = Math.abs(value);
+  const prefix = (value < 0 ? '−' : '') + (unit === 'USD' || unit === 'PPP' ? '$' : '');
+  const magnitude = compact && [[1e12,'T',2], [1e9,'B',1], [1e6,'M',1]].find(([scale]) => absolute >= scale);
+  const unitLabel = unit === 'PPP' ? ' (international dollars)' : unit === '%' ? '%' : unit === 'people' ? ' people' : '';
+  const formatted = prefix + (magnitude ? (absolute / magnitude[0]).toFixed(magnitude[2]) + magnitude[1]
+    : absolute.toLocaleString('en-US', {maximumFractionDigits: unit === 'USD' || unit === 'PPP' || unit === 'people' ? 0 : 2})) + unitLabel;
+  const takeaway = place ? 'For ' + place + ', ' + meaning : meaning[0].toUpperCase() + meaning.slice(1);
+  return [title, takeaway + ' ' + formatted + (year ? ' in ' + year : '') + '. Source: World Bank.'];
+}
+
 async function renderNativeBrainResults(card, args) {
   const results = card.querySelector('[data-brain-results]');
   const updateResults = (content, html = false) => {
@@ -340,20 +378,8 @@ async function renderNativeBrainResults(card, args) {
       return;
     }
     const gdp = args.domain === 'world_bank' && /\bgdp\b/i.test(args.query);
-    const year = doc => String(doc.ref_date || '').match(/^\d{4}/)?.[0] || '';
-    const ordered = gdp ? [...documents].sort((a, b) => year(b).localeCompare(year(a))) : documents;
-    updateResults(decisionRows(ordered.map(doc => [
-      gdp && year(doc) ? doc.title + ' · ' + year(doc) : doc.title,
-      (gdp ? doc.body.replace(/(World Bank indicator NY\.GDP\.MKTP\.CD:\s*)(-?\d+(?:\.\d+)?)(?=\s|$)/gi, (_, lead, raw) => {
-        const value = Number(raw);
-        const abs = Math.abs(value);
-        const sign = value < 0 ? '−$' : '$';
-        if (abs >= 1e12) return lead + sign + (abs / 1e12).toFixed(2) + 'T';
-        if (abs >= 1e9) return lead + sign + (abs / 1e9).toFixed(1) + 'B';
-        if (abs >= 1e6) return lead + sign + (abs / 1e6).toFixed(1) + 'M';
-        return lead + sign + abs.toLocaleString('en-US', {maximumFractionDigits: 2});
-      }) : doc.body).slice(0, 500)
-    ])), true);
+    const ordered = gdp ? [...documents].sort((a, b) => nativeBrainYear(b).localeCompare(nativeBrainYear(a))) : documents;
+    updateResults(decisionRows(ordered.map(nativeBrainRow)), true);
     return true;
   } catch { updateResults('Could not search this offline bundle.'); }
 }
