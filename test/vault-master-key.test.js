@@ -9,13 +9,13 @@ const source = readFileSync(join(__dirname, '../finance-dashboard/lib/master-key
 test('Vault master key lists every Like Polling account with its handover fields', async () => {
   const { masterKeyAccounts } = await import('../finance-dashboard/lib/master-key.ts');
   const services = masterKeyAccounts.map((a) => a.service);
-  for (const name of ['GitHub', 'Vercel', 'Supabase', 'Gumroad', 'Google Cloud / Gemini', 'Devin', 'Domain registrar', 'Company email']) {
+  for (const name of ['GitHub', 'Vercel', 'Supabase', 'Gumroad', 'Pocket Bot release signing', 'Google Cloud / Gemini', 'Devin', 'Domain registrar', 'Company email']) {
     assert.ok(services.includes(name), `${name} missing`);
   }
   assert.equal(new Set(services).size, services.length);
   for (const a of masterKeyAccounts) {
     assert.ok(['company', 'personal', 'unknown'].includes(a.owner), a.service);
-    assert.ok(['Team', 'Personal', 'Not verified'].includes(a.type), a.service);
+    assert.ok(['Team', 'Personal', 'Not verified', 'Asset'].includes(a.type), a.service);
     assert.ok(['Ready', 'Needs doc'].includes(a.handover), a.service);
     assert.ok(a.recovery && a.recovery.length < 40, `${a.service}: recovery must be a short location label`);
     assert.ok(a.vaultVendor || a.costNote, `${a.service}: needs a Vault vendor or a cost note`);
