@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -12,6 +12,30 @@ const androidAbis = {
   armv7: ['armeabi-v7a', 'arm-linux-androideabi', 'armv7-linux-androideabi'],
   x86_64: ['x86_64', 'x86_64-linux-android', 'x86_64-linux-android'],
 };
+const androidSigningVars = [
+  'POCKET_BOT_ANDROID_KEYSTORE_PATH',
+  'POCKET_BOT_ANDROID_KEYSTORE_PASS',
+  'POCKET_BOT_ANDROID_KEY_ALIAS',
+  'POCKET_BOT_ANDROID_KEY_PASS',
+];
+
+function androidReleaseSigning(env) {
+  if (androidSigningVars.every(name => env[name] === undefined)) return null;
+  const missing = androidSigningVars.filter(name => !env[name]);
+  if (missing.length) throw new Error(`Set all four Android release signing variables. Missing: ${missing.join(', ')}`);
+  const keystore = resolve(env.POCKET_BOT_ANDROID_KEYSTORE_PATH);
+  if (!statSync(keystore, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error('POCKET_BOT_ANDROID_KEYSTORE_PATH must point to an existing keystore file.');
+  }
+  return {
+    args: ['--ks', keystore, '--ks-key-alias', env.POCKET_BOT_ANDROID_KEY_ALIAS,
+      '--ks-pass', 'env:POCKET_BOT_ANDROID_KEYSTORE_PASS', '--key-pass', 'env:POCKET_BOT_ANDROID_KEY_PASS'],
+    passwords: {
+      POCKET_BOT_ANDROID_KEYSTORE_PASS: env.POCKET_BOT_ANDROID_KEYSTORE_PASS,
+      POCKET_BOT_ANDROID_KEY_PASS: env.POCKET_BOT_ANDROID_KEY_PASS,
+    },
+  };
+}
 
 function run(command, args, env, options = {}) {
   const build = spawnSync(command, args, { cwd: root, env, stdio: 'inherit', ...options });
@@ -38,10 +62,7 @@ function androidApkPath(edition, targets) {
   return join(root, 'target', 'editions', edition, `pocket-bot-${edition}-android${suffix}.apk`);
 }
 
-function buildAndroid({ cli, config, edition, profile, brainAssets, target, env }) {
-  const signing = ['POCKET_BOT_ANDROID_KEYSTORE', 'POCKET_BOT_ANDROID_KEY_ALIAS', 'POCKET_BOT_ANDROID_STORE_PASSWORD', 'POCKET_BOT_ANDROID_KEY_PASSWORD'];
-  const signed = signing.every(name => env[name]);
-  if (!signed && signing.some(name => env[name])) throw new Error('Set all four POCKET_BOT_ANDROID_* signing variables.');
+function buildAndroid({ cli, config, edition, profile, brainAssets, target, env, releaseSigning }) {
   const ndk = env.NDK_HOME || env.ANDROID_NDK_HOME;
   if (!env.ANDROID_HOME || !ndk) throw new Error('Set ANDROID_HOME and NDK_HOME before building Android.');
   const prebuilt = join(ndk, 'toolchains', 'llvm', 'prebuilt');
@@ -51,6 +72,7 @@ function buildAndroid({ cli, config, edition, profile, brainAssets, target, env 
   const ranlib = join(prebuilt, toolchain, 'bin', process.platform === 'win32' ? 'llvm-ranlib.exe' : 'llvm-ranlib');
   const targets = target.split(',');
   env = { ...env, NDK_HOME: ndk, ANDROID_NDK_ROOT: ndk, CMAKE_SYSTEM_VERSION: String(minSdkVersion), CMAKE_ANDROID_STL_TYPE: 'c++_shared' };
+  for (const name of androidSigningVars) delete env[name];
   for (const arch of targets) {
     const [, , triple] = androidAbis[arch];
     const targetEnv = triple.replaceAll('-', '_');
@@ -85,7 +107,8 @@ function buildAndroid({ cli, config, edition, profile, brainAssets, target, env 
   const gradle = join(app, 'build.gradle.kts');
   writeFileSync(gradle, readFileSync(gradle, 'utf8')
     .replace(/compileSdk = \d+/, 'compileSdk = 36')
-    .replace(/targetSdk = \d+/, 'targetSdk = 36'));
+    .replace(/targetSdk = \d+/, 'targetSdk = 36') + (releaseSigning ? '' :
+    '\nandroid {\n    buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")\n}\n'));
   const iconOut = join(root, 'target', 'editions', edition, 'icons');
   run(cli, ['icon', join(root, 'src-tauri', profile.bundle.icon.find(icon => icon.endsWith('.png'))), '--output', iconOut], env);
   cpSync(join(iconOut, 'android'), join(src, 'res'), { recursive: true });
@@ -95,14 +118,13 @@ function buildAndroid({ cli, config, edition, profile, brainAssets, target, env 
   if (apks.length !== 1) throw new Error(`Expected one APK, found ${apks.length} in ${apkDir}`);
   const output = androidApkPath(edition, targets);
   const built = join(apkDir, apks[0]);
-  if (signed) {
-    runApkSigner(['sign', '--ks', env.POCKET_BOT_ANDROID_KEYSTORE, '--ks-key-alias', env.POCKET_BOT_ANDROID_KEY_ALIAS,
-      '--ks-pass', 'env:POCKET_BOT_ANDROID_STORE_PASSWORD', '--key-pass', 'env:POCKET_BOT_ANDROID_KEY_PASSWORD', '--out', output, built], env);
-    runApkSigner(['verify', output], env);
+  if (releaseSigning) {
+    runApkSigner(['sign', ...releaseSigning.args, '--out', output, built], { ...env, ...releaseSigning.passwords });
   } else {
     copyFileSync(built, output);
   }
-  console.log(`${signed ? 'Signed APK' : 'Unsigned APK'}: ${output}`);
+  runApkSigner(['verify', '--print-certs', output], env);
+  console.log(`${releaseSigning ? 'Release-signed APK' : 'Debug-signed APK (local development only)'}: ${output}`);
 }
 
 function main() {
@@ -130,6 +152,7 @@ function main() {
   if (!android && values['android-brain']) throw new Error('--android-brain requires --platform android.');
   const target = values.target ?? 'aarch64';
   if (android && !target.split(',').every(abi => Object.hasOwn(androidAbis, abi))) throw new Error('Invalid Android target.');
+  const releaseSigning = android && (values['dry-run'] || !values.prepare) ? androidReleaseSigning(process.env) : null;
   const base = join(root, 'editions', edition);
   const config = join(base, 'tauri.edition.conf.json');
   const frontend = join(root, 'target', 'editions', edition, 'ui');
@@ -152,6 +175,7 @@ function main() {
     console.log(`Frontend: ${frontend}`);
     if (android) {
       console.log(`Android brain: ${mobileBrain}`);
+      console.log(`Android signing: ${releaseSigning ? 'release' : 'debug (local development only)'}`);
       console.log(`APK: ${androidApkPath(edition, target.split(','))}`);
     }
     return;
@@ -202,7 +226,7 @@ function main() {
   console.log(`Prepared ${profile.productName} at ${frontend}`);
   if (values.prepare) return;
   const env = { ...process.env, POCKET_BOT_EDITION: edition };
-  if (android) buildAndroid({ cli, config, edition, profile, brainAssets, target, env });
+  if (android) buildAndroid({ cli, config, edition, profile, brainAssets, target, env, releaseSigning });
   else run('cargo', args, env);
 }
 
