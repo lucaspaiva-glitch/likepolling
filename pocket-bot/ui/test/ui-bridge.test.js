@@ -1222,3 +1222,51 @@ test('native organize card typed without a Brand Book task opens in the chat vie
   await assert.rejects(vm.runInContext("openNativeOrganize('personal')", sandbox), /card added/);
   assert.equal(chatCard.dataset.view, 'workspace');
 });
+
+test('GDP and inflation prompts keep unaliased countries and every side of a comparison', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(native, sandbox);
+  const ask = text => JSON.parse(JSON.stringify(sandbox.nativeBrainChatQuery(text)));
+  for (const [text, query] of [
+    ['PIB dos EUA', 'United States GDP'],
+    ['PIB de EE.UU.', 'United States GDP'],
+    ['PIB do Canadá', 'Canada GDP'],
+    ['¿Cuál es el PIB de México?', 'Mexico GDP'],
+    ['Wie hoch ist das BIP von Südafrika?', 'South Africa GDP'],
+    ['インドのGDPは', 'India GDP'],
+    ['ما هو الناتج المحلي الإجمالي لكندا؟', 'Canada GDP'],
+    ['PIB da Guiné-Bissau', 'Guinea-Bissau GDP']
+  ]) assert.deepEqual(ask(text), {query, domain: 'world_bank'});
+  for (const [text, countries, metric] of [
+    ['Compare o PIB do Brasil e de Portugal', ['Brazil', 'Portugal'], 'GDP'],
+    ['Inflation in Canada vs the US', ['Canada', 'United States'], 'Inflation'],
+    ['GDP growth of India and China in 2024', ['India', 'China'], 'GDP growth 2024']
+  ]) assert.deepEqual(ask(text), {query: [...countries, metric].join(' '), domain: 'world_bank',
+    queries: countries.map(country => `${country} ${metric}`)});
+});
+
+test('YouTube rankings about the economy stay in rankings', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(native, sandbox);
+  for (const [text, query] of [
+    ['YouTube trending videos about inflation', 'YouTube inflation'],
+    ['top YouTube videos about GDP in Brazil', 'YouTube GDP Brazil']
+  ]) assert.deepEqual({...sandbox.nativeBrainChatQuery(text)}, {query, domain: 'rankings'});
+});
+
+test('offline lookups search each compared country and fall back when a year is not indexed', async () => {
+  const calls = [];
+  const sandbox = vm.createContext({pocketBridge: {brain_query: async args => {
+    calls.push({...args});
+    return {available: true, documents: /\d{4}/.test(args.query) ? [] : [{title: args.query}]};
+  }}});
+  vm.runInContext(native, sandbox);
+  const result = await sandbox.queryNativeBrain({query: 'Brazil Portugal GDP 2024', domain: 'world_bank',
+    queries: ['Brazil GDP 2024', 'Portugal GDP 2024']});
+  assert.deepEqual([...result.documents].map(doc => doc.title), ['Brazil GDP', 'Portugal GDP']);
+  assert.deepEqual(calls.map(call => call.query).sort(), ['Brazil GDP', 'Brazil GDP 2024', 'Portugal GDP', 'Portugal GDP 2024']);
+  assert(calls.every(call => call.domain === 'world_bank' && !('queries' in call)));
+  calls.length = 0;
+  await sandbox.queryNativeBrain({query: 'Events in 2024'});
+  assert.equal(calls.length, 1);
+});

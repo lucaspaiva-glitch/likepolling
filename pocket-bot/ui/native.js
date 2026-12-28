@@ -184,46 +184,98 @@ async function withPocketThinking(action) {
 async function searchNativeBrain(form) {
   const query = String(new FormData(form).get('query') || '').trim();
   if (!query) return;
-  return renderNativeBrainResults(form.closest('aside'), {query});
+  const parsed = nativeBrainChatQuery(query);
+  return renderNativeBrainResults(form.closest('aside'), parsed?.queries ? {...parsed, query} : {query});
+}
+
+const nativeBrainAliases = [
+  ['United States', /\b(?:united states(?: of america)?|estados unidos|etats unis|vereinigte staaten|eua|ee\.? ?uu|u\.s\.?a?)\b|米国|アメリカ|(?:ال|لل)ولايات المتحدة/gi],
+  ['Brazil', /\b(?:brazil|brasil|bresil|brasilien)\b|ブラジル|البرازيل/gi],
+  ['United Kingdom', /\b(?:united kingdom|great britain|reino unido|royaume uni|vereinigtes konigreich|u\.?k\.?)\b|英国|イギリス|المملكة المتحدة/gi],
+  ['France', /\b(?:france|franca|francia|frankreich)\b|フランス|فرنسا/gi],
+  ['Germany', /\b(?:germany|alemanha|alemania|allemagne|deutschland)\b|ドイツ|المانيا/gi],
+  ['Japan', /\b(?:japan|japao|japon)\b|日本|اليابان/gi],
+  ['Spain', /\b(?:spain|espanha|espana|espagne|spanien)\b|スペイン|اسبانيا/gi],
+  ['Portugal', /\bportugal\b|ポルトガル|البرتغال/gi]
+];
+let nativeRegionNames;
+
+function foldBrainText(text) {
+  return text.replace(/[’']/g, '').normalize('NFD')
+    .replace(/([\p{Script=Latin}\p{Script=Arabic}])\p{M}+/gu, '$1').normalize('NFC');
+}
+
+function regionAliases() {
+  if (nativeRegionNames) return nativeRegionNames;
+  const locales = ['en', 'pt', 'pt-PT', 'es', 'fr', 'de', 'ja', 'ar']
+    .map(locale => new Intl.DisplayNames([locale], {type: 'region', fallback: 'none'}));
+  const names = new Map();
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  for (const code of letters.flatMap(first => letters.map(second => first + second))) {
+    if (/^(?:XA|XB|ZZ)$/.test(code)) continue;
+    const english = locales[0].of(code);
+    if (!english) continue;
+    for (const region of locales) {
+      const alias = foldBrainText(region.of(code) || '').replace(/-/g, ' ').toLowerCase();
+      if (alias && !names.has(alias)) names.set(alias, english);
+    }
+  }
+  return nativeRegionNames = [...names].map(([alias, name]) => {
+    const source = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = /\p{Script=Latin}/u.test(alias) ? `(?<![\\p{L}\\p{N}])${source}(?![\\p{L}\\p{N}])`
+      : /\p{Script=Arabic}/u.test(alias)
+        ? `(?<![\\p{L}])[وفبكل]?${alias.startsWith('ال') ? `(?:ال|لل)${source.slice(2)}` : source}(?![\\p{L}])`
+        : source;
+    return [name, new RegExp(pattern, 'giu'), alias];
+  });
+}
+
+function nativeBrainCountries(input, folded) {
+  const text = folded.replace(/-/g, ' ');
+  const german = /\b(?:bip|bruttoinlandsprodukt)\b/i.test(text);
+  const find = ([name, pattern], aliased) => [...text.matchAll(pattern)]
+    .map(match => ({name, aliased, start: match.index, end: match.index + match[0].length}));
+  const matches = [
+    ...nativeBrainAliases.flatMap(entry => find(entry, true)),
+    ...regionAliases().filter(([, , alias]) => german || alias !== 'island').flatMap(entry => find(entry)),
+    ...(/\bUSA?\b/.test(input) ? find(['United States', /\bUSA?\b/gi], true) : [])
+  ].sort((a, b) => b.end - b.start - (a.end - a.start) || Boolean(b.aliased) - Boolean(a.aliased));
+  const found = [];
+  for (const match of matches) {
+    if (found.every(other => match.end <= other.start || match.start >= other.end)) found.push(match);
+  }
+  found.sort((a, b) => a.start - b.start);
+  return {countries: [...new Set(found.map(match => match.name))], aliased: found.some(match => match.aliased)};
 }
 
 function nativeBrainChatQuery(text) {
   if (/^https?:\/\//i.test(text)) return;
   const input = text.replace(/[’']/g, '');
-  const folded = input.normalize('NFD').replace(/([\p{Script=Latin}\p{Script=Arabic}])\p{M}+/gu, '$1').normalize('NFC');
+  const folded = foldBrainText(input);
   const publicData = /\blike polling\b/i.test(input) &&
     (/\blike polling\s*:/i.test(input) || /\b(?:data|trends?|rankings?|search|look up|news|gdelt)\b/i.test(input));
   const localizedGdp = /\b(?:pib|bip|produto interno bruto|producto interno bruto|produit interieur brut|bruttoinlandsprodukt)\b|الناتج المحلي الاجمالي|国内総生産/i;
   const localizedInflation = /\b(?:inflacao|inflacion)\b|التضخم|インフレ/i;
   const inflation = /\binflation\b/i.test(input) || localizedInflation.test(folded);
   const gdp = /\b(?:gdp|gross domestic product)\b/i.test(input) || localizedGdp.test(folded);
-  const economy = gdp || inflation || /\bworld bank\b/i.test(input);
   const rankings = /\byoutube\b/i.test(input) && /\b(?:top|trend(?:ing|s)?|rank(?:s|ed|ings?)?|charts?)\b/i.test(input);
+  const economy = !rankings && (gdp || inflation || /\bworld bank\b/i.test(input));
   if (!publicData && !economy && !rankings) return;
 
   const searchTerms = query => (query.match(/[\p{L}\p{N}]+/gu) || []).filter(word =>
     !/^(?:what|whats|is|are|the|of|for|in|on|a|an|show|me|tell|about|give|latest|current|please|data|and|from)$/i.test(word));
   if (economy) {
-    const countries = [
-      ['United States', /\b(?:united states(?: of america)?|estados unidos|etats unis|vereinigte staaten|u\.s\.?a?)\b|米国|アメリカ|(?:ال|لل)ولايات المتحدة/i],
-      ['Brazil', /\b(?:brazil|brasil|bresil|brasilien)\b|ブラジル|البرازيل/i],
-      ['United Kingdom', /\b(?:united kingdom|great britain|reino unido|royaume uni|vereinigtes konigreich|u\.?k\.?)\b|英国|イギリス|المملكة المتحدة/i],
-      ['France', /\b(?:france|franca|francia|frankreich)\b|フランス|فرنسا/i],
-      ['Germany', /\b(?:germany|alemanha|alemania|allemagne|deutschland)\b|ドイツ|المانيا/i],
-      ['Japan', /\b(?:japan|japao|japon)\b|日本|اليابان/i],
-      ['Spain', /\b(?:spain|espanha|espana|espagne|spanien)\b|スペイン|اسبانيا/i],
-      ['Portugal', /\bportugal\b|ポルトガル|البرتغال/i]
-    ];
-    const country = countries.find(([, alias]) => alias.test(folded.replace(/-/g, ' ')))?.[0] ||
-      (/\bUSA?\b/.test(input) ? 'United States' : undefined);
+    const {countries, aliased} = nativeBrainCountries(input, folded);
     const metric = gdp
       ? /\b(?:per (?:capita|person)|pro kopf|por habitante|par habitant)\b|一人当たり|للفرد/i.test(folded) ? 'GDP per person'
         : /\b(?:growth|crecimiento|crescimento|croissance|wachstum)\b|成長|نمو/i.test(folded) ? 'GDP growth' : 'GDP'
       : inflation ? 'Inflation' : '';
-    if (metric && (country || localizedGdp.test(folded) || localizedInflation.test(folded) ||
+    if (metric && (aliased || countries.length > 1 || localizedGdp.test(folded) || localizedInflation.test(folded) ||
       /[\p{Script=Arabic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(folded))) {
       const year = input.match(/\b(?:19|20)\d{2}\b/)?.[0];
-      return {query: [country, metric, year].filter(Boolean).join(' '), domain: 'world_bank'};
+      const search = names => [...names, metric, year].filter(Boolean).join(' ');
+      return {query: search(countries), domain: 'world_bank',
+        ...(countries.length > 1 && {queries: countries.map(country => search([country]))})};
     }
     const query = input.replace(/\bgross domestic product\b/gi, 'GDP')
       .replace(/\b(?:U\.?S\.?A?\.?|United States of America)\b/gi, 'United States')
@@ -260,6 +312,16 @@ function showNativeBrainChat(args) {
   });
 }
 
+async function queryNativeBrain({queries, ...args}) {
+  const results = await Promise.all((queries || [args.query]).map(async query => {
+    const result = await pocketBridge.brain_query({...args, query});
+    const undated = query.replace(/\b(?:19|20)\d{2}\b/g, '').replace(/\s+/g, ' ').trim();
+    if (args.domain !== 'world_bank' || !result.available || result.documents.length || !undated || undated === query) return result;
+    return pocketBridge.brain_query({...args, query: undated});
+  }));
+  return {available: results.every(result => result.available), documents: results.flatMap(result => result.documents)};
+}
+
 async function renderNativeBrainResults(card, args) {
   const results = card.querySelector('[data-brain-results]');
   const updateResults = (content, html = false) => {
@@ -272,7 +334,7 @@ async function renderNativeBrainResults(card, args) {
   };
   results.textContent = 'Searching locally…';
   try {
-    const {available, documents} = await withPocketThinking(() => pocketBridge.brain_query(args));
+    const {available, documents} = await withPocketThinking(() => queryNativeBrain(args));
     if (!available || !documents.length) {
       updateResults(available ? 'No matching records.' : 'Choose an offline bundle first.');
       return;
