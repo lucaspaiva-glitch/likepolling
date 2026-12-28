@@ -724,16 +724,16 @@ const offlineBrain = (() => {
       const sales = inlineSales(question, lang);
       if (sales) return sales;
     }
+    if (id === 'alan') {
+      const daw = dawReply(text, language, state);
+      if (daw) return daw;
+    }
     const domain = (id === 'lucas' && /\b(?:trailer|director.s cut|filme|filme? de|pelicula|plano|voice memo|montage|montagem|montaje)\b/.test(text))
       || (id === 'walt' && /\b(?:checkout|cobro|cobranca|pagamento)\b/.test(text)
         && /\b(?:bug|fallo|falha|quebra|fail\w*|campaign|campanha|campana)\b/.test(text))
       || (id === 'alan' && /\b(?:chorus|refrao|estribillo|stems|exportar (?:as pistas|las pistas))\b/.test(text)
         && /\b(?:vocal|voz|headroom|folga|margen|reason)\b/.test(text));
     if (domain) return voice[id].domain[lang];
-    if (id === 'alan') {
-      const daw = dawReply(text, language, state);
-      if (daw) return daw;
-    }
     if (lang) return voice[id].next[lang - 1];
   }
 
