@@ -23,6 +23,7 @@ test('homepage has one strip and one unified Newsstand card with safe fallbacks 
   assert.doesNotMatch(homepage, /gumroad\.com\/js|gumroad\.js/);
   assert.ok(homepage.indexOf('/assets/services.js') < homepage.indexOf('/assets/newsstand.js'));
   assert.match(homepage, /<script src="\/assets\/services\.js\?v=20261227-pocket-bot" defer><\/script>/);
+  assert.match(homepage, /<script src="\/assets\/newsstand\.js\?v=[^"]+" defer><\/script>/);
 });
 
 test('the Newsstand styles stay inside the red, white, black and neutral gray palette', () => {
@@ -56,7 +57,7 @@ test('Newsstand has all five figures and search has Walt and Carlos instead of t
   assert.equal((ledge.match(/class="rig live"/g) || []).length, 2);
 });
 
-async function run({ url = '', video = [], ok = true, stored = null, figureNames = bots } = {}) {
+async function run({ url = '', video = [], ok = true, stored = null, figureNames = bots, startIntro = async () => {} } = {}) {
   const element = (extra = {}) => {
     const attributes = {};
     const listeners = {};
@@ -67,13 +68,15 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
       setAttribute(name, value) { attributes[name] = value; },
       getAttribute: (name) => attributes[name] ?? null,
       addEventListener(type, fn) { listeners[type] = fn; },
-      click() { listeners.click?.(); },
+      emit(type) { listeners[type]?.(); },
+      click() { this.emit('click'); },
       append(...items) { this.children.push(...items); },
       replaceChildren(...items) { this.children = items; },
       ...extra,
     };
   };
   const ids = Object.fromEntries(['ns-ticker', 'ns-source', 'ns-run', 'ns-sound', 'ns-head', 'ns-tap'].map((id) => [id, element()]));
+  ids['ns-tap'].setAttribute('aria-pressed', 'false');
   ids['ns-motion'] = element({ parentNode: element() });
   const strip = element({ dataset: { pbBuy: 'top' } });
   const cta = element({ dataset: { pbBuy: 'newsstand' } });
@@ -86,6 +89,20 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
   const peeks = [element(), element()];
   const timers = new Set();
   const played = [];
+  const intros = [];
+  function Audio() {
+    const clip = element({
+      paused: true, currentTime: 0,
+      play() {
+        assert.ok(intros.every((item) => item.paused), 'only one intro may play');
+        this.paused = false;
+        return startIntro();
+      },
+      pause() { this.paused = true; },
+    });
+    intros.push(clip);
+    return clip;
+  }
   const storage = new Map(stored ? [['lp:sound', stored]] : []);
   let contexts = 0;
   class AudioContext {
@@ -102,6 +119,7 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
   }
   vm.runInNewContext(read('assets/newsstand.js'), {
     window: { LP_POCKET_BOT_URL: url, AudioContext },
+    Audio,
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
     document: {
       getElementById: (id) => ids[id], createElement: () => element(), addEventListener() {},
@@ -118,7 +136,7 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   await settle();
   const click = async (node) => { node.click(); await settle(); };
-  return { ...ids, strip, cta, pills, flows, figures, picks, peeks, played, storage, click, timers, contexts: () => contexts };
+  return { ...ids, strip, cta, pills, flows, figures, picks, peeks, played, intros, storage, click, settle, timers, contexts: () => contexts };
 }
 
 test('sound is muted on load, the figure always answers a tap, and other cues wait for the toggle', async () => {
@@ -128,15 +146,15 @@ test('sound is muted on load, the figure always answers a tap, and other cues wa
   await page.click(page.cta);
   assert.deepEqual(page.played, []);
   await page.click(page['ns-tap']);
+  assert.equal(page.intros[0].paused, false);
   await page.click(page['ns-tap']);
+  assert.equal(page.intros[0].paused, true);
   await page.click(page['ns-sound']);
   assert.equal(page.storage.get('lp:sound'), '1');
   await page.click(page.pills[2]);
   await page.click(page.pills[0]);
   await page.click(page.cta);
   assert.deepEqual(page.played, [
-    ['/assets/audio/bubble_wake.mp3', 1, 0.55],
-    ['/assets/audio/bubble_tap.mp3', 1, 0.55],
     ['/assets/audio/bubble_absorb.mp3', 0.35, 0.55],
     ['/assets/audio/bubble_done.mp3', 0.5, 0.55],
   ]);
@@ -145,7 +163,7 @@ test('sound is muted on load, the figure always answers a tap, and other cues wa
   assert.equal(restored.contexts(), 0);
 });
 
-test('picking a character updates the active figure and both figure and search reactions expire', async () => {
+test('picking a character updates the active figure and both picker and search reactions expire', async () => {
   const page = await run();
   const thinking = (node) => node.classList.contains('thinking');
   await page.click(page.picks[3]);
@@ -154,22 +172,86 @@ test('picking a character updates the active figure and both figure and search r
   assert.ok(thinking(page.figures[3]));
   await page.click(page.picks[5]);
   assert.equal(page.figures[3].hidden, false);
-  await page.click(page['ns-tap']);
   assert.equal(page.timers.size, 1);
   await page.click(page.peeks[0]);
   assert.ok(thinking(page.peeks[0]));
   assert.ok(!thinking(page.peeks[1]));
-  assert.equal(page.played.length, 1);
+  assert.equal(page.intros.length, 0);
   page.timers.forEach((expire) => expire());
   assert.ok(!thinking(page.figures[3]) && !thinking(page.peeks[0]));
 });
 
-test('an empty figure list leaves the tap audio working and ignores unmatched picks', async () => {
+test('tapping each bot starts its native intro synchronously and switching stops the previous clip', async () => {
+  const page = await run();
+  const tap = page['ns-tap'];
+  let previous;
+  for (const [i, bot] of bots.entries()) {
+    await page.click(page.picks[i]);
+    if (previous) {
+      assert.equal(previous.paused, true);
+      assert.equal(previous.currentTime, 0);
+      assert.equal(page.figures[i - 1].classList.contains('thinking'), false);
+      assert.equal(tap.getAttribute('aria-pressed'), 'false');
+    }
+    tap.click();
+    const clip = page.intros.at(-1);
+    assert.equal(clip.paused, false);
+    assert.equal(clip.src, `/assets/audio/intro_${bot}.mp3`);
+    assert.equal(clip.playsInline, true);
+    assert.equal(clip.getAttribute('playsinline'), '');
+    assert.equal(clip.preload, 'auto');
+    assert.equal(tap.getAttribute('aria-pressed'), 'true');
+    assert.equal(page.figures[i].classList.contains('thinking'), true);
+    assert.equal(page.timers.size, 0);
+    clip.currentTime = 2;
+    previous = clip;
+  }
+  await page.click(page.picks[4]);
+  assert.equal(previous.paused, false);
+  await page.click(tap);
+  assert.equal(previous.paused, true);
+  assert.equal(previous.currentTime, 0);
+  assert.equal(tap.getAttribute('aria-pressed'), 'false');
+  assert.equal(page.figures[4].classList.contains('thinking'), false);
+  assert.equal(page.intros.length, bots.length);
+});
+
+test('ending, media failure, or rejected playback resets the state without affecting newer playback', async () => {
+  let reject;
+  const page = await run({ startIntro: () => new Promise((_resolve, fail) => { reject = fail; }) });
+  const tap = page['ns-tap'];
+  for (const event of ['ended', 'error']) {
+    tap.click();
+    const clip = page.intros.at(-1);
+    clip.currentTime = 2;
+    clip.emit(event);
+    assert.equal(tap.getAttribute('aria-pressed'), 'false');
+    assert.equal(page.figures[0].classList.contains('thinking'), false);
+    assert.equal(clip.paused, true);
+    assert.equal(clip.currentTime, 0);
+  }
+  tap.click();
+  const interrupted = page.intros.at(-1);
+  const rejectInterrupted = reject;
+  tap.click();
+  tap.click();
+  rejectInterrupted(new Error('interrupted'));
+  interrupted.emit('ended');
+  await page.settle();
+  assert.equal(tap.getAttribute('aria-pressed'), 'true');
+  reject(new Error('blocked'));
+  await page.settle();
+  assert.equal(tap.getAttribute('aria-pressed'), 'false');
+  assert.equal(page.figures[0].classList.contains('thinking'), false);
+});
+
+test('an empty figure list plays nothing and ignores unmatched picks', async () => {
   const page = await run({ figureNames: [] });
   await page.click(page.picks[0]);
   await page.click(page['ns-tap']);
   assert.equal(page.timers.size, 0);
-  assert.equal(page.played.length, 1);
+  assert.equal(page.intros.length, 0);
+  assert.equal(page['ns-tap'].getAttribute('aria-pressed'), 'false');
 });
 
 test('persona pills swap the preview line and default to YouTubers', async () => {
