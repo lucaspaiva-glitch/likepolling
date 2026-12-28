@@ -480,6 +480,12 @@ pub enum BrandStoreError {
     InvalidMemory,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct BrandFact {
+    pub kind: String,
+    pub value: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MemoryCategory {
@@ -547,7 +553,12 @@ impl BrandStore {
                  content TEXT NOT NULL,
                  confidence REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
                  updated_at INTEGER NOT NULL
-             ) WITHOUT ROWID;"
+             ) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS brand_memory (
+                 kind TEXT NOT NULL CHECK (kind IN ('color', 'font', 'tone', 'asset', 'banned')),
+                 value TEXT NOT NULL COLLATE NOCASE,
+                 PRIMARY KEY (kind, value)
+             );"
         )?;
         Ok(Self(db))
     }
@@ -598,6 +609,32 @@ impl BrandStore {
             .0
             .execute("DELETE FROM partner_memory WHERE id = ?1", [id])?
             != 0)
+    }
+
+    pub fn brand_memory_add(&self, facts: &[BrandFact]) -> Result<(), BrandStoreError> {
+        for fact in facts {
+            let value = fact.value.trim();
+            if !value.is_empty() {
+                self.0.execute(
+                    "INSERT OR IGNORE INTO brand_memory(kind, value) VALUES (?1, ?2)",
+                    [fact.kind.as_str(), value],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn brand_memory_list(&self) -> Result<Vec<BrandFact>, BrandStoreError> {
+        let mut query = self
+            .0
+            .prepare("SELECT kind, value FROM brand_memory ORDER BY rowid")?;
+        let facts = query.query_map([], |row| {
+            Ok(BrandFact {
+                kind: row.get(0)?,
+                value: row.get(1)?,
+            })
+        })?;
+        Ok(facts.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn license_status(&self, device_key: &LocalKey) -> Result<LicenseStatus, BrandStoreError> {

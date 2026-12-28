@@ -1,0 +1,9 @@
+.drop-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.drop-bar[hidden] { display: none; }
+.drop-bar .icon-btn, .drop-actions .icon-btn { min-height: 44px; }
+.chat-stream .msg.drop-card { flex: none; width: min(100%, 34em); }
+.drop-card strong, .drop-card small { display: block; overflow-wrap: anywhere; }
+.drop-card small { margin-top: 6px; font-weight: 600; }
+.drop-card pre { max-height: 4.5em; overflow: auto; margin: 6px 0 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+@media (orientation: portrait) { .drop-card pre { max-height: 22dvh; } }
+.drop-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

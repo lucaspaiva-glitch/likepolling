@@ -28,6 +28,14 @@ use pocket_bot_core::{
 use serde::Serialize;
 use serde_json::{Value, json};
 
+mod jobs;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod watch;
+
+pub use jobs::{DropPlan, JobResult, Offer};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub use watch::FolderWatch;
+
 const KEY_ID: &str = "brand-book-v1";
 const LICENSE_KEY_ID: &str = "license-receipt-v1";
 const BRAIN_FILE: &str = "pocket-brain.sqlite";
@@ -684,14 +692,14 @@ pub fn voice_status() -> Value {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use pocket_bot_core::{
         ingest::Extracted,
         platform::testing::{DirectoryTrash, MemoryKeyStore},
     };
 
-    fn bridge_for(root: &Path) -> Bridge {
+    pub(crate) fn bridge_for(root: &Path) -> Bridge {
         let trash = root.join("trash");
         fs::create_dir_all(&trash).unwrap();
         Bridge::new(

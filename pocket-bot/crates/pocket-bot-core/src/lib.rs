@@ -2,6 +2,7 @@ pub mod brain;
 pub mod brand_book;
 pub mod crypto;
 pub mod ingest;
+pub mod jobs;
 pub mod license;
 pub mod net;
 pub mod organize;

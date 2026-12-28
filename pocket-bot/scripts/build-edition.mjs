@@ -103,7 +103,7 @@ function buildAndroid({ cli, config, edition, profile, brainAssets, target, env,
   copyFileSync(join(root, 'src-tauri', 'android', 'PocketBotPlugin.kt'), join(native, 'PocketBotPlugin.kt'));
   const manifest = join(src, 'AndroidManifest.xml');
   writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('<application',
-    '<uses-permission android:name="android.permission.RECORD_AUDIO" />\n\n    <application android:allowBackup="false"'));
+    '<application android:allowBackup="false"'));
   const gradle = join(app, 'build.gradle.kts');
   writeFileSync(gradle, readFileSync(gradle, 'utf8')
     .replace(/compileSdk = \d+/, 'compileSdk = 36')
@@ -217,7 +217,7 @@ function main() {
     copyFileSync(join(packs, asset), join(sounds, asset));
   }
   writeFileSync(join(sounds, 'manifest.js'), `window.pocketBundledRoomPack = ${JSON.stringify(manifest)};\n`);
-  for (const file of ['license.js', 'living-office.css', 'living-office.js', 'native.css', 'native.js', 'offline-brain.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js']) {
+  for (const file of ['license.js', 'living-office.css', 'living-office.js', 'native.css', 'native.js', 'drop.js', 'drop.css', 'offline-brain.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js']) {
     copyFileSync(join(root, 'ui', file), join(frontend, file));
   }
   const html = readFileSync(join(root, 'ui', 'index.html'), 'utf8')

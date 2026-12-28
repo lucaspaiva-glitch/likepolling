@@ -98,7 +98,7 @@ pub fn find_duplicates(files: &[PathBuf]) -> io::Result<Vec<Vec<PathBuf>>> {
     Ok(duplicates)
 }
 
-fn category(path: &Path) -> &'static str {
+pub fn category(path: &Path) -> &'static str {
     let extension = path
         .extension()
         .and_then(|s| s.to_str())

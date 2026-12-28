@@ -19,8 +19,8 @@ const commands = [
   'partner_memory_list', 'partner_memory_upsert', 'partner_memory_delete',
   'tts_status', 'tts_set_enabled', 'tts_speak', 'tts_stop',
   'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
-  'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1', 'voice_status',
-  'voice_prepare', 'voice_cancel_download', 'voice_start', 'voice_stop', 'voice_cancel',
+  'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1',
+  'drop_plan', 'job_run', 'job_undo', 'open_job_folder', 'brand_memory', 'watch_folders',
   'pick_sources', 'pick_source_folder', 'pick_brain', 'read_pdf', 'save_markdown',
   'updater_check', 'updater_install'
 ];
@@ -1030,6 +1030,7 @@ function nativeSoundHarness(brand_book_load) {
     window: {},
     document: {getElementById, querySelectorAll: () => []},
     startLicenseGate: onUnlocked => onUnlocked(),
+    pocketDrop: {start() {}},
     pocketBridge: {
       available: true, brand_book_load, onFiles: async () => {},
       brand_book_save: async ({workspace}) => { saves.push(workspace); }

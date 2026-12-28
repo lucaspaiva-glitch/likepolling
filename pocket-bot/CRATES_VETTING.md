@@ -39,6 +39,7 @@ Checked 2026-12-26 against the [crates.io sparse index](https://index.crates.io/
 | `sysinfo` | 0.40.5 | MIT | Total memory, to pick the model. |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | Model checksum. |
 | `webpki-roots` | 1.x | CDLA-Permissive-2.0 | Model download trust roots, as used by the `network` feature. |
+| `notify` | 8.2.0 | CC0-1.0 | Linux compile and test; Windows/macOS not built | Not linked on Android/iOS | Watch Downloads and Desktop non-recursively while the app is open. |
 | Silero VAD v5.1.2 (ggml) | SHA-256 `29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf` | MIT | Committed asset from `ggml-org/whisper-vad`. |
 | Whisper `small` / `base` weights | pinned revision | MIT | Downloaded on first use, not distributed. |
 

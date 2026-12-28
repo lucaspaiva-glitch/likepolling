@@ -49,7 +49,7 @@ test('both direct-only routes serve the shared workspace and scope a JavaScript 
   assert.ok(headers.some(route => route.headers.some(header => header.key === 'X-Robots-Tag' && header.value === 'noindex, nofollow')));
   assert.ok(ui.includes("Apple won't let you download a file, so tap Share and Add to Home Screen instead."));
   assert.match(ui, /aria-label="Dismiss Home Screen tip"/);
-  assert.match(ui, /type="file" multiple accept="image\/\*,\.pdf,\.txt,\.md,\.csv,\.json,\.doc,\.docx"/);
+  assert.match(ui, /id="dropFiles" type="file" multiple hidden/);
 });
 
 test('the five editions have separate Home Screen metadata, matching studio colors and native icons', () => {
