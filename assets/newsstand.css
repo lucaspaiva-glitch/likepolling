@@ -68,6 +68,7 @@
   display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 4px 24px;
   border: 0; background: none; color: var(--pb-gray); font: inherit; font-size: 11.5px; cursor: pointer;
 }
+.ns-tap[aria-pressed="true"] .ns-hear { color: var(--pb-red); text-decoration: underline; }
 .ns-flow { min-height: 2.8em; font-size: 10.5px; font-weight: 700; line-height: 1.4; text-align: center; }
 .ns-flow p { margin: 0; text-wrap: balance; }
 .ns-action { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; }

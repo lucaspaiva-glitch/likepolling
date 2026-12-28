@@ -20,6 +20,27 @@ const pocketBotRoutes = new Set(['/pocket-bot/app', '/pocket-bot/ios']);
 const pocketBotUiAsset = /^\/pocket-bot\/([a-z-]+\.(?:css|js)|(?:rooms|figures)\/[a-z-]+\.(?:webp|png))$/;
 const pocketBotHeaders = require('../vercel.json').headers.find(route => route.source === '/pocket-bot/:entry(app|ios)').headers;
 
+function serveMp3(req, res, file, size) {
+  res.setHeader('Content-Type', 'audio/mpeg');
+  res.setHeader('Accept-Ranges', 'bytes');
+  const range = req.headers.range?.match(/^bytes=(\d*)-(\d*)$/);
+  let start = 0;
+  let end = size - 1;
+  if (range && (range[1] || range[2])) {
+    start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    if (range[1] && range[2]) end = Math.min(end, Number(range[2]));
+    if (start > end) {
+      res.writeHead(416, { 'Content-Range': `bytes */${size}` });
+      return res.end();
+    }
+    res.writeHead(206, { 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+  } else {
+    res.setHeader('Content-Length', size);
+  }
+  if (req.method === 'HEAD' || !size) return res.end();
+  return fs.createReadStream(file, { start, end }).pipe(res);
+}
+
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const v1Route = url.pathname.match(/^\/api\/v1\/(\w+)$/);
@@ -47,8 +68,10 @@ http.createServer(async (req, res) => {
   const file = path.join(root, uiAsset ? 'pocket-bot/ui/' + uiAsset[1] :
     appIcon ? `pocket-bot/editions/${appIcon[1]}/icon.png` : path.normalize(url.pathname));
   const assetRoot = path.join(root, uiAsset ? 'pocket-bot/ui' : appIcon ? 'pocket-bot/editions' : 'assets');
-  if ((worker || (uiAsset || url.pathname.startsWith('/assets/')) && file.startsWith(assetRoot + path.sep)) &&
-      fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+  const stat = (worker || (uiAsset || url.pathname.startsWith('/assets/')) && file.startsWith(assetRoot + path.sep)) &&
+    fs.statSync(file, { throwIfNoEntry: false });
+  if (stat && stat.isFile()) {
+    if (path.extname(file) === '.mp3') return serveMp3(req, res, file, stat.size);
     res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
     if (worker) {
       res.setHeader('Cache-Control', 'no-cache');
