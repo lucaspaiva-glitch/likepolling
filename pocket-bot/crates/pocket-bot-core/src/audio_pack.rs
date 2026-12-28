@@ -564,9 +564,16 @@ fn metadata(path: &Path) -> Tag {
     tag
 }
 
-fn clip(decoded: &Decoded, seconds: usize, tag: &Tag) -> Result<(Vec<u8>, f64)> {
+fn clip(decoded: &Decoded, seconds: usize, tag: &Tag) -> Result<(Vec<u8>, f64, f64)> {
     let channels = decoded.channels as usize;
     let limit = (decoded.rate as usize * seconds * channels).min(decoded.hook.len());
+    let tail = decoded.hook.len() - limit;
+    let power = |samples: &[f32]| samples.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>();
+    let offset = if tail > 0 && power(&decoded.hook[tail..]) > power(&decoded.hook[..limit]) {
+        tail
+    } else {
+        0
+    };
     let mut cursor = Cursor::new(Vec::new());
     let mut wav = hound::WavWriter::new(
         &mut cursor,
@@ -577,7 +584,7 @@ fn clip(decoded: &Decoded, seconds: usize, tag: &Tag) -> Result<(Vec<u8>, f64)> 
             sample_format: hound::SampleFormat::Int,
         },
     )?;
-    for &x in &decoded.hook[..limit] {
+    for &x in &decoded.hook[offset..offset + limit] {
         wav.write_sample(
             (f64::from(x) * 8_388_608.0)
                 .round()
@@ -589,7 +596,8 @@ fn clip(decoded: &Decoded, seconds: usize, tag: &Tag) -> Result<(Vec<u8>, f64)> 
     tag.save_to(&mut cursor, WriteOptions::default())?;
     Ok((
         cursor.into_inner(),
-        limit as f64 / channels as f64 / f64::from(decoded.rate),
+        (decoded.start + offset / channels) as f64 / f64::from(decoded.rate),
+        (decoded.start + (offset + limit) / channels) as f64 / f64::from(decoded.rate),
     ))
 }
 
@@ -623,8 +631,8 @@ pub fn release(files: &[PathBuf], root: &Path, locale: &str) -> Result<Output> {
     let locale = Language::new(locale);
     let audio = decode(source)?;
     let tag = metadata(source);
-    let (clip15, end15) = clip(&audio, 15, &tag)?;
-    let (clip30, end30) = clip(&audio, 30, &tag)?;
+    let (clip15, start15, end15) = clip(&audio, 15, &tag)?;
+    let (clip30, start30, end30) = clip(&audio, 30, &tag)?;
     let (art, draft) = cover(files)?;
     let folder = fresh(root, "Release")?;
     let t = |row| locale.pick(row);
@@ -648,7 +656,6 @@ pub fn release(files: &[PathBuf], root: &Path, locale: &str) -> Result<Output> {
             s.replace('.', ",")
         }
     };
-    let start = audio.start as f64 / f64::from(audio.rate);
     let copy = [
         "DistroKid / Spotify".to_owned(),
         format!(
@@ -761,16 +768,8 @@ pub fn release(files: &[PathBuf], root: &Path, locale: &str) -> Result<Output> {
             "Fragmentos automáticos: escucha antes de publicar.",
         ])
         .into(),
-        format!(
-            "15s.wav: {} → {} s",
-            format_num(start),
-            format_num(start + end15)
-        ),
-        format!(
-            "30s.wav: {} → {} s",
-            format_num(start),
-            format_num(start + end30)
-        ),
+        format!("15s.wav: {} → {} s", format_num(start15), format_num(end15)),
+        format!("30s.wav: {} → {} s", format_num(start30), format_num(end30)),
         format!(
             "3000.jpg: 3000 × 3000{}",
             if draft {
@@ -873,6 +872,17 @@ mod tests {
             let decoded = decode(&path).unwrap();
             assert_eq!(decoded.start, (expected_start * rate) as usize);
             assert_eq!(decoded.hook.len(), (30 * rate) as usize);
+            let (bytes, start, end) = clip(&decoded, 15, &metadata(&path)).unwrap();
+            assert_eq!(
+                (start, end),
+                if loud_from == 30 {
+                    (25.0, 40.0)
+                } else {
+                    (0.0, 15.0)
+                }
+            );
+            let mut clip = hound::WavReader::new(Cursor::new(bytes)).unwrap();
+            assert!(clip.samples::<i32>().any(|sample| sample.unwrap() != 0));
         }
     }
 
@@ -909,8 +919,8 @@ mod tests {
             }
             assert_eq!(result.bass, expected);
             let tag = metadata(&path);
-            let (bytes, duration) = clip(&result, 15, &tag).unwrap();
-            assert_eq!(duration, 1.0);
+            let (bytes, start, end) = clip(&result, 15, &tag).unwrap();
+            assert_eq!((start, end), (0.0, 1.0));
             let tagged = Probe::new(Cursor::new(bytes))
                 .guess_file_type()
                 .unwrap()
