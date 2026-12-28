@@ -168,7 +168,7 @@
     try {
       const plan = await window.pocketBridge.drop_plan({paths});
       offerCard(plan.files.map(baseName), plan.offers, async action => {
-        const result = await window.pocketBridge.job_run({paths, action});
+        const result = await window.pocketBridge.job_run({paths: plan.files, action});
         resultCard(result, () => window.pocketBridge.job_undo({job: result.job}));
       });
       const sources = await window.pocketBridge.ingest_paths({paths: plan.files.slice(0, 128)});

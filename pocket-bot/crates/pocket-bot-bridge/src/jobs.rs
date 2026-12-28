@@ -358,6 +358,21 @@ mod tests {
     }
 
     #[test]
+    fn approving_the_listed_files_leaves_later_arrivals_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let root = dir.path().join("messy");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("notes.txt"), "notes").unwrap();
+        let paths = bridge.grant_drop([root.clone()]).unwrap();
+        let listed = bridge.drop_plan(&paths).unwrap().files;
+        fs::write(root.join("later.txt"), "later").unwrap();
+        bridge.job_run(&listed, "sort").unwrap();
+        assert!(root.join("later.txt").is_file());
+        assert!(!root.join("notes.txt").exists());
+    }
+
+    #[test]
     fn brand_memory_persists_without_repeats() {
         let dir = tempfile::tempdir().unwrap();
         let fact = |kind: &str, value: &str| BrandFact {
