@@ -1,5 +1,38 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+
+test('Alan recalls the mix and mastering guide and provides distinct offline DAW workflows', () => {
+  const {reply} = require('../offline-brain.js');
+  const ask = (question, locale, state = {}) => reply({persona: 'alan', question, locale, state});
+  const answer = ask('Give me the Luca Pretolesi Skrillex FUS Bible for all DAWs.', 'en-US');
+  for (const word of ['Reason 14', 'Mix Channels', 'Ableton Live', 'Utility', 'Logic Pro', 'Stereo Out',
+    'FL Studio', 'Split mixer tracks', 'Reaper', 'ReaEQ', 'Pro Tools', 'Delay Compensation']) {
+    assert.ok(answer.includes(word), word);
+  }
+  assert.match(answer, /Linear Phase EQ low shelf before clipping or limiting.*Zero Latency only for real-time monitoring.*attack and decay by frequency.*1 dB of headroom.*−14 LUFS.*−1\.4 to −1\.0 dBTP.*below 120 Hz.*monitors, headphones, phone/s);
+  for (const [locale, question, ending] of [
+    ['pt-PT', 'Qual a cadeia de masterização de Luca Pretolesi no Reason 14?', /auscultadores, telemóvel/],
+    ['pt-BR', 'Qual a cadeia de masterização de Luca Pretolesi no Reason 14?', /fones, celular/],
+    ['es-ES', '¿Cuál es la cadena de masterización de Luca Pretolesi en Reason 14?', /auriculares, móvil/]
+  ]) {
+    const localized = ask(question, locale);
+    assert.match(localized, ending);
+    assert.match(localized, /−14 LUFS.*−1,4 a −1,0 dBTP/);
+    assert.doesNotMatch(localized, /Save As|headroom|clipping or limiting/);
+  }
+  const state = {};
+  assert.match(ask('How do I export stems in Ableton Live?', 'en-US', state), /Utility.*Selected Tracks Only/);
+  assert.match(ask('My chorus vocal is missing from my stems in Ableton Live. How do I export it?', 'en-US'), /^Ableton Live:.*Selected Tracks Only/);
+  const buried = ask('How do I fix a buried chorus vocal in Ableton Live?', 'en-US');
+  assert.match(buried, /^Ableton Live:.*Arrangement View.*Track Volume.*Automate a small lift.*mask it/);
+  assert.doesNotMatch(buried, /Selected Tracks Only|Reason 14/);
+  assert.match(ask('La voz queda enterrada en el estribillo en Ableton Live. ¿Qué hago?', 'es-ES'),
+    /^Ableton Live:.*modo de automatización.*Automatiza una pequeña subida/);
+  assert.match(ask('My chorus vocal is too quiet in Reaper. How do I fix it?', 'en-US'), /^Reaper:.*Automate a small lift/);
+  assert.match(ask('And how do I master it?', 'en-US', state), /Ableton Live:.*Luca Pretolesi/s);
+  assert.doesNotMatch(ask('What is your role?', 'en-US'), /low shelf/);
+  assert.match(ask('En español, ¿cómo exporto las pistas en Ableton Live?', 'en-US'), /Ableton Live:.*Exporta las pistas/);
+});
 const {sources, reply, analyzeAudio, inspectSamples, describeAudio} = require('../offline-brain.js');
 
 const brief = {

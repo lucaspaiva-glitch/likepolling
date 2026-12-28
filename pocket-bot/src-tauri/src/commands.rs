@@ -336,9 +336,16 @@ pub async fn job_run(
     action: String,
     columns: Vec<String>,
     folder: Option<PathBuf>,
+    locale: Option<String>,
 ) -> Result<JobResult> {
     state.require_license()?;
-    state.job_run(&paths, &action, &columns, folder.as_deref())
+    state.job_run_localized(
+        &paths,
+        &action,
+        &columns,
+        folder.as_deref(),
+        locale.as_deref().unwrap_or("en"),
+    )
 }
 
 #[tauri::command]

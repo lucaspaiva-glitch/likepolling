@@ -235,6 +235,11 @@ html[data-edition] .sim-controls { background: var(--studio); color: var(--ink);
   overflow: hidden;
   clip-path: inset(50%);
 }
+.room-brand-manager {
+  color: var(--ink);
+  text-align: center;
+  font: 600 12px/1.4 var(--studio-font);
+}
 .room-prop {
   flex: none;
   width: 19px;

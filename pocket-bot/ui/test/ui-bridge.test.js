@@ -717,6 +717,7 @@ test('native chat searches offline from Brand Book intake and chat but preserves
   const taskInput = [];
   Object.assign(sandbox, {
     pocketBridge: api, activeBook: 'personal', endVoice() {}, clearVoiceReview() {}, scrollBrandPanel() {},
+    offlineBrain: require('../offline-brain.js'),
     decisionGoals: {}, enterpriseGoals: {},
     document: {
       querySelector: () => workspace,
@@ -808,6 +809,7 @@ test('chat hides intake routing without disabling visible intake', () => {
   const answers = [], notes = [], messages = [];
   const sandbox = vm.createContext({
     activeBook: 'personal', pocketBridge: {available: false}, isPartnerRecallQuestion: () => false,
+    offlineBrain: require('../offline-brain.js'),
     document: {getElementById: id => id === 'chatInput' ? input : card, querySelector: () => workspace},
     endVoice() {}, clearVoiceReview() {}, addThreadMessage: (_goal, role, text) => messages.push([role, text]),
     answerBrandQuestion: (_goal, _low, original) => answers.push(original), webPublicDataQuery: () => undefined,
@@ -825,6 +827,17 @@ test('chat hides intake routing without disabling visible intake', () => {
   input.value = 'A source note';
   sandbox.sendInput();
   assert.deepEqual(notes, ['A source note']);
+  input.value = '¿Quién eres?';
+  sandbox.sendInput();
+  assert.equal(answers.at(-1), '¿Quién eres?');
+  assert.deepEqual(notes, ['A source note']);
+  const brandNotes = ['The campaign opens with “Who are you?”', 'Audience: new artists\nOpening line: Who are you?'];
+  for (const note of brandNotes) {
+    input.value = note;
+    sandbox.sendInput();
+  }
+  assert.deepEqual(notes, ['A source note', ...brandNotes]);
+  assert.equal(answers.at(-1), '¿Quién eres?');
 });
 
 test('multilingual GDP and inflation prompts use canonical offline queries', () => {

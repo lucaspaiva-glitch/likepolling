@@ -21,6 +21,7 @@ pub enum JobError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
+    Copy { from: PathBuf, to: PathBuf },
     Move { from: PathBuf, to: PathBuf },
     SetAside { from: PathBuf },
     Create { to: PathBuf, contents: String },
@@ -96,6 +97,26 @@ impl UndoLog {
 
     fn apply(&self, job: i64, step: &Step) -> Result<(), JobError> {
         match step {
+            Step::Copy { from, to } => {
+                let hash = digest(from)?;
+                let mut source = File::open(from)?;
+                self.create_file(job, to, &hash, |file| {
+                    let mut hasher = blake3::Hasher::new();
+                    let mut buffer = [0; 64 * 1024];
+                    loop {
+                        let n = std::io::Read::read(&mut source, &mut buffer)?;
+                        if n == 0 {
+                            break;
+                        }
+                        hasher.update(&buffer[..n]);
+                        file.write_all(&buffer[..n])?;
+                    }
+                    if hasher.finalize().to_hex().as_str() != hash {
+                        return Err(JobError::Conflict);
+                    }
+                    Ok(())
+                })?;
+            }
             Step::Move { from, to } => {
                 self.make_dirs(job, parent(to)?)?;
                 self.record(job, "move", from, to, &digest(from)?)?;
@@ -114,11 +135,22 @@ impl UndoLog {
     }
 
     fn create(&self, job: i64, to: &Path, bytes: &[u8]) -> Result<(), JobError> {
+        self.create_file(job, to, blake3::hash(bytes).to_hex().as_str(), |file| {
+            Ok(file.write_all(bytes)?)
+        })
+    }
+
+    fn create_file(
+        &self,
+        job: i64,
+        to: &Path,
+        hash: &str,
+        write: impl FnOnce(&mut File) -> Result<(), JobError>,
+    ) -> Result<(), JobError> {
         self.make_dirs(job, parent(to)?)?;
-        let hash = blake3::hash(bytes).to_hex().to_string();
         let mut file = File::options().write(true).create_new(true).open(to)?;
-        if let Err(error) = self.record(job, "create", to, to, &hash).and_then(|()| {
-            file.write_all(bytes)?;
+        if let Err(error) = self.record(job, "create", to, to, hash).and_then(|()| {
+            write(&mut file)?;
             file.sync_all()?;
             Ok(())
         }) {

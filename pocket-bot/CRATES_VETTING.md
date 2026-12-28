@@ -44,3 +44,13 @@ Checked 2026-12-26 against the [crates.io sparse index](https://index.crates.io/
 | Whisper `small` / `base` weights | pinned revision | MIT | Downloaded on first use, not distributed. |
 
 The test fixture `jfk.wav` is the public-domain sample shipped with whisper.cpp.
+
+## Step 3 audio
+
+| Dependency | Version | License | Note |
+| --- | --- | --- | --- |
+| `symphonia` | 0.5.5 | MPL-2.0 | Disable defaults; PCM/WAV, FLAC and MP3 decoding only. No FFmpeg. |
+| `ebur128` | 0.1.11 | MIT | Rust EBU R128 loudness and oversampled true peak; no C tests or C API features. |
+| `hound` | 3.5.1 | Apache-2.0 | Rust PCM WAV output. |
+
+Reuse `image` for JPEG cover art and `lofty` for WAV ID3 tags. Installer size and mobile target builds require separate measurement.

@@ -4,7 +4,7 @@ use std::{
 };
 
 use pocket_bot_core::{
-    assets_prep,
+    assets_prep, audio_pack,
     brand_book::BrandFact,
     brand_fix, deliverables,
     ingest::{Extracted, IngestOutcome, ingest_file},
@@ -59,8 +59,27 @@ impl Bridge {
 
     pub fn drop_plan(&self, paths: &[PathBuf]) -> Result<DropPlan> {
         let files = self.drop_files(paths)?;
+        let folder = paths.iter().find(|path| path.is_dir()).cloned();
+        let audio_output = folder
+            .as_deref()
+            .is_none_or(|path| !audio_pack::protected(path));
+        let movable: Vec<_> = files
+            .iter()
+            .filter(|p| !audio_pack::protected(p))
+            .cloned()
+            .collect();
         let mut offers = vec![];
         for (supported, action, label) in [
+            (
+                audio_output && files.iter().any(|file| audio_pack::supports(file)),
+                "ucs_organize",
+                "Organize UCS stems",
+            ),
+            (
+                audio_output && audio_pack::master(&files).is_some(),
+                "release_pack",
+                "Build release pack",
+            ),
             (
                 files.iter().any(|file| assets_prep::supports(file)),
                 "asset_prep",
@@ -82,13 +101,13 @@ impl Bridge {
                 offers.push(Offer { action, label });
             }
         }
-        if offers.len() < 3 && !duplicates(&files)?.is_empty() {
+        if offers.len() < 3 && !duplicates(&movable)?.is_empty() {
             offers.push(Offer {
                 action: "duplicates",
                 label: "Set aside duplicates",
             });
         }
-        if offers.len() < 3 && !sort_steps(&files)?.is_empty() {
+        if offers.len() < 3 && !sort_steps(&movable)?.is_empty() {
             offers.push(Offer {
                 action: "sort",
                 label: "Sort into folders",
@@ -107,7 +126,6 @@ impl Bridge {
             });
         }
         offers.truncate(3);
-        let folder = paths.iter().find(|path| path.is_dir()).cloned();
         Ok(DropPlan {
             files,
             folder,
@@ -123,6 +141,17 @@ impl Bridge {
         columns: &[String],
         into: Option<&Path>,
     ) -> Result<JobResult> {
+        self.job_run_localized(paths, action, columns, into, "en")
+    }
+
+    pub fn job_run_localized(
+        &self,
+        paths: &[PathBuf],
+        action: &str,
+        columns: &[String],
+        into: Option<&Path>,
+        locale: &str,
+    ) -> Result<JobResult> {
         let _running = self.jobs.lock().map_err(unavailable)?;
         let files = self.drop_files(paths)?;
         let folder = match into.or(paths
@@ -137,6 +166,35 @@ impl Bridge {
                 .ok_or("There are no files to work on.")?
                 .to_path_buf(),
         };
+        if matches!(action, "ucs_organize" | "release_pack") {
+            if audio_pack::protected(&folder) {
+                return Err("Choose an output folder outside the live project.".into());
+            }
+            let (title, output) = if action == "ucs_organize" {
+                (
+                    "UCS files ready: {n}",
+                    audio_pack::organize(&files, &folder, locale),
+                )
+            } else {
+                (
+                    "Release files ready: {n}",
+                    audio_pack::release(&files, &folder, locale),
+                )
+            };
+            let output = output.map_err(|error| error.to_string())?;
+            let count = output.steps.len();
+            let job = self
+                .undo_log()?
+                .run(&folder, &output.steps)
+                .map_err(|_| "Could not finish. Your originals are unchanged.")?;
+            return Ok(JobResult {
+                job,
+                title,
+                count,
+                copy: output.copy,
+                folder: output.folder,
+            });
+        }
         if matches!(
             action,
             "deliverables" | "asset_prep" | "money_clean" | "brand_fix"
@@ -177,6 +235,10 @@ impl Bridge {
         }
         let (title, count, copy, steps) = match action {
             "sort" => {
+                let files: Vec<_> = files
+                    .into_iter()
+                    .filter(|p| !audio_pack::protected(p))
+                    .collect();
                 let steps = sort_steps(&files)?;
                 let lines = steps
                     .iter()
@@ -193,6 +255,10 @@ impl Bridge {
                 ("Sorted files: {n}", lines.len(), lines.join("\n"), steps)
             }
             "duplicates" => {
+                let files: Vec<_> = files
+                    .into_iter()
+                    .filter(|p| !audio_pack::protected(p))
+                    .collect();
                 let extras = duplicates(&files)?;
                 (
                     "Set aside files: {n}",
@@ -414,6 +480,99 @@ mod tests {
             .collect();
         files.sort();
         files
+    }
+
+    #[test]
+    fn real_wav_drop_creates_ucs_and_release_files_and_undo_preserves_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let root = dir.path().join("My Track");
+        fs::create_dir(&root).unwrap();
+        let source = root.join("Master.wav");
+        let mut wav = hound::WavWriter::create(
+            &source,
+            hound::WavSpec {
+                channels: 2,
+                sample_rate: 8000,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            },
+        )
+        .unwrap();
+        for n in 0..(8000 * 33) {
+            let x = (20000.0 * (std::f64::consts::TAU * n as f64 / 160.0).sin()) as i16;
+            wav.write_sample(x).unwrap();
+            wav.write_sample(x).unwrap();
+        }
+        wav.finalize().unwrap();
+        fs::copy(&source, root.join("KickPunch128.wav")).unwrap();
+        let guarded = root.join("Ableton Live").join("private.wav");
+        fs::create_dir_all(guarded.parent().unwrap()).unwrap();
+        fs::copy(&source, &guarded).unwrap();
+        let files = bridge.grant_drop([root.clone(), guarded.clone()]).unwrap();
+        let before = tree(&root);
+        let safe = fs::read(&guarded).unwrap();
+        let plan = bridge.drop_plan(&files).unwrap();
+        assert_eq!(
+            plan.offers
+                .iter()
+                .take(2)
+                .map(|o| o.action)
+                .collect::<Vec<_>>(),
+            ["ucs_organize", "release_pack"]
+        );
+        let ucs = bridge.job_run(&files, "ucs_organize", &[], None).unwrap();
+        assert_eq!(ucs.count, 5);
+        assert_eq!(
+            fs::read(
+                ucs.folder
+                    .join("01_Drums/MUSCDrum_KickPunch128_MyTrack.wav")
+            )
+            .unwrap(),
+            fs::read(&source).unwrap()
+        );
+        assert!(
+            ucs.folder
+                .join("07_Master_Refs/DSGNMisc_Master_MyTrack.wav")
+                .exists()
+        );
+        assert!(ucs.folder.join("00 - Sample Search.html").is_file());
+        assert!(ucs.folder.join("_UCS_Rename_Undo_Log.csv").is_file());
+        assert!(
+            fs::read_to_string(ucs.folder.join("00 - Sample Index.csv"))
+                .unwrap()
+                .contains(",MUSCDrum,128,MyTrack")
+        );
+        assert_eq!(bridge.job_folder(ucs.job).unwrap(), ucs.folder);
+        let release = bridge
+            .job_run_localized(&files, "release_pack", &[], None, "pt-PT")
+            .unwrap();
+        assert!(release.copy.contains("Sonoridade integrada:"));
+        assert!(
+            release
+                .copy
+                .contains("Graves em mono <120 Hz: no intervalo (1,00)")
+        );
+        assert!(release.folder.join("3000.jpg").is_file());
+        for seconds in [15, 30] {
+            assert_eq!(
+                hound::WavReader::open(release.folder.join(format!("{seconds}s.wav")))
+                    .unwrap()
+                    .duration(),
+                seconds * 8_000
+            );
+        }
+        assert_eq!(bridge.job_undo(release.job).unwrap(), 4);
+        assert_eq!(bridge.job_undo(ucs.job).unwrap(), 5);
+        assert!(!release.folder.exists());
+        assert!(!ucs.folder.exists());
+        assert_eq!(tree(&root), before);
+        assert_eq!(fs::read(&guarded).unwrap(), safe);
+        assert!(
+            bridge
+                .job_run(&[guarded], "ucs_organize", &[], None)
+                .is_err()
+        );
     }
 
     #[test]
