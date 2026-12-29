@@ -27,6 +27,11 @@ test('validates the six-field payload and strips common email and IP strings fro
   for (const body of ['{', '[]', null, ' '.repeat(4097)]) assert.equal(parseReport(body), null);
 });
 
+test('redacts IP addresses immediately after a label, including compressed IPv6 and IPv4', () => {
+  const note = 'IP:2001:db8::1, ip:::1, IP:fe80::1%eth0, IP:192.0.2.1';
+  assert.equal(parseReport({...report, note}).note, 'IP:[…], ip:[…], IP:[…], IP:[…]');
+});
+
 test('the versioned POST route forwards only validated fields to the private rate-limited RPC', async () => {
   const rewrite = rewrites.find(route => route.source === '/api/v1/pocket-bot/issue-report');
   const route = new URL(rewrite.destination, 'https://www.likepolling.com').searchParams.get('route');
