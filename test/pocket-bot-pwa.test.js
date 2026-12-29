@@ -52,6 +52,16 @@ test('both routes serve the shared workspace and scope a JavaScript service work
   assert.match(ui, /id="dropFiles" type="file" multiple hidden/);
 });
 
+test('the activation shell leaves PDF and fallback audio payloads out of the initial document', () => {
+  assert.ok(Buffer.byteLength(ui) < 400_000);
+  assert.doesNotMatch(ui, /application\/octet-stream|pdf-standard-fonts|data:audio\/wav;base64/);
+  assert.doesNotMatch(ui, /(?:src|href)="(?:\.\/)?(?:pdf-(?:library|worker|fonts)|fallback-cues)\.js"/);
+  for (const file of ['pdf-library.js', 'pdf-worker.js', 'pdf-fonts.js', 'pdf-license.txt', 'fallback-cues.js']) {
+    assert.ok(existsSync(join(__dirname, '../pocket-bot/ui', file)), file);
+    assert.ok(read('pocket-bot/scripts/build-edition.mjs').includes("'" + file + "'"), file);
+  }
+});
+
 test('the five editions have separate Home Screen metadata, matching studio colors and native icons', () => {
   assert.deepEqual(editions, ['lucas', 'walt', 'arnold', 'alan', 'carlos']);
   const preview = read('pocket-bot/ui/preview-editions.js');
@@ -89,6 +99,9 @@ test('the service worker precaches both app entries, all room plates, figures, b
     assert.ok(precache.includes(path), path);
   }
   assert.ok(precache.includes('/pocket-bot/rooms/lucas-film-edge.webp'));
+  for (const file of ['pdf-library.js', 'pdf-worker.js', 'pdf-fonts.js', 'fallback-cues.js']) {
+    assert.ok(!precache.includes('/pocket-bot/' + file), file);
+  }
   for (const id of editions) {
     for (const path of [
       manifestPath(id), `/assets/pocket-bot/app-icons/${id}.png`,
@@ -223,7 +236,7 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
       }},
     };
     const context = vm.createContext({
-      window, document, URL, Option: class {}, licenseError: '', localizeLicenseGate() {},
+      window, document, URL, setTimeout, clearTimeout, Option: class {}, licenseError: '', localizeLicenseGate() {},
       previewEditions: [card],
     });
     vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
@@ -239,20 +252,22 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
   }
 });
 
-test('only installed iOS apps can send PWA activation requests', async () => {
-  for (const [userAgent, platform, maxTouchPoints, standalone, path, blocked, guidance] of [
-    ['iPhone Safari', 'iPhone', 5, false, '/ios', true, /Share → Add to Home Screen first.*activate/],
-    ['iPhone Safari', 'iPhone', 5, true, '/app', false, /Gumroad receipt.*work offline/],
-    ['Macintosh Safari', 'MacIntel', 5, false, '/app', true, /Share → Add to Home Screen first.*activate/],
-    ['Macintosh Safari', 'MacIntel', 0, false, '/ios', true, /Open Pocket Bot on your iPhone to activate/],
-    ['Chrome Android', 'Linux armv8l', 5, true, '/app', true, /Open Pocket Bot on your iPhone to activate/],
+test('the PWA key field and activation work across browser platforms, including with stalled storage', async () => {
+  const key = 'ABCD1234-EF567890-ABCD1234-EF567890';
+  for (const [userAgent, platform, maxTouchPoints, standalone, path, expected, stalled] of [
+    ['iPhone Safari', 'iPhone', 5, false, '/ios', 'ios_pwa'],
+    ['iPhone Safari', 'iPhone', 5, true, '/app', 'ios_pwa', true],
+    ['Macintosh Safari', 'MacIntel', 5, false, '/app', 'ios_pwa'],
+    ['Macintosh Safari', 'MacIntel', 0, false, '/ios', 'macos'],
+    ['Chrome Android', 'Linux armv8l', 5, true, '/app', 'android'],
+    ['Chrome Windows', 'Win32', 0, false, '/app', 'windows'],
   ]) {
     const elements = new Map();
     const document = {
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {
           replaceChildren() {}, toggleAttribute(name, value) { this[name] = value; },
-          hasAttribute(name) { return Boolean(this[name]); }, parentElement: {},
+          hasAttribute(name) { return Boolean(this[name]); }, parentElement: {}, disabled: false,
         });
         return elements.get(id);
       },
@@ -266,6 +281,7 @@ test('only installed iOS apps can send PWA activation requests', async () => {
       matchMedia: () => ({matches: false}),
       localStorage: {getItem: () => deviceId, setItem() {}},
       indexedDB: {open() {
+        if (stalled) return {};
         const request = {result: {transaction(_store, mode) {
           const tx = {objectStore: () => ({get() {
             const read = {result: mode === 'readwrite' ? deviceId : undefined};
@@ -278,26 +294,30 @@ test('only installed iOS apps can send PWA activation requests', async () => {
         return request;
       }},
       crypto: {randomUUID: assert.fail},
-      fetch: async () => {
-        fetches++;
+      fetch: async (_url, options) => {
+        requests.push(JSON.parse(options.body));
         return Response.json({ok: false}, {status: 400});
       },
     };
-    let fetches = 0;
+    const requests = [];
     const change = {preventDefault() {}};
     const context = vm.createContext({
       window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
+      setTimeout: stalled ? queueMicrotask : setTimeout, clearTimeout,
       previewEditions: [{id: 'alan', edition: {window_title: 'Alan'}}],
     });
     vm.runInContext(read('pocket-bot/ui/license.js'), context);
     vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
-    await window.pocketPwa.start(assert.fail);
-    assert.equal(elements.get('licenseKey').disabled, blocked);
-    assert.equal(elements.get('licenseSubmit').disabled, blocked);
-    assert.equal(elements.get('pwaEdition').disabled, false);
+    const restored = window.pocketPwa.start(assert.fail);
+    const keyField = elements.get('licenseKey');
+    assert.equal(keyField.disabled, false);
+    assert.ok(!keyField.readOnly);
+    assert.equal(keyField.value ?? '', '');
+    assert.equal(elements.get('licenseSubmit').disabled, false);
+    assert.ok(!elements.get('pwaEdition').disabled);
     assert.equal(elements.get('pwaBrand').hidden, false);
     const note = elements.get('pwaLicenseNote');
-    assert.match(note.textContent, guidance);
+    assert.match(note.textContent, /Gumroad receipt/);
     assert.equal(elements.get('pwaEditionLabel').textContent, 'Bot edition');
     for (const lang of ['pt', 'pt-PT', 'es', 'de', 'ru', 'uk', 'ko', 'ja', 'fr', 'zh', 'hi']) {
       const original = note.textContent;
@@ -305,9 +325,13 @@ test('only installed iOS apps can send PWA activation requests', async () => {
       assert.notEqual(note.textContent, original, lang);
       assert.notEqual(elements.get('pwaEditionLabel').textContent, 'Bot edition', lang);
     }
-    elements.get('licenseKey').value = 'test-key';
+    keyField.value = key;
     await elements.get('licenseForm').onsubmit(change);
-    assert.equal(fetches, blocked ? 0 : 1);
+    await restored;
+    assert.deepEqual(requests, [{license_key: key, edition: 'alan', platform: expected, device_id: deviceId}]);
+    assert.equal(vm.runInContext('licenseError', context), 'invalid');
+    assert.ok(!keyField.readOnly);
+    assert.equal(keyField.value, key);
   }
 });
 

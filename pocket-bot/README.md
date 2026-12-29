@@ -24,7 +24,7 @@ The Mic button uses the operating system’s own dictation: it focuses the messa
 
 ## iPhone Home Screen app
 
-Open `/pocket-bot/app` (or `/pocket-bot/ios`) directly. On iPhone, use Safari's Share → Add to Home Screen first, then open the installed app, choose your bot, and activate with the Gumroad key online. Use `?bot=alan` (or another edition) to preselect a bot and its Home Screen icon.
+Open `/pocket-bot/app` (or `/pocket-bot/ios`), choose your bot, and activate with the Gumroad key online. On iPhone, Safari's Share → Add to Home Screen is optional. Use `?bot=alan` (or another edition) to preselect a bot and its Home Screen icon.
 
 The app caches its hardware room, sound kit, and offline reply engine. The activation receipt, conversation, and selected files stay in the app's IndexedDB; files are not uploaded. The receipt also has a localStorage fallback. No ongoing license check is required. Clearing browser or Home Screen data, removing the app, or browser storage eviction can remove the receipt and device identity. Safari and the Home Screen app may use separate storage, so activate in the place you plan to use.
 

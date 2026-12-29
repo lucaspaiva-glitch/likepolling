@@ -1180,7 +1180,7 @@ test('saved recall replies only contain live counts and categories, not memory t
 });
 
 test('all four v23 cues are complete 48 kHz stereo 16-bit PCM WAVs', () => {
-  const cues = [...html.matchAll(/^\s*(wake|absorb|done|tap): 'data:audio\/wav;base64,([^']+)'/gm)];
+  const cues = [...read('fallback-cues.js').matchAll(/^\s*(wake|absorb|done|tap): 'data:audio\/wav;base64,([^']+)'/gm)];
   assert.deepEqual(cues.map(([, name]) => name).sort(), ['absorb', 'done', 'tap', 'wake']);
   for (const [, name, base64] of cues) {
     const wav = Buffer.from(base64, 'base64');
@@ -1273,7 +1273,7 @@ test('optional room audio uses the cue volume, starts only on demand, and falls 
       }
     }
   });
-  vm.runInContext(read('room-packs.js') + '\nconst cueData = {wake:"data:,AA==",tap:"data:,AA=="};\n' +
+  vm.runInContext(read('room-packs.js') + '\nasync function fallbackCueBytes() { return new Uint8Array(1).buffer; }\n' +
     appRange('const cueBuffers =', '// --- rrweb') + appRange('function setChatOpen(', '// --- Guided Goal State'), sandbox);
   const run = script => vm.runInContext(script, sandbox);
   run('window.setPocketRoomSound(null)');
