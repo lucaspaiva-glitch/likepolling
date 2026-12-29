@@ -1,4 +1,4 @@
-.pb-strip, .ns { --pb-red: #b91c1c; --pb-white: #fff; --pb-black: #0a0a0a; --pb-line: #e5e7eb; --pb-gray: #4b5563; }
+.pb-strip, .ns { --pb-red: #b0000e; --pb-white: #fff; --pb-black: #0a0a0a; --pb-line: #e5e7eb; --pb-gray: #4b5563; }
 .pb-strip {
   display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 8px 14px; border-radius: var(--radius);
   background: var(--pb-black); color: var(--pb-white); text-decoration: none; font-size: 13px; line-height: 1.35;
@@ -11,9 +11,7 @@
 .ns-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px; }
 .ns-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
 .ns-title::before { content: ""; width: 3px; height: 16px; border-radius: 2px; background: var(--pb-red); }
-.ns-badge, .ns-tag, .ns-flow { font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace; text-transform: uppercase; }
-.ns-badge, .ns-tag { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; }
-.ns-badge { padding: 2px 7px; border: 1px solid var(--pb-black); border-radius: 5px; }
+.ns-tag { font-size: 12px; font-weight: 600; }
 
 .ns-ticker[hidden] { display: none; }
 .ns-led {
@@ -69,7 +67,7 @@
   border: 0; background: none; color: var(--pb-gray); font: inherit; font-size: 11.5px; cursor: pointer;
 }
 .ns-tap[aria-pressed="true"] .ns-hear { color: var(--pb-red); text-decoration: underline; }
-.ns-flow { min-height: 2.8em; font-size: 10.5px; font-weight: 700; line-height: 1.4; text-align: center; }
+.ns-flow { min-height: 2.8em; font-size: 12px; font-weight: 700; line-height: 1.4; text-align: center; }
 .ns-flow p { margin: 0; text-wrap: balance; }
 .ns-action { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; }
 .ns-action h3, .ns-action p { margin: 0; }
@@ -89,6 +87,7 @@
   background: var(--pb-red); color: var(--pb-white); font-weight: 700; text-decoration: none;
 }
 .ns-action .ns-cue { align-self: stretch; text-wrap: balance; text-align: center; font-size: 11.5px; line-height: 1.4; color: var(--pb-gray); }
+.ns-details { align-self: center; color: var(--pb-red); font-size: 13px; font-weight: 600; padding-block: 4px; }
 @media (min-width: 760px) {
   .ns-show { grid-template-columns: 1fr 1fr; gap: 24px; padding: 20px; }
 }
@@ -110,5 +109,4 @@
   .ns-copy { gap: 20px; padding: 0 2px; font-size: 12.5px; letter-spacing: .02em; }
   .ns-copy b { font-size: 13.5px; }
   .ns-visual { padding-inline: 6px; }
-  .ns-flow { font-size: 10px; letter-spacing: -.01em; }
 }

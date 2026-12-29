@@ -38,7 +38,7 @@ test('file intake keeps the picker selection after the live list is cleared, eve
   }
 });
 
-test('both direct-only routes serve the shared workspace and scope a JavaScript service worker', () => {
+test('both routes serve the shared workspace and scope a JavaScript service worker', () => {
   for (const route of ['/pocket-bot/app', '/pocket-bot/ios']) {
     assert.equal(rewrites.find(rewrite => rewrite.source === route).destination, '/pocket-bot/ui/index.html');
     assert.ok(read('scripts/dev-server.js').includes(route));
@@ -47,8 +47,8 @@ test('both direct-only routes serve the shared workspace and scope a JavaScript 
   assert.ok(worker.some(header => header.key === 'Service-Worker-Allowed' && header.value === '/pocket-bot/'));
   assert.ok(worker.some(header => header.key === 'Content-Type' && header.value.startsWith('text/javascript')));
   assert.ok(headers.some(route => route.headers.some(header => header.key === 'X-Robots-Tag' && header.value === 'noindex, nofollow')));
-  assert.ok(ui.includes("Apple won't let you download a file, so tap Share and Add to Home Screen instead."));
-  assert.match(ui, /aria-label="Dismiss Home Screen tip"/);
+  assert.match(ui, /id="pwaLicenseNote" hidden/);
+  assert.match(ui, /id="pwaEditionLabel"/);
   assert.match(ui, /id="dropFiles" type="file" multiple hidden/);
 });
 
@@ -179,7 +179,7 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
     const classes = new Set(['pocket-locked']);
     const document = {
       getElementById(id) {
-        if (!elements.has(id)) elements.set(id, {replaceChildren() {}, querySelector: () => ({}), parentElement: {}});
+        if (!elements.has(id)) elements.set(id, {replaceChildren() {}, toggleAttribute() {}, parentElement: {}});
         return elements.get(id);
       },
       head: {querySelector: () => ({})},
@@ -239,17 +239,21 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
   }
 });
 
-test('iOS browser tabs cannot send activation requests, but installed and desktop apps can activate', async () => {
-  for (const [userAgent, platform, maxTouchPoints, standalone, blocked] of [
-    ['iPhone Safari', 'iPhone', 5, false, true],
-    ['iPhone Safari', 'iPhone', 5, true, false],
-    ['Macintosh Safari', 'MacIntel', 5, false, true],
-    ['Macintosh Safari', 'MacIntel', 0, false, false],
+test('only installed iOS apps can send PWA activation requests', async () => {
+  for (const [userAgent, platform, maxTouchPoints, standalone, path, blocked, guidance] of [
+    ['iPhone Safari', 'iPhone', 5, false, '/ios', true, /Share → Add to Home Screen first.*activate/],
+    ['iPhone Safari', 'iPhone', 5, true, '/app', false, /Gumroad receipt.*work offline/],
+    ['Macintosh Safari', 'MacIntel', 5, false, '/app', true, /Share → Add to Home Screen first.*activate/],
+    ['Macintosh Safari', 'MacIntel', 0, false, '/ios', true, /Open Pocket Bot on your iPhone to activate/],
+    ['Chrome Android', 'Linux armv8l', 5, true, '/app', true, /Open Pocket Bot on your iPhone to activate/],
   ]) {
     const elements = new Map();
     const document = {
       getElementById(id) {
-        if (!elements.has(id)) elements.set(id, {replaceChildren() {}, querySelector: () => ({}), parentElement: {}});
+        if (!elements.has(id)) elements.set(id, {
+          replaceChildren() {}, toggleAttribute(name, value) { this[name] = value; },
+          hasAttribute(name) { return Boolean(this[name]); }, parentElement: {},
+        });
         return elements.get(id);
       },
       head: {querySelector: () => ({})},
@@ -258,7 +262,7 @@ test('iOS browser tabs cannot send activation requests, but installed and deskto
     const window = {
       document, navigator: {userAgent, platform, maxTouchPoints, standalone},
       pocketOffice: {renderEditionStamp() {}},
-      location: new URL('https://example.com/pocket-bot/app?bot=alan'),
+      location: new URL('https://example.com/pocket-bot' + path + '?bot=alan'),
       matchMedia: () => ({matches: false}),
       localStorage: {getItem: () => deviceId, setItem() {}},
       indexedDB: {open() {
@@ -281,15 +285,26 @@ test('iOS browser tabs cannot send activation requests, but installed and deskto
     };
     let fetches = 0;
     const change = {preventDefault() {}};
-    vm.runInNewContext(read('pocket-bot/ui/pwa.js'), {
-      window, document, URL, AbortSignal, Option: class {}, licenseError: '', localizeLicenseGate() {},
+    const context = vm.createContext({
+      window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
       previewEditions: [{id: 'alan', edition: {window_title: 'Alan'}}],
     });
+    vm.runInContext(read('pocket-bot/ui/license.js'), context);
+    vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
     await window.pocketPwa.start(assert.fail);
     assert.equal(elements.get('licenseKey').disabled, blocked);
     assert.equal(elements.get('licenseSubmit').disabled, blocked);
     assert.equal(elements.get('pwaEdition').disabled, false);
-    if (blocked) assert.match(elements.get('pwaLicenseNote').textContent, /Share → Add to Home Screen first.*activate/);
+    assert.equal(elements.get('pwaBrand').hidden, false);
+    const note = elements.get('pwaLicenseNote');
+    assert.match(note.textContent, guidance);
+    assert.equal(elements.get('pwaEditionLabel').textContent, 'Bot edition');
+    for (const lang of ['pt', 'pt-PT', 'es', 'de', 'ru', 'uk', 'ko', 'ja', 'fr', 'zh', 'hi']) {
+      const original = note.textContent;
+      vm.runInContext(`curLang = '${lang}'; localizeLicenseGate()`, context);
+      assert.notEqual(note.textContent, original, lang);
+      assert.notEqual(elements.get('pwaEditionLabel').textContent, 'Bot edition', lang);
+    }
     elements.get('licenseKey').value = 'test-key';
     await elements.get('licenseForm').onsubmit(change);
     assert.equal(fetches, blocked ? 0 : 1);

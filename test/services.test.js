@@ -41,34 +41,28 @@ function loadI18n(lang, textNodes = []) {
   return { languages, t: window.LP_I18N.t, setLang: window.LP_I18N.setLang, switcher };
 }
 
-test('the Pocket Bot hero leads with the functional benefit, price promise and a configured checkout', () => {
-  assert.match(services, /<h1 data-no-i18n>Pocket Bot\.<\/h1>/);
-  assert.match(services, /Turn PDFs and market signals into clear brand decisions — offline, on your device\./);
-  assert.match(services, /€5 once · Offline · No subscription/);
-  const cta = services.match(/<span class="btn" id="pb-cta" aria-disabled="true">([^<]+)<\/span>/);
-  assert.ok(cta, 'the static markup stays inert until the checkout script runs');
-  assert.equal(cta[1], 'Launching on Gumroad');
+test('the Pocket Bot hero leads with the product, price per bot and private local work', () => {
+  assert.match(services, /<h1>The robot of brand management<\/h1>/);
+  assert.match(services, /Five personal brand managers/);
+  assert.match(services, /€5 once per bot\. No subscription/);
+  assert.match(services, /Your files never leave your device/);
   assert.match(scriptSource, /const POCKET_BOT_GUMROAD_URL = 'https:\/\/lucaspoll\.gumroad\.com\/l\/pocket-bot';/);
-  assert.match(services, /<script src="\/assets\/services\.js\?v=20261227-pocket-bot" defer><\/script>/);
+  assert.match(services, /<script src="\/assets\/services\.js\?v=[^"]+" defer><\/script>/);
 });
 
 
-test('the concept card follows the approved four-part positioning', () => {
-  const concept = services.match(/<section class="svc-section" id="concept"[\s\S]*?<\/section>/)[0];
-  assert.match(concept, /<span class="concept-step">Insight<\/span>/);
-  assert.match(concept, /<span class="concept-step">Product \+ proof<\/span>/);
-  assert.match(concept, /<span class="concept-step">Benefits<\/span>/);
-  assert.match(concept, /<span class="concept-step">End line<\/span>/);
-  assert.match(concept, /SQLite brain across 6 Like Polling domains/);
-  assert.match(concept, /Sub-1s local PDF extraction/);
-  assert.match(concept, /Feel calm and in control — your files stay with you\./);
-  assert.equal((concept.match(/€5 once · Offline · No subscription/g) || []).length, 2);
-});
-
-test('the ad spot keeps its live €20/week Gumroad checkout', () => {
-  const ad = services.match(/<section class="svc-section svc-ad"[\s\S]*?<\/section>/)[0];
-  assert.match(ad, /<strong>€20<\/strong> \/ <span>week<\/span>/);
-  assert.match(ad, /href="https:\/\/lucaspoll\.gumroad\.com\/l\/laijtn">Book an ad spot<\/a>/);
+test('the five editions, local workflows, studio and device setup are distinct', () => {
+  assert.deepEqual([...services.matchAll(/<li data-bot="([^"]+)"/g)].map(([, id]) => id),
+    ['lucas', 'walt', 'arnold', 'alan', 'carlos']);
+  for (const label of ['Approve and run in one click', 'Undo in one click', 'Originals stay untouched',
+    'remembers your brand between sessions', 'without breaking your rules', 'Excel sheets, PowerPoint slides, Word docs and PNGs',
+    'images and thumbnails', 'financial statements', 'device’s dictation', 'Copy a reply',
+    'UCS labels', 'loudness check, hook clips, cover art and a DistroKid sheet', 'any recording software',
+    'Windows (.exe), macOS (.dmg), Android (.apk)', 'Use an installer for the full file workflow',
+    'US English, European Portuguese, Brazilian Portuguese and Spanish from Spain']) {
+    assert.ok(services.includes(label), label);
+  }
+  assert.match(services, /href="\/pocket-bot\/ios"/);
 });
 
 test('the retired report and CSV products are gone from the page', () => {
@@ -78,43 +72,22 @@ test('the retired report and CSV products are gone from the page', () => {
   for (const label of ['Buy country report', 'Buy people report', 'Buy company report', '3-report pack', '10-year CSV packs', 'Download free 12-month CSV', 'Brazil vs Portugal']) {
     assert.ok(!services.includes(label), `"${label}" should be gone`);
   }
-  assert.ok(!/wikipedia/i.test(services), 'no Wikipedia references');
+  assert.doesNotMatch(services, /wikipedia|lemon\s*squeezy|svc-chart|services-phase1/i);
   const gumroadLinks = [...services.matchAll(/https:\/\/lucaspoll\.gumroad\.com\/l\/([\w-]+)/g)].map(([, slug]) => slug);
-  assert.deepEqual(gumroadLinks, ['laijtn'], 'the ad spot is the only live Gumroad link on the page');
+  assert.deepEqual(gumroadLinks, ['pocket-bot'], 'Pocket Bot is the only product on the page');
 });
 
-test('the configured Gumroad URL turns the CTA into a real checkout link', () => {
-  const span = { replaceWith(link) { this.link = link; } };
-  const anchor = { className: '', id: '', href: '', textContent: '' };
-  const window = { LP_I18N: { t: (s) => `tr:${s}` } };
-  const context = {
-    window,
-    document: {
-      getElementById: (id) => id === 'pb-cta' ? span : null,
-      createElement: () => anchor,
-      addEventListener() {},
-    },
-  };
-  runInNewContext(scriptSource, context);
-  assert.equal(anchor.href, 'https://lucaspoll.gumroad.com/l/pocket-bot?utm_source=lp_services');
-  assert.equal(anchor.textContent, 'tr:Buy Pocket Bot');
-  assert.equal(span.link, anchor);
-});
-
-test('an empty Gumroad URL leaves the inert launching label untouched', () => {
-  const withoutUrl = scriptSource.replace("const POCKET_BOT_GUMROAD_URL = 'https://lucaspoll.gumroad.com/l/pocket-bot';", "const POCKET_BOT_GUMROAD_URL = '';");
-  assert.notEqual(withoutUrl, scriptSource);
-  const span = { replaceWith() { throw new Error('should not replace'); } };
-  const context = {
-    window: {},
-    document: { getElementById: () => span, createElement: () => ({}), addEventListener() {} },
-  };
-  runInNewContext(withoutUrl, context);
+test('the checkout works without JavaScript and the tracker uses the same destination', () => {
+  const anchor = services.match(/<a class="btn" id="pb-cta" href="([^"]+)">Buy Pocket Bot<\/a>/);
+  assert.ok(anchor);
+  const window = {};
+  runInNewContext(scriptSource, { window });
+  assert.equal(anchor[1], `${window.LP_POCKET_BOT_URL}?utm_source=lp_services`);
 });
 
 test('every Services text label is covered in every site language', () => {
   const markup = services.slice(services.indexOf('<main>'), services.indexOf('</main>'))
-    .replace(/<[^>]*data-no-i18n[^>]*>[\s\S]*?<\/[^>]+>/, '');
+    .replace(/<[^>]*data-no-i18n[^>]*>[\s\S]*?<\/[^>]+>/g, '');
   const staticText = markup
     .split(/<[^>]+>/)
     .map((s) => s.trim())

@@ -22,14 +22,16 @@ test('homepage has one strip and one unified Newsstand card with safe fallbacks 
   assert.doesNotMatch(head, /<form|<input|<iframe|wikipedia|Launching on Gumroad/i);
   assert.doesNotMatch(homepage, /gumroad\.com\/js|gumroad\.js/);
   assert.ok(homepage.indexOf('/assets/services.js') < homepage.indexOf('/assets/newsstand.js'));
-  assert.match(homepage, /<script src="\/assets\/services\.js\?v=20261227-pocket-bot" defer><\/script>/);
+  assert.match(homepage, /<script src="\/assets\/services\.js\?v=[^"]+" defer><\/script>/);
+  assert.match(card, /href="\/services">Explore Pocket Bot<\/a>/);
+  assert.doesNotMatch(card, /Windows PC installer|Instant VAT receipt|Live · Pocket Bot/);
   assert.match(homepage, /<script src="\/assets\/newsstand\.js\?v=[^"]+" defer><\/script>/);
 });
 
 test('the Newsstand styles stay inside the red, white, black and neutral gray palette', () => {
   const styles = read('assets/newsstand.css');
   const hex = new Set(styles.match(/#[0-9a-f]{3,8}\b/gi));
-  assert.deepEqual([...hex].sort(), ['#0a0a0a', '#4b5563', '#b91c1c', '#e5e7eb', '#fff']);
+  assert.deepEqual([...hex].sort(), ['#0a0a0a', '#4b5563', '#b0000e', '#e5e7eb', '#fff']);
   for (const [, rgb] of styles.matchAll(/rgba\((\d+, \d+, \d+)/g)) {
     assert.ok(['255, 255, 255', '229, 231, 235', '10, 10, 10', '185, 28, 28'].includes(rgb), rgb);
   }
@@ -291,6 +293,24 @@ test('the media slot stays hidden until there is a clip', () => {
   assert.match(homepage, /<figure class="ns-proof" id="ns-proof" hidden><\/figure>/);
 });
 
+test('free channel search shows profile stats and ranked uploads, not graphs', () => {
+  const start = homepage.indexOf('    const SHORT_MAX');
+  const end = homepage.indexOf('    const syncAt', start);
+  const intel = vm.runInNewContext(homepage.slice(start, end) + '\nintel', {
+    document: { documentElement: { lang: 'en' }, addEventListener() {} },
+    window: {},
+    esc: String,
+    fmt: String,
+  });
+  const result = intel({
+    profile: { created: '2020-01-04T00:00:00Z', subscribers: 100, views: 380 },
+    videos: [{ id: 'first', t: 'First upload', v: 50 }, { id: 'popular', t: 'Popular upload', v: 120 }],
+  });
+  assert.match(result, /Subscribers[\s\S]+>100</);
+  assert.match(result, /Top 5 · last 30 days[\s\S]+Popular upload[\s\S]+First upload/);
+  assert.doesNotMatch(result, /<svg|<canvas|ci-chart/);
+});
+
 test('every new homepage string is translated in all languages', () => {
   const dictionary = read('assets/i18n.js');
   for (const key of [
@@ -312,10 +332,16 @@ test('every new homepage string is translated in all languages', () => {
     'Drop tracks or folder → Clean + undo + release kit',
     'Drop company PDF → Copy check + 1-page brief',
     '€5 once · Offline · No subscription',
+    'The robot of brand management',
+    '€5 once per bot',
+    '€5 once per bot. No subscription.',
+    'Five personal brand managers. Pick the one that fits your work.',
+    '100% local and private. Your files never leave your device.',
+    'Explore Pocket Bot',
   ]) {
-    const row = dictionary.match(new RegExp(`^\\s*"${key.replace(/[.?()+]/g, '\\$&')}": (\\[.*\\]),?$`, 'm'));
+    const row = dictionary.split('\n').find((line) => line.trimStart().startsWith(`${JSON.stringify(key)}: [`));
     assert.ok(row, key);
-    assert.equal(JSON.parse(row[1]).filter(Boolean).length, 10, key);
+    assert.equal(JSON.parse(row.trim().slice(JSON.stringify(key).length + 2, -1)).filter(Boolean).length, 10, key);
   }
 });
 
