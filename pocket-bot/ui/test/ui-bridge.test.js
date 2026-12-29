@@ -1127,6 +1127,32 @@ test('memory questions do not become copy review or brief draft input', async ()
   assert.equal(answers.length, 2);
 });
 
+test('organizer commands are treated as draft text while copy review is active', () => {
+  const form = {};
+  const input = {value: ''};
+  const workspace = {dataset: {goal: 'personal', task: 'copy'},
+    hasAttribute: name => name === 'data-book', querySelector: () => form};
+  const reviews = [], organizer = [];
+  const sandbox = vm.createContext({
+    activeBook: 'personal', document: {querySelector: () => workspace, getElementById: () => input},
+    pocketBridge: {available: false}, isPartnerRecallQuestion: () => false,
+    decisionGoals: {}, enterpriseGoals: {}, addThreadMessage() {}, endVoice() {}, clearVoiceReview() {},
+    openOrganize: goal => organizer.push(goal), reviewSuppliedCopy: (form, text) => reviews.push([form, text])
+  });
+  vm.runInContext(appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  const prompts = ['Organize my files', 'Arruma os meus ficheiros', 'Organize meus arquivos', 'Organiza mis archivos'];
+  for (const value of ['', ...prompts]) {
+    input.value = value;
+    vm.runInContext('sendInput()', sandbox);
+  }
+  assert.deepEqual(reviews, prompts.map(text => [form, text]));
+  assert.deepEqual(organizer, []);
+  delete workspace.dataset.task;
+  input.value = prompts[0];
+  vm.runInContext('sendInput()', sandbox);
+  assert.deepEqual(organizer, ['personal']);
+});
+
 test('saved recall replies only contain live counts and categories, not memory text', async () => {
   const {sandbox} = load();
   const input = {value: 'What have you saved about me?'};

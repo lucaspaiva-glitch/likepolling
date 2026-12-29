@@ -4134,7 +4134,8 @@ function dispatchChatInput(text) {
   const workspace = inChat ? null : document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
-  if (isOrganizeIntent(text)) return openOrganize(goal);
+  const reviewingCopy = workspace?.dataset.task === 'copy' && workspace.hasAttribute('data-book');
+  if (!reviewingCopy && isOrganizeIntent(text)) return openOrganize(goal);
   if (workspace?.hasAttribute('data-born') && offlineBrain.isIdentityQuestion(text)) {
     return answerBrandQuestion(goal, low, text);
   }
@@ -4152,7 +4153,7 @@ function dispatchChatInput(text) {
     const mode = Object.keys(decisionGoals).find(key => [decisionGoals[key], enterpriseGoals[key]].some(label => label.toLowerCase() === low.replace(/[.!?]+$/, '')));
     if (mode) { openDecisionGoal(goal, mode); return; }
     if (workspace.dataset.decision && submitDecisionInput(workspace, text)) return;
-    if (workspace.dataset.task === 'copy' && !/^undo(?: moves)?\W*$/.test(low)) {
+    if (reviewingCopy && !/^undo(?: moves)?\W*$/.test(low)) {
       reviewSuppliedCopy(workspace.querySelector('.b2b-output form'), text);
       return;
     }
