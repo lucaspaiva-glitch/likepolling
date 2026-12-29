@@ -39,12 +39,12 @@ Each installer is locked to one bot. All five editions have the same Brand Book,
 From `pocket-bot/` on the installer’s target OS, with the Tauri v2 Cargo CLI and native prerequisites installed:
 
 ```sh
-node scripts/build-edition.mjs --edition walt --dry-run
-node scripts/build-edition.mjs --edition walt --prepare
-node scripts/build-edition.mjs --edition walt
+node scripts/build-edition.mjs --edition arnold --dry-run
+node scripts/build-edition.mjs --edition arnold --prepare
+node scripts/build-edition.mjs --edition arnold
 ```
 
-Choose `lucas`, `walt`, `arnold`, `alan` or `carlos` with `--edition` or `POCKET_BOT_EDITION` (default: Lucas). If `src-tauri/resources/pocket-brain.sqlite` exists, the script includes it in the installer. Preview rooms in the browser at `ui/index.html?edition=walt`; that query has no effect in the native app. Each edition includes its own studio portrait PNG and installer icons.
+Choose `carlos`, `arnold` or `alan` with `--edition` or `POCKET_BOT_EDITION` (default: Carlos). If `src-tauri/resources/pocket-brain.sqlite` exists, the script includes it in the installer. Preview rooms in the browser at `ui/index.html?edition=arnold`; that query has no effect in the native app. Each edition includes its own studio portrait PNG and installer icons.
 
 ### Android APKs
 

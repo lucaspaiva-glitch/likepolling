@@ -130,29 +130,6 @@
   --key-shadow: 0 1px 2px #0b0b0c12, inset 0 1px #ffffff59;
   --studio-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
-[data-edition="lucas"] {
-  --worker-eye: #ff5a4f;
-  --optic-left: 51.29%;
-  --optic-top: 26.77%;
-  --optic-width: 31.06%;
-  --optic-height: 6.36%;
-  --figure-delay: 0s;
-}
-[data-edition="walt"] {
-  --worker-eye: #ff9455;
-  --optic-left: 43.62%;
-  --optic-top: 25.93%;
-  --optic-width: 7.65%;
-  --optic-height: 7.31%;
-  --figure-delay: -1.3s;
-}
-[data-edition="walt"] .worker-eyes > :nth-child(2) {
-  display: block;
-  --optic-left: 59.02%;
-  --optic-top: 27.62%;
-  --optic-width: 7.78%;
-  --optic-height: 7.37%;
-}
 [data-edition="arnold"] {
   --worker-eye: #6d8cff;
   --optic-left: 57.58%;

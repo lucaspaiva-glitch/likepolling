@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-export const EDITIONS = Object.freeze(['lucas', 'walt', 'arnold', 'alan', 'carlos']);
+export const EDITIONS = Object.freeze(['carlos', 'arnold', 'alan']);
 const { bundle: { android: { minSdkVersion } } } = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
 
 const PLACEHOLDER = 'REPLACE_WITH_POCKET_BOT_TAURI_PUBLIC_KEY';

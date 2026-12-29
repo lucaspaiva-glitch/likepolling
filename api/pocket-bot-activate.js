@@ -1,11 +1,9 @@
 const { createHash } = require('node:crypto');
 
 const EDITIONS = new Map([
-  ['lucas', 'LUCAS · 01/05'],
-  ['walt', 'WALT · 02/05'],
-  ['arnold', 'ARNOLD · 03/05'],
-  ['alan', 'ALAN · 04/05'],
-  ['carlos', 'CARLOS · 05/05'],
+  ['carlos', 'CARLOS · 01/03'],
+  ['arnold', 'ARNOLD · 02/03'],
+  ['alan', 'ALAN · 03/03'],
 ]);
 const PLATFORMS = new Map([['windows', 'Windows'], ['macos', 'Mac'], ['android', 'Android'], ['ios_pwa', 'iPhone']]);
 const VERIFY_URL = 'https://api.gumroad.com/v2/licenses/verify';

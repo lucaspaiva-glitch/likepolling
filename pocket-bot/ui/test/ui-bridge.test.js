@@ -124,8 +124,8 @@ test('native edition ignores the preview query and never sends a switch request'
   const calls = [];
   const {api, sandbox} = load({core: {invoke: async (command, args) => {
     calls.push(command);
-    if (command === 'personas_list') return [{id: 'walt', display_name: 'Walt'}];
-    if (command === 'persona_get') return 'walt';
+    if (command === 'personas_list') return [{id: 'arnold', display_name: 'Arnold'}];
+    if (command === 'persona_get') return 'arnold';
     if (command === 'persona_set') return args.persona;
     assert.fail(command);
   }}}, '?edition=lucas');
@@ -133,21 +133,19 @@ test('native edition ignores the preview query and never sends a switch request'
   assert.equal(sandbox.window.previewEdition, undefined);
   const client = sandbox.partnerClient(api, assert.fail);
   assert.equal((await client.cards()).length, 1);
-  assert.equal(await client.get(), 'walt');
-  await assert.rejects(client.select('lucas'), /locked to Walt/);
+  assert.equal(await client.get(), 'arnold');
+  await assert.rejects(client.select('carlos'), /locked to Arnold/);
   assert.deepEqual(calls, ['personas_list', 'persona_get']);
-  assert.equal(await client.select('walt'), 'walt');
+  assert.equal(await client.select('arnold'), 'arnold');
   const {api: missing} = load({core: {invoke: async () => []}}, '?edition=lucas');
   await assert.rejects(sandbox.partnerClient(missing).cards(), /Could not load the locked/);
 });
 
 test('each preview room and installer use their own edition artwork and identity', () => {
   const profiles = [
-    ['lucas', '#b91c1c', 'Founder’s Creative Loft', 'Idea Stack', ''],
-    ['walt', '#e85325', 'CEO Strategy Study', 'Next Move', 'DECISION LOCKED'],
-    ['arnold', '#4f6ef7', 'CFO / Ops Workshop', 'Evidence Desk', 'ALL CLEAR'],
-    ['alan', '#1f7a68', 'Sound Studio', 'Mix Desk', 'Studio Safe'],
-    ['carlos', '#8b5cf6', 'Creative War Room', 'Hook Wall', 'SHIP IT']
+    ['carlos', '#8b5cf6', 'Creative War Room', 'Hook Wall', 'SHIP IT'],
+    ['arnold', '#4f6ef7', 'Ops / Money Workshop', 'Evidence Desk', 'ALL CLEAR'],
+    ['alan', '#1f7a68', 'Sound Studio', 'Mix Desk', 'Studio Safe']
   ];
   const emblems = new Set();
   for (const [id, color, room, rail, badge] of profiles) {
@@ -186,12 +184,12 @@ test('each preview room and installer use their own edition artwork and identity
       room_sound: {entry_chime: id + '-entry-v1.wav', reply: id + '-reply-v1.wav', file_drop: id + '-file-drop-v1.wav'}});
   }
   assert.equal(emblems.size, profiles.length);
-  assert.equal(load().sandbox.window.previewEdition.id, 'lucas');
-  assert.equal(load(undefined, '?edition=unknown').sandbox.window.previewEdition.id, 'lucas');
+  assert.equal(load().sandbox.window.previewEdition.id, 'carlos');
+  assert.equal(load(undefined, '?edition=unknown').sandbox.window.previewEdition.id, 'carlos');
   const root = path.resolve(__dirname, '../..');
-  const dry = spawnSync(process.execPath, ['scripts/build-edition.mjs', '--edition', 'walt', '--dry-run'], {cwd: root});
+  const dry = spawnSync(process.execPath, ['scripts/build-edition.mjs', '--edition', 'arnold', '--dry-run'], {cwd: root});
   assert.equal(dry.status, 0, dry.stderr.toString());
-  assert.match(dry.stdout.toString(), /POCKET_BOT_EDITION=walt cargo.*walt.*tauri\.edition\.conf\.json/);
+  assert.match(dry.stdout.toString(), /POCKET_BOT_EDITION=arnold cargo.*arnold.*tauri\.edition\.conf\.json/);
   const invalid = spawnSync(process.execPath, ['scripts/build-edition.mjs', '--edition', 'test', '--dry-run'], {cwd: root});
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr.toString(), /POCKET_BOT_EDITION must be/);
@@ -202,7 +200,7 @@ test('each shipped room pack points to a short stereo PCM entry chime', () => {
   vm.runInContext(read('room-packs.js'), sandbox);
   const directory = '../../assets/pocket-bot/room-packs/v1/';
   const origin = 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/';
-  for (const edition of ['lucas', 'walt', 'arnold', 'alan', 'carlos']) {
+  for (const edition of ['carlos', 'arnold', 'alan']) {
     const pack = sandbox.validRoomPack(read(directory + edition + '.json'), edition);
     assert.ok(pack, edition + ' room pack');
     const sound = sandbox.validRoomSound(pack.room_sound, edition);
@@ -235,7 +233,7 @@ test('each shipped room pack points to a short stereo PCM entry chime', () => {
 });
 
 test('room packs apply once online, return quietly offline, and reject foreign or stale updates', async () => {
-  const {sandbox} = load(undefined, '?edition=walt');
+  const {sandbox} = load(undefined, '?edition=arnold');
   Object.assign(sandbox, {AbortSignal, TextDecoder});
   vm.runInContext(read('room-packs.js'), sandbox);
   const saved = new Map(), applied = [], sounds = [];
@@ -244,7 +242,7 @@ test('room packs apply once online, return quietly offline, and reject foreign o
   const network = {storage, online: () => online, onOnline: callback => { refresh = callback; },
     request: async (url, options) => {
       requests++;
-      assert.equal(url, 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/walt.json');
+      assert.equal(url, 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/arnold.json');
       assert.equal(options.credentials, 'omit');
       assert.equal(options.redirect, 'error');
       if (!response) throw new Error('Offline');
@@ -256,16 +254,16 @@ test('room packs apply once online, return quietly offline, and reject foreign o
     sounds.push(pack.room_sound);
   };
   await sandbox.startRoomPack(card, apply, network);
-  assert.deepEqual(applied, ['Next Move']);
+  assert.deepEqual(applied, ['Evidence Desk']);
   assert.equal(requests, 0);
 
   online = true;
   await refresh();
-  response = {edition: 'walt', revision: 2, rail: 'Decision Desk', badge: 'READY', prop: 'desk',
-    room_sound: {entry_chime: 'walt-entry.wav', room_tone: 'walt-tone.wav'}};
+  response = {edition: 'arnold', revision: 2, rail: 'Decision Desk', badge: 'READY', prop: 'desk',
+    room_sound: {entry_chime: 'arnold-entry.wav', room_tone: 'arnold-tone.wav'}};
   await refresh();
-  assert.deepEqual(applied, ['Next Move', 'Decision Desk']);
-  assert(saved.has('pocket-bot-room-pack-v1-walt'));
+  assert.deepEqual(applied, ['Evidence Desk', 'Decision Desk']);
+  assert(saved.has('pocket-bot-room-pack-v1-arnold'));
   for (const invalid of [{edition: 'lucas'}, {revision: 1}, {revision: 3, rail: '<img>'},
       {revision: 3, prop: 'https://example.com'}, {revision: 3, extra: 'x'.repeat(2048)}]) {
     const valid = response;
@@ -273,17 +271,17 @@ test('room packs apply once online, return quietly offline, and reject foreign o
     await refresh();
     response = valid;
   }
-  assert.deepEqual(applied, ['Next Move', 'Decision Desk']);
+  assert.deepEqual(applied, ['Evidence Desk', 'Decision Desk']);
   online = false;
   await sandbox.startRoomPack(card, apply, network);
-  assert.deepEqual(applied, ['Next Move', 'Decision Desk', 'Decision Desk']);
+  assert.deepEqual(applied, ['Evidence Desk', 'Decision Desk', 'Decision Desk']);
   assert.equal(sounds[0], null);
   for (const sound of sounds.slice(1)) {
-    assert.equal(sound.entry_chime, 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/walt-entry.wav');
-    assert.equal(sound.room_tone, 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/walt-tone.wav');
+    assert.equal(sound.entry_chime, 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/arnold-entry.wav');
+    assert.equal(sound.room_tone, 'https://www.likepolling.com/assets/pocket-bot/room-packs/v1/arnold-tone.wav');
   }
-  for (const entry_chime of ['lucas-test.wav', 'https://example.com/walt-entry.wav', 'walt-../entry.wav', 'walt-entry.mp3']) {
-    assert.equal(sandbox.validRoomSound({entry_chime}, 'walt'), null);
+  for (const entry_chime of ['carlos-test.wav', 'https://example.com/arnold-entry.wav', 'arnold-../entry.wav', 'arnold-entry.mp3']) {
+    assert.equal(sandbox.validRoomSound({entry_chime}, 'arnold'), null);
   }
   assert.equal(requests, 7);
 });
@@ -1283,7 +1281,7 @@ test('optional room audio uses the cue volume, starts only on demand, and falls 
   const run = script => vm.runInContext(script, sandbox);
   run('window.setPocketRoomSound(null)');
   assert.equal(element('roomToneBtn').hidden, true);
-  run('window.setPocketRoomSound(validRoomSound({entry_chime: "walt-entry.wav", room_tone: "walt-tone.wav"}, "walt")); setCueVolume(37)');
+  run('window.setPocketRoomSound(validRoomSound({entry_chime: "arnold-entry.wav", room_tone: "arnold-tone.wav"}, "arnold")); setCueVolume(37)');
   assert.equal(element('roomToneBtn').hidden, false);
   assert.equal(element('roomToneBtn')['aria-pressed'], 'false');
   assert.equal(calls.length, 0);

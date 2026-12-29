@@ -43,7 +43,7 @@ function loadI18n(lang, textNodes = []) {
 
 test('the Pocket Bot hero leads with the product, price per bot and private local work', () => {
   assert.match(services, /<h1>The robot of brand management<\/h1>/);
-  assert.match(services, /Five personal brand managers/);
+  assert.match(services, /Three personal brand managers/);
   assert.match(services, /€5 once per bot\. No subscription/);
   assert.match(services, /Your files never leave your device/);
   assert.match(scriptSource, /const POCKET_BOT_GUMROAD_URL = 'https:\/\/lucaspoll\.gumroad\.com\/l\/pocket-bot';/);
@@ -51,9 +51,9 @@ test('the Pocket Bot hero leads with the product, price per bot and private loca
 });
 
 
-test('the five editions, local workflows, studio and device setup are distinct', () => {
+test('the three editions, local workflows, studio and device setup are distinct', () => {
   assert.deepEqual([...services.matchAll(/<li data-bot="([^"]+)"/g)].map(([, id]) => id),
-    ['lucas', 'walt', 'arnold', 'alan', 'carlos']);
+    ['carlos', 'arnold', 'alan']);
   for (const label of ['Approve and run in one click', 'Undo in one click', 'Originals stay untouched',
     'remembers your brand between sessions', 'without breaking your rules', 'Excel sheets, PowerPoint slides, Word docs and PNGs',
     'images and thumbnails', 'financial statements', 'device’s dictation', 'Copy a reply',

@@ -1,13 +1,13 @@
 window.pocketOffice = (() => {
   let cueTimer;
   const thinking = new Set();
-  const editionNames = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+  const editionNames = ['carlos', 'arnold', 'alan'];
   let counts = {files: 0, vault: 0, checks: 0};
 
   function renderEditionStamp(edition, copyNumber) {
     const index = editionNames.indexOf(edition);
     if (index === -1) return;
-    const badge = `${edition.toUpperCase()} · ${String(index + 1).padStart(2, '0')}/05`;
+    const badge = `${edition.toUpperCase()} · ${String(index + 1).padStart(2, '0')}/03`;
     const serial = Number.isInteger(copyNumber) && copyNumber > 0
       ? ` · #${String(copyNumber).padStart(4, '0')}` : '';
     document.getElementById('licenseEditionStamp').textContent = badge;
@@ -42,7 +42,6 @@ window.pocketOffice = (() => {
       </defs></svg>
       ${band('upper', y, upperSeam, 'xMidYMin slice', '<use href="#office-atlas"/>' + upper)}
       ${band('wall', upperSeam, lowerSeam, 'none')}
-      ${edition === 'lucas' ? '<div class="office-film-edge"></div>' : ''}
       ${band('lower', lowerSeam, y + h, 'xMidYMax slice', '<use href="#office-atlas"/>' + lower)}`;
     renderCounts();
     setClockPhase();
@@ -85,20 +84,6 @@ window.pocketOffice = (() => {
     };
 
     switch (edition) {
-      case 'lucas':
-        return [`<defs>${gradient('office-red','#ff5538')}<linearGradient id="office-film-sheen" x2=".9" y2="1">
-          <stop offset=".24" stop-color="#ffe9bd" stop-opacity="0"/><stop offset=".48" stop-color="#ffe9bd"/>
-          <stop offset=".66" stop-color="#ffe9bd" stop-opacity="0"/></linearGradient></defs>
-          <svg ${rect(r.film)}><rect class="office-film" width="100%" height="100%" fill="url(#office-film-sheen)"/></svg>
-          ${glow(r.tally, 'office-tally', 'office-red')}
-          ${sprite(r.dial, 'office-aperture')}`,
-          anchored(r.steam, '<g class="office-steam"><path d="M0 0C10-24-19-35-11-55S8-76-4-101"/><path d="M7-2C-8-21 12-37 1-54S-11-78 3-98"/><path d="M-6 0C-12-16 8-28-2-44S-20-61-10-78"/></g>')];
-      case 'walt':
-        const [lx, ly] = r.lamp;
-        return [`<defs>${gradient('office-amber','#ffd58a')}</defs>
-          ${glow([lx, ly + 76, 177, 129], 'office-lamp', 'office-amber')}
-          ${needle(r.clock, 'office-clock')}`,
-          r.focusStops.map(cx => `<path class="office-focus" d="M${cx-18} 728h36"/>`).join('')];
       case 'arnold':
         return [flaps(r.flaps, ['FILES','VAULT','CHECK'], ['files','vault','checks']),
           `${needle(r.balance, 'office-balance')}

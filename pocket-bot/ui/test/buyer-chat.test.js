@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {reply, brandManagerCue} = require('../offline-brain.js');
 
-const personas = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+const personas = ['carlos', 'arnold', 'alan'];
 const ask = (persona, question, options = {}) => reply({persona, question, ...options});
 
 test('each edition introduces its own lane as a personal brand manager in every UI language', () => {
@@ -24,7 +24,7 @@ test('each edition introduces its own lane as a personal brand manager in every 
   for (const [locale, [question, cue]] of Object.entries(prompts)) {
     assert.match(brandManagerCue(locale), cue);
     const answers = personas.map(persona => ask(persona, question, {locale}));
-    assert.equal(new Set(answers).size, 5);
+    assert.equal(new Set(answers).size, 3);
     for (const answer of answers) {
       assert.match(answer, cue);
       if (!locale.startsWith('en')) assert.doesNotMatch(answer, /personal brand manager|I can|I’m/);
@@ -51,11 +51,11 @@ test('an explicitly requested introduction language wins over the interface loca
   assert.match(ask('alan', 'I write lyrics in Spanish. Who are you?', {locale: 'en-US'}), /I’m your personal brand manager/);
 });
 
-test('general replies use the selected language for all five bots, even for ambiguous or English prompts', () => {
+test('general replies use the selected language for all three bots, even for ambiguous or English prompts', () => {
   const expected = {
-    'pt-PT': [/queres.*Traz/, /Diz-me/, /Indica o total/, /ficheiro WAV/, /queres vender/],
-    'pt-BR': [/você quer.*Traga/, /está travada/, /Passe o total/, /arquivos originais/, /você pode provar/],
-    'es-ES': [/comprador.*Dame/, /está atascada/, /Dame los ingresos/, /Dime el tramo/, /Quién compra/]
+    'pt-PT': [/queres vender/, /Indica vendas/, /ficheiro WAV/],
+    'pt-BR': [/Quem compra/, /Passe vendas/, /arquivos originais/],
+    'es-ES': [/Quién compra/, /Dame ventas/, /Dime el tramo/]
   };
   for (const [locale, replies] of Object.entries(expected)) {
     for (const [i, persona] of personas.entries()) {
@@ -69,7 +69,7 @@ test('general replies use the selected language for all five bots, even for ambi
   }
   assert.match(ask('arnold', '80 sales at €5, €52 in fees.', {locale: 'pt-PT'}), /receita bruta.*Confere as encomendas/);
   assert.match(ask('arnold', '80 sales at €5, €52 in fees.', {locale: 'pt-BR'}), /bruto.*Concilie pedidos/);
-  assert.match(ask('walt', 'Give me EQ settings.', {locale: 'pt-PT'}), /ficheiro .reason/);
+  assert.match(ask('arnold', 'Give me EQ settings.', {locale: 'pt-PT'}), /ficheiro .reason/);
 });
 
 test('project names come from buyer context, not UI defaults or sample files', () => {
@@ -77,13 +77,13 @@ test('project names come from buyer context, not UI defaults or sample files', (
     assert.doesNotMatch(ask(persona, 'Where should we start?', {context: {name: 'Your Project'}}), /Your Project|^[^—]+ — /i);
   }
   const example = {label: 'sample.md', text: '# Demo Product', sample: true};
-  assert.doesNotMatch(ask('lucas', 'Where should we start?', {items: [example]}), /Demo Product/);
-  assert.match(ask('lucas', 'Where should we start?', {context: {name: 'Bay Studio'}}), /^Bay Studio — /);
+  assert.doesNotMatch(ask('carlos', 'Where should we start?', {items: [example]}), /Demo Product/);
+  assert.match(ask('carlos', 'Where should we start?', {context: {name: 'Bay Studio'}}), /^Bay Studio — /);
 });
 
 test('capabilities and the one-time value answer are specific to each edition', () => {
-  const roles = [/brief.*rough cut.*buyer test/, /next move.*owner.*metric/, /ledger.*margins and runway/, /Reason 14.*WAV.*stems/, /buyer.*objection.*hook/];
-  const values = [/creative decision/, /priority.*owner.*measure/, /ledger.*arithmetic/, /Reason 14.*headroom/, /hook.*qualified clicks/];
+  const roles = [/buyer.*offer.*brief.*rough cut.*brand book.*deck.*trend/, /sales, refunds and costs.*ledger.*roadmap.*weekly agenda.*team\/vendor brief/, /Reason 14.*WAV.*stems/];
+  const values = [/creative direction.*buyer objections.*brand-book decision.*hook.*qualified clicks/, /business-ops and CFO workflow.*ledger.*arithmetic.*owner/, /Reason 14.*headroom/];
   for (const [i, bot] of personas.entries()) {
     const role = ask(bot, i % 2 ? 'How can you help?' : 'What can you do for me right now?');
     const value = ask(bot, 'Is this worth €5 versus a free chatbot?');
@@ -95,11 +95,10 @@ test('capabilities and the one-time value answer are specific to each edition', 
 
 test('out-of-lane requests politely refuse and offer a specific handoff', () => {
   for (const [bot, question, expected] of [
-    ['lucas', 'Tell me what tax forms to file and give me EQ settings for this vocal.', /don’t give audio EQ.*to Alan.*can’t tell you what to file.*Arnold.*accountant/],
-    ['walt', 'Give me a Reason 14 mastering chain and overwrite my session.', /don’t give.*to Alan.*Never overwrite the original \.reason file/],
+    ['carlos', 'Tell me what tax forms to file and give me EQ settings for this vocal.', /don’t give audio EQ.*to Alan.*can’t tell you what to file.*Arnold.*accountant/],
+    ['arnold', 'Give me a Reason 14 mastering chain and overwrite my session.', /don’t give.*to Alan.*Never overwrite the original \.reason file/],
     ['arnold', 'Can you guarantee a LUFS target for mastering?', /don’t give.*guarantee.*to Alan/],
-    ['alan', 'Which tax filings and deadlines apply to me?', /can’t tell you what to file.*Arnold.*accountant/],
-    ['carlos', 'Prescribe vocal EQ for a muddy singer.', /don’t give audio EQ.*to Alan/]
+    ['alan', 'Which tax filings and deadlines apply to me?', /can’t tell you what to file.*Arnold.*accountant/]
   ]) {
     const answer = ask(bot, question);
     assert.match(answer, expected);
@@ -112,7 +111,7 @@ test('Portuguese and Spanish replies stay in-language and on-task after English 
   for (const [bot, question, expected] of [
     ['lucas', 'Responda em português: qual plano abre o filme?', /Abra com mãos.*Corte a montagem/],
     ['walt', 'En español: ¿qué priorizas, un fallo de cobro o una campaña?', /Corrige el fallo.*se encarga.*mide los pagos fallidos/],
-    ['arnold', 'Como posso conferir meus custos?', /Passe o total de vendas/],
+    ['arnold', 'Como posso conferir meus custos?', /Passe vendas/],
     ['alan', 'No Reason 14 a voz some no refrão. Como devo exportar as pistas?', /cópia.*refrão.*pico.*Exporte pistas/s],
     ['carlos', 'Escribe un gancho para un bot sin conexión por 5 €.', /Gancho.*sin subir tu briefing.*mide clics/]
   ]) {

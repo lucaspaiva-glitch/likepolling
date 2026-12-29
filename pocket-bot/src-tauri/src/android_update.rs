@@ -81,7 +81,7 @@ mod tests {
         assert!(available(404, &to_vec(&feed).unwrap(), "alan", &installed).is_none());
         assert!(available(200, b"not json", "alan", &installed).is_none());
         for (key, value) in [
-            ("edition", json!("lucas")),
+            ("edition", json!("carlos")),
             ("version", json!("0.1.0+build")),
             ("sha256", json!("bad")),
             ("apk_url", json!(null)),
@@ -94,7 +94,7 @@ mod tests {
             (
                 "apk_url",
                 json!(
-                    "https://github.com/lucaspaiva-glitch/likepolling/releases/download/pocket-bot-v0.2.0/pocket-bot-walt-android.apk"
+                    "https://github.com/lucaspaiva-glitch/likepolling/releases/download/pocket-bot-v0.2.0/pocket-bot-carlos-android.apk"
                 ),
             ),
         ] {

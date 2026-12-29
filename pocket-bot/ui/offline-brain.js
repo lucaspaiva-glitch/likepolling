@@ -321,7 +321,14 @@ const offlineBrain = (() => {
   }
 
   const personaActions = {
-    lucas: {
+    carlos: {
+      offer: [/\b(offer|one.page|landing page)\b/i, c => 'One-page offer\nBuyer: ' + c.who + ' in ' + c.where + '.\nPromise: ' + c.promise + '.\nOffer: Try ' + c.name + ' at ' + c.price + '.\nProof: ' + (c.facts.proof || 'Show the real pack and verified claims') + '.\nCTA: See where to try it.'],
+      objection: [/\b(objection|expensive|skeptic|pushback|too much)\w*/i, c => 'Don’t open with a discount. Show what ' + c.price + ' buys ' + c.who + ', plus one factual reason to try it. Log whether the objection is price, availability or disbelief.'],
+      price: [/\b(price|pricing|value|cost|discount)\b/i, c => 'Put ' + c.price + ' next to the actual pack, not a vague premium line. Ask ' + c.who + ' in ' + c.where + ' what they would buy instead at that price; compare like pack sizes.'],
+      proof: [/\b(proof|claim|evidence|demo)\b/i, c => 'Build the proof kit before sending traffic: actual pack, short real demonstration, one checkable fact' + (c.facts.proof ? ' (“' + c.facts.proof + ',” once substantiated)' : '') + '. No invented endorsements or performance claims.'],
+      touch: [/\b(touch|cta|cadence|funnel|channel|outreach|short)\b/i, c => 'One job per touch: open on a buying occasion in ' + c.where + ', show ' + c.name + ', then “See where to try it.” Leave price objections to the page; compare qualified clicks, not views.'],
+      buyer: [/\b(buyer|audience|segment|angle)\b/i, c => 'Start with ' + c.who + ' in ' + c.where + ', not everyone who could buy. Ask what they would buy in that moment today, then build the angle against that named alternative.'],
+      hook: [/\b(hook|headline|copy|tagline|script)\b/i, c => 'Try “' + c.name + ' — try it in ' + c.where + ' for ' + c.price + '” against an occasion-led line filmed with ' + c.who + '. Same offer and CTA; change only the opening and count qualified clicks.'],
       audit: [/\b(pack|packaging|redesign|audit)\b/i, c => 'OPTIMIZE, provisionally: no unseen artwork gets a GO. Give ' + c.who + ' a five-second shelf read. GO if they name the brand, category and benefit; OPTIMIZE if one gets lost; REDESIGN if they read the wrong category or promise. Change one cue first.'],
       gate: [/\b(gate|feasibility|readiness|validation)\b/i, c => 'Stage-Gate: concept → feasibility → launch → in-market review. Hold at concept until ' + c.who + ' can explain the benefit; then validate the product and willingness to pay ' + c.price + '. No spend on distribution to fix a weak concept.'],
       design: [/\b(leica|teenage|tactile|design|visual|aesthetic|color|colour|look)\b/i, c => 'Borrow Leica’s tactile precision and Teenage Engineering’s restraint, not their logos. Try one recognizable material cue under warm light; compare how quickly ' + c.who + ' can read ' + c.name + ' at small size.'],
@@ -330,9 +337,10 @@ const offlineBrain = (() => {
       evidence: [/\b(evidence|source|measure|proof|data|numbers?)\b/i, c => 'Don’t willy nilly this. ' + (c.facts.proof ? 'The brief lists “' + c.facts.proof + '.” Check the original before printing it.' : 'Get first-party sales, shelf or pilot data; no Wikipedia to fill gaps.') + ' Keep the date, denominator and source.'],
       sacrifice: [/\b(cut|drop|sacrifice|simplif|too much)\w*/i, c => 'Keep ' + c.promise + ' and one proof point. If a detail won’t help ' + c.who + ' choose, park it instead of squeezing both stories onto the pack.'],
       pilot: [/\b(pilot|test|launch|next step)\b/i, c => 'Keep it simple: one buyer, one occasion, one test in ' + c.where + '. Compare with what people buy today and ask for a real choice at ' + c.price + '; no rollout on compliments.'],
-      start: [null, c => 'Sell the outcome, not the artifact. Ask ' + c.who + ' which moment makes ' + c.promise + ' worth switching for. Put that in the first line.']
+      start: [null, c => 'Sell the outcome, not the artifact. Ask ' + c.who + ' which moment makes ' + c.promise + ' worth switching for. Put that in the first line.'],
+
     },
-    walt: {
+    arnold: {
       owner: [/\b(owner|owns|responsib|delegate|accountab)\w*/i, c => 'Make one launch lead accountable for ' + c.where + ', not a committee. Research brings buyer evidence; finance checks downside; that one lead records the decision and review date. Spend remains with the approver.'],
       queue: [/\b(agenda|park|queue|stack|add an idea|also)\b/i, c => 'Keep the ' + c.where + ' pilot first. Park “' + c.topic + '” behind the current evidence review, not on the critical path. The launch lead owns returning to it.'],
       score: [/\b(metric|scorecard|measure|threshold|success|kpi)\w*/i, c => 'Use paid trials divided by buyers offered a trial at ' + c.price + '. Report count, denominator, spend and repeat intent. Agree a pass mark before collecting results.'],
@@ -357,16 +365,6 @@ const offlineBrain = (() => {
       ab: [/\b(compare|a\/b|check|verify|listen)\b/i, () => 'Print two short bounces from the same section: baseline and one changed parameter. Level-match, compare on speakers and in mono, and log the timestamp where the word or transient gets clearer.'],
       start: [null, c => 'Mark the first audible problem in “' + c.topic + '” with a timestamp. Level-match against the original and make only one change on a scratch copy.']
     },
-    carlos: {
-      offer: [/\b(offer|one.page|landing page)\b/i, c => 'One-page offer\nBuyer: ' + c.who + ' in ' + c.where + '.\nPromise: ' + c.promise + '.\nOffer: Try ' + c.name + ' at ' + c.price + '.\nProof: ' + (c.facts.proof || 'Show the real pack and verified claims') + '.\nCTA: See where to try it.'],
-      objection: [/\b(objection|expensive|skeptic|pushback|too much)\w*/i, c => 'Don’t open with a discount. Show what ' + c.price + ' buys ' + c.who + ', plus one factual reason to try it. Log whether the objection is price, availability or disbelief.'],
-      price: [/\b(price|pricing|value|cost|discount)\b/i, c => 'Put ' + c.price + ' next to the actual pack, not a vague premium line. Ask ' + c.who + ' in ' + c.where + ' what they would buy instead at that price; compare like pack sizes.'],
-      proof: [/\b(proof|claim|evidence|demo)\b/i, c => 'Build the proof kit before sending traffic: actual pack, short real demonstration, one checkable fact' + (c.facts.proof ? ' (“' + c.facts.proof + ',” once substantiated)' : '') + '. No invented endorsements or performance claims.'],
-      touch: [/\b(touch|cta|cadence|funnel|channel|outreach|short)\b/i, c => 'One job per touch: open on a buying occasion in ' + c.where + ', show ' + c.name + ', then “See where to try it.” Leave price objections to the page; compare qualified clicks, not views.'],
-      buyer: [/\b(buyer|audience|segment|angle)\b/i, c => 'Start with ' + c.who + ' in ' + c.where + ', not everyone who could buy. Ask what they would buy in that moment today, then build the angle against that named alternative.'],
-      hook: [/\b(hook|headline|copy|tagline|script)\b/i, c => 'Try “' + c.name + ' — try it in ' + c.where + ' for ' + c.price + '” against an occasion-led line filmed with ' + c.who + '. Same offer and CTA; change only the opening and count qualified clicks.'],
-      start: [null, c => 'Write for ' + c.who + '. Sell the buying outcome in one line and make trying ' + c.name + ' in ' + c.where + ' the only next step.']
-    }
   };
   const cfoIntents = {
     runway: /\b(runway|months left)\b/i, unit: /\b(unit economics|per unit|unit cost|contribution)\b/i,
@@ -375,12 +373,14 @@ const offlineBrain = (() => {
     margin: /\b(margin|gross profit|cogs %|cogs percentage)\b/i
   };
   const alternatives = {
-    lucas: {
+    carlos: {
       audit: c => 'Keep the current pack as control. Mock one alternate, hide the brand name, and see which one ' + c.who + ' can still identify. That tells us whether to optimize the cue or redesign it.',
       gate: c => 'Make the next gate smaller: test a concept at ' + c.price + ' without paying to roll it out. If ' + c.who + ' cannot explain what changes for them, stay in concept.',
-      start: c => 'Keep the first choice narrow: ask ' + c.who + ' when they would choose ' + c.name + ' over the thing they buy now. Don’t add a second benefit to fix a weak first one.'
+      start: c => 'Keep the first choice narrow: ask ' + c.who + ' when they would choose ' + c.name + ' over the thing they buy now. Don’t add a second benefit to fix a weak first one.',
+      hook: c => 'Pivot the hook from the product to the occasion: “' + c.where + ', what’s your go-to when you need ' + c.promise + '?” Then show ' + c.name + ' and ' + c.price + ' as the offer, not the opening.',
+      price: c => 'Keep ' + c.price + ' fixed for the next test. Compare an occasion-first pitch with a pack-first pitch, while holding the audience in ' + c.where + ' and the CTA constant.',
     },
-    walt: {
+    arnold: {
       trade: c => 'If the choice is still tied, time-box both options to the same ' + c.where + ' budget and compare reversible cost per paid trial. The launch lead picks one; the other goes on the agenda.',
       risk: c => 'Write an escalation trigger for ' + c.where + ': if the cap or timeline slips, the launch lead pauses the next purchase and brings back the result before rebooking.',
       start: c => 'Protect the current decision and narrow scope to ' + c.where + '. List what the new ask displaces; no resource moves until one owner accepts that trade.'
@@ -390,49 +390,21 @@ const offlineBrain = (() => {
       loudness: () => 'If turning the bounce down fixes fatigue, stop there. If the fatigue stays at matched level, listen for sibilance or an over-forward instrument before reaching for a limiter.',
       start: c => 'Leave the source alone. Compare the disputed passage in “' + c.topic + '” at the same playback level on two systems; report which frequency or element changes.'
     },
-    carlos: {
-      hook: c => 'Pivot the hook from the product to the occasion: “' + c.where + ', what’s your go-to when you need ' + c.promise + '?” Then show ' + c.name + ' and ' + c.price + ' as the offer, not the opening.',
-      price: c => 'Keep ' + c.price + ' fixed for the next test. Compare an occasion-first pitch with a pack-first pitch, while holding the audience in ' + c.where + ' and the CTA constant.',
-      start: c => 'Don’t broaden the whole funnel. Pick one objection from ' + c.who + ' in ' + c.where + ', answer it with proof, and see if more people take the same next step.'
-    }
   };
 
   const voice = {
-    lucas: {
-      role: ['I’m Lucas. Give me a brief, rough cut or brand idea. I’ll help you choose the opening, cut what distracts, and turn the strongest idea into a buyer test. I don’t edit or publish the film for you.',
-        'Sou o Lucas. Traga um roteiro, um corte bruto ou uma ideia de marca. Eu ajudo a escolher a abertura, cortar distrações e testar a ideia com quem compra. Não edito nem publico o filme por você.',
-        'Soy Lucas. Dame un guion, un montaje preliminar o una idea de marca. Te ayudo a elegir la apertura, quitar lo que distrae y probar la idea con compradores. No edito ni publico el vídeo por ti.'],
-      value: ['Keep the free chatbot if you just want ideas. I’m for turning a brief into a creative decision: one opening, one cut, one buyer test.',
-        'Fique com o chatbot grátis se só quer ideias. Eu ajudo a transformar um briefing em decisão criativa: uma abertura, um corte e um teste com compradores.',
-        'Quédate con el chatbot gratis si solo quieres ideas. Yo convierto un encargo en una decisión creativa: una apertura, un corte y una prueba con compradores.'],
-      domain: ['Keep the rough voice memo. Open on a close-up of hands making the work while the real voice comes in. Cut the glossy montage: the maker’s voice and one visible detail show what the studio cares about better than a reel of polish.',
-        'Abra com mãos fazendo o trabalho, em plano fechado, junto da voz real de quem fez. Corte a montagem polida: uma ação e uma voz de verdade mostram o lado humano da marca sem precisar anunciar luxo.',
-        'Abre con un primer plano de las manos trabajando y la voz real de quien lo hizo. Corta el montaje pulido: una acción y una voz de verdad muestran el lado humano de la marca sin vender lujo.'],
-      next: ['O que você quer que o comprador entenda no primeiro olhar? Traga um exemplo; eu ajudo a escolher um sinal de marca e cortar o resto.',
-        '¿Qué debe entender el comprador a primera vista? Dame un ejemplo; te ayudo a elegir una señal de marca y cortar el resto.']
-    },
-    walt: {
-      role: ['I’m Walt. Put the competing priorities on the table. I’ll pick the next move, name one owner, say what waits and set a check-in metric. You still approve spend and launches.',
-        'Sou o Walt. Liste as prioridades em disputa. Eu ajudo a escolher o próximo passo, indicar um responsável e definir o que espera e como medir. Você aprova gastos e lançamentos.',
-        'Soy Walt. Pon las prioridades sobre la mesa. Te ayudo a elegir el siguiente paso, nombrar a un responsable y decidir qué espera y cómo medirlo. Tú apruebas gastos y lanzamientos.'],
-      value: ['Use the free chatbot for general questions. Use me when a decision is stuck: one priority, one owner, one measure. If that isn’t a recurring need, don’t buy.',
-        'Use o chatbot grátis para perguntas gerais. Use o Walt quando uma decisão travar: uma prioridade, um responsável e uma métrica. Se não precisa disso sempre, não compre.',
-        'Usa el chatbot gratis para preguntas generales. Úsame cuando una decisión se atasque: una prioridad, un responsable y una métrica. Si no lo necesitas a menudo, no compres.'],
-      domain: ['Fix checkout first. Give the checkout engineer the available time; park the deck, campaign and feature work until people can pay. Tomorrow, measure failed payments divided by checkout attempts and verify the fix with a test purchase.',
+    arnold: {
+      role: ['I’m Arnold. Bring sales, refunds and costs, a ledger, a roadmap, a weekly agenda or a team/vendor brief. I can reconcile the numbers, calculate margins and runway, choose the next move, name one owner and flag missing evidence. I won’t invent a cost, approve spend or file your taxes.',
+        'Sou o Arnold. Traga vendas, reembolsos e custos, um extrato, um roteiro, uma agenda semanal ou um brief de equipe ou fornecedor. Posso conciliar os números, calcular margem e fôlego de caixa, escolher o próximo passo, indicar um responsável e apontar dados faltantes. Não invento custos, não aprovo gastos nem envio declarações.',
+        'Soy Arnold. Trae ventas, reembolsos y costes, un extracto, una hoja de ruta, una agenda semanal o un brief de equipo o proveedor. Puedo conciliar los números, calcular margen y autonomía, elegir el siguiente paso, nombrar a un responsable y señalar datos que falten. No invento costes, no apruebo gastos ni presento declaraciones.'],
+      value: ['Don’t pay for the same answer twice. My job is the repeatable business-ops and CFO workflow: reconcile the ledger, show the arithmetic, turn competing priorities into one owner and one review date, and flag what is not verified. If you don’t need that, keep the free chatbot.',
+        'Não pague duas vezes pela mesma resposta. Meu trabalho é o fluxo repetível de operações e finanças: conciliar registros, mostrar a conta, transformar prioridades em disputa em um responsável e uma data de revisão, e sinalizar o que não foi conferido. Se não precisa disso, fique com o chatbot grátis.',
+        'No pagues dos veces por la misma respuesta. Mi trabajo es el flujo repetible de operaciones y finanzas: conciliar el registro, mostrar la cuenta, convertir prioridades en competencia en un responsable y una fecha de revisión, y señalar lo que aún no está verificado. Si no lo necesitas, quédate con el chatbot gratis.'],
+      operationsDomain: ['Fix checkout first. Give the checkout engineer the available time; park the deck, campaign and feature work until people can pay. Tomorrow, measure failed payments divided by checkout attempts and verify the fix with a test purchase.',
         'Corrija a cobrança primeiro. A pessoa responsável pelos pagamentos assume; deixe a campanha e os extras para depois. Amanhã, confira a taxa de falhas por tentativa de pagamento e faça uma compra de teste.',
         'Corrige el fallo de cobro primero. La persona responsable de los pagos se encarga; la campaña y las mejoras esperan. Mañana mide los pagos fallidos sobre los intentos de pago y haz una compra de prueba.'],
-      next: ['Qual decisão está travada? Diga as opções e o prazo; eu ajudo a escolher um responsável e uma métrica.',
-        '¿Qué decisión está atascada? Dame las opciones y el plazo; te ayudo a elegir un responsable y una métrica.']
-    },
-    arnold: {
-      role: ['I’m Arnold. Give me sales, refunds and costs or a ledger. I can calculate margins and runway, reconcile totals and flag missing evidence. I won’t invent a cost or file your taxes.',
-        'Sou o Arnold. Passe vendas, reembolsos e custos, ou um extrato. Posso calcular margem e fôlego de caixa, conciliar os totais e apontar dados faltantes. Não invento custos nem envio declarações.',
-        'Soy Arnold. Dame ventas, reembolsos y costes, o un extracto. Puedo calcular el margen y la autonomía de caja, conciliar totales y señalar datos que falten. No invento costes ni presento declaraciones.'],
-      value: ['Don’t pay for the same answer twice. My job is the repeatable CFO workflow: reconcile a ledger, show the arithmetic, and flag what’s not verified. If you don’t need that, keep the free chatbot.',
-        'Não pague duas vezes pela mesma resposta. Meu trabalho é conciliar os registros, mostrar a conta e sinalizar o que não foi conferido. Se não precisa disso, fique com o chatbot grátis.',
-        'No pagues dos veces por la misma respuesta. Mi trabajo es conciliar el registro, mostrar la cuenta y señalar lo que aún no está verificado. Si no lo necesitas, quédate con el chatbot gratis.'],
-      next: ['Passe o total de vendas ou a quantidade e o preço unitário, mais as taxas, custos e reembolsos conhecidos. Eu mostro a conta sem inventar o que falta.',
-        'Dame los ingresos o la cantidad y el precio unitario, más las comisiones, costes y reembolsos conocidos. Te muestro la cuenta sin inventar lo que falta.']
+      next: ['Passe vendas, custos e a decisão travada, ou o roadmap e a agenda da semana. Eu mostro a conta, escolho o próximo passo e indico um responsável sem inventar o que falta.',
+        'Dame ventas, costes y la decisión atascada, o la hoja de ruta y la agenda de la semana. Te muestro la cuenta, elijo el siguiente paso y nombro a un responsable sin inventar lo que falta.']
     },
     alan: {
       role: ['I’m Alan. Bring a Reason 14 mix problem or a WAV. I can check the WAV’s peaks, suggest a reversible A/B move and plan stems. I can’t run Reason or change your original session from this chat.',
@@ -448,35 +420,29 @@ const offlineBrain = (() => {
         'Dime el tramo y qué oyes. Comparemos al mismo volumen y probemos un cambio reversible en una copia, sin tocar el original.']
     },
     carlos: {
-      role: ['I’m Carlos. Give me a buyer, an offer and an objection. I’ll write a hook, answer the objection without made-up proof and set one test with a metric. I won’t spend or publish for you.',
-        'Sou o Carlos. Traga um comprador, uma oferta e uma objeção. Escrevo um gancho, respondo com provas reais e proponho um teste com métrica. Não gasto nem publico por você.',
-        'Soy Carlos. Dame un comprador, una oferta y una objeción. Escribo un gancho, respondo con pruebas reales y propongo una prueba con una métrica. No gasto ni publico por ti.'],
-      value: ['A free chatbot is fine for brainstorming. I turn one buyer objection into one hook and an actual test: keep the offer and CTA fixed, change the opening, count qualified clicks.',
-        'Um chatbot grátis serve para ideias. Eu transformo uma objeção em gancho e teste: mantenha a oferta e a chamada, mude a abertura e conte cliques qualificados.',
-        'Un chatbot gratis sirve para generar ideas. Yo convierto una objeción en un gancho y una prueba: mantén la oferta y la llamada a la acción, cambia la apertura y cuenta clics cualificados.'],
+      role: ['I’m Carlos. Bring a buyer, an offer, a brief, a rough cut, a brand book, a deck or a trend idea. I’ll shape the creative direction, cut what distracts, write the hook and set one buyer test. I won’t publish or spend for you.',
+        'Sou o Carlos. Traga um comprador, uma oferta, um briefing, um corte bruto, um guia de marca, uma apresentação ou uma ideia de tendência. Eu ajudo a definir a direção criativa, cortar distrações, escrever o gancho e propor um teste com compradores. Não publico nem gasto por você.',
+        'Soy Carlos. Dame un comprador, una oferta, un brief, un montaje preliminar, un manual de marca, una presentación o una idea de tendencia. Te ayudo a definir la dirección creativa, quitar lo que distrae, escribir el gancho y preparar una prueba con compradores. No publico ni gasto por ti.'],
+      value: ['A free chatbot is fine for brainstorming. I turn creative direction and buyer objections into a brand-book decision, one hook and an actual test: keep the offer and CTA fixed, change the opening, count qualified clicks.',
+        'Um chatbot grátis serve para ideias. Eu transformo direção criativa e objeções em uma decisão de marca, um gancho e um teste real: mantenha a oferta e a chamada, mude a abertura e conte cliques qualificados.',
+        'Un chatbot gratis sirve para generar ideas. Yo convierto la dirección creativa y las objeciones en una decisión de marca, un gancho y una prueba real: mantén la oferta y la llamada a la acción, cambia la apertura y cuenta clics cualificados.'],
+      creativeDomain: ['Keep the rough voice memo. Open on a close-up of hands making the work while the real voice comes in. Cut the glossy montage: the maker’s voice and one visible detail show what the studio cares about better than a reel of polish.',
+        'Abra com mãos fazendo o trabalho, em plano fechado, junto da voz real de quem fez. Corte a montagem polida: uma ação e uma voz de verdade mostram o lado humano da marca sem precisar anunciar luxo.',
+        'Abre con un primer plano de las manos trabajando y la voz real de quien lo hizo. Corta el montaje pulido: una acción y una voz de verdad muestran el lado humano de la marca sin vender lujo.'],
       domain: ['Hook: “From buyer objection to launch copy without uploading your brief. Pocket Bot works offline for €5, once.” If free chat already does the job, stick with it; pay for this local, specialized workflow, not more chat. Split your newsletter into two groups; test that hook against a task-led opening with the same offer and link. Count offer clicks per delivered email. Treat a small list as a signal, not proof.',
         'Gancho: “Da objeção ao texto de lançamento sem enviar seu briefing. Pocket Bot offline por €5, uma vez.” Se o chatbot grátis resolve, use-o; a diferença é o fluxo especializado no aparelho. Divida a lista, varie só a abertura e meça cliques na oferta por e-mail entregue, sem anúncios.',
         'Gancho: “De la objeción al texto de lanzamiento sin subir tu briefing. Pocket Bot sin conexión por 5 € una sola vez.” Si el chatbot gratis te basta, úsalo; la diferencia es el flujo especializado en tu dispositivo. Divide la lista, cambia solo la apertura y mide clics en la oferta por correo entregado, sin anuncios.'],
-      next: ['Quem compra, qual é a objeção e que resultado você pode provar? Com isso, faço um gancho e proponho um teste sem inventar depoimentos.',
-        '¿Quién compra, cuál es la objeción y qué puedes demostrar? Con eso escribo un gancho y propongo una prueba sin inventar testimonios.']
+      next: ['Quem compra, qual é a objeção e que resultado você pode provar? Com o briefing, a apresentação ou o corte, eu escolho uma direção criativa, um gancho e um teste sem inventar provas.',
+        '¿Quién compra, cuál es la objeción y qué puedes demostrar? Con el brief, la presentación o el montaje, elijo una dirección creativa, un gancho y una prueba sin inventar pruebas.']
     }
   };
 
   const fold = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[’]/g, "'");
   const portugalVoice = {
-    lucas: {
-      next: 'O que queres que o comprador perceba à primeira vista? Traz um exemplo e ajudo-te a escolher um sinal de marca e a cortar o resto.',
-      domain: 'Abre com um plano de pormenor das mãos a trabalhar e a voz de quem fez o trabalho. Corta a montagem demasiado polida: basta um gesto e uma voz autêntica.',
-      value: 'Para ideias, fica com o assistente gratuito. Posso ajudar-te a transformar um pedido numa decisão criativa: uma abertura, um corte e um teste com compradores.'
-    },
-    walt: {
-      next: 'Que decisão está por tomar? Diz-me quais são as opções e o prazo. Ajudo-te a escolher um responsável e a definir como medir o resultado.',
-      domain: 'Resolve primeiro a falha no pagamento. Quem trata dos pagamentos assume a tarefa; a campanha e as melhorias esperam. Amanhã, mede a taxa de falhas e faz uma compra de teste.',
-      value: 'Usa o assistente gratuito para perguntas gerais. Quando uma decisão não avança, ajudo-te a definir uma prioridade, um responsável e uma medida. Se raramente precisas disso, não compres.'
-    },
     arnold: {
-      next: 'Indica o total das vendas ou a quantidade e o preço unitário, bem como as comissões, os custos e os reembolsos. Faço as contas sem inventar os dados que faltam.',
-      value: 'Não pagues duas vezes pela mesma resposta. Posso conferir os registos, mostrar as contas e assinalar o que falta verificar. Se não precisas disso, fica com o assistente gratuito.'
+      next: 'Indica vendas, custos e a decisão por tomar, ou o roteiro e a agenda da semana. Faço as contas, escolho o próximo passo e indico um responsável sem inventar dados.',
+      operationsDomain: 'Resolve primeiro a falha no pagamento. Quem trata dos pagamentos assume a tarefa; a campanha e as melhorias esperam. Amanhã, mede a taxa de falhas e faz uma compra de teste.',
+      value: 'Não pagues duas vezes pela mesma resposta. Posso conferir os registos, mostrar as contas, transformar prioridades num responsável e assinalar o que falta verificar. Se não precisas disso, fica com o assistente gratuito.'
     },
     alan: {
       next: 'Que problema ouves na mistura? Envia um ficheiro WAV ou indica o minuto e o segundo. Experimentamos uma alteração numa cópia da sessão.',
@@ -484,9 +450,10 @@ const offlineBrain = (() => {
       value: 'Se só queres uma definição de equalização, usa o assistente gratuito. No Reason 14, ajudo-te a proteger o original, comparar uma alteração ao mesmo volume, verificar a margem e exportar as pistas.'
     },
     carlos: {
-      next: 'A quem queres vender e o que está a travar a compra? Dá-me um exemplo da objeção para prepararmos uma frase de abertura e um teste.',
+      next: 'A quem queres vender e o que está a travar a compra? Traz o briefing, a apresentação ou o corte para escolhermos uma direção criativa, uma frase de abertura e um teste.',
+      creativeDomain: 'Abre com um plano de pormenor das mãos a trabalhar e a voz de quem fez o trabalho. Corta a montagem demasiado polida: basta um gesto e uma voz autêntica.',
       domain: 'Começa pelo benefício: «Os teus ficheiros ficam no teu dispositivo.» Compara esta abertura com uma sobre trabalhar sem ligação e mede quantas pessoas interessadas clicam.',
-      value: 'Usa o assistente gratuito para gerar ideias. Posso ajudar-te a transformar uma objeção numa frase de abertura e testar se atrai compradores interessados. Se não precisas do teste, não compres.'
+      value: 'Usa o assistente gratuito para gerar ideias. Transformo direção criativa e objeções numa decisão de marca, numa frase de abertura e num teste com compradores. Se não precisas do teste, não compres.'
     }
   };
   const languagePhrase = '(?:in (?:english|spanish|(?:(?:european|brazilian) )?portuguese)|e[mn] (?:ingles|espanhol|espanol|portugues(?: europeu| brasileiro| de portugal| do brasil)?))';
@@ -593,10 +560,13 @@ const offlineBrain = (() => {
       'まず耳を傾け、原本を保護しながらミックスと音楽のリリースを支援します。',
       '誇張せず前向きに、購入者の疑問を販促文と測定できるテストに変えます。']
   };
-  const profile = locale => profiles[profileLocale(locale)] || profiles.en;
+  const profile = locale => {
+    const rows = profiles[profileLocale(locale)] || profiles.en;
+    return [rows[0], rows[1], rows[2] + ' ' + rows[6], rows[3] + ' ' + rows[4], rows[5]];
+  };
   const brandManagerCue = locale => profile(locale)[0];
-  const profileOrder = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
-  const names = ['Lucas', 'Walt', 'Arnold', 'Alan', 'Carlos'];
+  const profileOrder = ['carlos', 'arnold', 'alan'];
+  const names = ['Carlos', 'Arnold', 'Alan'];
   const identityIntent = /^(?:\b(?:who are you|what (?:can|could|do) you (?:do|help|offer)(?: for me)?(?: right now)?|how (?:can you|do you) help|what (?:are|is) your (?:role|capabilities)|are you (?:a|my|the) (?:personal )?brand manager|quem (?:e voce|es tu|es)|o que (?:voce (?:pode(?: fazer)?|faz)|podes(?: fazer)?|fazes)|como (?:voce (?:pode|ajuda)|posso contar contigo|pode me ajudar|podes ajudar)|(?:es|eres|voce e) (?:o teu|o meu|meu|mi|um|un) gestor(?: pessoal| personal)? de marca|quien eres|que (?:puedes hacer|haces|ofreces)|como (?:puedes ayudar|me ayudas)|qui (?:es-tu|etes-vous)|que (?:peux-tu|pouvez-vous) faire|wer bist du|was kannst du)\b|кто (?:ты|вы)|кто ти|хто (?:ти|ви)|你是谁|你能做什么|आप कौन(?: हैं)?|तुम कौन(?: हो)?|누구(?:세요|십니까|야)?|何者|誰ですか|何ができますか)$/;
   function isIdentityQuestion(question) {
     const trimmed = question.trim();
@@ -820,7 +790,7 @@ const offlineBrain = (() => {
         'Não substituas o ficheiro .reason original. Trabalha numa cópia.',
         'Não posso indicar declarações ou prazos nem substituir aconselhamento fiscal ou jurídico. O Arnold pode organizar os registos; confirma as obrigações com um contabilista certificado.'
       ] : [handoffs.audio[lang], handoffs.original[lang], handoffs.filing[lang]];
-      return [audio && audioText, audio && id === 'walt' && original, filing && filingText].filter(Boolean).join(' ');
+      return [audio && audioText, audio && id === 'arnold' && original, filing && filingText].filter(Boolean).join(' ');
     }
     const finalQuestion = !/[:\r\n"“”]/.test(question) && question.match(/\.\s+([^.!?]+[?？])\s*$/)?.[1];
     if (isIdentityQuestion(question) || (finalQuestion && isIdentityQuestion(finalQuestion))) {
@@ -846,16 +816,20 @@ const offlineBrain = (() => {
       const daw = dawReply(text, language, state);
       if (daw) return daw;
     }
-    const domain = (id === 'lucas' && /\b(?:trailer|director.s cut|filme|filme? de|pelicula|plano|voice memo|montage|montagem|montaje)\b/.test(text))
-      || (id === 'walt' && /\b(?:checkout|cobro|cobranca|pagamento)\b/.test(text)
-        && /\b(?:bug|fallo|falha|quebra|fail\w*|campaign|campanha|campana)\b/.test(text))
+    const creative = id === 'carlos' && /\b(?:trailer|director.s cut|filme|filme? de|pelicula|plano|voice memo|montage|montagem|montaje)\b/.test(text);
+    const operations = id === 'arnold' && /\b(?:checkout|cobro|cobranca|pagamento)\b/.test(text)
+      && /\b(?:bug|fallo|falha|quebra|fail\w*|campaign|campanha|campana)\b/.test(text);
+    const domain = creative || operations
       || (id === 'alan' && /\b(?:chorus|refrao|estribillo|stems|exportar (?:as pistas|las pistas))\b/.test(text)
         && /\b(?:vocal|voz|headroom|folga|margen|reason)\b/.test(text));
-    if (domain) return regional?.domain ?? voice[id].domain[lang];
+    if (domain) return creative ? (regional?.creativeDomain ?? voice[id].creativeDomain[lang])
+      : operations ? (regional?.operationsDomain ?? voice[id].operationsDomain[lang])
+        : (regional?.domain ?? voice[id].domain[lang]);
   }
 
   function reply({persona, question, items, context = {}, state = {}, locale}) {
-    const id = persona === 'arnold' || Object.hasOwn(personaActions, persona) ? persona : 'lucas';
+    const requested = {lucas: 'carlos', walt: 'arnold'}[persona] || persona;
+    const id = Object.hasOwn(voice, requested) ? requested : 'carlos';
     const text = fold(question);
     const buyer = buyerLanguage(text, locale);
     const {lang} = buyer;
@@ -884,7 +858,9 @@ const offlineBrain = (() => {
     const changes = identify(question, fields(question), []);
     if (inputs.price && !changes.price && /\b(?:price|priced)\b/i.test(question)) changes.price = inputs.price.raw;
     const f = Object.assign({}, facts, context.facts, ...turns.map(turn => turn.changes), changes);
-    const intents = id === 'arnold' ? cfoIntents : Object.fromEntries(Object.entries(personaActions[id]).map(([key, [re]]) => [key, re]));
+    const intents = id === 'arnold'
+      ? {...cfoIntents, ...Object.fromEntries(Object.entries(personaActions[id]).map(([key, [re]]) => [key, re]))}
+      : Object.fromEntries(Object.entries(personaActions[id]).map(([key, [re]]) => [key, re]));
     const lookup = question.match(/^(?:what(?: is|'s)|who is|where is)\s+(?:(?:the|our|its|my)\s+)?(audience|buyer|city|price|geography|tone|voice|okr|objective|goal|typography|palette|colors?|project type)\s*[?.!]*$/i)?.[1]?.toLowerCase();
     const explicit = Object.keys(intents).find(key => intents[key]?.test(question));
     const intent = localizedIntent || explicit || (followup && prior?.intent) || 'start';
@@ -896,7 +872,9 @@ const offlineBrain = (() => {
     const key = ({buyer: 'audience', geography: 'city', tone: 'voice', okr: 'goal', objective: 'goal', 'project type': 'type', color: 'colors', palette: 'colors'})[lookup] || lookup;
     const doc = lookup && documents.findLast(item => item.facts[key] === f[key] && f[key]);
     const primary = lookup && f[key] ? (doc ? doc.name + ' lists ' : 'Working ' ) + key + ': ' + f[key] + '.'
-      : id === 'arnold' ? cfo(c, localizedIntent ? ['en-US', 'pt-BR', 'es', 'pt-PT'][lang] : undefined) : personaActions[id][intent][1](c);
+      : id === 'arnold' && Object.hasOwn(cfoIntents, intent)
+        ? cfo(c, localizedIntent ? ['en-US', 'pt-BR', 'es', 'pt-PT'][lang] : undefined)
+        : personaActions[id][intent][1](c);
     const repeated = turns.some(turn => turn.body === primary);
     let body = primary;
     if (repeated && !lookup && !localizedIntent) {

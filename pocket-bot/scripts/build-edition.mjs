@@ -140,9 +140,9 @@ function main() {
       'android-brain': { type: 'string' },
     },
   });
-  const edition = values.edition ?? process.env.POCKET_BOT_EDITION ?? 'lucas';
-  if (!['lucas', 'walt', 'arnold', 'alan', 'carlos'].includes(edition)) {
-    throw new Error('POCKET_BOT_EDITION must be lucas, walt, arnold, alan, or carlos.');
+  const edition = values.edition ?? process.env.POCKET_BOT_EDITION ?? 'carlos';
+  if (!['carlos', 'arnold', 'alan'].includes(edition)) {
+    throw new Error('POCKET_BOT_EDITION must be carlos, arnold, or alan.');
   }
   if (values.platform != null && !['desktop', 'android'].includes(values.platform)) {
     throw new Error('--platform must be desktop or android.');
@@ -200,7 +200,6 @@ function main() {
   }
   mkdirSync(join(frontend, 'rooms'), { recursive: true });
   const roomAssets = ['room-plate', 'hardware'];
-  if (edition === 'lucas') roomAssets.push('film-edge');
   for (const suffix of roomAssets) {
     const asset = `${edition}-${suffix}.webp`;
     copyFileSync(join(root, 'ui', 'rooms', asset), join(frontend, 'rooms', asset));

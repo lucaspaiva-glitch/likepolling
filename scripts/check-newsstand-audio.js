@@ -1,6 +1,6 @@
 // With Playwright and its browsers installed, start npm run dev, then:
 // node scripts/check-newsstand-audio.js [base URL]
-// SCREENSHOT_DIR optionally saves the phone and desktop captures while Lucas is speaking.
+// SCREENSHOT_DIR optionally saves the phone and desktop captures while a Pocket Bot is speaking.
 const assert = require('node:assert/strict');
 const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
@@ -8,7 +8,7 @@ const { chromium, devices, firefox, webkit } = require('playwright');
 
 const base = new URL(process.argv[2] || 'http://localhost:3000');
 const screenshots = process.env.SCREENSHOT_DIR;
-const bots = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+const bots = ['carlos', 'arnold', 'alan'];
 const desktop = { viewport: { width: 1350, height: 900 } };
 const profiles = [
   ['iPhone-WebKit-390', webkit, devices['iPhone 13'], 'newsstand-phone-390.png'],

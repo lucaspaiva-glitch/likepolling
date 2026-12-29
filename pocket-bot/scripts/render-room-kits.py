@@ -50,39 +50,6 @@ def master(tone, noise, cutoff, peak_db, release):
     return np.rint(stereo * 32768).astype("<i2")
 
 
-def lucas():
-    # Leica cloth shutter on ceramic: open, then a softer close. Drop: leather desk pad in E flat.
-    s = .092
-    reply = master(
-        sum(strike(s, at, hz, gain * level, decay)
-            for at, level in ((0, 1), (.024, .62))
-            for hz, gain, decay in ((415, .8, .009), (1180, .55, .0055), (1735, .26, .0035))),
-        contact(s, 0, .34, .0022, 2100, 11) + contact(s, .024, .2, .0026, 1800, 12),
-        2150, -13, .022)
-    s = .180
-    drop = master(
-        strike(s, 0, 155.56, 1, .036, .002, .55) + strike(s, 0, 311.13, .36, .024, .0015, .3)
-        + strike(s, 0, 466.16, .15, .016) + strike(s, .004, 932.33, .07, .009),
-        contact(s, 0, .2, .006, 900, 13), 1500, -11, .045)
-    return reply, drop
-
-
-def walt():
-    # Brass relay: one firm contact and its tiny bounce. Drop: heavy walnut desk in D flat.
-    s = .078
-    reply = master(
-        sum(strike(s, at, hz, gain * level, decay, .0003)
-            for at, level in ((0, 1), (.0085, .34))
-            for hz, gain, decay in ((987.77, .65, .011), (1567.98, .52, .009), (2093, .24, .006))),
-        contact(s, 0, .3, .0012, 2300, 21), 2300, -13.5, .018)
-    s = .205
-    drop = master(
-        strike(s, 0, 138.59, 1, .048, .0025, .35, .016) + strike(s, 0, 207.65, .34, .034, .002)
-        + strike(s, 0, 392, .22, .017) + strike(s, .002, 587.33, .1, .011),
-        contact(s, 0, .26, .008, 700, 23), 1250, -11, .055)
-    return reply, drop
-
-
 def arnold():
     # Tally counter: detent and return exactly 30 ms apart. Drop: steel drawer and latch in F.
     s = .072
@@ -145,7 +112,7 @@ def stats(path):
 
 
 def main():
-    for edition in (lucas, walt, arnold, alan, carlos):
+    for edition in (carlos, arnold, alan):
         for name, frames in zip(("reply", "file-drop"), edition()):
             with wave.open(str(PACKS / f"{edition.__name__}-{name}-v1.wav"), "wb") as wav:
                 wav.setparams((2, 2, RATE, len(frames), "NONE", "not compressed"))

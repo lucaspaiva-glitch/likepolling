@@ -44,30 +44,6 @@ const audio = {label: 'recife-spot.wav', text: '', audio: {
   sampleRate: 48000, bitDepth: 24, channels: 2, duration: 19, peakDbfs: -1.5, fullScale: 0, estimatedLufs: -14
 }};
 const scenarios = {
-  lucas: [
-    ['Should we audit the packaging before changing it?', /OPTIMIZE.*night-shift nurses.*REDESIGN/],
-    ['No, that seems like too much to change at once.', /portable drink for break time.*one proof point/],
-    ['Give me the seven blocks for positioning.', /Visual Brand Board.*reasons to believe/],
-    ['What evidence is safe to use?', /80 mg caffeine per 250 mL.*denominator/],
-    ['How should the visual design feel?', /Leica.*Teenage Engineering.*warm light/],
-    ['What should the voice feel like?', /Think \/ feel \/ do.*warm, not harsh/],
-    ['What gate do we hit before going wider?', /Stage-Gate.*R\$ 8,90/],
-    ['What if the shop only gives us a few days?', /next gate smaller.*R\$ 8,90/],
-    ['Then how would you run the pilot?', /one buyer.*Recife.*R\$ 8,90/],
-    ['What is the audience?', /sample-brand-brief\.txt lists audience: night-shift nurses/]
-  ],
-  walt: [
-    ['Where should we start?', /Prioritize.*night-shift nurses.*launch lead/],
-    ['Who owns it?', /one launch lead accountable.*Recife/],
-    ['What if we choose one shop versus wide distribution?', /least irreversible spend.*Recife/],
-    ['No, instead we need a fair comparison.', /same Recife budget.*cost per paid trial/],
-    ['Budget R$ 600. How much can go into the test?', /600\.00.*maximum, not the target/],
-    ['What metric gives us a clear pass?', /paid trials divided by buyers.*R\$ 8,90/],
-    ['Add an idea: sampling at a hospital café.', /Park.*hospital café.*critical path/],
-    ['When would you stop?', /breaches its cap.*comparable buyer data/],
-    ['What sequence do we work through next week?', /lock one offer.*field test in Recife.*go\/hold review/],
-    ['What is the objective?', /lists goal: test paid trial in two shops/]
-  ],
   arnold: [
     ['What are the ledger totals?', /pilot-ledger\.csv.*1,200\.00.*500\.00.*900\.00/],
     ['What is gross profit?', /700\.00.*41\.67%.*58\.33%/],
@@ -129,6 +105,13 @@ for (const [persona, turns] of Object.entries(scenarios)) {
     assert.equal(state.turns.length, 10);
   });
 }
+
+test('retired Lucas and Walt personas route to Carlos and Arnold without breaking old links', () => {
+  assert.match(reply({persona: 'lucas', question: 'Give me a director’s cut for a trailer with a rough memo and montage.', items: [brief]}),
+    /Keep the rough voice memo.*close-up.*Cut the glossy montage/);
+  assert.match(reply({persona: 'walt', question: 'What comes first: a checkout bug or a prettier deck?', items: [brief]}),
+    /Fix checkout first.*park the deck.*failed payments/);
+});
 
 test('extracts marked-up text, flat PDF labels, and quoted CSV fields without sample pollution', () => {
   assert.equal(sources([{label: 'launch.md', text: '# Clover Soap - Brand Brief\n**Audience:** barbers'}]).facts.name, 'Clover Soap');

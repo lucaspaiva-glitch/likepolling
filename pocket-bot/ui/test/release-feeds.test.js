@@ -11,7 +11,7 @@ const test = require('node:test');
 const repoRoot = path.resolve(__dirname, '../../..');
 const script = path.join(repoRoot, 'pocket-bot/scripts/generate-release-feeds.mjs');
 const feeds = import('../../scripts/generate-release-feeds.mjs');
-const editions = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+const editions = ['carlos', 'arnold', 'alan'];
 const version = '0.2.0';
 const tag = 'pocket-bot-v0.2.0';
 const notes = 'A fix\nfor everyone.';
@@ -28,7 +28,7 @@ test('desktop manifests validate the edition, version, and every platform', asyn
       edition, version, notes, pub_date: pubDate, platforms,
     });
   }
-  const valid = { edition: 'lucas', version, platforms };
+  const valid = { edition: 'carlos', version, platforms };
   assert.throws(() => buildEditionManifest({ ...valid, edition: 'unknown' }), /unknown.*edition/i);
   assert.throws(() => buildEditionManifest({ ...valid, version: '1.02.3' }), /invalid semver/i);
   assert.throws(() => buildEditionManifest({ ...valid, platforms: {} }), /at least one/i);
@@ -56,7 +56,7 @@ test('Android hooks support all editions with or without a direct APK', async ()
     assert.throws(() => buildAndroidVersionFeed({ ...common, apkUrl: 'http://example.com/app.apk' }), /HTTPS APK URL/);
   }
   assert.throws(() => buildAndroidVersionFeed({ edition: 'all', version }), /unknown.*edition/i);
-  assert.throws(() => buildAndroidVersionFeed({ edition: 'walt', version: 'not-a-version' }), /invalid semver/i);
+  assert.throws(() => buildAndroidVersionFeed({ edition: 'arnold', version: 'not-a-version' }), /invalid semver/i);
 });
 
 test('all real edition configs inherit signing and use distinct HTTPS endpoints and identities', async () => {
@@ -154,7 +154,7 @@ test('release workflow exports the brain, signs versioned feeds, and publishes o
   const workflow = readFileSync(path.join(repoRoot, '.github/workflows/pocket-bot-release.yml'), 'utf8');
   assert.match(workflow, /^  workflow_dispatch:\s*$/m);
   assert.match(workflow, /^  push:\s*\n    tags: \['pocket-bot-v\*'\]/m);
-  assert.match(workflow, /^        edition: \[lucas, walt, arnold, alan, carlos\]/m);
+  assert.match(workflow, /^        edition: \[carlos, arnold, alan\]/m);
   assert.match(workflow, /^        os: \[windows-latest, macos-latest\]/m);
   assert.match(workflow, /mkdir -p pocket-bot\/src-tauri\/resources\s*\n\s*npm run export:brain/);
   assert.match(workflow, /TAURI_SIGNING_PRIVATE_KEY: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY \}\}/);

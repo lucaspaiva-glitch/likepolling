@@ -54,7 +54,7 @@ test('verifies the Gumroad product without incrementing usage and claims only ha
     headers: { 'Cache-Control': 'no-store' },
     body: {
       ok: true, edition: 'alan', platform: 'windows', first_activated_at: firstSeen, last_seen_at: firstSeen,
-      copy_number: 42, edition_stamp: 'ALAN · 04/05 · #0042',
+      copy_number: 42, edition_stamp: 'ALAN · 03/03 · #0042',
     },
   });
   assert.deepEqual(calls, [verifyUrl, rpcUrl]);
@@ -91,7 +91,7 @@ test('same-device reinstall keeps the original timestamp, another device gets a 
   for (const platform of ['macos', 'android', 'ios_pwa']) {
     const activation = await request(handler, { ...input, platform, device_id: 'device-b' });
     assert.equal(activation.status, 200);
-    assert.equal(activation.body.edition_stamp, 'ALAN · 04/05 · #0001');
+    assert.equal(activation.body.edition_stamp, 'ALAN · 03/03 · #0001');
   }
 });
 
@@ -102,9 +102,9 @@ test('returns the collectible badge for every edition and never truncates large 
       claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen, copy_number: 10000,
     }]),
   });
-  for (const [edition, number] of Object.entries({ lucas: '01', walt: '02', arnold: '03', alan: '04', carlos: '05' })) {
+  for (const [edition, number] of Object.entries({ carlos: '01', arnold: '02', alan: '03' })) {
     const result = await request(handler, { ...input, edition });
-    assert.equal(result.body.edition_stamp, `${edition.toUpperCase()} · ${number}/05 · #10000`);
+    assert.equal(result.body.edition_stamp, `${edition.toUpperCase()} · ${number}/03 · #10000`);
   }
 });
 

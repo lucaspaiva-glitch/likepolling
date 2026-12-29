@@ -90,14 +90,11 @@ def main():
     bridge = transpose(wake, 1)
     bridge -= .75 * resonance(bridge, 440, 28) + .75 * resonance(bridge, 555, 30)
     flagship = 0.50 * bridge + voicing([(51, .095), (54, .055), (58, .050), (39, .028)], .17)
-    walt = transpose(flagship, -2)
     arnold = transpose(flagship, 2)
     alan = (0.46 * lowpass(bridge, 850) + voicing([(61, .115), (49, .041), (56, .032)], .19)
             + .25 * resonance(fit(read_cue(html, "absorb")), 280, 65))
     carlos = 0.33 * bridge + voicing([(51, .082), (55, .055), (58, .047), (62, .051)], .16)
     chimes = {
-        "lucas": (flagship, 42, 1750),
-        "walt": (walt + .35 * resonance(walt, 220, 85), 44, 1450),
         "arnold": (.72 * arnold + .50 * resonance(arnold, 895, 150), 36, 1950),
         "alan": (alan, 48, 1400),
         "carlos": (carlos, 45, 2050),

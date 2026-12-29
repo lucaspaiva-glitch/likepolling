@@ -10,8 +10,6 @@
 .svc-bots li { padding: 15px; border: 1px solid #e7e2e2; border-top: 3px solid var(--bot); border-radius: 14px; }
 .svc-bots p { margin: 0; color: #59545a; font-size: 14px; line-height: 1.45; }
 .svc-bots img { display: block; object-fit: contain; margin-bottom: 6px; }
-.svc-bots [data-bot="lucas"] { --bot: #b91c1c; }
-.svc-bots [data-bot="walt"] { --bot: #e85325; }
 .svc-bots [data-bot="arnold"] { --bot: #4f6ef7; }
 .svc-bots [data-bot="alan"] { --bot: #1f7a68; }
 .svc-bots [data-bot="carlos"] { --bot: #8b5cf6; }
