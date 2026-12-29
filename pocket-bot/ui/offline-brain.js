@@ -114,6 +114,8 @@ const offlineBrain = (() => {
 
   function financial(text) {
     const values = {};
+    const explicitMonths = new Set();
+    const monthPeriod = /^(?:monthly|january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?$/;
     const lines = text.split(/[\r\n;]+/);
     for (const [key, words] of Object.entries(financeKeys)) {
       const re = new RegExp('\\b(?:(?<before>' + periodToken + ')\\s+)?(?:' + words + ')'
@@ -126,6 +128,7 @@ const offlineBrain = (() => {
         if (!result) continue;
         const period = reportingPeriod(groups.before || groups.between || groups.after?.toLowerCase()
           .replace(/^per month$/, 'monthly').replace(/^per year$/, 'annual').replace(/^per quarter$/, 'quarterly'));
+        if (monthPeriod.test(period || '')) explicitMonths.add(period);
         if (groups.percent) {
           if (key === 'cogs' && !result.currency) {
             values.cogsPct = {...result, period};
@@ -137,10 +140,7 @@ const offlineBrain = (() => {
         }
       }
     }
-    const monthMention = /\b(monthly|per month|january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+(\d{4})\b)?/gi;
-    const monthPeriods = new Set([...text.toLowerCase().matchAll(monthMention)].map(match =>
-      (match[1] === 'per month' ? 'monthly' : match[1]) + (match[2] ? ' ' + match[2] : '')));
-    const sameMonth = monthPeriods.size === 1 ? monthPeriods.values().next().value : undefined;
+    const sameMonth = explicitMonths.size === 1 ? explicitMonths.values().next().value : undefined;
     for (const entry of Object.values(values)) {
       if (entry?.period === 'same month') entry.period = sameMonth;
     }
