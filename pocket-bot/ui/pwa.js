@@ -206,6 +206,29 @@
     return (await unlockReceipt(store, edition))?.edition === canonicalEdition(edition);
   }
 
+  async function workspaceForEdition(store, edition) {
+    const canonical = canonicalEdition(edition);
+    let workspace, workspaceLoaded = false;
+    const read = async key => {
+      try {
+        const value = await store.get(key);
+        workspaceLoaded = true;
+        return value;
+      } catch {}
+    };
+    workspace = await read('workspace:' + canonical);
+    if (workspace == null) {
+      for (const legacy of Object.keys(legacyEditions).filter(id => legacyEditions[id] === canonical)) {
+        const legacyWorkspace = await read('workspace:' + legacy);
+        if (legacyWorkspace != null) {
+          workspace = legacyWorkspace;
+          break;
+        }
+      }
+    }
+    return {workspace, workspaceLoaded};
+  }
+
   async function unlockedEdition(store, requestedEdition, defaultEdition) {
     requestedEdition = canonicalEdition(requestedEdition);
     defaultEdition = canonicalEdition(defaultEdition);
@@ -224,6 +247,7 @@
     const rawRequestedEdition = initialUrl.searchParams.get('bot');
     const requestedEdition = canonicalEdition(rawRequestedEdition);
     let activeEdition;
+    let workspace;
     let workspaceLoaded = false;
 
     function applyEdition(card) {
@@ -287,12 +311,7 @@
         };
         const unlock = async selected => {
           const receipt = await unlockReceipt(store, selected.id);
-          let workspace;
-          workspaceLoaded = false;
-          try {
-            workspace = await store.get('workspace:' + selected.id);
-            workspaceLoaded = true;
-          } catch {}
+          ({workspace, workspaceLoaded} = await workspaceForEdition(store, selected.id));
           activeEdition = selected.id;
           await onReady(selected, workspace, receipt?.copy_number);
           input.value = '';
@@ -378,7 +397,7 @@
   }
 
   if (typeof module !== 'undefined') module.exports = {
-    createStore, stableDeviceId, activate, hasUnlock, unlockedEdition, editions, manifestPath, canonicalEdition,
+    createStore, stableDeviceId, activate, hasUnlock, unlockedEdition, workspaceForEdition, editions, manifestPath, canonicalEdition,
     normalizePathname, isWebEntryPath, extractInitialKey, clearStaleServiceWorkers,
   };
   else if (isWebEntryPath(window.location.pathname)) {

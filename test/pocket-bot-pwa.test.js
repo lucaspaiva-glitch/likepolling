@@ -4,7 +4,7 @@ const { join } = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const {
-  activate, createStore, stableDeviceId, hasUnlock, unlockedEdition, editions, manifestPath,
+  activate, createStore, stableDeviceId, hasUnlock, unlockedEdition, workspaceForEdition, editions, manifestPath,
   normalizePathname, isWebEntryPath, extractInitialKey, clearStaleServiceWorkers,
 } = require('../pocket-bot/ui/pwa');
 const { headers, redirects, rewrites } = require('../vercel.json');
@@ -333,6 +333,18 @@ test('relaunch prefers an unlocked requested edition, then the last edition with
   assert.equal(await unlockedEdition(store, 'unknown', 'lucas'), 'carlos');
   saved.clear();
   assert.equal(await unlockedEdition(store, null, 'lucas'), undefined);
+});
+
+test('legacy workspaces follow retired Lucas and Walt receipts into their surviving editions', async () => {
+  const saved = new Map([
+    ['workspace:lucas', {brand: 'legacy creative book'}],
+    ['workspace:walt', {brand: 'legacy operations book'}],
+  ]);
+  const store = {get: async key => saved.get(key)};
+  assert.deepEqual(await workspaceForEdition(store, 'carlos'), {workspace: {brand: 'legacy creative book'}, workspaceLoaded: true});
+  assert.deepEqual(await workspaceForEdition(store, 'arnold'), {workspace: {brand: 'legacy operations book'}, workspaceLoaded: true});
+  saved.set('workspace:carlos', {brand: 'current creative book'});
+  assert.deepEqual(await workspaceForEdition(store, 'carlos'), {workspace: {brand: 'current creative book'}, workspaceLoaded: true});
 });
 
 test('a numbered receipt persists in localStorage when IndexedDB is unavailable and reloads offline', async () => {

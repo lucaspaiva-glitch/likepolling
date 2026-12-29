@@ -5,6 +5,7 @@ const EDITIONS = new Map([
   ['arnold', 'ARNOLD · 02/03'],
   ['alan', 'ALAN · 03/03'],
 ]);
+const LEGACY_EDITIONS = new Map([['lucas', 'carlos'], ['walt', 'arnold']]);
 const PLATFORMS = new Map([['windows', 'Windows'], ['macos', 'Mac'], ['android', 'Android'], ['ios_pwa', 'iPhone']]);
 const VERIFY_URL = 'https://api.gumroad.com/v2/licenses/verify';
 const DEFAULT_PRODUCT_ID = '6HoTo2GXnq01LM-aWTlXgg==';
@@ -16,12 +17,13 @@ function parseActivation(body) {
     try { body = JSON.parse(body); } catch { return null; }
   }
   const { license_key, edition, platform, device_id } = body || {};
+  const canonicalEdition = LEGACY_EDITIONS.get(edition) || edition;
   if (typeof license_key !== 'string' || typeof device_id !== 'string' ||
-      !EDITIONS.has(edition) || !PLATFORMS.has(platform)) return null;
+      !EDITIONS.has(canonicalEdition) || !PLATFORMS.has(platform)) return null;
   const key = license_key.trim();
   const device = device_id.trim();
   if (!/^[\x20-\x7e]{1,128}$/.test(key) || device.length < 8 || device.length > 128) return null;
-  return { key, edition, platform, device };
+  return { key, edition: canonicalEdition, platform, device };
 }
 
 function createHandler({ env = process.env, fetchImpl = fetch } = {}) {

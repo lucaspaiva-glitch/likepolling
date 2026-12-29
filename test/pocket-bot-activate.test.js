@@ -60,6 +60,23 @@ test('verifies the Gumroad product without incrementing usage and claims only ha
   assert.deepEqual(calls, [verifyUrl, rpcUrl]);
 });
 
+test('retired Lucas and Walt installers activate through their surviving editions', async () => {
+  for (const [legacy, canonical, stamp] of [['lucas', 'carlos', 'CARLOS · 01/03'], ['walt', 'arnold', 'ARNOLD · 02/03']]) {
+    const handler = createHandler({
+      env,
+      fetchImpl: async (url, options) => {
+        if (url === verifyUrl) return Response.json(success);
+        assert.equal(JSON.parse(options.body).p_edition, canonical);
+        return Response.json([{ claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen, copy_number: 7 }]);
+      },
+    });
+    const result = await request(handler, { ...input, edition: legacy });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.edition, canonical);
+    assert.equal(result.body.edition_stamp, `${stamp} · #0007`);
+  }
+});
+
 test('same-device reinstall keeps the original timestamp, another device gets a 409, and other platforms have their own slots', async () => {
   const claims = new Map();
   const handler = createHandler({
