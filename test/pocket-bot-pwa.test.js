@@ -4,7 +4,7 @@ const { join } = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { activate, createStore, stableDeviceId, hasUnlock, unlockedEdition, editions, manifestPath } = require('../pocket-bot/ui/pwa');
-const { headers, rewrites } = require('../vercel.json');
+const { headers, redirects, rewrites } = require('../vercel.json');
 
 const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
 const ui = read('pocket-bot/ui/index.html');
@@ -46,7 +46,14 @@ test('both routes serve the shared workspace and scope a JavaScript service work
   const worker = headers.find(route => route.source === '/pocket-bot-sw.js').headers;
   assert.ok(worker.some(header => header.key === 'Service-Worker-Allowed' && header.value === '/pocket-bot/'));
   assert.ok(worker.some(header => header.key === 'Content-Type' && header.value.startsWith('text/javascript')));
+  assert.ok(worker.some(header => header.key === 'Cache-Control' && header.value === 'no-cache, no-store, must-revalidate'));
+  for (const source of ['/pocket-bot/:entry(app|ios)', '/pocket-bot/pwa.js', '/pocket-bot/ui/pwa.js']) {
+    const routeHeaders = headers.find(route => route.source === source).headers;
+    assert.ok(routeHeaders.some(header => header.key === 'Cache-Control' && header.value === 'no-cache, no-store, must-revalidate'), source);
+  }
+  assert.ok(redirects.some(rule => rule.source === '/pocket-bot/app/' && rule.destination === '/pocket-bot/app'));
   assert.ok(headers.some(route => route.headers.some(header => header.key === 'X-Robots-Tag' && header.value === 'noindex, nofollow')));
+  assert.match(ui, /id="licenseKey" type="text"[^>]*autocapitalize="characters"/);
   assert.match(ui, /id="pwaLicenseNote" hidden/);
   assert.match(ui, /id="pwaEditionLabel"/);
   assert.match(ui, /id="dropFiles" type="file" multiple hidden/);
@@ -85,12 +92,13 @@ test('the service worker precaches both app entries, all room plates, figures, b
   const handlers = new Map();
   let precache;
   let work;
-  const cached = new Response('offline shell');
+  let fetchImpl = async () => new Response('fresh shell', {status: 200});
   const worker = vm.createContext({
     URL,
-    caches: {open: async () => ({addAll: async entries => { precache = Array.from(entries); }, match: async () => cached})},
+    Response,
+    caches: {open: async () => ({addAll: async entries => { precache = Array.from(entries); }, match: async () => new Response('offline shell'), put: async () => {}})},
     self: {addEventListener: (type, fn) => handlers.set(type, fn), skipWaiting() {}, location: {origin: 'https://example.com'}},
-    fetch: assert.fail,
+    fetch: (...args) => fetchImpl(...args),
   });
   vm.runInContext(read('pocket-bot-sw.js'), worker);
   handlers.get('install')({waitUntil: task => { work = task; }});
@@ -112,6 +120,17 @@ test('the service worker precaches both app entries, all room plates, figures, b
   assert.ok(precache.every(path => !path.startsWith('/api/')));
   handlers.get('fetch')({
     request: {method: 'GET', mode: 'navigate', url: 'https://example.com/pocket-bot/ios?bot=alan'},
+    respondWith: task => { work = task; },
+  });
+  assert.equal(await (await work).text(), 'fresh shell');
+  fetchImpl = async () => { throw new Error('offline'); };
+  handlers.get('fetch')({
+    request: {method: 'GET', mode: 'navigate', url: 'https://example.com/pocket-bot/ios?bot=alan'},
+    respondWith: task => { work = task; },
+  });
+  assert.equal(await (await work).text(), 'offline shell');
+  handlers.get('fetch')({
+    request: {method: 'GET', url: 'https://example.com/pocket-bot/pwa.js'},
     respondWith: task => { work = task; },
   });
   assert.equal(await (await work).text(), 'offline shell');

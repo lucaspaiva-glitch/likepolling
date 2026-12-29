@@ -12,7 +12,7 @@
       "source": "/pocket-bot-sw.js",
       "headers": [
         { "key": "Content-Type", "value": "text/javascript; charset=utf-8" },
-        { "key": "Cache-Control", "value": "no-cache" },
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
         { "key": "Service-Worker-Allowed", "value": "/pocket-bot/" }
       ]
     },
@@ -42,11 +42,24 @@
     {
       "source": "/pocket-bot/:entry(app|ios)",
       "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
         {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:"
         }
+      ]
+    },
+    {
+      "source": "/pocket-bot/pwa.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/pocket-bot/ui/pwa.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
       ]
     }
   ],
@@ -60,6 +73,11 @@
       "source": "/releases/pocket-bot/:edition(lucas|walt|arnold|alan|carlos)/version.json",
       "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/pocket-bot-:edition-android-version.json",
       "permanent": false
+    },
+    {
+      "source": "/pocket-bot/app/",
+      "destination": "/pocket-bot/app",
+      "permanent": true
     },
     {
       "source": "/pulse",

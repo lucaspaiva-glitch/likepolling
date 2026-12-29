@@ -70,6 +70,7 @@ async function verify(browser, name, profile, platform, installed) {
     const press = control => profile.hasTouch ? control.tap() : control.click();
     await press(key);
     assert.deepEqual(heavyAssets, []);
+    assert.equal(await key.getAttribute('type'), 'text');
     assert.equal(await key.evaluate(input => document.activeElement === input), true);
     assert.equal(await key.inputValue(), '');
     assert.equal(await submit.isEnabled(), true);

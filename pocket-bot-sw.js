@@ -1,6 +1,7 @@
-const CACHE = 'pocket-bot-shell-v21';
+const CACHE = 'pocket-bot-shell-v22';
 const SHELL = '/pocket-bot/app';
 const ENTRIES = new Set([SHELL, '/pocket-bot/ios']);
+const NETWORK_FIRST = new Set([...ENTRIES, '/pocket-bot/pwa.js', '/pocket-bot/ui/pwa.js']);
 const ROOM_PACKS = '/assets/pocket-bot/room-packs/v1/';
 const editions = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
 const PRECACHE = [
@@ -38,8 +39,17 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   const {pathname} = url;
-  if (request.mode === 'navigate' && ENTRIES.has(pathname)) {
-    event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(pathname)) || fetch(request)));
+  if ((request.mode === 'navigate' && ENTRIES.has(pathname)) || NETWORK_FIRST.has(pathname)) {
+    const cacheKey = ENTRIES.has(pathname) ? pathname : (pathname === '/pocket-bot/ui/pwa.js' ? '/pocket-bot/pwa.js' : pathname);
+    event.respondWith(caches.open(CACHE).then(async cache => {
+      try {
+        const response = await fetch(request);
+        if (response.ok) await cache.put(cacheKey, response.clone()).catch(() => {});
+        return response;
+      } catch {
+        return (await cache.match(cacheKey)) || Response.error();
+      }
+    }));
   } else if (onDemand.has(pathname)) {
     event.respondWith(caches.open(CACHE).then(async cache => {
       const cached = await cache.match(request);

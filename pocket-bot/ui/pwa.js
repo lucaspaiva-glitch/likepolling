@@ -194,7 +194,21 @@
 
     return {
       async start(onReady) {
-        navigator.serviceWorker?.register('/pocket-bot-sw.js', {scope: '/pocket-bot/'}).catch(() => {});
+        const sw = navigator.serviceWorker;
+        if (sw) {
+          const hadController = Boolean(sw.controller);
+          let reloaded = false;
+          sw.addEventListener?.('controllerchange', () => {
+            if (!hadController || reloaded) return;
+            reloaded = true;
+            try {
+              if (window.sessionStorage?.getItem('pocket-bot-sw-reloaded')) return;
+              window.sessionStorage?.setItem('pocket-bot-sw-reloaded', '1');
+            } catch {}
+            window.location.reload();
+          });
+          sw.register('/pocket-bot-sw.js', {scope: '/pocket-bot/'}).catch(() => {});
+        }
         element('pwaLicenseNote').hidden = false;
         element('pwaBrand').hidden = false;
         element('pwaEditionField').hidden = false;
