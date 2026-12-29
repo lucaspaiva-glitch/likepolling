@@ -698,6 +698,7 @@
 <script src="drop.js"></script>
 <script src="native.js"></script>
 <script src="updater.js"></script>
+<script src="issue-report.js"></script>
 <link rel="stylesheet" href="native.css">
 <link rel="stylesheet" href="living-office.css">
 <link rel="stylesheet" href="pwa.css">
@@ -811,31 +812,53 @@
               <details class="head-settings">
                 <summary data-ui-label="Settings" aria-label="Settings" title="Settings">⚙</summary>
                 <div class="settings-panel">
-                  <label>Language <select id="langSelect" class="icon-btn" onchange="setLang(this.value)" data-ui-label="Language" aria-label="Language" title="Language">
-                    <option value="en">English</option>
-                    <option value="en-GB">English (United Kingdom)</option>
-                    <option value="pt">Português (Brasil)</option>
-                    <option value="pt-PT">Português (Portugal)</option>
-                    <option value="es">ES · Español</option>
-                    <option value="fr">FR · Français</option>
-                    <option value="de">DE · Deutsch</option>
-                    <option value="ru">RU · Русский</option>
-                    <option value="uk">Українська · Ukrainian</option>
-                    <option value="zh">ZH · 中文</option>
-                    <option value="hi">HI · हिन्दी</option>
-                    <option value="ko">KO · 한국어</option>
-                    <option value="ja">JA · 日本語</option>
-                  </select></label>
-                  <label>Cue volume <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" data-ui-label="Cue volume" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" /></label>
-                  <div id="partnerControls" class="partner-controls">
-                    <div class="partner-actions">
-                      <button type="button" id="partnerMemoryButton" class="icon-btn" aria-controls="partnerMemory" aria-expanded="false">Memory</button>
-                      <button type="button" id="spokenVoice" class="icon-btn" aria-pressed="false">Spoken voice · Off</button>
-                      <button type="button" id="spokenStop" class="icon-btn" aria-keyshortcuts="Escape" hidden>Stop</button>
+                  <div id="settingsOptions">
+                    <label>Language <select id="langSelect" class="icon-btn" onchange="setLang(this.value)" data-ui-label="Language" aria-label="Language" title="Language">
+                      <option value="en">English</option>
+                      <option value="en-GB">English (United Kingdom)</option>
+                      <option value="pt">Português (Brasil)</option>
+                      <option value="pt-PT">Português (Portugal)</option>
+                      <option value="es">ES · Español</option>
+                      <option value="fr">FR · Français</option>
+                      <option value="de">DE · Deutsch</option>
+                      <option value="ru">RU · Русский</option>
+                      <option value="uk">Українська · Ukrainian</option>
+                      <option value="zh">ZH · 中文</option>
+                      <option value="hi">HI · हिन्दी</option>
+                      <option value="ko">KO · 한국어</option>
+                      <option value="ja">JA · 日本語</option>
+                    </select></label>
+                    <label>Cue volume <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" data-ui-label="Cue volume" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" /></label>
+                    <div id="partnerControls" class="partner-controls">
+                      <div class="partner-actions">
+                        <button type="button" id="partnerMemoryButton" class="icon-btn" aria-controls="partnerMemory" aria-expanded="false">Memory</button>
+                        <button type="button" id="spokenVoice" class="icon-btn" aria-pressed="false">Spoken voice · Off</button>
+                        <button type="button" id="spokenStop" class="icon-btn" aria-keyshortcuts="Escape" hidden>Stop</button>
+                      </div>
                     </div>
+                    <button id="handsFree" class="icon-btn" data-voice-toggle="Start voice" onclick="toggleBornVoice()">Start voice</button>
+                    <button type="button" class="icon-btn" id="roomToneBtn" onclick="toggleRoomTone()" aria-pressed="false" hidden>Room tone</button>
+                    <button type="button" class="icon-btn" id="issueReportOpen" aria-controls="issueReportForm">Report an issue</button>
                   </div>
-                  <button id="handsFree" class="icon-btn" data-voice-toggle="Start voice" onclick="toggleBornVoice()">Start voice</button>
-                  <button type="button" class="icon-btn" id="roomToneBtn" onclick="toggleRoomTone()" aria-pressed="false" hidden>Room tone</button>
+                  <form id="issueReportForm" aria-labelledby="issueReportTitle" aria-describedby="issueReportPrivacy" hidden>
+                    <h2 id="issueReportTitle" tabindex="-1">Report an issue</h2>
+                    <fieldset id="issueReportCategories">
+                      <legend class="issue-report-sr" data-issue-copy="category">Pick one category</legend>
+                      <label><input type="radio" name="category" value="confusing" required><span data-issue-copy="confusing">Confusing</span></label>
+                      <label><input type="radio" name="category" value="broken_button"><span data-issue-copy="broken_button">Broken button</span></label>
+                      <label><input type="radio" name="category" value="wrong_language"><span data-issue-copy="wrong_language">Wrong language</span></label>
+                      <label><input type="radio" name="category" value="too_slow"><span data-issue-copy="too_slow">Too slow</span></label>
+                      <label><input type="radio" name="category" value="other"><span data-issue-copy="other">Other</span></label>
+                    </fieldset>
+                    <label class="issue-report-sr" for="issueReportNote" data-issue-copy="note">What bugged you? (optional)</label>
+                    <input id="issueReportNote" type="text" maxlength="500" autocomplete="off" placeholder="What bugged you? (optional)">
+                    <p id="issueReportPrivacy" data-issue-copy="privacy">Sends only app version, device, language, and your note. No files or chats.</p>
+                    <div class="issue-report-actions">
+                      <button class="icon-btn" type="submit" data-issue-copy="send" disabled>Send</button>
+                      <button class="icon-btn" type="button" id="issueReportCancel" data-issue-copy="cancel">Cancel</button>
+                    </div>
+                  </form>
+                  <p id="issueReportStatus" role="status"></p>
                 </div>
               </details>
             </div>
@@ -1923,7 +1946,7 @@ function localizeWorkspace(root = document.querySelector('#chatCard')) {
   }
   const nodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node; (node = nodes.nextNode());) {
-    if (node.parentElement.closest('select, textarea, script, .book-source-text, dd:not([data-demo-copy]), .msg.user, [data-source-text]')) continue;
+    if (node.parentElement.closest('select, textarea, script, #issueReportOpen, #issueReportForm, #issueReportStatus, .book-source-text, dd:not([data-demo-copy]), .msg.user, [data-source-text]')) continue;
     const old = translatedText.get(node);
     const key = old?.value === node.data ? old.key : node.data.trim();
     const value = ui(key);
@@ -1949,6 +1972,7 @@ function setLang(code, cue = true) {
   document.querySelector('.send-btn').textContent = t.ask;
   document.querySelector('.tester-menu > summary').textContent = ui('Tester Tools');
   localizeWorkspace();
+  issueReport.localize(curLang);
   window.pocketDrop?.localize();
   const preview = document.querySelector('[data-brief-preview]');
   if (preview) {
@@ -4478,6 +4502,7 @@ const browserLocale = Intl.getCanonicalLocales(navigator.language)[0];
 const testerMenu = document.querySelector('.tester-menu');
 testerMenu.hidden = !!window.pocketPwa || new URLSearchParams(location.search).get('tester') !== '1';
 const headSettings = document.querySelector('.head-settings');
+const issueReport = window.PocketIssueReport.mount(window, headSettings);
 document.addEventListener('click', event => {
   if (headSettings.open && (!headSettings.contains(event.target) || event.target.id === 'partnerMemoryButton')) {
     headSettings.open = false;
@@ -4488,6 +4513,7 @@ headSettings.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !headSettings.open) return;
   event.preventDefault();
   event.stopPropagation();
+  if (issueReport.back()) return;
   headSettings.open = false;
   headSettings.querySelector('summary').focus();
 });

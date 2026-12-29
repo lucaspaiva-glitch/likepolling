@@ -1,4 +1,4 @@
-const CACHE = 'pocket-bot-shell-v17';
+const CACHE = 'pocket-bot-shell-v18';
 const SHELL = '/pocket-bot/app';
 const ENTRIES = new Set([SHELL, '/pocket-bot/ios']);
 const ROOM_PACKS = '/assets/pocket-bot/room-packs/v1/';
@@ -7,7 +7,7 @@ const PRECACHE = [
   ...ENTRIES,
   ...['drop.css', 'drop.js', 'living-office.css', 'native.css', 'pwa.css', 'living-office.js', 'license.js', 'native.js',
     'offline-brain.js', 'partners.js', 'preview-editions.js', 'pwa.js', 'room-packs.js',
-    'tauri-bridge.js', 'updater.js'].map(file => '/pocket-bot/' + file),
+    'tauri-bridge.js', 'updater.js', 'issue-report.js'].map(file => '/pocket-bot/' + file),
   '/pocket-bot/rooms/lucas-film-edge.webp',
   ...editions.flatMap(edition => [
     '/pocket-bot/rooms/' + edition + '-hardware.webp',

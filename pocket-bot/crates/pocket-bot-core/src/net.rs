@@ -35,6 +35,46 @@ pub fn api_url(endpoint: &str) -> Result<Url, ApiError> {
 }
 
 #[cfg(feature = "network")]
+fn issue_report_body(version: &str, locale: &str, category: &str, note: &str) -> serde_json::Value {
+    serde_json::json!({
+        "bot_edition": crate::persona::PersonaId::locked_edition(),
+        "app_version": version,
+        "platform": std::env::consts::OS,
+        "locale": locale,
+        "category": category,
+        "note": note,
+    })
+}
+
+#[cfg(feature = "network")]
+pub async fn submit_issue_report(
+    version: &str,
+    locale: &str,
+    category: &str,
+    note: &str,
+) -> &'static str {
+    let Ok(client) = BrainApiClient::new() else {
+        return "error";
+    };
+    let Ok(url) = api_url("/api/v1/pocket-bot/issue-report") else {
+        return "error";
+    };
+    let response = client
+        .0
+        .post(url)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(issue_report_body(version, locale, category, note).to_string())
+        .send()
+        .await;
+    match response.map(|response| response.status().as_u16()) {
+        Ok(201) => "sent",
+        Ok(429) => "limited",
+        Ok(_) => "error",
+        Err(_) => "offline",
+    }
+}
+
+#[cfg(feature = "network")]
 pub struct BrainApiClient(reqwest::Client);
 
 #[cfg(feature = "network")]
@@ -93,6 +133,24 @@ impl BrainApiClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "network")]
+    #[test]
+    fn issue_report_carries_only_the_allowed_fields() {
+        use crate::persona::PersonaId;
+
+        assert_eq!(
+            issue_report_body("0.1.0", "pt-PT", "too_slow", "Demorou."),
+            serde_json::json!({
+                "bot_edition": PersonaId::locked_edition(),
+                "app_version": "0.1.0",
+                "platform": std::env::consts::OS,
+                "locale": "pt-PT",
+                "category": "too_slow",
+                "note": "Demorou.",
+            })
+        );
+    }
 
     #[test]
     fn restricts_requests_to_fixed_versioned_api_and_rejects_metrics() {

@@ -1,4 +1,4 @@
-// api/v1.js: Like Polling's shared read-only API (Creators + extension, future AI connector).
+// api/v1.js: Like Polling's shared API (Creators + extension, Pocket Bot).
 // Routed by vercel.json: /api/v1/<route> -> /api/v1?route=<route>
 //   GET /api/v1/channel?handle=@x | ?id=UC…  [&refresh=1]
 //   GET /api/v1/trending?country=BR
@@ -13,6 +13,7 @@ const earnings = require('../assets/earnings.js');
 
 const { MAIN: COUNTRIES } = require('../lib/countries.js');
 const { createRateLimiter } = require('../lib/public-api-rate-limit');
+const { createIssueReportHandler } = require('../lib/pocket-bot-issue-report');
 const STALE_MS = 6 * 60 * 60 * 1000; // same rule as the site's search (index.html STALE_MS)
 const SHORTS_MAX_S = 180;
 const REFRESH_LIMIT = 20;            // YouTube refreshes per IP per hour (per server instance)
@@ -285,10 +286,12 @@ function toCsv(rows) {
 
 function createHandler(deps = {}) {
   const rateLimited = createRateLimiter('v1');
+  const issueReport = createIssueReportHandler({ env: deps.env, fetchImpl: deps.fetch });
   return async function handler(req, res) {
     const env = deps.env || process.env;
     const now = deps.now ? deps.now() : Date.now();
     req.query = req.query || {};
+    if (req.query.route === 'pocket-bot/issue-report') return issueReport(req, res);
     corsHeaders(req, res, env);
     if (req.method === 'OPTIONS') {
       res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');

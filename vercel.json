@@ -3,7 +3,8 @@
     "deploymentEnabled": {
       "devin/1798315118-security-headers": false,
       "devin/1798317675-csp-cf-analytics": false,
-      "devin/1798505150-pocket-bot-site-v1": false
+      "devin/1798505150-pocket-bot-site-v1": false,
+      "devin/1798509752-pocket-bot-issue-report": false
     }
   },
   "headers": [
@@ -98,6 +99,10 @@
     {
       "source": "/api/v1/pocket-bot/activate",
       "destination": "/api/pocket-bot-activate"
+    },
+    {
+      "source": "/api/v1/pocket-bot/issue-report",
+      "destination": "/api/v1?route=pocket-bot%2Fissue-report"
     },
     {
       "source": "/api/v1/:route",

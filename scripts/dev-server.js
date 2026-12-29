@@ -43,7 +43,7 @@ function serveMp3(req, res, file, size) {
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
-  const v1Route = url.pathname.match(/^\/api\/v1\/(\w+)$/);
+  const v1Route = url.pathname.match(/^\/api\/v1\/(\w+|pocket-bot\/issue-report)$/);
   if (v1Route) url.searchParams.set('route', v1Route[1]);
   const api = v1Route ? v1 : { '/api/metrics': metrics, '/api/metrics/youtube-active': youtubeActive, '/api/share-bars': shareBars, '/api/llms': llms, '/api/search-count': searchCount, '/api/report': report, '/api/visit': visit, '/api/complaint': complaint, '/api/v1/pocket-bot/activate': pocketBotActivate, '/api/services-data': servicesData }[url.pathname];
   if (process.env.DEV_COUNTRY) req.headers['x-vercel-ip-country'] = process.env.DEV_COUNTRY; // try local prices, e.g. DEV_COUNTRY=BR

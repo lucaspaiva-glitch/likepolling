@@ -112,6 +112,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::license_status,
             commands::license_activate,
+            commands::submit_issue_report,
             commands::pick_sources,
             commands::pick_source_folder,
             commands::pick_brain,
