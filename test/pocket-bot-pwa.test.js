@@ -239,12 +239,13 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
   }
 });
 
-test('iOS browser tabs cannot send activation requests, but installed and desktop apps can activate', async () => {
-  for (const [userAgent, platform, maxTouchPoints, standalone, blocked] of [
-    ['iPhone Safari', 'iPhone', 5, false, true],
-    ['iPhone Safari', 'iPhone', 5, true, false],
-    ['Macintosh Safari', 'MacIntel', 5, false, true],
-    ['Macintosh Safari', 'MacIntel', 0, false, false],
+test('only installed iOS apps can send PWA activation requests', async () => {
+  for (const [userAgent, platform, maxTouchPoints, standalone, path, blocked, guidance] of [
+    ['iPhone Safari', 'iPhone', 5, false, '/ios', true, /Share → Add to Home Screen first.*activate/],
+    ['iPhone Safari', 'iPhone', 5, true, '/app', false, /Gumroad receipt.*work offline/],
+    ['Macintosh Safari', 'MacIntel', 5, false, '/app', true, /Share → Add to Home Screen first.*activate/],
+    ['Macintosh Safari', 'MacIntel', 0, false, '/ios', true, /Open Pocket Bot on your iPhone to activate/],
+    ['Chrome Android', 'Linux armv8l', 5, true, '/app', true, /Open Pocket Bot on your iPhone to activate/],
   ]) {
     const elements = new Map();
     const document = {
@@ -261,7 +262,7 @@ test('iOS browser tabs cannot send activation requests, but installed and deskto
     const window = {
       document, navigator: {userAgent, platform, maxTouchPoints, standalone},
       pocketOffice: {renderEditionStamp() {}},
-      location: new URL('https://example.com/pocket-bot/app?bot=alan'),
+      location: new URL('https://example.com/pocket-bot' + path + '?bot=alan'),
       matchMedia: () => ({matches: false}),
       localStorage: {getItem: () => deviceId, setItem() {}},
       indexedDB: {open() {
@@ -296,7 +297,7 @@ test('iOS browser tabs cannot send activation requests, but installed and deskto
     assert.equal(elements.get('pwaEdition').disabled, false);
     assert.equal(elements.get('pwaBrand').hidden, false);
     const note = elements.get('pwaLicenseNote');
-    assert.match(note.textContent, blocked ? /Share → Add to Home Screen first.*activate/ : /Gumroad receipt.*work offline/);
+    assert.match(note.textContent, guidance);
     assert.equal(elements.get('pwaEditionLabel').textContent, 'Bot edition');
     for (const lang of ['pt', 'pt-PT', 'es', 'de', 'ru', 'uk', 'ko', 'ja', 'fr', 'zh', 'hi']) {
       const original = note.textContent;

@@ -96,6 +96,22 @@ const pwaLicenseLocales = {
   "ja": ["ボットの種類","Gumroadの領収書にあるキーをオンラインで有効化すれば、その後はオフラインで作業できます。ファイルはこの端末に残ります。","Safariで「共有」→「ホーム画面に追加」をタップします。ホーム画面からPocket Botを開き、Gumroadキーで有効化してください。"],
 };
 
+const pwaOpenOnIphoneLocales = {
+  "en": "Open Pocket Bot on your iPhone to activate.",
+  "en-GB": "Open Pocket Bot on your iPhone to activate.",
+  "pt": "Abra o Pocket Bot no seu iPhone para ativar.",
+  "pt-PT": "Abra o Pocket Bot no seu iPhone para o ativar.",
+  "es": "Abre Pocket Bot en tu iPhone para activarlo.",
+  "fr": "Ouvrez Pocket Bot sur votre iPhone pour l’activer.",
+  "de": "Öffne Pocket Bot auf deinem iPhone, um ihn zu aktivieren.",
+  "ru": "Откройте Pocket Bot на своём iPhone, чтобы активировать его.",
+  "uk": "Відкрийте Pocket Bot на своєму iPhone, щоб активувати його.",
+  "zh": "请在 iPhone 上打开 Pocket Bot 进行激活。",
+  "hi": "सक्रिय करने के लिए अपने iPhone पर Pocket Bot खोलें।",
+  "ko": "활성화하려면 iPhone에서 Pocket Bot을 여세요.",
+  "ja": "有効化するには、iPhoneでPocket Botを開いてください。",
+};
+
 let licenseError = '';
 
 function localizeLicenseGate() {
@@ -106,7 +122,11 @@ function localizeLicenseGate() {
   if (globalThis.window?.pocketPwa) {
     const [edition, activate, install] = pwaLicenseLocales[curLang] ?? pwaLicenseLocales.en;
     const note = document.getElementById('pwaLicenseNote');
-    note.textContent = note.hasAttribute('data-install-first') ? install : activate;
+    if (note.hasAttribute('data-open-on-iphone')) {
+      note.textContent = pwaOpenOnIphoneLocales[curLang] ?? pwaOpenOnIphoneLocales.en;
+    } else {
+      note.textContent = note.hasAttribute('data-install-first') ? install : activate;
+    }
     document.getElementById('pwaEditionLabel').textContent = edition;
   }
 }

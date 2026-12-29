@@ -170,7 +170,9 @@
           (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const standalone = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
         const needsInstallation = ios && !standalone;
+        const canActivate = ios && standalone;
         const note = element('pwaLicenseNote');
+        note.toggleAttribute('data-open-on-iphone', !ios);
         note.toggleAttribute('data-install-first', needsInstallation);
         note.hidden = false;
         element('pwaBrand').hidden = false;
@@ -178,7 +180,7 @@
 
         const gate = element('licenseGate'), select = element('pwaEdition'), input = element('licenseKey');
         const button = element('licenseSubmit');
-        input.disabled = needsInstallation;
+        input.disabled = !canActivate;
         select.replaceChildren(...previewEditions.map(card => new Option(card.display_name, card.id)));
         const cardFor = id => previewEditions.find(card => card.id === id);
         let card = cardFor(requestedEdition) || previewEditions[0];
@@ -204,7 +206,7 @@
           document.documentElement.classList.remove('pocket-locked');
         };
         const setBusy = busy => {
-          button.disabled = needsInstallation || busy;
+          button.disabled = !canActivate || busy;
           input.readOnly = select.disabled = busy;
         };
         setBusy(true);
