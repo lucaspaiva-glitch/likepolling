@@ -237,6 +237,58 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
       assert.ok(focused >= 1);
     }
   }
+
+  // A one-tap ?key= link without ?bot= activates the default edition even when another edition was previously unlocked
+  {
+    const elements = new Map();
+    const classes = new Set(['pocket-locked']);
+    classes.add = name => Set.prototype.add.call(classes, name);
+    classes.remove = name => classes.delete(name);
+    const document = {
+      getElementById(id) {
+        if (!elements.has(id)) elements.set(id, {
+          replaceChildren() {}, toggleAttribute(name, value) { this[name] = value; },
+          parentElement: {}, disabled: false, readOnly: false, value: '', focus() {},
+        });
+        return elements.get(id);
+      },
+      head: {querySelector: () => ({})},
+      documentElement: {style: {setProperty() {}}, classList: classes},
+    };
+    const requests = [];
+    const storage = new Map([
+      ['pocket-bot-pwa-device', deviceId],
+      ['pocket-bot-pwa:last-edition', JSON.stringify('alan')],
+      ['pocket-bot-pwa:unlock:alan', JSON.stringify({edition: 'alan'})],
+    ]);
+    const window = {
+      document,
+      navigator: {userAgent: 'iPhone Safari', platform: 'iPhone', maxTouchPoints: 5},
+      history: {replaceState() {}},
+      pocketOffice: {renderEditionStamp() {}},
+      location: new URL(`https://example.com/pocket-bot/go?key=${sampleKey}`),
+      localStorage: {getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v)},
+      indexedDB: undefined,
+      crypto: {randomUUID: assert.fail},
+      fetch: async (_url, options) => {
+        requests.push(JSON.parse(options.body));
+        return Response.json({ok: true, edition: 'lucas', platform: 'ios_pwa', copy_number: 3});
+      },
+    };
+    const lucas = {id: 'lucas', edition: {window_title: 'Lucas'}};
+    const alan = {id: 'alan', edition: {window_title: 'Alan'}};
+    const context = vm.createContext({
+      window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
+      setTimeout, clearTimeout, previewEditions: [lucas, alan],
+    });
+    vm.runInContext(read('pocket-bot/ui/license.js'), context);
+    vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
+    const unlockedCalls = [];
+    await window.pocketPwa.start((...args) => unlockedCalls.push(args));
+    assert.deepEqual(requests, [{license_key: sampleKey, edition: 'lucas', platform: 'ios_pwa', device_id: deviceId}]);
+    assert.equal(unlockedCalls.length, 1);
+    assert.equal(unlockedCalls[0][0].id, 'lucas');
+  }
 });
 
 test('device identity prioritizes stored IndexedDB identity and falls back to a persistent local copy', async () => {

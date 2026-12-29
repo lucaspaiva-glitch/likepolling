@@ -336,8 +336,8 @@
         showError('');
         let unlockedNow = false;
         try {
-          const restored = initialKey && editions.includes(requestedEdition)
-            ? (await hasUnlock(store, requestedEdition) ? requestedEdition : undefined)
+          const restored = initialKey
+            ? (await hasUnlock(store, card.id) ? card.id : undefined)
             : await unlockedEdition(store, requestedEdition, card.id);
           if (restored && !interacted) {
             setBusy(true);
