@@ -337,7 +337,11 @@ function showNativeBrainChat(args) {
       const code = regionCode(country);
       return code ? new Intl.DisplayNames([copy.locale], {type: 'region'}).of(code) : country;
     });
-    const display = [gdp ? 'PIB' : copy.search, ...countries].join(' · ');
+    const metric = !gdp ? copy.search
+      : /\bgdp per person\b/i.test(args.query) ? copy.metrics[2][0]
+        : /\bgdp growth\b/i.test(args.query) ? copy.metrics[1][0] : 'PIB';
+    const year = gdp && args.query.match(/\b(?:19|20)\d{2}\b/)?.[0];
+    const display = [metric, ...countries, year].filter(Boolean).join(' · ');
     field.value = display;
     card.pocketMacroQuery = {display, args};
   } else field.value = [args.query, countryName(args.country)].filter(Boolean).join(' ');

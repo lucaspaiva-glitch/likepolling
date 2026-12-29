@@ -946,6 +946,39 @@ test('US GDP presents localized live and offline data, and handles missing bundl
   }
 });
 
+test('editing countries in localized GDP search retains the displayed metric and year', async () => {
+  const field = {};
+  const card = {querySelector: selector => selector === 'input[name=query]' ? field : {},
+    insertBefore() {}, closest: () => null};
+  const form = {closest: () => card};
+  const queries = [];
+  const sandbox = vm.createContext({
+    form, FormData: class { get() { return field.value; } },
+    document: {getElementById: () => ({dataset: {}, toggleAttribute() {}})},
+    addMsg: () => ({querySelector: () => card}), scrollBrandPanel() {},
+    pocketBridge: {brain_query: ({query}) => { queries.push(query); return {available: false, documents: []}; }}
+  });
+  vm.runInContext(native, sandbox);
+  for (const [locale, request, metric, display] of [
+    ['pt-PT', 'PIB por habitante do Brasil em 2021', 'GDP per person', 'PIB por habitante'],
+    ['pt-BR', 'Crescimento do PIB do Brasil em 2021', 'GDP growth', 'Crescimento do PIB'],
+    ['es-ES', 'Crecimiento del PIB de Brasil en 2021', 'GDP growth', 'Crecimiento del PIB']
+  ]) {
+    Object.assign(sandbox, {curLang: locale, request});
+    await vm.runInContext('showNativeBrainChat(nativeBrainChatQuery(request))', sandbox);
+    assert.equal(field.value, `${display} · Brasil · 2021`);
+    assert.deepEqual(queries.splice(0), [`Brazil ${metric} 2021`]);
+    const search = () => vm.runInContext('searchNativeBrain(form)', sandbox);
+    field.value = field.value.replace('Brasil', 'Portugal · Japón');
+    if (locale !== 'es-ES') field.value = field.value.replace('Japón', 'Japão');
+    await search();
+    assert.deepEqual(queries.splice(0), [`Portugal ${metric} 2021`, `Japan ${metric} 2021`]);
+    field.value = '';
+    await search();
+    assert.deepEqual(queries, []);
+  }
+});
+
 test('earlier messages and settings labels and accessibility names use the current locale', () => {
   const attrs = {}, text = {data: '', parentElement: {closest: () => null}};
   const element = {dataset: {uiLabel: ''}, setAttribute: (key, value) => { attrs[key] = value; }};
