@@ -51,6 +51,27 @@ test('an explicitly requested introduction language wins over the interface loca
   assert.match(ask('alan', 'I write lyrics in Spanish. Who are you?', {locale: 'en-US'}), /I’m your personal brand manager/);
 });
 
+test('general replies use the selected language for all five bots, even for ambiguous or English prompts', () => {
+  const expected = {
+    'pt-PT': [/queres.*Traz/, /Diz-me/, /Indica o total/, /ficheiro WAV/, /queres vender/],
+    'pt-BR': [/você quer.*Traga/, /está travada/, /Passe o total/, /arquivos originais/, /você pode provar/],
+    'es-ES': [/comprador.*Dame/, /está atascada/, /Dame los ingresos/, /Dime el tramo/, /Quién compra/]
+  };
+  for (const [locale, replies] of Object.entries(expected)) {
+    for (const [i, persona] of personas.entries()) {
+      for (const prompt of ['', 'Hello', 'Hi', 'Ajuda', 'Olá', '¿Puedes ayudarme?', 'What now?']) {
+        const answer = ask(persona, prompt, {locale});
+        assert.match(answer, replies[i], locale + ': ' + persona);
+        assert.doesNotMatch(answer, /Sell the outcome|Prioritize|What do|Mark the|gross|buyer group/i);
+      }
+      assert.notEqual(ask(persona, 'Hi. Answer in English.', {locale}), ask(persona, 'Hi', {locale}));
+    }
+  }
+  assert.match(ask('arnold', '80 sales at €5, €52 in fees.', {locale: 'pt-PT'}), /receita bruta.*Confere as encomendas/);
+  assert.match(ask('arnold', '80 sales at €5, €52 in fees.', {locale: 'pt-BR'}), /bruto.*Concilie pedidos/);
+  assert.match(ask('walt', 'Give me EQ settings.', {locale: 'pt-PT'}), /ficheiro .reason/);
+});
+
 test('project names come from buyer context, not UI defaults or sample files', () => {
   for (const persona of personas) {
     assert.doesNotMatch(ask(persona, 'Where should we start?', {context: {name: 'Your Project'}}), /Your Project|^[^—]+ — /i);

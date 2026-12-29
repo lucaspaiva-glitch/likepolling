@@ -200,13 +200,25 @@ impl Bridge {
             "deliverables" | "asset_prep" | "money_clean" | "brand_fix"
         ) {
             let facts = self.with_brand(|store| store.brand_memory_list().map_err(unavailable))?;
-            let (title, prepare): (_, fn(&[PathBuf], &Path, &[BrandFact]) -> _) = match action {
-                "deliverables" => ("Finished files: {n}", deliverables::prepare),
-                "asset_prep" => ("Prepared assets: {n}", assets_prep::prepare),
-                "money_clean" => ("Statement exports: {n}", money_cleaner::prepare),
-                _ => ("Brand-safe files: {n}", brand_fix::prepare),
+            let (title, output) = match action {
+                "deliverables" => (
+                    "Finished files: {n}",
+                    deliverables::prepare(&files, &folder, &facts),
+                ),
+                "asset_prep" => (
+                    "Prepared assets: {n}",
+                    assets_prep::prepare_localized(&files, &folder, &facts, locale),
+                ),
+                "money_clean" => (
+                    "Statement exports: {n}",
+                    money_cleaner::prepare(&files, &folder, &facts),
+                ),
+                _ => (
+                    "Brand-safe files: {n}",
+                    brand_fix::prepare(&files, &folder, &facts),
+                ),
             };
-            let output = prepare(&files, &folder, &facts).map_err(|error| error.to_string())?;
+            let output = output.map_err(|error| error.to_string())?;
             let job = self
                 .undo_log()?
                 .run(&folder, &output.steps)
@@ -689,6 +701,26 @@ mod tests {
     }
 
     #[test]
+    fn asset_prep_job_forwards_the_locale_to_the_preview_and_export() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = bridge_for(dir.path());
+        let photo = dir.path().join("la-luna.png");
+        fs::write(&photo, include_bytes!("../../../editions/carlos/icon.png")).unwrap();
+        let paths = bridge.grant_drop([photo]).unwrap();
+        let result = bridge
+            .job_run_localized(&paths, "asset_prep", &[], None, "es-ES")
+            .unwrap();
+        assert_eq!(
+            result.copy,
+            "Una mirada más cercana a la luna.\nEn primer plano: la luna.\nla luna, al detalle."
+        );
+        assert_eq!(
+            fs::read_to_string(result.folder.join("caption-and-hooks.txt")).unwrap(),
+            result.copy
+        );
+    }
+
+    #[test]
     fn exports_from_the_approved_drop_with_saved_brand_memory_and_persistent_undo() {
         let dir = tempfile::tempdir().unwrap();
         let bridge = bridge_for(dir.path());
@@ -740,7 +772,7 @@ mod tests {
             assert_eq!(bridge.job_folder(result.job).unwrap(), result.folder);
             if action == "brand_fix" {
                 let copy = fs::read_to_string(result.folder.join("copy-brand-safe.txt")).unwrap();
-                assert_eq!(copy, ". Open on Friday.");
+                assert_eq!(copy, "Open on Friday.");
             }
             assert_eq!(bridge.job_undo(result.job).unwrap(), count);
             assert!(!result.folder.exists());

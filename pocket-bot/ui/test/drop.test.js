@@ -69,6 +69,13 @@ test('browser drops offer useful Step 2 jobs and apply Brand Memory to the copie
     assert.ok(fix.copy.includes('{"post":" today","value":9007199254740993,"Guaranteed results":true}'));
     assert.ok((await webRun([untouched], 'brand_fix')).copy.includes('untouched.json\n' + await untouched.text() + '\nNo saved claims matched.'));
     assert.match(fix.copy, /Locked assets: Sun logo/);
+    const punctuation = await webRun([
+      file('hours.txt', '... Keep this line.\r\n  Guaranteed results. Open on Friday!\r\nGuaranteed results.\r\nGuaranteed results .5 is the rate.'),
+      file('hours.json', '{"post":"Guaranteed results. Open on Friday.","number":".5"}')
+    ], 'brand_fix');
+    assert.ok(punctuation.copy.includes('... Keep this line.\r\n  Open on Friday!\r\n\r\n .5 is the rate.'));
+    assert.ok(punctuation.copy.includes('{"post":"Open on Friday.","number":".5"}'));
+    assert.match(punctuation.copy, /− “Guaranteed results” × 3/);
     const pack = await webRun(files, 'deliverables');
     assert.equal(pack.count, 4);
     for (const line of ['PDF · XLSX · PPTX · DOCX · PNG', 'Colors: #123456', 'Fonts: Inter', 'on Friday']) assert.ok(pack.copy.includes(line), line);
@@ -192,4 +199,12 @@ test('every drop card string is translated for pt-PT, pt-BR, es-ES, en-US and ev
   assert.equal(copy(detect('pt-PT'))[7], 'Ficheiros finalizados: {n}');
   assert.equal(copy(detect('pt-BR'))[7], 'Arquivos finalizados: {n}');
   assert.equal(copy(detect('es-ES'))[7], 'Archivos terminados: {n}');
+  for (const locale of ['pt-PT', 'pt-BR', 'es-ES']) {
+    const strings = copy(detect(locale));
+    for (const key of ['A closer look at {name}.', 'In focus: {name}.']) {
+      const translated = strings[english.indexOf(key)];
+      assert.notEqual(translated, key, locale);
+      assert.ok(translated.includes('{name}'), locale);
+    }
+  }
 });

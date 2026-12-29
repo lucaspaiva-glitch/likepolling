@@ -155,7 +155,13 @@ window.startPartners = async function () {
     return item;
   };
   const renderVoiceToggle = () => {
-    toggle.textContent = spokenEnabled ? 'Spoken voice · On' : 'Spoken voice · Off';
+    const key = spokenEnabled ? 'Spoken voice · On' : 'Spoken voice · Off';
+    toggle.textContent = key;
+    toggle.dataset.uiLabel = key;
+    const label = typeof ui === 'function' ? ui(key) : key;
+    toggle.setAttribute('aria-label', label);
+    toggle.setAttribute('title', label);
+    if (typeof localizeWorkspace === 'function') localizeWorkspace(toggle);
     toggle.setAttribute('aria-pressed', String(spokenEnabled));
   };
   const resetEdit = () => { editing = undefined; form.reset(); cancel.hidden = true; };

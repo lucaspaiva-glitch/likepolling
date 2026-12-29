@@ -812,13 +812,13 @@
               <button class="icon-btn" id="goalsBtn" onclick="playCue('tap'); showHome()">My book</button>
               <button class="icon-btn" id="chatMuteBtn" onclick="toggleMute()" aria-pressed="false">Sound on</button>
               <details class="head-settings">
-                <summary aria-label="Settings" title="Settings">⚙</summary>
+                <summary data-ui-label="Settings" aria-label="Settings" title="Settings">⚙</summary>
                 <div class="settings-panel">
-                  <label>Language <select id="langSelect" class="icon-btn" onchange="setLang(this.value)" aria-label="Language" title="Language">
+                  <label>Language <select id="langSelect" class="icon-btn" onchange="setLang(this.value)" data-ui-label="Language" aria-label="Language" title="Language">
                     <option value="en">English</option>
                     <option value="en-GB">English (United Kingdom)</option>
-                    <option value="pt">BR · Português (BR)</option>
-                    <option value="pt-PT">PT · Português (PT)</option>
+                    <option value="pt">Português (Brasil)</option>
+                    <option value="pt-PT">Português (Portugal)</option>
                     <option value="es">ES · Español</option>
                     <option value="fr">FR · Français</option>
                     <option value="de">DE · Deutsch</option>
@@ -829,7 +829,7 @@
                     <option value="ko">KO · 한국어</option>
                     <option value="ja">JA · 日本語</option>
                   </select></label>
-                  <label>Cue volume <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" /></label>
+                  <label>Cue volume <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" data-ui-label="Cue volume" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" /></label>
                   <div id="partnerControls" class="partner-controls">
                     <div class="partner-actions">
                       <button type="button" id="partnerMemoryButton" class="icon-btn" aria-controls="partnerMemory" aria-expanded="false">Memory</button>
@@ -1875,11 +1875,41 @@ for (const [code, offline, mic, stop] of [
   ['pt', 'Sem conexão', 'Microfone', 'Parar'],
   ['es', 'Sin conexión', 'Micrófono', 'Parar']
 ]) Object.assign(workspaceLocales[code], {Offline: offline, Mic: mic, Stop: stop});
+const settingsKeys = "Settings|Language|Cue volume|Memory|Spoken voice · Off|Spoken voice · On|Earlier messages|Room tone|Stop".split('|');
+const settingsStrings = {
+  "en-GB": "Settings|Language|Cue volume|Memory|Spoken voice · Off|Spoken voice · On|Earlier messages|Room tone|Stop",
+  "pt-PT": "Definições|Idioma|Volume dos sinais sonoros|Memória|Voz falada · Desligada|Voz falada · Ligada|Mensagens anteriores|Som ambiente|Parar",
+  "pt": "Configurações|Idioma|Volume dos avisos sonoros|Memória|Voz falada · Desativada|Voz falada · Ativada|Mensagens anteriores|Som ambiente|Parar",
+  "es": "Ajustes|Idioma|Volumen de los avisos sonoros|Memoria|Voz hablada · Desactivada|Voz hablada · Activada|Mensajes anteriores|Sonido ambiente|Detener",
+  "fr": "Paramètres|Langue|Volume des signaux sonores|Mémoire|Voix parlée · Désactivée|Voix parlée · Activée|Messages précédents|Ambiance sonore|Arrêter",
+  "de": "Einstellungen|Sprache|Lautstärke der Signaltöne|Speicher|Sprachausgabe · Aus|Sprachausgabe · An|Frühere Nachrichten|Raumklang|Stopp",
+  "ru": "Настройки|Язык|Громкость сигналов|Память|Озвучивание · Выкл.|Озвучивание · Вкл.|Предыдущие сообщения|Фоновый звук|Остановить",
+  "uk": "Налаштування|Мова|Гучність сигналів|Пам’ять|Озвучення · Вимкнено|Озвучення · Увімкнено|Попередні повідомлення|Фоновий звук|Зупинити",
+  "zh": "设置|语言|提示音音量|记忆|语音朗读 · 关闭|语音朗读 · 开启|较早的消息|环境音|停止",
+  "hi": "सेटिंग्स|भाषा|संकेत ध्वनि की तीव्रता|स्मृति|बोलकर जवाब · बंद|बोलकर जवाब · चालू|पिछले संदेश|परिवेश ध्वनि|रोकें",
+  "ko": "설정|언어|알림음 음량|기억|음성 읽기 · 꺼짐|음성 읽기 · 켜짐|이전 메시지|환경음|중지",
+  "ja": "設定|言語|通知音の音量|メモリー|音声読み上げ · オフ|音声読み上げ · オン|以前のメッセージ|環境音|停止",
+};
+const organizerKeys = "Added files|Sample files|Try a simulated move or undo. Nothing on this device is moved.|Simulate moves|Undo simulation|Previewing file cleanup|Move simulation complete|Simulated move|Preview|{n} simulated {move} complete.|Ready to simulate {n} {move}.|Simulating moves…|Simulation undone|Simulation undone. The row is back in preview.|Simulation undone. All {n} rows are back in preview.|Undoing the simulation…|No completed moves to undo in this simulation.|Choose a folder to preview moves. Files only move after you confirm.|Choose folder|Move files|Undo last moves|{n} name conflicts left untouched.|Duplicate files · review first|Move to Trash|{n} moves ready to preview.|No moves to suggest.|Could not finish this local action.|Apply the previewed moves? You can undo the last batch here.|Moving files…|{n} files moved. Undo is available here.|{n} files restored.|No moves to undo.|Could not undo the moves. No files were overwritten.|Move {name} to the system Trash?|Moved to system Trash. Choose the folder again to refresh the preview.".split('|');
+const organizerStrings = {
+  "pt-PT": "Ficheiros adicionados|Ficheiros de exemplo|Experimenta simular ou desfazer uma operação. Nenhum ficheiro deste dispositivo será movido.|Simular operações|Desfazer simulação|A preparar a pré-visualização da organização|Simulação concluída|Operação simulada|Pré-visualização|Operações simuladas: {n}.|Operações prontas a simular: {n}.|A simular operações…|Simulação desfeita|Simulação desfeita. A linha voltou à pré-visualização.|Simulação desfeita. As {n} linhas voltaram à pré-visualização.|A desfazer a simulação…|Não há operações concluídas para desfazer nesta simulação.|Escolhe uma pasta para pré-visualizar as operações. Os ficheiros só serão movidos depois de confirmares.|Escolher pasta|Mover ficheiros|Desfazer últimas operações|Conflitos de nomes não alterados: {n}.|Ficheiros duplicados · revê primeiro|Mover para o Lixo|Operações prontas a pré-visualizar: {n}.|Não há operações a sugerir.|Não foi possível concluir esta operação local.|Aplicar as operações apresentadas? Podes desfazer o último conjunto aqui.|A mover ficheiros…|Ficheiros movidos: {n}. Podes desfazer a operação aqui.|Ficheiros repostos: {n}.|Não há operações para desfazer.|Não foi possível desfazer as operações. Nenhum ficheiro foi substituído.|Mover «{name}» para o Lixo do sistema?|Movido para o Lixo do sistema. Escolhe novamente a pasta para atualizar a pré-visualização.",
+  "pt": "Arquivos adicionados|Arquivos de exemplo|Simule ou desfaça uma movimentação. Nenhum arquivo deste dispositivo será movido.|Simular movimentações|Desfazer simulação|Preparando a prévia da organização|Simulação concluída|Movimentação simulada|Prévia|Movimentações simuladas: {n}.|Movimentações prontas para simular: {n}.|Simulando movimentações…|Simulação desfeita|Simulação desfeita. A linha voltou à prévia.|Simulação desfeita. As {n} linhas voltaram à prévia.|Desfazendo a simulação…|Não há movimentações concluídas para desfazer nesta simulação.|Escolha uma pasta para conferir a prévia. Os arquivos só serão movidos após sua confirmação.|Escolher pasta|Mover arquivos|Desfazer últimas movimentações|Conflitos de nomes mantidos: {n}.|Arquivos duplicados · revise primeiro|Mover para a lixeira|Movimentações prontas para visualizar: {n}.|Não há movimentações a sugerir.|Não foi possível concluir esta ação local.|Aplicar as movimentações da prévia? Você pode desfazer o último lote aqui.|Movendo arquivos…|Arquivos movidos: {n}. Você pode desfazer a ação aqui.|Arquivos restaurados: {n}.|Não há movimentações para desfazer.|Não foi possível desfazer as movimentações. Nenhum arquivo foi sobrescrito.|Mover “{name}” para a lixeira do sistema?|Movido para a lixeira do sistema. Escolha a pasta novamente para atualizar a prévia.",
+  "es": "Archivos añadidos|Archivos de ejemplo|Simula o deshaz un movimiento. No se moverá ningún archivo de este dispositivo.|Simular movimientos|Deshacer simulación|Preparando la vista previa de la organización|Simulación completada|Movimiento simulado|Vista previa|Movimientos simulados: {n}.|Movimientos listos para simular: {n}.|Simulando movimientos…|Simulación deshecha|Simulación deshecha. La fila ha vuelto a la vista previa.|Simulación deshecha. Las {n} filas han vuelto a la vista previa.|Deshaciendo la simulación…|No hay movimientos completados que deshacer en esta simulación.|Elige una carpeta para ver los movimientos. Los archivos solo se moverán cuando confirmes.|Elegir carpeta|Mover archivos|Deshacer últimos movimientos|Conflictos de nombres sin cambios: {n}.|Archivos duplicados · revisa primero|Mover a la papelera|Movimientos listos para revisar: {n}.|No hay movimientos que sugerir.|No se pudo completar esta acción local.|¿Aplicar los movimientos de la vista previa? Puedes deshacer el último lote aquí.|Moviendo archivos…|Archivos movidos: {n}. Puedes deshacer la acción aquí.|Archivos restaurados: {n}.|No hay movimientos que deshacer.|No se pudieron deshacer los movimientos. No se sobrescribió ningún archivo.|¿Mover «{name}» a la papelera del sistema?|Movido a la papelera del sistema. Vuelve a elegir la carpeta para actualizar la vista previa.",
+};
+for (const [keys, strings] of [[settingsKeys, settingsStrings], [organizerKeys, organizerStrings]]) {
+  for (const [locale, row] of Object.entries(strings)) {
+    row.split('|').forEach((value, i) => { workspaceLocales[locale][keys[i]] = value; });
+  }
+}
 let curLang = 'en';
 function ui(label) {
   const catalog = workspaceLocales[curLang];
   const titleCase = label[0]?.toUpperCase() + label.slice(1);
   return catalog?.[label] || (['pass','fail','yes','no','high','low'].includes(label) ? catalog?.[titleCase] : undefined) || label;
+}
+
+function organizeText(key, values = {}) {
+  return ui(key).replace(/\{(\w+)\}/g, (token, name) => values[name] ?? token);
 }
 
 function briefProgress(sections, quotes) {
@@ -1889,6 +1919,11 @@ function briefProgress(sections, quotes) {
 
 const translatedText = new WeakMap();
 function localizeWorkspace(root = document.querySelector('#chatCard')) {
+  for (const control of root.querySelectorAll?.('[data-ui-label]') ?? []) {
+    const text = ui(control.dataset.uiLabel);
+    control.setAttribute('aria-label', text);
+    control.setAttribute('title', text);
+  }
   const nodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node; (node = nodes.nextNode());) {
     if (node.parentElement.closest('select, textarea, script, .book-source-text, dd:not([data-demo-copy]), .msg.user, [data-source-text]')) continue;
@@ -1906,6 +1941,7 @@ function localizeWorkspace(root = document.querySelector('#chatCard')) {
 function setLang(code, cue = true) {
   endVoice(false);
   clearVoiceReview();
+  code = {'en-US': 'en', 'pt-BR': 'pt', 'es-ES': 'es'}[code] ?? code;
   curLang = Object.hasOwn(I18N, code) ? code : 'en';
   const t = I18N[curLang];
   document.documentElement.lang = curLang;
@@ -3992,6 +4028,7 @@ function openOrganize(goal = document.querySelector('.brand-workspace')?.dataset
   const plan = filenames.length ? filenames.map(name => ({
     from: name, to: (/\.(pdf|txt|md|docx?)$/i.test(name) ? 'Documents/' : /\.(png|jpe?g|svg|webp)$/i.test(name) ? 'Assets/' : 'Review/') + name
   })) : organizePlan;
+  if (!document.querySelector('[data-book]')) document.getElementById('chatCard').dataset.view = 'chat';
   let card = document.querySelector('.organize-card');
   const signature = JSON.stringify([goal, plan]);
   if (card?.dataset.plan !== signature) {
@@ -4002,7 +4039,7 @@ function openOrganize(goal = document.querySelector('.brand-workspace')?.dataset
     organizeTimer = undefined;
     organized = getBrandDraft(goal).organizedPlan === signature;
     card = addMsg('bot organize-card', `
-    <strong>Tidy my files · ${filenames.length ? 'Added files' : 'Sample files'}</strong>
+    <strong><span>Tidy my files</span> · <span>${filenames.length ? 'Added files' : 'Sample files'}</span></strong>
     <p>Try a simulated move or undo. Nothing on this device is moved.</p>
     <p role="status" data-organize-status></p>
     <div class="inline-actions"><button class="act-btn primary" onclick="applyOrganize()">Simulate moves</button>
@@ -4042,7 +4079,7 @@ function syncOrganizeCard(message) {
   const status = card.querySelector('[data-organize-status]');
   const count = card.dataset.count;
   const moves = count === '1' ? 'move' : 'moves';
-  status.textContent = message || (organized ? `${count} simulated ${moves} complete.` : `Ready to simulate ${count} ${moves}.`);
+  status.textContent = organizeText(message || (organized ? '{n} simulated {move} complete.' : 'Ready to simulate {n} {move}.'), {n: count, move: moves});
 }
 
 function applyOrganize() {
@@ -4077,7 +4114,7 @@ function undoOrganize() {
     playCue('done');
     setOrbState('done', 'Simulation undone');
     const count = document.querySelector('.organize-card')?.dataset.count;
-    syncOrganizeCard(`Simulation undone. ${count === '1' ? 'The row is' : 'All ' + count + ' rows are'} back in preview.`);
+    syncOrganizeCard(count === '1' ? 'Simulation undone. The row is back in preview.' : 'Simulation undone. All {n} rows are back in preview.');
   }, 360);
   syncOrganizeCard('Undoing the simulation…');
 }
@@ -4097,6 +4134,7 @@ function dispatchChatInput(text) {
   const workspace = inChat ? null : document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
+  if (isOrganizeIntent(text)) return openOrganize(goal);
   if (workspace?.hasAttribute('data-born') && offlineBrain.isIdentityQuestion(text)) {
     return answerBrandQuestion(goal, low, text);
   }
@@ -4136,9 +4174,14 @@ function dispatchChatInput(text) {
     openOrganize(goal);
     if (organized) undoOrganize();
     else syncOrganizeCard('No completed moves to undo in this simulation.');
-  } else if (/^(?:tidy my files|clean and organize|organi[sz]e(?: (?:my )?files)?)\W*$/.test(low)) openOrganize();
-  else if (/^(?:creator shortlist|shortlist|creator cap|cap manager)\W*$/.test(low)) openCapManager();
+  } else if (/^(?:creator shortlist|shortlist|creator cap|cap manager)\W*$/.test(low)) openCapManager();
   else answerBrandQuestion(goal, low, text);
+}
+
+function isOrganizeIntent(text) {
+  const prompt = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+  return /^(?:tidy my files|clean and organize|organi[sz]e(?: (?:my )?files)?)\W*$/.test(prompt)
+    || /^[¿¡]?(?:(?:por favor|podes|pode|puedes|podrias)\s*,?\s+)?(?:arrum(?:a|e|ar)|organi(?:za|ze|zar|ce)|orden(?:a|e|ar))\s+(?:(?:os|los)\s+)?(?:(?:meus|mis)\s+)?(?:ficheiros|arquivos|archivos)(?:\s*,?\s+por favor)?[.!?]*$/.test(prompt);
 }
 
 function addThreadMessage(goal, role, text, save = true) {

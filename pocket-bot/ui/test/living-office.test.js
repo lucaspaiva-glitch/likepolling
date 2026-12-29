@@ -7,6 +7,20 @@ const vm = require('node:vm');
 const read = file => readFileSync(join(__dirname, '..', file));
 const editions = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
 
+test('the active gallery reserves a controls row and a gap above the mascot', () => {
+  const css = read('native.css').toString();
+  assert.match(css, /--gallery-controls: 44px;\s*--gallery-clearance: 12px;/);
+  assert.match(css, /--figure-height: max\(28px, calc\(var\(--gallery-height, 22dvh\) - var\(--gallery-controls, 44px\) - var\(--gallery-clearance, 12px\) - 40px\)\);/);
+  assert.match(css, /inset: auto 0 calc\(100% \+ var\(--gallery-height\) - var\(--gallery-controls\)\);/);
+  assert.doesNotMatch(css, /\.chat-card\[data-view=intake\][^\n]*\.room-figure \{ --figure-height:/);
+});
+
+test('Alan desktop chat retains the full bottom wall inset and scroll padding', () => {
+  const css = read('living-office.css').toString();
+  assert.match(css, /@media \(min-width: 900px\) \{\s*html\[data-edition=alan\] \.chat-card\[data-view=chat\] \.chat-stream \{\s*--stream-padding-end: 28px;\s*inset-block-end: calc\(100cqw \* var\(--lower-band\) \+ var\(--stream-clearance\)\);/);
+  assert.match(css, /scroll-padding-block: var\(--stream-padding\) var\(--stream-padding-end\);/);
+});
+
 function mount() {
   const card = {
     dataset: {},
@@ -437,11 +451,10 @@ test('the top-bar sound button never paints a highlight box', () => {
   assert.match(css, /#chatMuteBtn \{ -webkit-tap-highlight-color: transparent; \}/);
 });
 
-test('the window close button stays a 32px circle and the room figure keeps headroom', () => {
+test('the window close button stays a 32px circle', () => {
   const css = read('native.css').toString();
   const rule = css.match(/\.sim-bar \.native-window button \{([^}]+)\}/)[1];
   for (const line of ['width: 32px;', 'height: 32px;', 'min-height: 32px;', 'aspect-ratio: 1 / 1;', 'flex-shrink: 0;', 'border-radius: 999px;']) {
     assert(rule.includes(line), line);
   }
-  assert.match(css, /--figure-height: calc\(var\(--gallery-height, 22dvh\) - 50px\);/);
 });

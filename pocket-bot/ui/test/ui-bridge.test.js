@@ -673,7 +673,9 @@ test('desktop chat Undo calls the journal for the previous folder even after its
     playCue() {}, escapeHtml: text => text, addMsg: (_, message) => messages.push(message)
   });
   sandbox.window = {};
-  vm.runInContext(read('partners.js') + '\n' + native + '\n' + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  vm.runInContext(read('partners.js') + '\n' + native + '\n'
+    + appRange('const workspaceKeys', 'function briefProgress')
+    + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
   await vm.runInContext('undoNativeChat()', sandbox);
   assert.deepEqual(roots, []);
   vm.runInContext("lastNativeMoveRoot = '/approved'; sendInput();", sandbox);
@@ -689,7 +691,7 @@ test('short, narrow Brand Book intake makes room for the privacy helper without 
   const compact = css.match(/@media \(max-width: (\d+)px\) and \((\d+)px < height <= (\d+)px\) \{([\s\S]*?)\n}/);
   assert(compact);
   assert(width <= Number(compact[1]) && height > Number(compact[2]) && height <= Number(compact[3]));
-  assert.match(compact[4], /\.chat-card\[data-view=intake\]:not\(\[hidden\]\)\) \.room-figure \{ --figure-height: 116px; }/);
+  assert.doesNotMatch(compact[4], /--figure-height/);
   assert.match(compact[4], /\.chat-card\[data-view=intake\] \.born-upload \{ padding-block: 8px; }/);
   const intake = appRange('function openBrandBuilder(', 'async function folderDemo(');
   assert.match(intake, /<p class="meta-foot">.*Files stay on this device/);
@@ -895,6 +897,112 @@ test('offline GDP rows show the newest data first and format legacy World Bank a
     ['Brazil · Economy size (GDP) · 2015', 'For Brazil, the economy was worth $1.80T in 2015. Source: World Bank.'],
     ['Brazil · Economy size (GDP) · 1990', 'For Brazil, the economy was worth $450.2B in 1990. Source: World Bank.']
   ]);
+});
+
+test('US GDP presents localized live and offline data, and handles missing bundles and failed requests', async () => {
+  const tile = {label: 'Economy size (GDP)', value: 30.77e12, year: 2025};
+  const results = {}, status = {}, field = {};
+  const card = {querySelector: selector => selector === '[data-brain-results]' ? results
+    : selector === '[data-brain-status]' ? status : field, insertBefore() {}, closest: () => null};
+  const doc = {title: 'United States GDP', country_code: 'US', ref_date: '2025',
+    body: 'World Bank indicator NY.GDP.MKTP.CD: 30.77e12'};
+  let query, fetch, nativeReply, markup;
+  const sandbox = vm.createContext({
+    document: {getElementById: () => ({dataset: {}, toggleAttribute() {}})}, navigator: {onLine: true},
+    addMsg: (_, html) => { markup = html; return {querySelector: () => card}; }, scrollBrandPanel() {},
+    pocketBridge: {brain_query: args => { query = args.query; return nativeReply(); }},
+    AbortSignal, fetch: url => fetch(url), decisionRows: (rows, _, takeaway) => JSON.stringify([rows, takeaway])
+  });
+  vm.runInContext(native, sandbox);
+  for (const [locale, metric, takeaway, search, fallback] of [
+    ['pt-PT', 'Dimensão da economia', 'Em resumo', 'Pesquisar sem ligação', 'aplicações'],
+    ['pt-BR', 'Tamanho da economia', 'Em resumo', 'Pesquisar sem conexão', 'aplicativos'],
+    ['es-ES', 'Tamaño de la economía', 'En resumen', 'Buscar sin conexión', 'aplicaciones']
+  ]) {
+    sandbox.curLang = locale;
+    nativeReply = () => ({available: true, documents: [doc]});
+    await vm.runInContext("showNativeBrainChat(nativeBrainChatQuery('US GDP'))", sandbox);
+    assert.equal(query, 'United States GDP');
+    assert.match(markup, new RegExp(search));
+    assert.equal(field.value, 'PIB · Estados Unidos');
+    const localized = new RegExp(metric + '.*Banco Mundial.*' + takeaway, 's');
+    assert.match(results.innerHTML, localized);
+    const live = () => vm.runInContext("webPublicDataReply('US GDP', {domain: 'world_bank'})", sandbox);
+    fetch = async url => {
+      assert.equal(url, '/api/report?about=United%20States');
+      return {ok: true, json: async () => ({key_stats: {kind: 'country', tiles: [tile]}})};
+    };
+    assert.match(await live(), new RegExp(takeaway + '.*' + metric + '.*Banco Mundial', 's'));
+    fetch = async () => ({ok: false});
+    assert.match(await live(), new RegExp(fallback));
+    nativeReply = () => ({available: false, documents: []});
+    await vm.runInContext("showNativeBrainChat(nativeBrainChatQuery('US GDP'))", sandbox);
+    assert.match(results.textContent, /Escolh|Elige/);
+    nativeReply = () => { throw new Error('English bridge failure'); };
+    await vm.runInContext("showNativeBrainChat(nativeBrainChatQuery('US GDP'))", sandbox);
+    assert.match(results.textContent, /Não foi possível|No se pudo/);
+    assert.doesNotMatch([markup, status.textContent, results.innerHTML, results.textContent].join(' '),
+      /Live Data|Search offline|United States|World Bank|Offline brain|English bridge failure/);
+  }
+});
+
+test('earlier messages and settings labels and accessibility names use the current locale', () => {
+  const attrs = {}, text = {data: '', parentElement: {closest: () => null}};
+  const element = {dataset: {uiLabel: ''}, setAttribute: (key, value) => { attrs[key] = value; }};
+  const root = {querySelectorAll: () => [element]};
+  const history = {dataset: {}, querySelectorAll: () => [],
+    set innerHTML(value) { text.data = value.replace(/<[^>]+>/g, ''); }};
+  const sandbox = vm.createContext({root, history, element, text, NodeFilter: {SHOW_TEXT: 4},
+    document: {getElementById: () => ({querySelector: () => null, append() {}}), createElement: () => history,
+      createTreeWalker: () => { let first = true; return {nextNode: () => { if (first) { first = false; return text; } }}; }},
+    personalBook: () => false, addMsg: () => ({classList: {add() {}}, dataset: {}}), escapeHtml: value => value});
+  vm.runInContext(appRange('const workspaceKeys', 'function setLang(') + appRange('function addThreadMessage(', 'function answerBrandQuestion('), sandbox);
+  const locales = [...html.match(/<select id="langSelect"[\s\S]*?<\/select>/)[0].matchAll(/value="([^"]+)"/g)].map(match => match[1]);
+  for (const locale of locales) {
+    sandbox.locale = locale;
+    vm.runInContext('curLang = locale; addThreadMessage("personal", "user", "Hi", false); localizeWorkspace(history);', sandbox);
+    assert.equal(text.data, vm.runInContext('ui("Earlier messages")', sandbox));
+    for (const key of ['Settings', 'Language', 'Cue volume', 'Memory', 'Spoken voice · Off', 'Spoken voice · On']) {
+      element.dataset.uiLabel = text.data = key;
+      vm.runInContext('localizeWorkspace(root)', sandbox);
+      assert.equal(attrs.title, text.data);
+      assert.equal(attrs['aria-label'], text.data);
+      if (!locale.startsWith('en')) assert.notEqual(text.data, key, locale);
+    }
+  }
+  assert.match(html, /Português \(Brasil\)/);
+  assert.match(html, /Português \(Portugal\)/);
+  assert.match(read('native.css'), /\.settings-panel #langSelect \{ width: 100%; min-width: 0; field-sizing: fixed; \}/);
+});
+
+test('localized organizer intents precede intake and native status never exposes bridge errors', async () => {
+  const calls = [], status = {}, card = {dataset: {count: '2'}, querySelector: () => status, querySelectorAll: () => []};
+  const sandbox = vm.createContext({card, activeBook: 'personal', pocketBridge: {available: false},
+    document: {getElementById: () => ({dataset: {view: 'intake'}}),
+      querySelector: selector => selector === '.organize-card' ? card : {dataset: {goal: 'intake'}}},
+    addThreadMessage() {}, openOrganize: goal => calls.push(goal), organized: false, organizeTimer: undefined});
+  vm.runInContext(native + appRange('const workspaceKeys', 'function briefProgress')
+    + appRange('function syncOrganizeCard(', 'function applyOrganize(')
+    + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  for (const [locale, prompts, preview, empty, error] of [
+    ['pt-PT', ['Arruma os meus ficheiros', 'Organiza os meus ficheiros', 'Podes arrumar os meus ficheiros?'], /Operações prontas a simular/, /Não há operações/, /Não foi possível/],
+    ['pt', ['Organize meus arquivos', 'Arruma meus arquivos'], /Movimentações prontas para simular/, /Não há movimentações/, /Não foi possível/],
+    ['es', ['Organiza mis archivos', 'Ordena mis archivos', '¿Puedes ordenar mis archivos?'], /Movimientos listos para simular/, /No hay movimientos/, /No se pudo/]
+  ]) {
+    sandbox.locale = locale;
+    vm.runInContext('curLang = locale; syncOrganizeCard();', sandbox);
+    assert.match(status.textContent, preview);
+    for (const prompt of prompts) {
+      sandbox.prompt = prompt;
+      vm.runInContext('dispatchChatInput(prompt)', sandbox);
+      assert.equal(calls.pop(), 'intake');
+    }
+    sandbox.pocketBridge.organize_undo = async () => 0;
+    assert.match(await vm.runInContext('undoNativeRoot("/folder")', sandbox), empty);
+    await vm.runInContext('nativeOrganizeAction(card, () => { throw "Raw bridge error"; })', sandbox);
+    assert.match(status.textContent, error);
+    assert.doesNotMatch(status.textContent, /Raw bridge error/);
+  }
 });
 
 test('data cards explain World Bank numbers without surfacing indicator codes or guessing units', () => {
