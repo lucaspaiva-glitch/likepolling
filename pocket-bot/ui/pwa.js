@@ -3,18 +3,30 @@
   const deviceKey = 'pocket-bot-pwa-device';
   const validDevice = value => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
   const validCopyNumber = value => Number.isInteger(value) && value > 0;
+  const storageTimeout = 2000;
 
   function createStore(indexedDB, local) {
     let database;
     const open = () => database ??= new Promise((resolve, reject) => {
       const request = indexedDB.open('pocket-bot-pwa', 1);
+      let failed = false;
+      const fail = error => {
+        failed = true;
+        clearTimeout(timer);
+        reject(error);
+      };
+      const timer = setTimeout(() => fail(new Error('Pocket Bot storage did not open.')), storageTimeout);
       request.onupgradeneeded = () => {
         request.result.createObjectStore('settings');
         request.result.createObjectStore('files');
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-      request.onblocked = () => reject(new Error('Pocket Bot storage is in use.'));
+      request.onsuccess = () => {
+        clearTimeout(timer);
+        if (failed) request.result.close();
+        else resolve(request.result);
+      };
+      request.onerror = () => fail(request.error);
+      request.onblocked = () => fail(new Error('Pocket Bot storage is in use.'));
     });
 
     async function transact(name, mode, operation) {
@@ -22,9 +34,18 @@
       return new Promise((resolve, reject) => {
         const transaction = db.transaction(name, mode);
         let result;
-        transaction.oncomplete = () => resolve(result);
-        transaction.onabort = () => reject(transaction.error);
-        operation(transaction.objectStore(name), value => { result = value; });
+        const timer = setTimeout(() => {
+          reject(new Error('Pocket Bot storage operation timed out.'));
+          try { transaction.abort(); } catch {}
+        }, storageTimeout);
+        transaction.oncomplete = () => { clearTimeout(timer); resolve(result); };
+        transaction.onabort = () => { clearTimeout(timer); reject(transaction.error); };
+        try { operation(transaction.objectStore(name), value => { result = value; }); }
+        catch (error) {
+          clearTimeout(timer);
+          reject(error);
+          try { transaction.abort(); } catch {}
+        }
       });
     }
 
@@ -81,7 +102,15 @@
     return id;
   }
 
-  async function activate(store, fetchImpl, {key, edition, deviceId}) {
+  function activationPlatform(navigator) {
+    const {userAgent, platform, maxTouchPoints} = navigator;
+    if (/iPhone|iPad|iPod/i.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1)) return 'ios_pwa';
+    if (/Android/i.test(userAgent)) return 'android';
+    if (/Mac/i.test(platform) || /Macintosh/i.test(userAgent)) return 'macos';
+    return 'windows';
+  }
+
+  async function activate(store, fetchImpl, {key, edition, deviceId, platform = 'ios_pwa'}) {
     const license_key = key.trim();
     if (!license_key || !editions.includes(edition) || !validDevice(deviceId)) return 'invalid';
     let response, result;
@@ -89,13 +118,13 @@
       response = await fetchImpl('/api/v1/pocket-bot/activate', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({license_key, edition, platform: 'ios_pwa', device_id: deviceId}),
+        body: JSON.stringify({license_key, edition, platform, device_id: deviceId}),
         cache: 'no-store',
         signal: AbortSignal.timeout(12000),
       });
       result = await response.json();
     } catch { return 'offline'; }
-    if (!response.ok || result?.ok !== true || result.edition !== edition || result.platform !== 'ios_pwa') {
+    if (!response.ok || result?.ok !== true || result.edition !== edition || result.platform !== platform) {
       const errors = {400: 'invalid', 403: 'refunded', 409: 'device_limit', 503: 'not_configured'};
       return errors[response.status] ?? 'offline';
     }
@@ -166,20 +195,11 @@
     return {
       async start(onReady) {
         navigator.serviceWorker?.register('/pocket-bot-sw.js', {scope: '/pocket-bot/'}).catch(() => {});
-        const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        const standalone = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
-        const needsInstallation = ios && !standalone;
-        const canActivate = ios && standalone;
-        const note = element('pwaLicenseNote');
-        note.toggleAttribute('data-open-on-iphone', !ios);
-        note.toggleAttribute('data-install-first', needsInstallation);
-        note.hidden = false;
+        element('pwaLicenseNote').hidden = false;
         element('pwaBrand').hidden = false;
         element('pwaEditionField').hidden = false;
 
         const gate = element('licenseGate'), select = element('pwaEdition'), input = element('licenseKey');
-        const button = element('licenseSubmit');
         select.replaceChildren(...previewEditions.map(card => new Option(card.display_name, card.id)));
         const cardFor = id => previewEditions.find(card => card.id === id);
         let card = cardFor(requestedEdition) || previewEditions[0];
@@ -204,24 +224,12 @@
           gate.hidden = true;
           document.documentElement.classList.remove('pocket-locked');
         };
-        const setBusy = busy => {
-          button.disabled = !canActivate || busy;
-          input.readOnly = select.disabled = busy;
-        };
-        setBusy(true);
-        showError('');
-        try {
-          const restored = await unlockedEdition(store, requestedEdition, card.id);
-          if (restored) {
-            card = cardFor(restored);
-            select.value = card.id;
-            applyEdition(card);
-            return await unlock(card);
-          }
-        } catch { return showError('storage'); }
-        setBusy(false);
+        let busy = false;
+        let interacted = false;
+        const setBusy = value => { busy = select.disabled = value; };
 
         select.onchange = async () => {
+          interacted = true;
           card = cardFor(select.value);
           applyEdition(card);
           const url = new URL(window.location.href);
@@ -231,26 +239,43 @@
           showError('');
           try {
             if (await hasUnlock(store, card.id)) return await unlock(card);
-          } catch { return showError('storage'); }
-          setBusy(false);
+          } catch { showError('storage'); }
+          finally { setBusy(false); }
         };
 
         element('licenseForm').onsubmit = async event => {
           event.preventDefault();
-          if (button.disabled) return;
+          if (busy) return showError('busy');
+          interacted = true;
+          const key = input.value;
           setBusy(true);
           showError('');
           try {
             const deviceId = await stableDeviceId(store, () => window.localStorage, () => window.crypto.randomUUID());
-            const error = await activate(store, window.fetch.bind(window), {key: input.value, edition: card.id, deviceId});
+            const platform = activationPlatform(navigator);
+            const error = await activate(store, window.fetch.bind(window), {key, edition: card.id, deviceId, platform});
             if (!error) {
               navigator.storage?.persist?.().catch(() => {});
               return await unlock(card);
             }
             showError(error);
           } catch { showError('storage'); }
-          setBusy(false);
+          finally { setBusy(false); }
         };
+
+        element('licenseSubmit').disabled = false;
+        showError('');
+        try {
+          const restored = await unlockedEdition(store, requestedEdition, card.id);
+          if (restored && !interacted) {
+            setBusy(true);
+            card = cardFor(restored);
+            select.value = card.id;
+            applyEdition(card);
+            await unlock(card);
+          }
+        } catch { if (!interacted) showError('storage'); }
+        finally { if (!interacted) setBusy(false); }
       },
       saveWorkspace: workspace => workspaceLoaded ? store.set('workspace:' + activeEdition, workspace) : Promise.resolve(),
       saveFiles: files => store.saveFiles(activeEdition, files),

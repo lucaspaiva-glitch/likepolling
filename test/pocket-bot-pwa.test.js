@@ -223,7 +223,7 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
       }},
     };
     const context = vm.createContext({
-      window, document, URL, Option: class {}, licenseError: '', localizeLicenseGate() {},
+      window, document, URL, setTimeout, clearTimeout, Option: class {}, licenseError: '', localizeLicenseGate() {},
       previewEditions: [card],
     });
     vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
@@ -239,14 +239,15 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
   }
 });
 
-test('the PWA key field stays editable but only installed iOS apps can send activation requests', async () => {
+test('the PWA key field and activation work across browser platforms, including with stalled storage', async () => {
   const key = 'ABCD1234-EF567890-ABCD1234-EF567890';
-  for (const [userAgent, platform, maxTouchPoints, standalone, path, blocked, guidance] of [
-    ['iPhone Safari', 'iPhone', 5, false, '/ios', true, /Share → Add to Home Screen first.*activate/],
-    ['iPhone Safari', 'iPhone', 5, true, '/app', false, /Gumroad receipt.*work offline/],
-    ['Macintosh Safari', 'MacIntel', 5, false, '/app', true, /Share → Add to Home Screen first.*activate/],
-    ['Macintosh Safari', 'MacIntel', 0, false, '/ios', true, /Open Pocket Bot on your iPhone to activate/],
-    ['Chrome Android', 'Linux armv8l', 5, true, '/app', true, /Open Pocket Bot on your iPhone to activate/],
+  for (const [userAgent, platform, maxTouchPoints, standalone, path, expected, stalled] of [
+    ['iPhone Safari', 'iPhone', 5, false, '/ios', 'ios_pwa'],
+    ['iPhone Safari', 'iPhone', 5, true, '/app', 'ios_pwa', true],
+    ['Macintosh Safari', 'MacIntel', 5, false, '/app', 'ios_pwa'],
+    ['Macintosh Safari', 'MacIntel', 0, false, '/ios', 'macos'],
+    ['Chrome Android', 'Linux armv8l', 5, true, '/app', 'android'],
+    ['Chrome Windows', 'Win32', 0, false, '/app', 'windows'],
   ]) {
     const elements = new Map();
     const document = {
@@ -267,6 +268,7 @@ test('the PWA key field stays editable but only installed iOS apps can send acti
       matchMedia: () => ({matches: false}),
       localStorage: {getItem: () => deviceId, setItem() {}},
       indexedDB: {open() {
+        if (stalled) return {};
         const request = {result: {transaction(_store, mode) {
           const tx = {objectStore: () => ({get() {
             const read = {result: mode === 'readwrite' ? deviceId : undefined};
@@ -288,20 +290,21 @@ test('the PWA key field stays editable but only installed iOS apps can send acti
     const change = {preventDefault() {}};
     const context = vm.createContext({
       window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
+      setTimeout: stalled ? queueMicrotask : setTimeout, clearTimeout,
       previewEditions: [{id: 'alan', edition: {window_title: 'Alan'}}],
     });
     vm.runInContext(read('pocket-bot/ui/license.js'), context);
     vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
-    await window.pocketPwa.start(assert.fail);
+    const restored = window.pocketPwa.start(assert.fail);
     const keyField = elements.get('licenseKey');
     assert.equal(keyField.disabled, false);
-    assert.equal(keyField.readOnly, false);
+    assert.ok(!keyField.readOnly);
     assert.equal(keyField.value ?? '', '');
-    assert.equal(elements.get('licenseSubmit').disabled, blocked);
-    assert.equal(elements.get('pwaEdition').disabled, false);
+    assert.equal(elements.get('licenseSubmit').disabled, false);
+    assert.ok(!elements.get('pwaEdition').disabled);
     assert.equal(elements.get('pwaBrand').hidden, false);
     const note = elements.get('pwaLicenseNote');
-    assert.match(note.textContent, guidance);
+    assert.match(note.textContent, /Gumroad receipt/);
     assert.equal(elements.get('pwaEditionLabel').textContent, 'Bot edition');
     for (const lang of ['pt', 'pt-PT', 'es', 'de', 'ru', 'uk', 'ko', 'ja', 'fr', 'zh', 'hi']) {
       const original = note.textContent;
@@ -311,9 +314,10 @@ test('the PWA key field stays editable but only installed iOS apps can send acti
     }
     keyField.value = key;
     await elements.get('licenseForm').onsubmit(change);
-    assert.deepEqual(requests, blocked ? [] : [{license_key: key, edition: 'alan', platform: 'ios_pwa', device_id: deviceId}]);
-    assert.equal(vm.runInContext('licenseError', context), blocked ? '' : 'invalid');
-    assert.equal(keyField.readOnly, false);
+    await restored;
+    assert.deepEqual(requests, [{license_key: key, edition: 'alan', platform: expected, device_id: deviceId}]);
+    assert.equal(vm.runInContext('licenseError', context), 'invalid');
+    assert.ok(!keyField.readOnly);
     assert.equal(keyField.value, key);
   }
 });
