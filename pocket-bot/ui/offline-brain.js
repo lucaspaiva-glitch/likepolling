@@ -91,10 +91,12 @@ const offlineBrain = (() => {
     price: 'unit price|price per unit|selling price|retail price|price',
     unitCost: 'unit cost|cost per unit|cogs per unit', fees: 'fees per unit|unit fees', budget: 'budget|spend cap'
   };
-  const periodToken = '(?:monthly|annual(?:ly)?|yearly|quarterly|january|february|march|april|may|june|july|august|september|october|november|december)(?:\\s+\\d{4}\\b)?';
+  const explicitPeriodToken = '(?:monthly|annual(?:ly)?|yearly|quarterly|january|february|march|april|may|june|july|august|september|october|november|december)(?:\\s+\\d{4}\\b)?';
+  const periodToken = '(?:the same month|same month|' + explicitPeriodToken + ')';
   function reportingPeriod(raw = '') {
     const period = raw.toLowerCase().trim();
     if (/^annual(?:ly)?$|^yearly$/.test(period)) return 'annual';
+    if (/^(?:the )?same month$/.test(period)) return 'same month';
     return period || undefined;
   }
   function amount(raw) {
@@ -133,6 +135,15 @@ const offlineBrain = (() => {
           values[key] = {...result, raw, period};
           if (key === 'cogs') values.cogsPct = null;
         }
+      }
+    }
+    const monthPeriods = new Set(Object.values(values)
+      .map(entry => entry?.period)
+      .filter(period => /^(?:monthly|january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?$/.test(period || '')));
+    if (monthPeriods.size === 1) {
+      const sameMonth = monthPeriods.values().next().value;
+      for (const entry of Object.values(values)) {
+        if (entry?.period === 'same month') entry.period = sameMonth;
       }
     }
     return values;

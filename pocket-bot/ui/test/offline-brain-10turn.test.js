@@ -150,6 +150,10 @@ test('Arnold repeats calculated financial results and calculates raw figures wit
   assert.match(marched, /Gross profit:.*= \$600\.00/);
   assert.match(marched, /Use operating burn excluding COGS in the same period/);
   assert.doesNotMatch(marched, /\$300\.00 surplus/);
+
+  const sameMonth = reply({persona: 'arnold', question: 'Gross profit: March revenue $1000; COGS for the same month $400'});
+  assert.match(sameMonth, /Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  assert.doesNotMatch(sameMonth, /needs same-period/);
 });
 
 test('Arnold keeps percentages separate from currency and applies the newest cost figure', () => {
