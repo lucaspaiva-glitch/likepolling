@@ -1300,6 +1300,7 @@ ENERGY</div>
         if (!on) hoverOpen = false;
         if (on) { setSearch(false); setCp(false); setTr(false); setPol(false); popY = scrollY; }
         adPop.hidden = !on;
+        if (!on) window.lpStopPreviewIn?.(adPop);
         adTab.setAttribute('aria-expanded', String(on));
         placePop();
       }
@@ -1491,7 +1492,7 @@ ENERGY</div>
   <script src="/assets/politics-widget.js" defer></script>
   <script src="/assets/pulse-pop.js" defer></script>
   <script src="/assets/ad-sign.js" defer></script>
-  <script src="/assets/video-thumbs.js?v=20261229-perf" defer></script>
+  <script src="/assets/video-thumbs.js?v=20261229-preview-fixes" defer></script>
   <script src="/assets/attention.js" defer></script>
   <script src="/assets/home-widgets.js?v=20261229-perf" defer></script>
   <script type="application/x-likepolling-widget" data-lp-widget="yt-trending yt-trending tm-tabs" data-src="/assets/trending-widget.js?v=20261229-perf"></script>

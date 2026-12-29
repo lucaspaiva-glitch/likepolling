@@ -294,6 +294,9 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     document.body?.classList?.remove('lp-np-pad');
   }
   let np = null;
+  window.lpStopPreviewIn = (container) => {
+    if (box && container.contains(box)) stop();
+  };
   function bar() {
     if (np) return np;
     np = document.createElement('div');
@@ -875,7 +878,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   document.querySelectorAll(SEL).forEach(observe);
   function pick(row) {
     if (document.hidden) { if (!loud()) stop(); return; }
-    if (box && (!box.isConnected || (box.closest?.('.mpe-vid') && !box.getClientRects().length))) stop();
+    if (box && !box.isConnected) stop();
     if (loud() && box?.isConnected) {
       // Unmuted playback stays active across vertical scrolling; only horizontal swiping
       // inside the active card's own row switches tracks in place.

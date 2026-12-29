@@ -203,7 +203,7 @@ test('a hidden YouTube pause neither mutes nor removes the preview', () => {
   }
 });
 
-function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
+function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { reducedMotion = false, saveData = false } = {}) {
   function makeNode(tag = 'div') {
     const attrs = new Map(), classes = new Set(), listeners = new Map(), children = [];
     const el = {
@@ -396,14 +396,14 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
     window, document, IntersectionObserver,
     innerWidth: width,
     innerHeight: mouse ? 900 : 844,
-    navigator: {},
+    navigator: { connection: { saveData } },
     location: { origin: 'https://www.likepolling.com' },
     getComputedStyle: () => ({ left: '0px', top: '0px', width: '100%', height: '100%', borderRadius: '8px', overflowX: 'visible' }),
     MutationObserver: class {
       constructor(callback) { mutation = callback; }
       observe() {}
     },
-    matchMedia: (q) => ({ matches: mouse && q.includes('hover: hover') }),
+    matchMedia: (q) => ({ matches: q.includes('hover: hover') ? mouse : q.includes('prefers-reduced-motion') && reducedMotion }),
     addEventListener: (e, fn) => winEvents.set(e, fn),
     removeEventListener: (e) => winEvents.delete(e),
     setTimeout: (fn) => (timers.set(++timerId, fn), timerId),
@@ -676,6 +676,19 @@ test('touch chart taps start inline playback and keep the link available after a
   assert.equal(rig.tap(second), false, 'do not replace a player that is still connecting');
   rig.tick();
   assert.equal(rig.tap(track), false, 'the stalled preview can open on YouTube');
+});
+
+test('closing the sponsor popup stops its tapped preview even when autoplay is disabled', () => {
+  for (const options of [{ reducedMotion: true }, { saveData: true }]) {
+    const rig = multiTrackRig(false, false, 390, options);
+    const [track, other] = rig.tracks;
+    assert.equal(rig.tap(track), true);
+    rig.window.lpStopPreviewIn({ contains: (el) => el === other });
+    assert.equal(rig.hold.isConnected, true);
+    rig.window.lpStopPreviewIn({ contains: (el) => el === track });
+    assert.equal(rig.hold.isConnected, false);
+    assert.equal(rig.np.classList.contains('on'), false);
+  }
 });
 
 test('Music Play retains an unmute update before the destination preview starts', () => {
