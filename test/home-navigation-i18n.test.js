@@ -27,3 +27,7 @@ test('Popular Shorts uses a localized top-level section heading', () => {
   assert.match(widget, /credits\.setAttribute\('aria-labelledby', 'nw-shorts-title'\)/);
   assert.match(widget, /sBox\.querySelector\('#nw-shorts-title'\)\.textContent = tr\(S_TITLE\)/);
 });
+
+test('Trending Politicians initializes before its initially hidden tab can be opened', () => {
+  assert.match(read('index.html'), /<script src="\/assets\/politics-widget\.js" defer><\/script>/);
+});

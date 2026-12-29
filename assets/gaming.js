@@ -28,6 +28,7 @@
     img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
     img.alt = '';
     img.loading = 'lazy';
+    img.decoding = 'async';
     img.referrerPolicy = 'no-referrer';
     const rank = element('b', 'gaming-badge', String(item.rank).padStart(2, '0'));
     rank.setAttribute('aria-hidden', 'true');
@@ -69,5 +70,7 @@
     select.hidden = false;
   } catch {
     status.textContent = 'The Gaming Index is unavailable right now.';
+  } finally {
+    document.getElementById('gaming')?.removeAttribute?.('data-lp-pending');
   }
 })();

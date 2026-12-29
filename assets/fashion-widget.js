@@ -24,11 +24,14 @@
       foot: 'Recent commercials from selected brands by market. Ranked by global views per hour since upload, not by local views. Looks back up to 60 days, with up to 2 videos per channel.'
     }
   ];
-  for (const cfg of INDEXES) index(cfg);
-
-  function index(cfg) {
+  for (const cfg of INDEXES) {
     const mount = document.getElementById(cfg.id);
-    if (!mount) return;
+    if (!mount) continue;
+    if (window.lpWhenNear) window.lpWhenNear(mount, () => index(cfg, mount));
+    else index(cfg, mount);
+  }
+
+  function index(cfg, mount) {
     const base = (mount.dataset.supabaseUrl || '').replace(/\/$/, '');
     const key = mount.dataset.supabaseKey || '';
     if (!base || !key) return;
@@ -89,7 +92,7 @@
         ${rows.length > 5 ? `<table class="ytt-table"><colgroup><col class="ytt-rank-col"><col><col class="ytt-vol-col"><col class="ytt-likes-col"></colgroup>
           <thead><tr><th>#</th><th>Video</th><th class="n">Speed</th><th class="n ytt-likes">Views</th></tr></thead>
           <tbody>${rows.slice(5).map((r) => `<tr><td><span class="ytt-rank">${pad(r.rank)}</span></td>
-            <td><a class="ytt-video" href="${watch(r.video_id, ids)}" target="_blank" rel="noopener"><span class="lp-rth" style="--i:${r.rank - 6}"><img src="${thumb(r.video_id)}" alt="" loading="lazy"><b>${pad(r.rank)}</b></span>
+            <td><a class="ytt-video" href="${watch(r.video_id, ids)}" target="_blank" rel="noopener"><span class="lp-rth" style="--i:${r.rank - 6}"><img src="${thumb(r.video_id)}" alt="" loading="lazy" decoding="async"><b>${pad(r.rank)}</b></span>
               <span class="ytt-text"><span class="ytt-vt" title="${esc(r.title)}" data-no-i18n>${esc(r.title)}</span><span class="ytt-ch" data-no-i18n>${esc(r.channel_title)}${from(r)}</span></span></a></td>
             <td class="n ytt-vol"><span class="ytt-num">${vph(r.views_per_hour)}/h</span><div class="ytt-bar" style="width:${Math.max(4, Math.round((Number(r.views_per_hour) || 0) / top * 100))}%"></div></td>
             <td class="n ytt-likes"><span class="ytt-num">${fmt(r.view_count)}</span></td></tr>`).join('')}</tbody></table>` : ''}`;
@@ -133,10 +136,11 @@
       }
     }
 
-    function show(cc) {
+    function show(cc, interacted = false) {
       ++token;
-      showVideos(cc);
-      preload(cc);
+      const ready = showVideos(cc);
+      if (interacted) preload(cc);
+      return ready;
     }
 
     function defaultCountry(codes) {
@@ -161,15 +165,19 @@
         const list = codes.map((c) => [c, name[c] || regionName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
         select.innerHTML = list.map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join('');
         select.value = defaultCountry(codes);
-        select.addEventListener('change', () => show(select.value));
+        select.addEventListener('change', () => show(select.value, true));
         document.addEventListener('lp:lang', () => {
           if (vcache[select.value] && vcache[select.value].length) vbody.innerHTML = videos(vcache[select.value]);
         });
-        show(select.value);
+        await show(select.value);
+        const deepLink = mount.hidden && window.location?.hash === '#' + cfg.id;
         mount.hidden = false;
+        if (deepLink) mount.scrollIntoView();
       } catch (err) {
         if (err.message !== 'no data') console.error(`${cfg.title} widget:`, err);
         mount.hidden = true;
+      } finally {
+        mount.removeAttribute?.('data-lp-pending');
       }
     })();
   }

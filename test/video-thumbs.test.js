@@ -11,7 +11,7 @@ test('caption mode fits the player to the frame without the crop used for silent
   vm.runInNewContext(asset('video-thumbs.js'), {
     window: {},
     addEventListener() {},
-    document: { createElement: () => style, head: { appendChild() {} } },
+    document: { createElement: () => style, head: { appendChild() {} }, addEventListener() {} },
     matchMedia: (query) => ({ matches: query === '(prefers-reduced-motion: reduce)' }),
   });
   const rules = style.textContent.match(/\.lp-prev\.cc\s*\{([^}]+)\}/)[1];
@@ -36,7 +36,7 @@ test('preview captions normalize font size and retry without forcing a language 
   const messages = [];
   vm.runInNewContext(source, {
     window, addEventListener() {},
-    document: { createElement: () => ({}), head: { appendChild() {} } },
+    document: { createElement: () => ({}), head: { appendChild() {} }, addEventListener() {} },
     matchMedia: (query) => ({ matches: query === '(prefers-reduced-motion: reduce)' }),
     setTimeout: (callback) => (pending.add(callback), callback),
     clearTimeout: (callback) => pending.delete(callback),
@@ -203,7 +203,7 @@ test('a hidden YouTube pause neither mutes nor removes the preview', () => {
   }
 });
 
-function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
+function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { reducedMotion = false, saveData = false } = {}) {
   function makeNode(tag = 'div') {
     const attrs = new Map(), classes = new Set(), listeners = new Map(), children = [];
     const el = {
@@ -235,6 +235,11 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
       dispatch: (event, data) => listeners.get(event)?.(data),
       append(...nodes) { for (const n of nodes) { children.push(n); n.parentNode = n.parentElement = el; } },
       appendChild(n) { children.push(n); n.parentNode = n.parentElement = el; return n; },
+      moveBefore(n) {
+        const siblings = n.parentNode.children;
+        siblings.splice(siblings.indexOf(n), 1);
+        el.appendChild(n);
+      },
       contains(n) { return n === el || children.includes(n); },
       remove() { this.isConnected = false; },
       scrollIntoView() {},
@@ -248,7 +253,8 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
   }
 
   const commands = [], timers = new Map(), frames = [], iframes = [];
-  let timerId = 0, intersection;
+  let timerId = 0, intersection, mutation;
+  const observed = new Set();
   const winEvents = new Map(), docEvents = new Map();
   const body = makeNode('body');
   const head = makeNode('head');
@@ -278,7 +284,7 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
       }
     } };
     card.querySelector = (sel) => sel.includes('ymu-ctt') ? titleEl : null;
-    thumb.closest = (sel) => sel === 'section' ? section : sel.startsWith('a,') ? card : horizontal ? row : null;
+    thumb.closest = (sel) => sel === '.mpe-vid' ? null : sel === 'section' ? section : sel.startsWith('a,') ? card : horizontal ? row : null;
     thumb.getBoundingClientRect = () => {
       const left = horizontal ? 35 + (rank - 1) * 320 - row.scrollLeft : 10;
       const top = inViewport ? 100 : -400;
@@ -381,7 +387,8 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
 
   class IntersectionObserver {
     constructor(callback) { intersection = callback; }
-    observe() {}
+    observe(el) { observed.add(el); }
+    unobserve(el) { observed.delete(el); }
     disconnect() {}
   }
   const window = { IntersectionObserver };
@@ -389,11 +396,14 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
     window, document, IntersectionObserver,
     innerWidth: width,
     innerHeight: mouse ? 900 : 844,
-    navigator: {},
+    navigator: { connection: { saveData } },
     location: { origin: 'https://www.likepolling.com' },
     getComputedStyle: () => ({ left: '0px', top: '0px', width: '100%', height: '100%', borderRadius: '8px', overflowX: 'visible' }),
-    MutationObserver: class { observe() {} },
-    matchMedia: (q) => ({ matches: mouse && q.includes('hover: hover') }),
+    MutationObserver: class {
+      constructor(callback) { mutation = callback; }
+      observe() {}
+    },
+    matchMedia: (q) => ({ matches: q.includes('hover: hover') ? mouse : q.includes('prefers-reduced-motion') && reducedMotion }),
     addEventListener: (e, fn) => winEvents.set(e, fn),
     removeEventListener: (e) => winEvents.delete(e),
     setTimeout: (fn) => (timers.set(++timerId, fn), timerId),
@@ -403,7 +413,8 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
     requestAnimationFrame: (fn) => (frames.push(fn), frames.length),
   });
 
-  const notify = (iframe, info) => winEvents.get('message')({ source: iframe.contentWindow, data: JSON.stringify({ info }) });
+  const playerMessage = (iframe, data) => winEvents.get('message')({ source: iframe.contentWindow, data: JSON.stringify(data) });
+  const notify = (iframe, info) => playerMessage(iframe, { info });
   const clickBar = (btn) => npNode.dispatch('click', {
     preventDefault() {},
     stopPropagation() {},
@@ -411,12 +422,17 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
   });
 
   return {
-    window, document, body, section, row, tracks, iframes, commands,
+    window, document, body, section, row, tracks, iframes, commands, observed,
     get np() { return npNode; },
     get hold() { return holdNode; },
     get spanCount() { return spanCount; },
-    notify, clickBar,
+    notify, playerMessage, clickBar,
     hover(target) { docEvents.get('mouseover')?.({ target: { closest: () => target } }); },
+    tap(target) {
+      let prevented = false;
+      docEvents.get('click')?.({ target: { closest: () => target }, detail: 1, preventDefault() { prevented = true; } });
+      return prevented;
+    },
     touch(target) { winEvents.get('touchstart')?.({ target }); },
     gesture(target, dx, dy, cancel = false) {
       const start = { identifier: 1, clientX: 180, clientY: 180 };
@@ -431,6 +447,7 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390) {
       return prevented;
     },
     scroll(target = document) { winEvents.get('scroll')?.({ target }); this.paint(); },
+    mutate(addedNodes, removedNodes) { mutation([{ addedNodes, removedNodes }]); this.paint(); },
     see(tracksInView) {
       intersection(tracks.map((target) => ({ target, isIntersecting: tracksInView.includes(target) })));
       this.paint();
@@ -471,6 +488,64 @@ test('desktop hover lock ignores stray thumbnail hovers while unmuted and suppor
   assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
   rig.clickBar(rig.np._parts.prevBtn);
   assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
+});
+
+test('desktop hover kicks muted autoplay on ready and reuses the parked player', () => {
+  const rig = multiTrackRig(true);
+  const [first, second] = rig.tracks;
+  rig.hover(first);
+  rig.tick();
+  const [f] = rig.iframes;
+  rig.playerMessage(f, { event: 'onReady' });
+  assert.deepEqual(rig.commands.slice(-2).map((cmd) => cmd.func), ['mute', 'playVideo']);
+  rig.notify(f, { playerState: 1, currentTime: .3, muted: true });
+  assert.equal(f.classList.contains('on'), true);
+
+  rig.hover(null);
+  assert.equal(f.parentNode, rig.body);
+  assert.equal(f.classList.contains('lp-parked'), true);
+  assert.deepEqual(rig.commands.slice(-2).map((cmd) => cmd.func), ['mute', 'pauseVideo']);
+  rig.hover(second);
+  rig.tick();
+  assert.equal(f.parentNode, second);
+  assert.equal(rig.iframes.length, 1);
+  assert.equal(rig.commands.at(-1).func, 'loadVideoById');
+  assert.equal(rig.commands.at(-1).args[0], 'track000002');
+  rig.notify(f, { playerState: 1, currentTime: .5, videoData: { video_id: 'track000001' } });
+  assert.equal(f.classList.contains('on'), false);
+  rig.notify(f, { playerState: 1, currentTime: .5, muted: true, videoData: { video_id: 'track000002' } });
+  assert.equal(f.classList.contains('on'), true);
+});
+
+test('desktop abandons an unready iframe and ignores a hover that leaves before mount', () => {
+  const rig = multiTrackRig(true);
+  const [first, second] = rig.tracks;
+  rig.hover(first);
+  rig.hover(null);
+  rig.tick();
+  assert.equal(rig.iframes.length, 0);
+  rig.hover(first);
+  rig.tick();
+  rig.hover(second);
+  rig.tick();
+  assert.equal(rig.iframes.length, 2);
+  assert.equal(rig.iframes[0].isConnected, false);
+  assert.equal(rig.iframes[1].parentNode, second);
+});
+
+test('a stalled hover shows the YouTube link hint until playback starts', () => {
+  const rig = multiTrackRig(true);
+  const [first] = rig.tracks;
+  rig.hover(first);
+  rig.tick();
+  const [f] = rig.iframes;
+  rig.tick();
+  const hint = first.children.find((el) => el.classList.contains('lp-preview-fallback'));
+  assert.equal(hint.textContent, 'Open on YouTube');
+  assert.equal(f.classList.contains('on'), false);
+  rig.notify(f, { playerState: 1, currentTime: .3, muted: true });
+  assert.equal(hint.isConnected, false);
+  assert.equal(f.classList.contains('on'), true);
 });
 
 test('touch mini player keeps single visible iframe across scroll and auto-advances via loadVideoById', () => {
@@ -556,6 +631,9 @@ test('a touch swipe before YouTube is ready starts the destination preview', () 
   rig.row.scrollLeft = 320;
   rig.see([rig.tracks[1]]);
   rig.tick();
+  assert.equal(rig.iframes.length, 1, 'wait for readiness or a timeout instead of restarting during the swipe');
+  rig.paint();
+  rig.tick();
 
   assert.equal(initialHold.isConnected, false);
   const destination = rig.hold.firstChild;
@@ -564,6 +642,75 @@ test('a touch swipe before YouTube is ready starts the destination preview', () 
   assert.equal(rig.commands.some((c) => c.func === 'loadVideoById'), false);
   rig.notify(destination, { playerState: 1, currentTime: .3, muted: true });
   assert.equal(destination.classList.contains('on'), true);
+});
+
+test('touch autoplay observes asynchronously inserted cards and releases removed cards', () => {
+  const rig = multiTrackRig(false, true);
+  const [track] = rig.tracks;
+  track.matches = () => true;
+  const image = track.querySelector('img');
+  image.src = 'https://i.ytimg.com/vi_webp/track000001/maxresdefault.webp';
+  image.dataset = { v: 'track000001' };
+  rig.mutate([track], []);
+  assert.equal(rig.observed.has(track), true);
+  rig.see([track]);
+  rig.tick();
+  const [iframe] = rig.iframes;
+  assert.match(iframe.src, /\/track000001\?/);
+  rig.playerMessage(iframe, { event: 'onReady' });
+  assert.deepEqual(rig.commands.map((command) => command.func).slice(-2), ['mute', 'playVideo']);
+  track.isConnected = false;
+  rig.mutate([], [track]);
+  rig.tick();
+  assert.equal(rig.observed.has(track), false);
+  assert.equal(rig.hold.isConnected, false);
+});
+
+test('touch chart taps start inline playback and keep the link available after a stall', () => {
+  const rig = multiTrackRig(false, true);
+  const [track, second] = rig.tracks;
+  assert.equal(rig.tap(null), false);
+  assert.equal(rig.tap(track), true);
+  assert.match(rig.iframes[0].src, /\/track000001\?autoplay=1&mute=0/);
+  assert.equal(rig.iframes.length, 1);
+  assert.equal(rig.tap(second), false, 'do not replace a player that is still connecting');
+  rig.tick();
+  assert.equal(rig.tap(track), false, 'the stalled preview can open on YouTube');
+});
+
+test('closing the sponsor popup stops its tapped preview even when autoplay is disabled', () => {
+  for (const options of [{ reducedMotion: true }, { saveData: true }]) {
+    const rig = multiTrackRig(false, false, 390, options);
+    const [track, other] = rig.tracks;
+    assert.equal(rig.tap(track), true);
+    rig.window.lpStopPreviewIn({ contains: (el) => el === other });
+    assert.equal(rig.hold.isConnected, true);
+    rig.window.lpStopPreviewIn({ contains: (el) => el === track });
+    assert.equal(rig.hold.isConnected, false);
+    assert.equal(rig.np.classList.contains('on'), false);
+  }
+});
+
+test('the touch sponsor iframe and its playback controls share the thumbnail stacking context', () => {
+  const rig = multiTrackRig(false);
+  const [track, other] = rig.tracks;
+  const closest = track.closest;
+  track.closest = (selector) => selector === '.mpe-vid' ? track : closest(selector);
+  assert.equal(rig.tap(track), true);
+  const [iframe] = rig.iframes;
+  const holder = iframe.parentNode;
+  rig.notify(iframe, { playerState: 1, muted: false, currentTime: .3 });
+  const controls = track.children.find((el) => el.classList.contains('lp-pvc-touch'));
+  assert.equal(holder.parentNode, track);
+  assert.ok(holder.classList.contains('sponsor'));
+  assert.ok(controls.classList.contains('on'));
+  const css = rig.document.head.children[0].textContent;
+  assert.match(css, /\.lp-hold\.sponsor \{ position: absolute; inset: 0; \}/);
+  assert.match(css, /\.lp-hold \{[^}]*z-index: 1;/);
+  assert.match(css, /\.lp-pvc \{[^}]*z-index: 3;/);
+  assert.equal(rig.tap(other), true);
+  assert.equal(holder.isConnected, false);
+  assert.equal(rig.hold.parentNode, rig.body);
 });
 
 test('Music Play retains an unmute update before the destination preview starts', () => {
@@ -783,11 +930,11 @@ test('the fixed touch preview follows scroll without remeasuring the same card o
   const probes = rig.spanCount;
   rig.row.scrollLeft = 30;
   rig.scroll();
-  assert.equal(rig.hold.style.left, '5px');
+  assert.equal(rig.hold.style.transform, 'translate3d(5px, 100px, 0px)');
   assert.equal(rig.spanCount, probes);
 
   rig.clickBar(rig.np._parts.nextBtn);
-  assert.equal(rig.hold.style.left, '45px');
+  assert.equal(rig.hold.style.transform, 'translate3d(45px, 100px, 0px)');
   assert.equal(rig.spanCount, probes + 1);
 });
 
