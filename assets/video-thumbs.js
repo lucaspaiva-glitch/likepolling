@@ -762,13 +762,17 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     // With the sound on, the preview keeps playing after the mouse leaves it and while the page
     // scrolls; hover lock stops stray mouse hovers over other thumbnails from hijacking playback.
     // Switching happens intentionally via .lp-np controls, section Play button, or row arrows.
-    document.addEventListener('mouseover', (e) => {
+    const hover = (e) => {
       if (loud()) return;
       const el = e.target.closest?.(SEL);
       if (el === box) return;
       stop(true);
       if (el) { start(el, HOVER_DELAY); watch(el); }
-    });
+    };
+    document.addEventListener('mouseover', hover);
+    // Some desktop browsers drop a bubble-phase mouseover when the target is inside a
+    // composited thumbnail; pointerover in the capture phase makes the iframe mount reliable.
+    document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') hover(e); }, true);
     document.addEventListener('mouseout', (e) => {
       if (!box || box.contains(e.relatedTarget)) return;
       if (!loud()) stop(true);
