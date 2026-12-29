@@ -52,6 +52,16 @@ test('both routes serve the shared workspace and scope a JavaScript service work
   assert.match(ui, /id="dropFiles" type="file" multiple hidden/);
 });
 
+test('the activation shell leaves PDF and fallback audio payloads out of the initial document', () => {
+  assert.ok(Buffer.byteLength(ui) < 400_000);
+  assert.doesNotMatch(ui, /application\/octet-stream|pdf-standard-fonts|data:audio\/wav;base64/);
+  assert.doesNotMatch(ui, /(?:src|href)="(?:\.\/)?(?:pdf-(?:library|worker|fonts)|fallback-cues)\.js"/);
+  for (const file of ['pdf-library.js', 'pdf-worker.js', 'pdf-fonts.js', 'pdf-license.txt', 'fallback-cues.js']) {
+    assert.ok(existsSync(join(__dirname, '../pocket-bot/ui', file)), file);
+    assert.ok(read('pocket-bot/scripts/build-edition.mjs').includes("'" + file + "'"), file);
+  }
+});
+
 test('the five editions have separate Home Screen metadata, matching studio colors and native icons', () => {
   assert.deepEqual(editions, ['lucas', 'walt', 'arnold', 'alan', 'carlos']);
   const preview = read('pocket-bot/ui/preview-editions.js');
@@ -89,6 +99,9 @@ test('the service worker precaches both app entries, all room plates, figures, b
     assert.ok(precache.includes(path), path);
   }
   assert.ok(precache.includes('/pocket-bot/rooms/lucas-film-edge.webp'));
+  for (const file of ['pdf-library.js', 'pdf-worker.js', 'pdf-fonts.js', 'fallback-cues.js']) {
+    assert.ok(!precache.includes('/pocket-bot/' + file), file);
+  }
   for (const id of editions) {
     for (const path of [
       manifestPath(id), `/assets/pocket-bot/app-icons/${id}.png`,

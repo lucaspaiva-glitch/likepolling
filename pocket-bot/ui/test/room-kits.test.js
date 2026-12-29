@@ -248,7 +248,10 @@ function harness({offline = false, localAsset} = {}) {
   });
   const cues = JSON.stringify(Object.fromEntries(['wake', 'absorb', 'done', 'tap'].map(name =>
     [name, 'data:audio/wav;base64,' + Buffer.from(name).toString('base64')])));
-  vm.runInContext(read('room-packs.js') + `\nconst cueData = ${cues};\n` +
+  vm.runInContext(read('room-packs.js') + `\nconst cueData = ${cues};
+    async function fallbackCueBytes(slot) {
+      return Uint8Array.from(atob(cueData[slot].split(',')[1]), char => char.charCodeAt(0)).buffer;
+    }\n` +
     appRange('const cueBuffers =', '// --- rrweb') +
     appRange('function addThreadMessage(', 'function answerBrandQuestion(') +
     appRange('async function addBrandFiles(', 'async function intakeFiles(') +

@@ -1,4 +1,4 @@
-const CACHE = 'pocket-bot-shell-v20';
+const CACHE = 'pocket-bot-shell-v21';
 const SHELL = '/pocket-bot/app';
 const ENTRIES = new Set([SHELL, '/pocket-bot/ios']);
 const ROOM_PACKS = '/assets/pocket-bot/room-packs/v1/';
@@ -19,6 +19,8 @@ const PRECACHE = [
   ]),
 ];
 const assets = new Set(PRECACHE);
+const onDemand = new Set(['pdf-library.js', 'pdf-worker.js', 'pdf-fonts.js', 'fallback-cues.js']
+  .map(file => '/pocket-bot/' + file));
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
@@ -38,6 +40,14 @@ self.addEventListener('fetch', event => {
   const {pathname} = url;
   if (request.mode === 'navigate' && ENTRIES.has(pathname)) {
     event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(pathname)) || fetch(request)));
+  } else if (onDemand.has(pathname)) {
+    event.respondWith(caches.open(CACHE).then(async cache => {
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) await cache.put(request, response.clone()).catch(() => {});
+      return response;
+    }));
   } else if (pathname.startsWith(ROOM_PACKS)) {
     event.respondWith(caches.open(CACHE).then(async cache => {
       try {
