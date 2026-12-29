@@ -61,19 +61,20 @@ test('verifies the Gumroad product without incrementing usage and claims only ha
 });
 
 test('retired Lucas and Walt installers activate through their surviving editions', async () => {
-  for (const [legacy, canonical, stamp] of [['lucas', 'carlos', 'CARLOS · 01/03'], ['walt', 'arnold', 'ARNOLD · 02/03']]) {
+  for (const [legacy, canonical] of [['lucas', 'carlos'], ['walt', 'arnold']]) {
     const handler = createHandler({
       env,
       fetchImpl: async (url, options) => {
         if (url === verifyUrl) return Response.json(success);
-        assert.equal(JSON.parse(options.body).p_edition, canonical);
+        assert.equal(JSON.parse(options.body).p_edition, legacy);
         return Response.json([{ claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen, copy_number: 7 }]);
       },
     });
     const result = await request(handler, { ...input, edition: legacy });
     assert.equal(result.status, 200);
     assert.equal(result.body.edition, canonical);
-    assert.equal(result.body.edition_stamp, `${stamp} · #0007`);
+    assert.equal(result.body.copy_number, 7);
+    assert.equal(result.body.edition_stamp, undefined);
   }
 });
 

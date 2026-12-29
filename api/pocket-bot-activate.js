@@ -23,7 +23,7 @@ function parseActivation(body) {
   const key = license_key.trim();
   const device = device_id.trim();
   if (!/^[\x20-\x7e]{1,128}$/.test(key) || device.length < 8 || device.length > 128) return null;
-  return { key, edition: canonicalEdition, platform, device };
+  return { key, edition: canonicalEdition, requestedEdition: edition, platform, device };
 }
 
 function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
@@ -36,7 +36,7 @@ function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
     }
     const activation = parseActivation(req.body);
     if (!activation) return fail(400, 'invalid');
-    const { key, edition, platform, device } = activation;
+    const { key, edition, requestedEdition, platform, device } = activation;
 
     const product = (env.POCKET_BOT_GUMROAD_PRODUCT_ID ?? DEFAULT_PRODUCT_ID).trim();
     const db = env.SUPABASE_URL?.trim().replace(/\/+$/, '');
@@ -65,7 +65,7 @@ function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
         headers: { apikey: dbKey, Authorization: `Bearer ${dbKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           p_license_key_hash: hash(key.toLowerCase()),
-          p_edition: edition,
+          p_edition: requestedEdition,
           p_platform: platform,
           p_device_id_hash: hash(device),
         }),
@@ -85,9 +85,11 @@ function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
           typeof claim.last_seen_at !== 'string' || !Number.isInteger(claim.copy_number) ||
           claim.copy_number < 1) return fail(502, 'offline');
       const copy_number = claim.copy_number;
+      const legacy = requestedEdition !== edition;
       return res.status(200).json({
         ok: true, edition, platform, first_activated_at: claim.first_activated_at, last_seen_at: claim.last_seen_at,
-        copy_number, edition_stamp: `${EDITIONS.get(edition)} · #${String(copy_number).padStart(4, '0')}`,
+        copy_number,
+        ...(legacy ? {} : { edition_stamp: `${EDITIONS.get(edition)} · #${String(copy_number).padStart(4, '0')}` }),
       });
     } catch {
       return fail(502, 'offline');
