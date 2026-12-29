@@ -129,6 +129,8 @@ test('all Windows editions stage byte-identical 3D art and play all three cues w
     const staged = file => readFileSync(path.join(frontend, file));
     const html = staged('index.html').toString();
     assert.match(html, /<script src="room-kit\/manifest\.js"><\/script>\s*<script src="room-packs\.js">/);
+    assert.match(html, /<script src="issue-report\.js"><\/script>/);
+    assert.deepEqual(staged('issue-report.js'), readFileSync(path.join(root, 'ui', 'issue-report.js')));
     const audio = harness({localAsset: url => {
       assert.match(url, /^room-kit\//);
       return new Response(staged(url));
@@ -172,6 +174,8 @@ test('Android stages each locked edition with its original rooms, three WAVs and
     const html = readFileSync(path.join(staged, 'ui', 'index.html'), 'utf8');
     assert.match(html, /src="room-kit\/manifest\.js"/);
     assert.doesNotMatch(html, /src="preview-editions\.js"/);
+    assert.match(html, /<script src="issue-report\.js"><\/script>/);
+    assert.deepEqual(readFileSync(path.join(staged, 'ui', 'issue-report.js')), readFileSync(path.join(root, 'ui', 'issue-report.js')));
     for (const suffix of ['room-plate', 'hardware']) {
       const asset = path.join('rooms', `${edition}-${suffix}.webp`);
       assert.deepEqual(readFileSync(path.join(staged, 'ui', asset)), readFileSync(path.join(root, 'ui', asset)));

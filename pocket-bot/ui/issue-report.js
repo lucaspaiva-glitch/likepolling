@@ -111,6 +111,7 @@
         showStatus(result);
       }
     });
+    open.hidden = false;
     return {back, localize(locale) {
       code = locale;
       copy = catalog(locale);

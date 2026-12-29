@@ -838,7 +838,7 @@
                     </div>
                     <button id="handsFree" class="icon-btn" data-voice-toggle="Start voice" onclick="toggleBornVoice()">Start voice</button>
                     <button type="button" class="icon-btn" id="roomToneBtn" onclick="toggleRoomTone()" aria-pressed="false" hidden>Room tone</button>
-                    <button type="button" class="icon-btn" id="issueReportOpen" aria-controls="issueReportForm">Report an issue</button>
+                    <button type="button" class="icon-btn" id="issueReportOpen" aria-controls="issueReportForm" hidden>Report an issue</button>
                   </div>
                   <form id="issueReportForm" aria-labelledby="issueReportTitle" aria-describedby="issueReportPrivacy" hidden>
                     <h2 id="issueReportTitle" tabindex="-1">Report an issue</h2>
@@ -1972,7 +1972,7 @@ function setLang(code, cue = true) {
   document.querySelector('.send-btn').textContent = t.ask;
   document.querySelector('.tester-menu > summary').textContent = ui('Tester Tools');
   localizeWorkspace();
-  issueReport.localize(curLang);
+  issueReport?.localize(curLang);
   window.pocketDrop?.localize();
   const preview = document.querySelector('[data-brief-preview]');
   if (preview) {
@@ -4502,7 +4502,7 @@ const browserLocale = Intl.getCanonicalLocales(navigator.language)[0];
 const testerMenu = document.querySelector('.tester-menu');
 testerMenu.hidden = !!window.pocketPwa || new URLSearchParams(location.search).get('tester') !== '1';
 const headSettings = document.querySelector('.head-settings');
-const issueReport = window.PocketIssueReport.mount(window, headSettings);
+const issueReport = window.PocketIssueReport?.mount(window, headSettings);
 document.addEventListener('click', event => {
   if (headSettings.open && (!headSettings.contains(event.target) || event.target.id === 'partnerMemoryButton')) {
     headSettings.open = false;
@@ -4513,7 +4513,7 @@ headSettings.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !headSettings.open) return;
   event.preventDefault();
   event.stopPropagation();
-  if (issueReport.back()) return;
+  if (issueReport?.back()) return;
   headSettings.open = false;
   headSettings.querySelector('summary').focus();
 });
