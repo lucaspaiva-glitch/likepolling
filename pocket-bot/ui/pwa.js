@@ -199,7 +199,7 @@
           const hadController = Boolean(sw.controller);
           let reloaded = false;
           sw.addEventListener?.('controllerchange', () => {
-            if (!hadController || reloaded) return;
+            if (!hadController || reloaded || !document.documentElement.classList.contains('pocket-locked')) return;
             reloaded = true;
             try {
               if (window.sessionStorage?.getItem('pocket-bot-sw-reloaded')) return;
