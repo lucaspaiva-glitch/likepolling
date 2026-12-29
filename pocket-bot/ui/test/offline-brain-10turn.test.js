@@ -129,6 +129,18 @@ test('no audio or financial records is not treated as a measurement or verified 
   assert.match(reply({persona: 'alan', question: 'Inspect the file.', items: []}), /can’t infer clipping/);
 });
 
+test('Arnold repeats calculated financial results and calculates raw figures without launch advice', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Gross profit: revenue $1000 and COGS $400'), /Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  const repeated = ask('Gross profit: revenue $1000 and COGS $400');
+  assert.match(repeated, /inputs don’t change that result.*Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  assert.doesNotMatch(repeated, /Protect the current decision|launch lead/);
+  const raw = reply({persona: 'arnold', question: 'Revenue $1000; COGS $400; operating expenses $300'});
+  assert.match(raw, /Gross profit:.*= \$600\.00.*operating burn \$300\.00 = \$300\.00 surplus/);
+  assert.doesNotMatch(raw, /Prioritize proving|launch lead/);
+});
+
 test('Arnold keeps percentages separate from currency and applies the newest cost figure', () => {
   const state = {};
   const ask = question => reply({persona: 'arnold', question, state});

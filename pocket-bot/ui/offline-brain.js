@@ -871,14 +871,16 @@ const offlineBrain = (() => {
       promise: f.benefit || 'one observable buyer benefit'};
     const key = ({buyer: 'audience', geography: 'city', tone: 'voice', okr: 'goal', objective: 'goal', 'project type': 'type', color: 'colors', palette: 'colors'})[lookup] || lookup;
     const doc = lookup && documents.findLast(item => item.facts[key] === f[key] && f[key]);
+    const calculationInput = ['revenue', 'cogs', 'cogsPct', 'burn', 'deficit', 'cash', 'units', 'unitCost', 'fees'].some(field => inputs[field]);
+    const cfoIntent = id === 'arnold' && (Object.hasOwn(cfoIntents, intent) || intent === 'start' && calculationInput);
     const primary = lookup && f[key] ? (doc ? doc.name + ' lists ' : 'Working ' ) + key + ': ' + f[key] + '.'
-      : id === 'arnold' && Object.hasOwn(cfoIntents, intent)
+      : cfoIntent
         ? cfo(c, localizedIntent ? ['en-US', 'pt-BR', 'es', 'pt-PT'][lang] : undefined)
         : personaActions[id][intent][1](c);
     const repeated = turns.some(turn => turn.body === primary);
     let body = primary;
     if (repeated && !lookup && !localizedIntent) {
-      const alt = alternatives[id]?.[intent] || alternatives[id]?.start;
+      const alt = cfoIntent ? null : alternatives[id]?.[intent] || alternatives[id]?.start;
       body = alt ? alt(c) : 'The inputs don’t change that result. Compare a revised amount, currency or period before making a different call. ' + primary;
       if (turns.some(turn => turn.body === body)) {
         const last = turns.filter(turn => turn.intent === intent).at(-1);
