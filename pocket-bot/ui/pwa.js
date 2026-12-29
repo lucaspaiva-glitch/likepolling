@@ -180,7 +180,6 @@
 
         const gate = element('licenseGate'), select = element('pwaEdition'), input = element('licenseKey');
         const button = element('licenseSubmit');
-        input.disabled = !canActivate;
         select.replaceChildren(...previewEditions.map(card => new Option(card.display_name, card.id)));
         const cardFor = id => previewEditions.find(card => card.id === id);
         let card = cardFor(requestedEdition) || previewEditions[0];

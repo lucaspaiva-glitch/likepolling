@@ -239,7 +239,8 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
   }
 });
 
-test('only installed iOS apps can send PWA activation requests', async () => {
+test('the PWA key field stays editable but only installed iOS apps can send activation requests', async () => {
+  const key = 'ABCD1234-EF567890-ABCD1234-EF567890';
   for (const [userAgent, platform, maxTouchPoints, standalone, path, blocked, guidance] of [
     ['iPhone Safari', 'iPhone', 5, false, '/ios', true, /Share → Add to Home Screen first.*activate/],
     ['iPhone Safari', 'iPhone', 5, true, '/app', false, /Gumroad receipt.*work offline/],
@@ -252,7 +253,7 @@ test('only installed iOS apps can send PWA activation requests', async () => {
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {
           replaceChildren() {}, toggleAttribute(name, value) { this[name] = value; },
-          hasAttribute(name) { return Boolean(this[name]); }, parentElement: {},
+          hasAttribute(name) { return Boolean(this[name]); }, parentElement: {}, disabled: false,
         });
         return elements.get(id);
       },
@@ -278,12 +279,12 @@ test('only installed iOS apps can send PWA activation requests', async () => {
         return request;
       }},
       crypto: {randomUUID: assert.fail},
-      fetch: async () => {
-        fetches++;
+      fetch: async (_url, options) => {
+        requests.push(JSON.parse(options.body));
         return Response.json({ok: false}, {status: 400});
       },
     };
-    let fetches = 0;
+    const requests = [];
     const change = {preventDefault() {}};
     const context = vm.createContext({
       window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
@@ -292,7 +293,10 @@ test('only installed iOS apps can send PWA activation requests', async () => {
     vm.runInContext(read('pocket-bot/ui/license.js'), context);
     vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
     await window.pocketPwa.start(assert.fail);
-    assert.equal(elements.get('licenseKey').disabled, blocked);
+    const keyField = elements.get('licenseKey');
+    assert.equal(keyField.disabled, false);
+    assert.equal(keyField.readOnly, false);
+    assert.equal(keyField.value ?? '', '');
     assert.equal(elements.get('licenseSubmit').disabled, blocked);
     assert.equal(elements.get('pwaEdition').disabled, false);
     assert.equal(elements.get('pwaBrand').hidden, false);
@@ -305,9 +309,12 @@ test('only installed iOS apps can send PWA activation requests', async () => {
       assert.notEqual(note.textContent, original, lang);
       assert.notEqual(elements.get('pwaEditionLabel').textContent, 'Bot edition', lang);
     }
-    elements.get('licenseKey').value = 'test-key';
+    keyField.value = key;
     await elements.get('licenseForm').onsubmit(change);
-    assert.equal(fetches, blocked ? 0 : 1);
+    assert.deepEqual(requests, blocked ? [] : [{license_key: key, edition: 'alan', platform: 'ios_pwa', device_id: deviceId}]);
+    assert.equal(vm.runInContext('licenseError', context), blocked ? '' : 'invalid');
+    assert.equal(keyField.readOnly, false);
+    assert.equal(keyField.value, key);
   }
 });
 

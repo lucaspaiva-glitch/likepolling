@@ -123,5 +123,5 @@ test('intake shares the chat view wall-safe stream and the worker cache is refre
   assert.match(read('living-office.css'),
     /\.chat-card:is\(\[data-view=chat\], \[data-view=intake\]\) \.chat-stream \{[^}]*position: absolute;[^}]*--wall-top[^}]*--wall-bottom/);
   assert.doesNotMatch(read('native.css'), /\[data-view=intake\] \.office-room/);
-  assert.match(read('../../pocket-bot-sw.js'), /pocket-bot-shell-v18/);
+  assert.match(read('../../pocket-bot-sw.js'), /pocket-bot-shell-v19/);
 });
