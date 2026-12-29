@@ -217,7 +217,7 @@ const offlineBrain = (() => {
     return {totals, notes, unreadableCosts, cashWarning};
   }
 
-  function cfo({intent, data, ledgers, facts: f}) {
+  function cfo({intent, data, ledgers, facts: f}, locale) {
     const d = {...data};
     if (!d.cogs && d.cogsPct && d.revenue) {
       d.cogs = {...d.revenue, period: d.cogsPct.period || d.revenue.period, value: d.revenue.value * d.cogsPct.value / 100};
@@ -233,6 +233,12 @@ const offlineBrain = (() => {
     const show = key => fmt(d[key].value, key);
     const gross = !costGap('cogs') && exact('revenue', 'cogs') ? d.revenue.value - d.cogs.value : undefined;
     const net = gross != null && !costGap('burn') && exact('revenue', 'cogs', 'burn') ? gross - d.burn.value : undefined;
+    const localized = locale && new Intl.NumberFormat(locale, {maximumFractionDigits: 2});
+    const say = (pt, es, portugal = pt) => locale === 'es' ? es : locale === 'pt-PT' ? portugal : pt;
+    const localMoney = (value, ...keys) => {
+      const currency = keys.map(key => d[key]?.currency).find(Boolean);
+      return currency ? new Intl.NumberFormat(locale, {style: 'currency', currency}).format(value) : localized.format(value);
+    };
     const profit = () => costGap('cogs') || (periods('revenue', 'cogs').length > 1 ? periodMismatch('revenue', 'cogs')
       : gross == null ? (!d.revenue && d.cogsPct ? 'COGS is ' + number(d.cogsPct.value) + '% of revenue. I need the revenue amount to calculate gross profit.' : 'Gross profit needs same-period revenue and COGS in the same currency.')
       : 'Gross profit: ' + show('revenue') + ' revenue − ' + show('cogs') + ' COGS = ' + fmt(gross, 'revenue', 'cogs') + '.'
@@ -242,23 +248,54 @@ const offlineBrain = (() => {
       : 'Gross profit ' + fmt(gross, 'revenue', 'cogs') + ' less operating burn ' + show('burn') + ' = ' + fmt(net, 'revenue', 'cogs', 'burn')
         + (net < 0 ? ' deficit' : net > 0 ? ' surplus' : ' (break-even)') + '. This assumes operating burn excludes COGS.');
     switch (intent) {
-      case 'margin': return profit();
+      case 'margin': {
+        if (!localized) return profit();
+        if (gross == null) return say(
+          'Informe receitas e custos dos produtos vendidos no mesmo período e na mesma moeda.',
+          'Indica los ingresos y el coste de ventas del mismo periodo y en la misma moneda.',
+          'Indica as receitas e o custo das mercadorias vendidas no mesmo período e na mesma moeda.');
+        const amount = localMoney(gross, 'revenue', 'cogs');
+        const result = say(`Lucro bruto: ${amount}.`, `Beneficio bruto: ${amount}.`);
+        if (d.revenue.value <= 0) return result + say(
+          ' Não é possível calcular a margem percentual sem receita positiva.',
+          ' No se puede calcular el margen porcentual sin ingresos positivos.');
+        const percent = localized.format(100 * gross / d.revenue.value);
+        return result + say(` Margem bruta: ${percent}%.`, ` Margen bruto: ${percent}%.`);
+      }
       case 'burn': return operating();
       case 'runway': {
-        if (!d.cash && ledgers.cashWarning) return ledgers.cashWarning;
-        if (!d.deficit && costGap('cogs', 'burn')) return costGap('cogs', 'burn');
+        const missing = localized && say(
+          'Informe o saldo de caixa e o déficit operacional na mesma moeda e confirme o período dos valores.',
+          'Indica el saldo de caja y el déficit operativo en la misma moneda y confirma el periodo de los importes.',
+          'Indica o saldo de caixa e o défice operacional na mesma moeda e confirma o período dos valores.');
+        if (!d.cash && ledgers.cashWarning) return missing || ledgers.cashWarning;
+        if (!d.deficit && costGap('cogs', 'burn')) return missing || costGap('cogs', 'burn');
         const keys = d.deficit ? ['deficit'] : ['revenue', 'cogs', 'burn'];
         const tags = periods(...keys);
-        if (tags.length > 1) return periodMismatch(...keys);
+        if (tags.length > 1) return missing || periodMismatch(...keys);
         const deficit = d.deficit ? d.deficit.value : net == null ? undefined : -net;
         if (deficit == null || !d.cash || !compatible(...keys, 'cash'))
-          return 'I need cash on hand plus a monthly operating deficit in the same currency before quoting runway.';
-        if (deficit <= 0) return 'No cash runway countdown at these operating inputs: ' + (d.deficit ? 'the supplied deficit is not positive.' : operating());
+          return missing || 'I need cash on hand plus a monthly operating deficit in the same currency before quoting runway.';
+        if (deficit <= 0) return localized ? say(
+          'Sem déficit operacional, não há contagem regressiva de caixa.',
+          'Sin déficit operativo, no hay una cuenta atrás para agotar la caja.',
+          'Sem défice operacional, não há uma contagem decrescente para esgotar o caixa.')
+          : 'No cash runway countdown at these operating inputs: ' + (d.deficit ? 'the supplied deficit is not positive.' : operating());
         const period = tags[0];
         const months = ({annual: 12, quarterly: 3})[period] || 1;
         if (period && keys.some(key => !d[key]?.period))
-          return 'Runway needs a common reporting period. ' + keys.filter(key => !d[key]?.period).join(', ') + ' have no period; the supplied ' + period + ' figure can’t be assumed to match.';
+          return missing || 'Runway needs a common reporting period. ' + keys.filter(key => !d[key]?.period).join(', ') + ' have no period; the supplied ' + period + ' figure can’t be assumed to match.';
         const monthly = deficit / months;
+        if (localized) {
+          const cash = localMoney(d.cash.value, 'cash');
+          const loss = localMoney(monthly, ...keys);
+          const duration = localized.format(d.cash.value / monthly);
+          return say(
+            `Fôlego de caixa: ${cash} ÷ ${loss} de déficit mensal = ${duration} meses.`,
+            `Autonomía de caja: ${cash} ÷ ${loss} de déficit mensual = ${duration} meses.`,
+            `Autonomia de caixa: ${cash} ÷ ${loss} de défice mensal = ${duration} meses.`)
+            + (period ? '' : say(' Só vale se os valores forem mensais.', ' Solo es válido si los importes son mensuales.'));
+        }
         return 'Runway: ' + show('cash') + ' cash ÷ ' + fmt(monthly, ...keys) + ' monthly deficit = ' + number(d.cash.value / monthly) + ' months'
           + (months > 1 ? ' (' + period + ' deficit divided by ' + months + ').'
             : period ? ', if the monthly inputs hold.' : ', only if the untagged figures are monthly. Confirm the reporting period.');
@@ -765,12 +802,15 @@ const offlineBrain = (() => {
     ][locale];
   }
 
-  function buyerReply(id, question, locale, state) {
-    const text = fold(question);
+  function buyerLanguage(text, locale) {
     const requested = requestedLanguage(text, locale);
     const local = profileLocale(requested || locale);
     const lang = ({en: 0, 'en-GB': 0, pt: 1, 'pt-PT': 3, es: 2})[local] ?? replyLanguage(text);
     const language = requested || locale || ['en', 'pt', 'es'][lang];
+    return {lang, language};
+  }
+
+  function buyerReply(id, question, text, {lang, language}, state) {
     const regional = lang === 3 ? portugalVoice[id] : null;
     const audio = id !== 'alan' && /\b(?:mastering|masteriz\w*|lufs|reason 14|eq settings|audio eq|vocal eq|equaliza\w*|ecualiza\w*|limiter settings|headroom|mixagem)\b/.test(text);
     const filing = /\b(?:tax (?:fil\w*|forms?|returns?|deadlines?)|fil(?:e|ing) (?:my |your )?(?:taxes|forms)|legal (?:fil\w*|advice|forms?)|declar\w* (?:de imp\w*|fiscais|fiscales|tributarias)|imposto de renda|as(?:es|sess)or\w* legal)\b/.test(text);
@@ -812,17 +852,25 @@ const offlineBrain = (() => {
       || (id === 'alan' && /\b(?:chorus|refrao|estribillo|stems|exportar (?:as pistas|las pistas))\b/.test(text)
         && /\b(?:vocal|voz|headroom|folga|margen|reason)\b/.test(text));
     if (domain) return regional?.domain ?? voice[id].domain[lang];
-    if (lang) return regional?.next ?? voice[id].next[lang - 1];
   }
 
   function reply({persona, question, items, context = {}, state = {}, locale}) {
     const id = persona === 'arnold' || Object.hasOwn(personaActions, persona) ? persona : 'lucas';
-    const direct = buyerReply(id, question, locale, state);
+    const text = fold(question);
+    const buyer = buyerLanguage(text, locale);
+    const {lang} = buyer;
+    const direct = buyerReply(id, question, text, buyer, state);
     if (direct) return direct;
+    const prior = state.turns?.at(-1);
+    const followup = /^(?:and\b|what (?:if|about)\b|why\b|instead\b|but\b|no[,! ]|actually\b|make (?:it|that)\b|same\b|rerun\b)/i.test(question);
+    const localizedIntent = lang && id === 'arnold' && (
+      /\b(?:runway|months left|autonomia de caixa|autonomia de caja|folego de caixa)\b/.test(text) ? 'runway'
+        : /\b(?:margin|gross profit|cogs percentage|margem bruta|lucro bruto|margen bruto|beneficio bruto)\b/.test(text) || /\bcogs %/.test(text) ? 'margin'
+          : followup && ['margin', 'runway'].includes(prior?.intent) ? prior.intent : null);
+    if (lang && !localizedIntent) return (lang === 3 && portugalVoice[id].next) || voice[id].next[lang - 1];
     const {documents, facts} = sources(items);
     if (items?.length && items.every(item => item.sample)) delete facts.name;
     const turns = state.turns ??= [];
-    const prior = turns.at(-1);
     const ledgers = ledger(documents);
     const inputs = financial(question);
     const applyUpdate = update => {
@@ -836,11 +884,10 @@ const offlineBrain = (() => {
     const changes = identify(question, fields(question), []);
     if (inputs.price && !changes.price && /\b(?:price|priced)\b/i.test(question)) changes.price = inputs.price.raw;
     const f = Object.assign({}, facts, context.facts, ...turns.map(turn => turn.changes), changes);
-    const followup = /^(?:and\b|what (?:if|about)\b|why\b|instead\b|but\b|no[,! ]|actually\b|make (?:it|that)\b|same\b|rerun\b)/i.test(question);
     const intents = id === 'arnold' ? cfoIntents : Object.fromEntries(Object.entries(personaActions[id]).map(([key, [re]]) => [key, re]));
     const lookup = question.match(/^(?:what(?: is|'s)|who is|where is)\s+(?:(?:the|our|its|my)\s+)?(audience|buyer|city|price|geography|tone|voice|okr|objective|goal|typography|palette|colors?|project type)\s*[?.!]*$/i)?.[1]?.toLowerCase();
     const explicit = Object.keys(intents).find(key => intents[key]?.test(question));
-    const intent = explicit || (followup && prior?.intent) || 'start';
+    const intent = localizedIntent || explicit || (followup && prior?.intent) || 'start';
     const named = [f.name, context.name].find(name => name && !/^your (?:project|company|artist|youtube channel)$/i.test(name.trim()));
     const c = {intent, data, ledgers, facts: f, docs: documents, topic: clean(question.replace(/[?]+$/, '')),
       name: named || (id === 'alan' ? 'your mix' : 'your offer'),
@@ -849,10 +896,10 @@ const offlineBrain = (() => {
     const key = ({buyer: 'audience', geography: 'city', tone: 'voice', okr: 'goal', objective: 'goal', 'project type': 'type', color: 'colors', palette: 'colors'})[lookup] || lookup;
     const doc = lookup && documents.findLast(item => item.facts[key] === f[key] && f[key]);
     const primary = lookup && f[key] ? (doc ? doc.name + ' lists ' : 'Working ' ) + key + ': ' + f[key] + '.'
-      : id === 'arnold' ? cfo(c) : personaActions[id][intent][1](c);
+      : id === 'arnold' ? cfo(c, localizedIntent ? ['en-US', 'pt-BR', 'es', 'pt-PT'][lang] : undefined) : personaActions[id][intent][1](c);
     const repeated = turns.some(turn => turn.body === primary);
     let body = primary;
-    if (repeated && !lookup) {
+    if (repeated && !lookup && !localizedIntent) {
       const alt = alternatives[id]?.[intent] || alternatives[id]?.start;
       body = alt ? alt(c) : 'The inputs don’t change that result. Compare a revised amount, currency or period before making a different call. ' + primary;
       if (turns.some(turn => turn.body === body)) {

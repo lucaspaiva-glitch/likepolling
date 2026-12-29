@@ -149,6 +149,22 @@ test('a brand-manager framing prefix does not override an inline sales request',
   assert.match(ask('arnold', 'Are you my personal brand manager?'), /I’m your personal brand manager/);
 });
 
+test('Arnold calculates runway and gross margin without falling back to English', () => {
+  for (const [locale, runway, margin, months, ratio] of [
+    ['pt-PT', 'Autonomia de caixa', 'Margem bruta', /défice mensal = 6 meses/, /Margem bruta: 60%/],
+    ['pt-BR', 'Fôlego de caixa', 'Margem bruta', /déficit mensal = 6 meses/, /Margem bruta: 60%/],
+    ['es-ES', 'Autonomía de caja', 'Margen bruto', /déficit mensual = 6 meses/, /Margen bruto: 60%/]
+  ]) {
+    const state = {};
+    assert.match(ask('arnold', `${runway}? Cash balance €12000; annual net burn €24000`, {locale, state}), months);
+    assert.match(ask('arnold', 'What if annual net burn €48000?', {locale, state}), /= 3 meses/);
+    assert.match(ask('arnold', `${margin}? Revenue €5000; COGS €2000`, {locale}), ratio);
+    assert.doesNotMatch(ask('arnold', runway, {locale}), /meses|I need/);
+    assert.doesNotMatch(ask('arnold', `${margin}? Revenue €5000; COGS $2000`, {locale}), /60%|Gross profit/);
+  }
+  assert.match(ask('arnold', 'In English: runway? Cash €12000; monthly deficit €2000', {locale: 'pt-BR'}), /Runway:.*6 months/);
+});
+
 test('inline sales refuse mixed suffix currencies and mixed periods', () => {
   for (const question of ['30 units at 12; fees 100€; costs 50 USD.', '30 sales at 100€; fees 10 USD.',
     '30 units at 12 euros; 5 dollars in fees.', '30 units at £12; fees 5 CHF.']) {
