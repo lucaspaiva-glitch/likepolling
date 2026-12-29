@@ -37,5 +37,8 @@ test('homepage keeps only the four core sections', () => {
     assert.doesNotMatch(html, new RegExp(`<section[^>]*id="${id}"`));
   }
   assert.doesNotMatch(html, /<script src="\/assets\/ad-sign\.js" defer><\/script>/);
-  assert.doesNotMatch(read('assets/news-wire-widget.js'), /nw-pick-flag" src=""/);
+  const widget = read('assets/news-wire-widget.js');
+  assert.doesNotMatch(widget, /nw-pick-flag" src=""/);
+  assert.match(widget, /const worldMode = world \|\| worldOnly/);
+  assert.match(widget, /rows = world \? inLang\(await loadWorld\(cc\)\) : \[\]/);
 });

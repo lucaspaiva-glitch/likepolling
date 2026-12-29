@@ -646,11 +646,12 @@
           return t[dataLang(lang)] && t[dataLang(lang)] !== r.title ? { ...out, title: t[dataLang(lang)], title_orig: r.title } : out;
         });
       };
+      const worldMode = world || worldOnly;
       let rows;
-      if (world) {
-        rows = inLang(await loadWorld(cc));
+      if (worldMode) {
+        rows = world ? inLang(await loadWorld(cc)) : [];
         // The language's home country may have no stories yet; open on one that does instead of an empty panel.
-        if (!rows.length && !worldPick) {
+        if (!rows.length && world && !worldPick) {
           const alt = counts.US ? 'US' : Object.keys(counts).find((k) => counts[k]);
           if (alt && alt !== cc) { cc = alt; rows = inLang(await loadWorld(cc)); }
         }
@@ -658,10 +659,10 @@
         rows = await load(lang);
         if (!rows.length && lang !== 'en') rows = await load('en');
       }
-      channels = world ? [] : await loadKnown();
+      channels = worldMode ? [] : await loadKnown();
       if (mine !== token) return;
-      setFrontLabels(world, cc, lang, counts);
-      if (world && !rows.length) {
+      setFrontLabels(worldMode, cc, lang, counts);
+      if (worldMode && !rows.length) {
         front.hidden = false;
         feedWrap.hidden = true;
         lead.innerHTML = '';
