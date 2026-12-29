@@ -81,9 +81,8 @@ checkPage('Like Polling homepage', '/', [
   'music-chart-widget',
 ]);
 checkPage('Services page', '/services', [
-  '<title>',
-  'Ad spot',
-  'lucaspoll.gumroad.com/l/laijtn',
+  '<title>Pocket Bot · Like Polling</title>',
+  'id="pb-cta"',
 ]);
 
 checkJsonFeed('Worldwide trending feed', '/api/v1/worldwide', (data) => {

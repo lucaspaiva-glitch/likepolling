@@ -2,7 +2,8 @@
   "git": {
     "deploymentEnabled": {
       "devin/1798315118-security-headers": false,
-      "devin/1798317675-csp-cf-analytics": false
+      "devin/1798317675-csp-cf-analytics": false,
+      "devin/1798505150-pocket-bot-site-v1": false
     }
   },
   "headers": [

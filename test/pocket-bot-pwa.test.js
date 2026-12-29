@@ -38,7 +38,7 @@ test('file intake keeps the picker selection after the live list is cleared, eve
   }
 });
 
-test('both direct-only routes serve the shared workspace and scope a JavaScript service worker', () => {
+test('both routes serve the shared workspace and scope a JavaScript service worker', () => {
   for (const route of ['/pocket-bot/app', '/pocket-bot/ios']) {
     assert.equal(rewrites.find(rewrite => rewrite.source === route).destination, '/pocket-bot/ui/index.html');
     assert.ok(read('scripts/dev-server.js').includes(route));
@@ -47,8 +47,8 @@ test('both direct-only routes serve the shared workspace and scope a JavaScript 
   assert.ok(worker.some(header => header.key === 'Service-Worker-Allowed' && header.value === '/pocket-bot/'));
   assert.ok(worker.some(header => header.key === 'Content-Type' && header.value.startsWith('text/javascript')));
   assert.ok(headers.some(route => route.headers.some(header => header.key === 'X-Robots-Tag' && header.value === 'noindex, nofollow')));
-  assert.ok(ui.includes("Apple won't let you download a file, so tap Share and Add to Home Screen instead."));
-  assert.match(ui, /aria-label="Dismiss Home Screen tip"/);
+  assert.match(ui, /id="pwaLicenseNote" hidden/);
+  assert.match(ui, /id="pwaEditionLabel"/);
   assert.match(ui, /id="dropFiles" type="file" multiple hidden/);
 });
 
@@ -179,7 +179,7 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
     const classes = new Set(['pocket-locked']);
     const document = {
       getElementById(id) {
-        if (!elements.has(id)) elements.set(id, {replaceChildren() {}, querySelector: () => ({}), parentElement: {}});
+        if (!elements.has(id)) elements.set(id, {replaceChildren() {}, toggleAttribute() {}, parentElement: {}});
         return elements.get(id);
       },
       head: {querySelector: () => ({})},
@@ -249,7 +249,10 @@ test('iOS browser tabs cannot send activation requests, but installed and deskto
     const elements = new Map();
     const document = {
       getElementById(id) {
-        if (!elements.has(id)) elements.set(id, {replaceChildren() {}, querySelector: () => ({}), parentElement: {}});
+        if (!elements.has(id)) elements.set(id, {
+          replaceChildren() {}, toggleAttribute(name, value) { this[name] = value; },
+          hasAttribute(name) { return Boolean(this[name]); }, parentElement: {},
+        });
         return elements.get(id);
       },
       head: {querySelector: () => ({})},
@@ -281,15 +284,26 @@ test('iOS browser tabs cannot send activation requests, but installed and deskto
     };
     let fetches = 0;
     const change = {preventDefault() {}};
-    vm.runInNewContext(read('pocket-bot/ui/pwa.js'), {
-      window, document, URL, AbortSignal, Option: class {}, licenseError: '', localizeLicenseGate() {},
+    const context = vm.createContext({
+      window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
       previewEditions: [{id: 'alan', edition: {window_title: 'Alan'}}],
     });
+    vm.runInContext(read('pocket-bot/ui/license.js'), context);
+    vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
     await window.pocketPwa.start(assert.fail);
     assert.equal(elements.get('licenseKey').disabled, blocked);
     assert.equal(elements.get('licenseSubmit').disabled, blocked);
     assert.equal(elements.get('pwaEdition').disabled, false);
-    if (blocked) assert.match(elements.get('pwaLicenseNote').textContent, /Share → Add to Home Screen first.*activate/);
+    assert.equal(elements.get('pwaBrand').hidden, false);
+    const note = elements.get('pwaLicenseNote');
+    assert.match(note.textContent, blocked ? /Share → Add to Home Screen first.*activate/ : /Gumroad receipt.*work offline/);
+    assert.equal(elements.get('pwaEditionLabel').textContent, 'Bot edition');
+    for (const lang of ['pt', 'pt-PT', 'es', 'de', 'ru', 'uk', 'ko', 'ja', 'fr', 'zh', 'hi']) {
+      const original = note.textContent;
+      vm.runInContext(`curLang = '${lang}'; localizeLicenseGate()`, context);
+      assert.notEqual(note.textContent, original, lang);
+      assert.notEqual(elements.get('pwaEditionLabel').textContent, 'Bot edition', lang);
+    }
     elements.get('licenseKey').value = 'test-key';
     await elements.get('licenseForm').onsubmit(change);
     assert.equal(fetches, blocked ? 0 : 1);

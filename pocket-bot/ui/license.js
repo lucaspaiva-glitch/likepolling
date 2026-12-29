@@ -80,6 +80,22 @@ const licenseLocales = {
   ]
 };
 
+const pwaLicenseLocales = {
+  "en": ["Bot edition","Activate online with the key from your Gumroad receipt, then work offline. Your files stay on this device.","In Safari, tap Share → Add to Home Screen first. Open Pocket Bot from your Home Screen to activate with your Gumroad key."],
+  "en-GB": ["Bot edition","Activate online with the key from your Gumroad receipt, then work offline. Your files stay on this device.","In Safari, tap Share → Add to Home Screen first. Open Pocket Bot from your Home Screen to activate with your Gumroad key."],
+  "pt": ["Edição do robô","Ative com a chave do seu recibo do Gumroad e depois trabalhe offline. Seus arquivos ficam neste dispositivo.","No Safari, toque em Compartilhar → Adicionar à Tela de Início. Abra o Pocket Bot na Tela de Início para ativar com sua chave do Gumroad."],
+  "pt-PT": ["Edição do robô","Ative com a chave do recibo do Gumroad e depois trabalhe offline. Os seus ficheiros ficam neste dispositivo.","No Safari, toque em Partilhar → Adicionar ao ecrã principal. Abra o Pocket Bot a partir do ecrã principal para o ativar com a sua chave Gumroad."],
+  "es": ["Edición del robot","Activa con la clave de tu recibo de Gumroad y después trabaja sin conexión. Tus archivos se quedan en este dispositivo.","En Safari, toca Compartir → Añadir a pantalla de inicio. Abre Pocket Bot desde la pantalla de inicio para activarlo con tu clave de Gumroad."],
+  "fr": ["Édition du robot","Activez en ligne avec la clé de votre reçu Gumroad, puis travaillez hors ligne. Vos fichiers restent sur cet appareil.","Dans Safari, touchez Partager → Sur l’écran d’accueil. Ouvrez Pocket Bot depuis cet écran pour l’activer avec votre clé Gumroad."],
+  "de": ["Bot-Edition","Aktiviere online mit dem Schlüssel auf deinem Gumroad-Beleg und arbeite dann offline. Deine Dateien bleiben auf diesem Gerät.","Tippe in Safari auf Teilen → Zum Home-Bildschirm. Öffne Pocket Bot vom Home-Bildschirm und aktiviere ihn mit deinem Gumroad-Schlüssel."],
+  "ru": ["Версия бота","Активируйте онлайн ключом из чека Gumroad, затем работайте без интернета. Файлы остаются на этом устройстве.","В Safari нажмите «Поделиться» → «На экран Домой». Откройте Pocket Bot с экрана «Домой» и активируйте ключом Gumroad."],
+  "uk": ["Версія бота","Активуйте онлайн ключем із квитанції Gumroad, а потім працюйте без інтернету. Файли залишаються на цьому пристрої.","У Safari натисніть «Поділитися» → «На початковий екран». Відкрийте Pocket Bot із початкового екрана й активуйте ключем Gumroad."],
+  "zh": ["机器人版本","使用 Gumroad 收据上的密钥联网激活，即可离线工作。文件会保留在此设备上。","在 Safari 中轻点“分享”→“添加到主屏幕”。从主屏幕打开 Pocket Bot，使用 Gumroad 密钥激活。"],
+  "hi": ["बॉट संस्करण","Gumroad रसीद की कुंजी से ऑनलाइन सक्रिय करें, फिर ऑफ़लाइन काम करें। आपकी फ़ाइलें इसी डिवाइस पर रहती हैं।","Safari में शेयर करें → होम स्क्रीन पर जोड़ें पर टैप करें। होम स्क्रीन से Pocket Bot खोलकर Gumroad कुंजी से सक्रिय करें।"],
+  "ko": ["봇 에디션","Gumroad 영수증의 키로 온라인에서 활성화한 다음 오프라인으로 작업하세요. 파일은 이 기기에 남습니다.","Safari에서 공유 → 홈 화면에 추가를 누르세요. 홈 화면에서 Pocket Bot을 열고 Gumroad 키로 활성화하세요."],
+  "ja": ["ボットの種類","Gumroadの領収書にあるキーをオンラインで有効化すれば、その後はオフラインで作業できます。ファイルはこの端末に残ります。","Safariで「共有」→「ホーム画面に追加」をタップします。ホーム画面からPocket Botを開き、Gumroadキーで有効化してください。"],
+};
+
 let licenseError = '';
 
 function localizeLicenseGate() {
@@ -87,6 +103,12 @@ function localizeLicenseGate() {
   document.getElementById('licenseLabel').textContent = strings[0];
   document.getElementById('licenseSubmit').textContent = strings[1];
   document.getElementById('licenseError').textContent = strings[licenseLabels.indexOf(licenseError)] ?? '';
+  if (globalThis.window?.pocketPwa) {
+    const [edition, activate, install] = pwaLicenseLocales[curLang] ?? pwaLicenseLocales.en;
+    const note = document.getElementById('pwaLicenseNote');
+    note.textContent = note.hasAttribute('data-install-first') ? install : activate;
+    document.getElementById('pwaEditionLabel').textContent = edition;
+  }
 }
 
 async function startLicenseGate(onUnlocked) {

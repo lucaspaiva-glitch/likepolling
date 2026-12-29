@@ -166,23 +166,14 @@
     return {
       async start(onReady) {
         navigator.serviceWorker?.register('/pocket-bot-sw.js', {scope: '/pocket-bot/'}).catch(() => {});
-        const tip = element('pwaInstall');
-        const iphone = /iPhone/i.test(navigator.userAgent);
         const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
           (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const standalone = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
         const needsInstallation = ios && !standalone;
-        const tipKey = 'pocket-bot-install-tip-dismissed';
-        let dismissed;
-        try { dismissed = window.localStorage.getItem(tipKey); } catch {}
-        tip.hidden = !iphone || standalone || !!dismissed;
-        tip.querySelector('button').onclick = () => {
-          tip.hidden = true;
-          try { window.localStorage.setItem(tipKey, '1'); } catch {}
-        };
         const note = element('pwaLicenseNote');
-        if (needsInstallation) note.textContent = 'Tap Share → Add to Home Screen first, then open Pocket Bot from your Home Screen to activate with your Gumroad key.';
+        note.toggleAttribute('data-install-first', needsInstallation);
         note.hidden = false;
+        element('pwaBrand').hidden = false;
         element('pwaEditionField').hidden = false;
 
         const gate = element('licenseGate'), select = element('pwaEdition'), input = element('licenseKey');

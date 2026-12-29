@@ -3,7 +3,8 @@
 .pocket-web-app[data-edition] .chat-card #micBtn { display: none; }
 .pocket-web-app .composer-well { padding-inline-start: clamp(12px, 1.5vw, 20px); }
 .pocket-web-app #pwaFileStatus { padding: 4px 8px; font: 13px/1.35 system-ui, sans-serif; }
-.pocket-web-app .license-glass { gap: 8px; }
+.pocket-web-app .license-glass { gap: 10px; }
+.pocket-web-app .pwa-brand { display: flex; align-items: center; justify-self: center; gap: 7px; }
 .pocket-web-app #pwaEditionField { display: grid; gap: 4px; }
 .pocket-web-app #pwaEditionField select {
   width: 100%;
@@ -17,29 +18,6 @@
   font-size: 16px;
 }
 .pocket-web-app #pwaLicenseNote { font-weight: 400; }
-.pocket-web-app #pwaInstall:not([hidden]) {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  width: min(calc(100% - 20px), 420px);
-  margin: max(6px, env(safe-area-inset-top)) auto 0;
-  padding: 3px 4px 3px 12px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--accent-wash);
-  color: var(--ink);
-  font: 13px/1.35 system-ui, sans-serif;
-}
-.pocket-web-app #pwaInstall button {
-  flex: none;
-  width: 44px;
-  min-height: 44px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: 20px/1 system-ui, sans-serif;
-}
 .pocket-web-app #licenseGate { min-height: 0; overflow: auto; }
 @media (display-mode: standalone) {
   .pocket-web-app #pocketWorkspace { padding-bottom: env(safe-area-inset-bottom); }

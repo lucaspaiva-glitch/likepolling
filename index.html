@@ -146,37 +146,10 @@
     .ci-desc { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .ci-h { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
     .ci-h::before { content: ''; width: 3px; height: 15px; border-radius: 2px; background: var(--red); }
-    .ci-sub { margin: 4px 0 10px 12px; font-size: 12px; color: var(--muted); }
-    .ci-chart { padding: 12px 12px 10px; border: 1px solid var(--line); border-radius: 10px; background: linear-gradient(#fff, #fffafa); }
-    .ci-graph + .ci-graph { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-    .ci-gh { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-    .ci-gl { font-size: 12px; font-weight: 650; color: #0d0d0d; }
-    .ci-gl i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; vertical-align: -1px; background: var(--red); }
-    .ci-gl i.s { background: #ff8a94; }
-    .ci-max { display: flex; gap: 5px; font: 600 10.5px/1 ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
-    .ci-plot { position: relative; height: 150px; cursor: crosshair; touch-action: manipulation; border-bottom: 1px solid #ddd; background: linear-gradient(to bottom, transparent calc(50% - .5px), #eee calc(50% - .5px), #eee calc(50% + .5px), transparent calc(50% + .5px)); }
-    .ci-svg { display: block; width: 100%; height: 100%; overflow: visible; }
-    .ci-area { fill: rgba(176, 0, 14, .07); }
-    .ci-line { fill: none; stroke: var(--red); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-    .ci-svg.s .ci-line { stroke: #ff8a94; }
-    .ci-svg.s .ci-area { fill: rgba(255, 138, 148, .14); }
-    .ci-many .ci-dot { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; box-shadow: 0 0 0 1px #fff; }
-    .ci-dot { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 1.5px #fff; pointer-events: none; transition: transform .12s; }
-    .ci-dot.s { background: #ff8a94; }
-    .ci-dot.on { z-index: 1; transform: scale(1.7); background: #7f000a; }
-    .ci-guide { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed #7f000a; pointer-events: none; }
-    .ci-guide[hidden] { display: none; }
-    .ci-axis { display: flex; justify-content: space-between; margin-top: 6px; font: 600 10px/1 ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-    .ci-pick { display: flex; align-items: center; min-height: 66px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
-    .ci-hint { font-size: 12px; color: #a3a3a3; }
-    .ci-pv { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; color: inherit; text-decoration: none; }
-    .ci-pv img { flex: none; width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: #eee; }
-    .ci-pv > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-    .ci-pt, .ci-tt { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .ci-pt { font-size: 13.5px; }
-    .ci-pm, .ci-pn, .ci-tn { font-size: 11.5px; color: var(--muted); }
-    .ci-pn b, .ci-tn b { font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace; color: #0d0d0d; }
-    .ci-pv:hover .ci-pt, .ci-tv:hover .ci-tt { color: var(--red); }
+    .ci-tt { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .ci-tn { font-size: 11.5px; color: var(--muted); }
+    .ci-tn b { font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace; color: #0d0d0d; }
+    .ci-tv:hover .ci-tt { color: var(--red); }
     .ci-top { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x mandatory; }
     .ci-tv { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: inherit; text-decoration: none; scroll-snap-align: start; }
     .ci-th { position: relative; display: block; }
@@ -735,7 +708,7 @@
   </style>
   <link rel="alternate" type="text/markdown" href="/llms.txt" title="Like Polling data for AI">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Dataset", "name": "Like Polling: what the world watches on YouTube", "description": "Estimated live YouTube viewers, YouTube Trending videos and YouTube Music top 10s, top news headlines (World News, Fashion News), and education and fashion videos for 14 countries, refreshed hourly. Live viewer figures are modelled estimates.", "url": "https://www.likepolling.com/data", "isAccessibleForFree": true, "creator": {"@type": "Organization", "name": "Like Polling", "url": "https://www.likepolling.com/"}, "keywords": ["YouTube", "trending", "music", "news", "education", "countries", "creators"], "distribution": [{"@type": "DataDownload", "encodingFormat": "text/markdown", "contentUrl": "https://www.likepolling.com/llms-full.txt"}, {"@type": "DataDownload", "encodingFormat": "text/html", "contentUrl": "https://www.likepolling.com/data"}, {"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": "https://www.likepolling.com/api/v1/worldwide"}]}</script>
-<link rel="stylesheet" href="/assets/newsstand.css?v=20261228-bot-intros">
+<link rel="stylesheet" href="/assets/newsstand.css?v=20261229-pocket-bot-v1">
 <link rel="stylesheet" href="/assets/bot-figures.css">
 </head>
 <body>
@@ -743,8 +716,8 @@
     <div class="lp-head">
     <a class="pb-strip" href="/services" data-pb-buy="top">
       <b class="pb-name" data-no-i18n>Pocket Bot</b>
-      <span class="pb-hook">Drop your files. Clear brand decisions offline.</span>
-      <span class="pb-price">€5 once</span>
+      <span class="pb-hook">The robot of brand management</span>
+      <span class="pb-price">€5 once per bot</span>
       <span class="pb-go"><span>Get Pocket Bot</span> <b aria-hidden="true">→</b></span>
     </a>
     <header class="top">
@@ -755,7 +728,6 @@
     <section class="ns" id="newsstand" aria-labelledby="ns-title">
       <div class="ns-head" id="ns-head">
         <h2 class="ns-title" id="ns-title">Newsstand</h2>
-        <span class="ns-badge">Live · Pocket Bot</span>
       </div>
       <div class="ns-ticker" id="ns-ticker" data-no-i18n hidden>
         <div class="ns-led">
@@ -834,17 +806,18 @@
         <div class="ns-action">
           <div class="ns-name">
             <h3 data-no-i18n>Pocket Bot</h3>
-            <span class="ns-tag">Offline brand manager</span>
+            <span class="ns-tag">The robot of brand management</span>
           </div>
-          <p class="ns-hook">Drop your files. Get clear brand decisions in seconds.</p>
+          <p class="ns-hook">Five personal brand managers. Pick the one that fits your work.</p>
           <div class="ns-pills">
             <button type="button" data-persona="youtubers" aria-pressed="true">YouTubers</button>
             <button type="button" data-persona="artists" aria-pressed="false">Artists</button>
             <button type="button" data-persona="brands" aria-pressed="false">Brand Owners</button>
           </div>
-          <p class="ns-price">€5 once · Offline · No subscription</p>
+          <p class="ns-price">€5 once per bot. No subscription.</p>
           <a class="ns-cta" id="ns-cta" href="/services" data-pb-buy="newsstand">Get Pocket Bot · €5</a>
-          <p class="ns-cue">Windows PC installer emailed immediately · Instant VAT receipt</p>
+          <p class="ns-cue">100% local and private. Your files never leave your device.</p>
+          <a class="ns-details" href="/services">Explore Pocket Bot</a>
         </div>
       </div>
     </section>
@@ -1116,7 +1089,7 @@ ENERGY</div>
           <div class="metric ${leads.views ? 'lead' : ''}"><div class="label">Est. earnings ${tag('views')}</div><div class="value">$${fmt(e.low)}–${fmt(e.high)}</div><div class="hint">Per month, USD</div><div class="hint" data-no-i18n>$${e.rpm_low.toFixed(2)}–$${e.rpm_high.toFixed(2)} / 1K</div></div>
         </div>
         <p class="earn-note">Estimated: views × a typical rate per 1,000 views for the country and video type. YouTube doesn't publish real payouts.</p>
-        ${intel(entity, metric?.details)}
+        ${intel(metric?.details)}
         ${warning ? `<div class="notice">${esc(warning)}</div>` : ''}
         <div class="card-foot">Updated ${esc(updated)}</div>
       </article>`;
@@ -1124,59 +1097,32 @@ ENERGY</div>
 
     // ---------- Channel Intelligence (YouTube's own per-video figures) ----------
     const SHORT_MAX = 180;
-    const intelData = new Map();
     const uiLang = () => document.documentElement.lang || undefined;
-    const DOPT = { dm: { day: 'numeric', month: 'short' }, my: { month: 'short', year: 'numeric' }, dmy: { day: 'numeric', month: 'short', year: 'numeric' } };
-    const dfmt = (iso, k) => { try { return new Date(iso).toLocaleDateString(uiLang(), DOPT[k]); } catch (e) { return ''; } };
-    const dspan = (iso, k) => `<span data-date="${esc(iso)}" data-dopt="${k}">${esc(dfmt(iso, k))}</span>`;
+    const dfmt = (iso) => { try { return new Date(iso).toLocaleDateString(uiLang(), { month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
+    const dspan = (iso) => `<span data-date="${esc(iso)}">${esc(dfmt(iso))}</span>`;
     const region = (cc) => { try { return new Intl.DisplayNames([uiLang() || 'en'], { type: 'region' }).of(cc); } catch (e) { return cc; } };
     // Dates and country names are formatted by the browser, so redo them when the site language changes.
     document.addEventListener('lp:lang', () => setTimeout(() => {
-      document.querySelectorAll('#results [data-date]').forEach((el) => { el.textContent = dfmt(el.dataset.date, el.dataset.dopt); });
+      document.querySelectorAll('#results [data-date]').forEach((el) => { el.textContent = dfmt(el.dataset.date); });
       document.querySelectorAll('#results [data-region]').forEach((el) => { el.textContent = region(el.dataset.region); });
     }));
     const watch = (id, ids) => { const i = Math.max(0, ids.indexOf(id)); return `https://www.youtube.com/watch_videos?video_ids=${ids.slice(i).concat(ids.slice(0, i)).slice(0, 50).map(encodeURIComponent).join(',')}`; };
     const thumb = (id) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
     const isShort = (v) => v.d != null && v.d <= SHORT_MAX;
 
-    function intel(entity, d) {
+    function intel(d) {
       if (!d || !d.profile) return '';
       const p = d.profile, vids = Array.isArray(d.videos) ? d.videos : [];
-      intelData.set(entity.id, vids);
       const stat = (k, v, raw) => (v == null || v === '' ? '' : `<div class="ci-stat"><span class="ci-k">${esc(k)}</span><span class="ci-v" data-no-i18n>${raw ? v : esc(v)}</span></div>`);
       const profile = `<div>
           ${p.banner ? `<img class="ci-banner" src="${esc(p.banner)}=w1060" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
-          <div class="ci-stats">${stat('Country', p.country ? `<span data-region="${esc(p.country)}">${esc(region(p.country))}</span>` : null, true)}${stat('Joined', p.created ? dspan(p.created, 'my') : null, true)}${stat('Videos', p.videoCount == null ? null : fmt(p.videoCount))}${stat('Subscribers', p.subscribers == null ? null : fmt(p.subscribers))}${stat('Total views', fmt(p.views))}</div>
+          <div class="ci-stats">${stat('Country', p.country ? `<span data-region="${esc(p.country)}">${esc(region(p.country))}</span>` : null, true)}${stat('Joined', p.created ? dspan(p.created) : null, true)}${stat('Videos', p.videoCount == null ? null : fmt(p.videoCount))}${stat('Subscribers', p.subscribers == null ? null : fmt(p.subscribers))}${stat('Total views', fmt(p.views))}</div>
           ${p.description ? `<p class="ci-desc" data-no-i18n>${esc(p.description)}</p>` : ''}
         </div>`;
       if (!vids.length) return `<section class="ci">${profile}<p class="ci-empty">No uploads in the last 30 days.</p></section>`;
-      const t0 = Date.parse(vids[0].p), span = Date.parse(vids[vids.length - 1].p) - t0;
-      const px = (v) => (span > 0 ? ((Date.parse(v.p) - t0) / span) * 100 : 50);
-      const graph = (list, s, label) => {
-        if (!list.length) return '';
-        const max = Math.max(1, ...list.map((v) => v.v));
-        const py = (v) => 96 - (v.v / max) * 90;
-        const path = list.length === 1 ? `M0,${py(list[0]).toFixed(2)} L100,${py(list[0]).toFixed(2)}` : 'M' + list.map((v) => `${px(v).toFixed(2)},${py(v).toFixed(2)}`).join(' L');
-        const x0 = list.length === 1 ? 0 : px(list[0]).toFixed(2), x1 = list.length === 1 ? 100 : px(list[list.length - 1]).toFixed(2);
-        const dots = list.map((v) => `<i class="ci-dot${s}" data-i="${vids.indexOf(v)}" style="left:${px(v).toFixed(2)}%;top:${py(v).toFixed(2)}%"></i>`).join('');
-        return `<div class="ci-graph">
-              <div class="ci-gh"><span class="ci-gl"><i class="${s.trim()}"></i><span>${label}</span></span><span class="ci-max"><b data-no-i18n>${fmt(max)}</b><span>views</span></span></div>
-              <div class="ci-plot${list.length > 40 ? ' ci-many' : ''}" data-key="${esc(entity.id)}"><svg class="ci-svg${s}" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${label}"><path class="ci-area" d="${path} L${x1},100 L${x0},100 Z"></path><path class="ci-line" vector-effect="non-scaling-stroke" d="${path}"></path></svg>${dots}<span class="ci-guide" hidden></span></div>
-              <div class="ci-axis" data-no-i18n>${dspan(vids[0].p, 'dm')}${dspan(vids[vids.length - 1].p, 'dm')}</div>
-            </div>`;
-      };
-      const graphs = graph(vids.filter((v) => !isShort(v)), '', 'Long-form') + graph(vids.filter(isShort), ' s', 'Shorts-length (≤3 min)');
       const top = [...vids].sort((a, b) => b.v - a.v).slice(0, 5);
       return `<section class="ci">
         ${profile}
-        <div>
-          <h3 class="ci-h"><span>Views per video</span></h3>
-          <p class="ci-sub">Uploads in the last 30 days, oldest to newest</p>
-          <div class="ci-chart">
-            ${graphs}
-            <div class="ci-pick" aria-live="polite"><span class="ci-hint">Tap the line to see a video</span></div>
-          </div>
-        </div>
         <div>
           <h3 class="ci-h"><span>Top 5 · last 30 days</span></h3>
           <div class="ci-top" style="margin-top:10px">${top.map((v, i) => `<a class="ci-tv" href="${watch(v.id, top.map((x) => x.id))}" target="_blank" rel="noopener">
@@ -1187,33 +1133,6 @@ ENERGY</div>
       </section>`;
     }
 
-    function pickVideo(svg, e) {
-      const vids = intelData.get(svg.dataset.key);
-      if (!vids || !vids.length) return;
-      const r = svg.getBoundingClientRect();
-      const x = e.clientX - r.left, y = e.clientY - r.top;
-      let i = -1, best = Infinity;
-      svg.querySelectorAll('.ci-dot').forEach((d) => {
-        const dx = (parseFloat(d.style.left) / 100) * r.width - x, dy = (parseFloat(d.style.top) / 100) * r.height - y;
-        const dist = dx * dx + dy * dy * 0.25;
-        if (dist < best) { best = dist; i = Number(d.dataset.i); }
-      });
-      const v = vids[i];
-      const chart = svg.closest('.ci-chart');
-      if (!v || chart.dataset.on === String(i)) return;
-      chart.dataset.on = String(i);
-      chart.querySelectorAll('.ci-dot.on').forEach((x) => x.classList.remove('on'));
-      chart.querySelectorAll('.ci-guide').forEach((g) => { g.hidden = true; });
-      const dot = svg.querySelector(`.ci-dot[data-i="${i}"]`);
-      if (dot) dot.classList.add('on');
-      const guide = svg.querySelector('.ci-guide');
-      if (guide && dot) { guide.style.left = dot.style.left; guide.hidden = false; }
-      chart.querySelector('.ci-pick').innerHTML = `<a class="ci-pv" href="${watch(v.id, vids.map((x) => x.id))}" target="_blank" rel="noopener"><img src="${thumb(v.id)}" alt="" loading="lazy">
-        <span><b class="ci-pt" data-no-i18n>${esc(v.t)}</b><span class="ci-pm" data-no-i18n>${dspan(v.p, 'dmy')}${isShort(v) ? ' · ≤3 MIN' : ''}</span>
-        <span class="ci-pn"><b data-no-i18n>${fmt(v.v)}</b> <span>views</span> · <b data-no-i18n>${fmt(v.l)}</b> <span>likes</span> · <b data-no-i18n>${fmt(v.c)}</b> <span>comments</span></span></span></a>`;
-    }
-    $('results').addEventListener('click', (e) => { const svg = e.target.closest('.ci-plot'); if (svg) pickVideo(svg, e); });
-    $('results').addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; const svg = e.target.closest('.ci-plot'); if (svg) pickVideo(svg, e); });
 
     const syncAt = () => ['input-a', 'input-b'].forEach((id) => { const v = $(id).value.trim(); $(id).parentElement.classList.toggle('raw', /^@|\/|^UC[\w-]{22}$/.test(v)); });
     ['input-a', 'input-b'].forEach((id) => $(id).addEventListener('input', syncAt));
@@ -1574,7 +1493,7 @@ ENERGY</div>
   <script src="/assets/country-swipe.js" defer></script>
   <script src="/assets/ad-live.js" defer></script>
   <script src="/assets/interest.js" defer></script>
-  <script src="/assets/services.js?v=20261227-pocket-bot" defer></script>
+  <script src="/assets/services.js?v=20261229-pocket-bot-v1" defer></script>
   <script src="/assets/newsstand.js?v=20261228-bot-intros" defer></script>
 </body>
 </html>
