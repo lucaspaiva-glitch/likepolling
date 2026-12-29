@@ -3,7 +3,10 @@ const { readFileSync, existsSync } = require('node:fs');
 const { join } = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { activate, createStore, stableDeviceId, hasUnlock, unlockedEdition, editions, manifestPath } = require('../pocket-bot/ui/pwa');
+const {
+  activate, createStore, stableDeviceId, hasUnlock, unlockedEdition, editions, manifestPath,
+  normalizePathname, isWebEntryPath, extractInitialKey, clearStaleServiceWorkers,
+} = require('../pocket-bot/ui/pwa');
 const { headers, redirects, rewrites } = require('../vercel.json');
 
 const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
@@ -38,20 +41,20 @@ test('file intake keeps the picker selection after the live list is cleared, eve
   }
 });
 
-test('both routes serve the shared workspace and scope a JavaScript service worker', () => {
-  for (const route of ['/pocket-bot/app', '/pocket-bot/ios']) {
+test('all web entry routes serve the shared workspace with no-cache headers and trailing-slash redirects', () => {
+  for (const route of ['/pocket-bot/app', '/pocket-bot/ios', '/pocket-bot/go']) {
     assert.equal(rewrites.find(rewrite => rewrite.source === route).destination, '/pocket-bot/ui/index.html');
     assert.ok(read('scripts/dev-server.js').includes(route));
+    assert.ok(redirects.some(rule => rule.source === route + '/' && rule.destination === route), route);
   }
   const worker = headers.find(route => route.source === '/pocket-bot-sw.js').headers;
   assert.ok(worker.some(header => header.key === 'Service-Worker-Allowed' && header.value === '/pocket-bot/'));
   assert.ok(worker.some(header => header.key === 'Content-Type' && header.value.startsWith('text/javascript')));
   assert.ok(worker.some(header => header.key === 'Cache-Control' && header.value === 'no-cache, no-store, must-revalidate'));
-  for (const source of ['/pocket-bot/:entry(app|ios)', '/pocket-bot/pwa.js', '/pocket-bot/ui/pwa.js']) {
+  for (const source of ['/pocket-bot/:entry(app|ios|go)', '/pocket-bot/pwa.js', '/pocket-bot/ui/pwa.js']) {
     const routeHeaders = headers.find(route => route.source === source).headers;
     assert.ok(routeHeaders.some(header => header.key === 'Cache-Control' && header.value === 'no-cache, no-store, must-revalidate'), source);
   }
-  assert.ok(redirects.some(rule => rule.source === '/pocket-bot/app/' && rule.destination === '/pocket-bot/app'));
   assert.ok(headers.some(route => route.headers.some(header => header.key === 'X-Robots-Tag' && header.value === 'noindex, nofollow')));
   assert.match(ui, /id="licenseKey" type="text"[^>]*autocapitalize="characters"/);
   assert.match(ui, /id="pwaLicenseNote" hidden/);
@@ -88,56 +91,204 @@ test('the five editions have separate Home Screen metadata, matching studio colo
   assert.equal(themes.size, editions.length);
 });
 
-test('the service worker precaches both app entries, all room plates, figures, brain, manifests and sound kits but not activation', async () => {
+test('the service worker skips waiting, deletes all pocket-bot-shell caches, claims clients, and unregisters itself', async () => {
   const handlers = new Map();
-  let precache;
   let work;
-  let fetchImpl = async () => new Response('fresh shell', {status: 200});
+  let skipped = 0;
+  let claimed = 0;
+  let unregistered = 0;
+  const deleted = [];
   const worker = vm.createContext({
-    URL,
-    Response,
-    caches: {open: async () => ({addAll: async entries => { precache = Array.from(entries); }, match: async () => new Response('offline shell'), put: async () => {}})},
-    self: {addEventListener: (type, fn) => handlers.set(type, fn), skipWaiting() {}, location: {origin: 'https://example.com'}},
-    fetch: (...args) => fetchImpl(...args),
+    caches: {
+      keys: async () => ['pocket-bot-shell-v19', 'pocket-bot-shell-v22', 'other-cache-v1'],
+      delete: async key => { deleted.push(key); return true; },
+      open: assert.fail,
+    },
+    self: {
+      addEventListener: (type, fn) => handlers.set(type, fn),
+      skipWaiting: async () => { skipped++; },
+      clients: { claim: async () => { claimed++; } },
+      registration: { unregister: async () => { unregistered++; return true; } },
+      location: { origin: 'https://example.com' },
+    },
   });
   vm.runInContext(read('pocket-bot-sw.js'), worker);
-  handlers.get('install')({waitUntil: task => { work = task; }});
+  assert.equal(handlers.has('fetch'), false);
+  handlers.get('install')({ waitUntil: task => { work = task; } });
   await work;
-  for (const path of ['/pocket-bot/app', '/pocket-bot/ios', '/pocket-bot/offline-brain.js', '/pocket-bot/living-office.css', '/pocket-bot/native.css']) {
-    assert.ok(precache.includes(path), path);
+  assert.equal(skipped, 1);
+  handlers.get('activate')({ waitUntil: task => { work = task; } });
+  await work;
+  assert.deepEqual(deleted, ['pocket-bot-shell-v19', 'pocket-bot-shell-v22']);
+  assert.equal(claimed, 1);
+  assert.equal(unregistered, 1);
+});
+
+test('trailing slash normalization mounts pocketPwa on /pocket-bot/go, /pocket-bot/app, and /pocket-bot/ios', () => {
+  assert.equal(normalizePathname('/pocket-bot/go/'), '/pocket-bot/go');
+  assert.equal(normalizePathname('/pocket-bot/ios///'), '/pocket-bot/ios');
+  assert.equal(normalizePathname('/'), '/');
+  for (const path of ['/pocket-bot/go', '/pocket-bot/go/', '/pocket-bot/app', '/pocket-bot/app/', '/pocket-bot/ios', '/pocket-bot/ios/']) {
+    assert.equal(isWebEntryPath(path), true, path);
+    const added = [];
+    const document = {documentElement: {classList: {add: (...names) => added.push(...names)}}};
+    const window = {document, navigator: {}, location: new URL('https://example.com' + path + '?bot=walt')};
+    const context = vm.createContext({window, document, URL});
+    vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
+    assert.ok(window.pocketPwa, path);
+    assert.deepEqual(added, ['pocket-web-app', 'pocket-locked']);
   }
-  assert.ok(precache.includes('/pocket-bot/rooms/lucas-film-edge.webp'));
-  for (const file of ['pdf-library.js', 'pdf-worker.js', 'pdf-fonts.js', 'fallback-cues.js']) {
-    assert.ok(!precache.includes('/pocket-bot/' + file), file);
+  assert.equal(isWebEntryPath('/pocket-bot/other'), false);
+});
+
+test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, and keep input editable on error', async () => {
+  const sampleKey = 'TEST-1234-5678-9012';
+  const extractedQuery = extractInitialKey(new URL(`https://example.com/pocket-bot/go?bot=walt&key=${sampleKey}`));
+  assert.equal(extractedQuery.key, sampleKey);
+  assert.equal(extractedQuery.hadKey, true);
+  assert.equal(extractedQuery.cleanedUrl.href, 'https://example.com/pocket-bot/go?bot=walt');
+
+  const extractedHash = extractInitialKey(new URL(`https://example.com/pocket-bot/go?bot=walt#key=${sampleKey}&keep=1`));
+  assert.equal(extractedHash.key, sampleKey);
+  assert.equal(extractedHash.hadKey, true);
+  assert.equal(extractedHash.cleanedUrl.href, 'https://example.com/pocket-bot/go?bot=walt#keep=1');
+
+  for (const [href, valid] of [
+    [`https://example.com/pocket-bot/go?bot=walt&key=${sampleKey}`, true],
+    [`https://example.com/pocket-bot/go?bot=walt#key=${sampleKey}`, false],
+  ]) {
+    const elements = new Map();
+    const classes = new Set(['pocket-locked']);
+    classes.add = name => classes.add ? Set.prototype.add.call(classes, name) : undefined;
+    classes.remove = name => classes.delete(name);
+    let focused = 0;
+    const document = {
+      getElementById(id) {
+        if (!elements.has(id)) elements.set(id, {
+          replaceChildren() {}, toggleAttribute(name, value) { this[name] = value; },
+          parentElement: {}, disabled: false, readOnly: false, value: '',
+          focus() { focused++; },
+        });
+        return elements.get(id);
+      },
+      head: {querySelector: () => ({})},
+      documentElement: {style: {setProperty() {}}, classList: classes},
+    };
+    const replaced = [];
+    const requests = [];
+    const unregistered = [];
+    const deletedCaches = [];
+    const storage = new Map([['pocket-bot-pwa-device', deviceId]]);
+    const window = {
+      document,
+      navigator: {
+        userAgent: 'iPhone Safari', platform: 'iPhone', maxTouchPoints: 5,
+        serviceWorker: {getRegistrations: async () => [{unregister: async () => { unregistered.push(1); return true; }}]},
+      },
+      caches: {
+        keys: async () => ['pocket-bot-shell-v21', 'other-cache'],
+        delete: async name => { deletedCaches.push(name); return true; },
+      },
+      history: {replaceState: (_state, _title, url) => replaced.push(String(url))},
+      pocketOffice: {renderEditionStamp() {}},
+      location: new URL(href),
+      localStorage: {
+        getItem: k => storage.get(k) ?? null,
+        setItem: (k, v) => storage.set(k, v),
+      },
+      indexedDB: undefined,
+      crypto: {randomUUID: assert.fail},
+      fetch: async (_url, options) => {
+        requests.push(JSON.parse(options.body));
+        return valid
+          ? Response.json({ok: true, edition: 'walt', platform: 'ios_pwa', copy_number: 7})
+          : Response.json({ok: false, error: 'invalid'}, {status: 400});
+      },
+    };
+    const card = {id: 'walt', edition: {window_title: 'Walt'}};
+    const context = vm.createContext({
+      window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
+      setTimeout, clearTimeout, previewEditions: [card],
+    });
+    vm.runInContext(read('pocket-bot/ui/license.js'), context);
+    vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
+    const unlockedCalls = [];
+    await window.pocketPwa.start((...args) => unlockedCalls.push(args));
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.deepEqual(replaced, ['/pocket-bot/go?bot=walt']);
+    assert.deepEqual(requests, [{license_key: sampleKey, edition: 'walt', platform: 'ios_pwa', device_id: deviceId}]);
+    assert.deepEqual(unregistered, [1]);
+    assert.deepEqual(deletedCaches, ['pocket-bot-shell-v21']);
+    const keyField = elements.get('licenseKey');
+    if (valid) {
+      assert.equal(unlockedCalls.length, 1);
+      assert.equal(classes.has('pocket-locked'), false);
+      assert.equal(elements.get('licenseGate').hidden, true);
+      assert.equal(keyField.value, '');
+    } else {
+      assert.equal(unlockedCalls.length, 0);
+      assert.equal(classes.has('pocket-locked'), true);
+      assert.equal(elements.get('licenseGate').hidden, false);
+      assert.equal(vm.runInContext('licenseError', context), 'invalid');
+      assert.equal(keyField.disabled, false);
+      assert.equal(keyField.readOnly, false);
+      assert.equal(keyField.value, sampleKey);
+      assert.ok(focused >= 1);
+    }
   }
-  for (const id of editions) {
-    for (const path of [
-      manifestPath(id), `/assets/pocket-bot/app-icons/${id}.png`,
-      `/pocket-bot/rooms/${id}-room-plate.webp`, `/pocket-bot/rooms/${id}-hardware.webp`, `/pocket-bot/figures/${id}-body.webp`,
-      ...['entry', 'reply', 'file-drop'].map(sound => `/assets/pocket-bot/room-packs/v1/${id}-${sound}-v1.wav`),
-    ]) assert.ok(precache.includes(path), path);
+
+  // A one-tap ?key= link without ?bot= activates the default edition even when another edition was previously unlocked
+  {
+    const elements = new Map();
+    const classes = new Set(['pocket-locked']);
+    classes.add = name => Set.prototype.add.call(classes, name);
+    classes.remove = name => classes.delete(name);
+    const document = {
+      getElementById(id) {
+        if (!elements.has(id)) elements.set(id, {
+          replaceChildren() {}, toggleAttribute(name, value) { this[name] = value; },
+          parentElement: {}, disabled: false, readOnly: false, value: '', focus() {},
+        });
+        return elements.get(id);
+      },
+      head: {querySelector: () => ({})},
+      documentElement: {style: {setProperty() {}}, classList: classes},
+    };
+    const requests = [];
+    const storage = new Map([
+      ['pocket-bot-pwa-device', deviceId],
+      ['pocket-bot-pwa:last-edition', JSON.stringify('alan')],
+      ['pocket-bot-pwa:unlock:alan', JSON.stringify({edition: 'alan'})],
+    ]);
+    const window = {
+      document,
+      navigator: {userAgent: 'iPhone Safari', platform: 'iPhone', maxTouchPoints: 5},
+      history: {replaceState() {}},
+      pocketOffice: {renderEditionStamp() {}},
+      location: new URL(`https://example.com/pocket-bot/go?key=${sampleKey}`),
+      localStorage: {getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v)},
+      indexedDB: undefined,
+      crypto: {randomUUID: assert.fail},
+      fetch: async (_url, options) => {
+        requests.push(JSON.parse(options.body));
+        return Response.json({ok: true, edition: 'lucas', platform: 'ios_pwa', copy_number: 3});
+      },
+    };
+    const lucas = {id: 'lucas', edition: {window_title: 'Lucas'}};
+    const alan = {id: 'alan', edition: {window_title: 'Alan'}};
+    const context = vm.createContext({
+      window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
+      setTimeout, clearTimeout, previewEditions: [lucas, alan],
+    });
+    vm.runInContext(read('pocket-bot/ui/license.js'), context);
+    vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
+    const unlockedCalls = [];
+    await window.pocketPwa.start((...args) => unlockedCalls.push(args));
+    assert.deepEqual(requests, [{license_key: sampleKey, edition: 'lucas', platform: 'ios_pwa', device_id: deviceId}]);
+    assert.equal(unlockedCalls.length, 1);
+    assert.equal(unlockedCalls[0][0].id, 'lucas');
   }
-  assert.ok(precache.every(path => !path.startsWith('/api/')));
-  handlers.get('fetch')({
-    request: {method: 'GET', mode: 'navigate', url: 'https://example.com/pocket-bot/ios?bot=alan'},
-    respondWith: task => { work = task; },
-  });
-  assert.equal(await (await work).text(), 'fresh shell');
-  fetchImpl = async () => { throw new Error('offline'); };
-  handlers.get('fetch')({
-    request: {method: 'GET', mode: 'navigate', url: 'https://example.com/pocket-bot/ios?bot=alan'},
-    respondWith: task => { work = task; },
-  });
-  assert.equal(await (await work).text(), 'offline shell');
-  handlers.get('fetch')({
-    request: {method: 'GET', url: 'https://example.com/pocket-bot/pwa.js'},
-    respondWith: task => { work = task; },
-  });
-  assert.equal(await (await work).text(), 'offline shell');
-  handlers.get('fetch')({
-    request: {method: 'POST', url: 'https://example.com/api/v1/pocket-bot/activate'},
-    respondWith: assert.fail,
-  });
 });
 
 test('device identity prioritizes stored IndexedDB identity and falls back to a persistent local copy', async () => {

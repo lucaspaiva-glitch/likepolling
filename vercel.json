@@ -40,7 +40,7 @@
       ]
     },
     {
-      "source": "/pocket-bot/:entry(app|ios)",
+      "source": "/pocket-bot/:entry(app|ios|go)",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
@@ -80,6 +80,16 @@
       "permanent": true
     },
     {
+      "source": "/pocket-bot/go/",
+      "destination": "/pocket-bot/go",
+      "permanent": true
+    },
+    {
+      "source": "/pocket-bot/ios/",
+      "destination": "/pocket-bot/ios",
+      "permanent": true
+    },
+    {
       "source": "/pulse",
       "destination": "/services",
       "permanent": true
@@ -92,6 +102,10 @@
     },
     {
       "source": "/pocket-bot/ios",
+      "destination": "/pocket-bot/ui/index.html"
+    },
+    {
+      "source": "/pocket-bot/go",
       "destination": "/pocket-bot/ui/index.html"
     },
     {

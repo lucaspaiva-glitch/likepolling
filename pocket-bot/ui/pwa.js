@@ -1,6 +1,58 @@
 (() => {
   const editions = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+  const webEntryPaths = new Set(['/pocket-bot/app', '/pocket-bot/ios', '/pocket-bot/go']);
   const deviceKey = 'pocket-bot-pwa-device';
+
+  function normalizePathname(pathname) {
+    return typeof pathname === 'string' ? pathname.replace(/\/+$/, '') || '/' : '';
+  }
+
+  function isWebEntryPath(pathname) {
+    return webEntryPaths.has(normalizePathname(pathname));
+  }
+
+  function extractInitialKey(url) {
+    const cleanedUrl = new URL(url.href);
+    let hadKey = cleanedUrl.searchParams.has('key');
+    let rawKey = hadKey ? cleanedUrl.searchParams.get('key') : '';
+    if (hadKey) cleanedUrl.searchParams.delete('key');
+    const rawHash = cleanedUrl.hash.replace(/^#/, '');
+    if (rawHash) {
+      const hashQuery = rawHash.startsWith('?') ? rawHash.slice(1) : rawHash;
+      const hashParams = new URL('https://pocket-bot.invalid/?' + hashQuery).searchParams;
+      if (hashParams.has('key')) {
+        hadKey = true;
+        if (!rawKey) rawKey = hashParams.get('key');
+        hashParams.delete('key');
+        const remaining = hashParams.toString();
+        cleanedUrl.hash = remaining ? '#' + remaining : '';
+      }
+    }
+    return {key: (rawKey || '').trim(), cleanedUrl, hadKey};
+  }
+
+  function clearStaleServiceWorkers(win) {
+    const tasks = [];
+    const sw = win.navigator?.serviceWorker;
+    if (sw?.getRegistrations) {
+      tasks.push(
+        sw.getRegistrations()
+          .then(regs => Promise.all(regs.map(reg => reg.unregister().catch(() => false))))
+          .catch(() => {})
+      );
+    }
+    const cacheStorage = win.caches;
+    if (cacheStorage?.keys) {
+      tasks.push(
+        cacheStorage.keys()
+          .then(keys => Promise.all(keys
+            .filter(key => key.startsWith('pocket-bot-shell-'))
+            .map(key => cacheStorage.delete(key).catch(() => false))))
+          .catch(() => {})
+      );
+    }
+    return Promise.all(tasks);
+  }
   const validDevice = value => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
   const validCopyNumber = value => Number.isInteger(value) && value > 0;
   const storageTimeout = 2000;
@@ -194,26 +246,18 @@
 
     return {
       async start(onReady) {
-        const sw = navigator.serviceWorker;
-        if (sw) {
-          const hadController = Boolean(sw.controller);
-          let reloaded = false;
-          sw.addEventListener?.('controllerchange', () => {
-            if (!hadController || reloaded || !document.documentElement.classList.contains('pocket-locked')) return;
-            reloaded = true;
-            try {
-              if (window.sessionStorage?.getItem('pocket-bot-sw-reloaded')) return;
-              window.sessionStorage?.setItem('pocket-bot-sw-reloaded', '1');
-            } catch {}
-            window.location.reload();
-          });
-          sw.register('/pocket-bot-sw.js', {scope: '/pocket-bot/'}).catch(() => {});
+        clearStaleServiceWorkers(window);
+        const {key: initialKey, cleanedUrl, hadKey} = extractInitialKey(initialUrl);
+        if (hadKey) {
+          try { window.history?.replaceState?.(null, '', cleanedUrl.pathname + cleanedUrl.search + cleanedUrl.hash); } catch {}
         }
         element('pwaLicenseNote').hidden = false;
         element('pwaBrand').hidden = false;
         element('pwaEditionField').hidden = false;
 
         const gate = element('licenseGate'), select = element('pwaEdition'), input = element('licenseKey');
+        input.disabled = false;
+        input.readOnly = false;
         select.replaceChildren(...previewEditions.map(card => new Option(card.display_name, card.id)));
         const cardFor = id => previewEditions.find(card => card.id === id);
         let card = cardFor(requestedEdition) || previewEditions[0];
@@ -242,6 +286,30 @@
         let interacted = false;
         const setBusy = value => { busy = select.disabled = value; };
 
+        const runActivation = async key => {
+          setBusy(true);
+          showError('');
+          try {
+            const deviceId = await stableDeviceId(store, () => window.localStorage, () => window.crypto.randomUUID());
+            const platform = activationPlatform(navigator);
+            const error = await activate(store, window.fetch.bind(window), {key, edition: card.id, deviceId, platform});
+            if (!error) {
+              navigator.storage?.persist?.().catch(() => {});
+              return await unlock(card);
+            }
+            showError(error);
+            input.disabled = false;
+            input.readOnly = false;
+            input.focus?.();
+          } catch {
+            showError('storage');
+            input.disabled = false;
+            input.readOnly = false;
+            input.focus?.();
+          }
+          finally { setBusy(false); }
+        };
+
         select.onchange = async () => {
           interacted = true;
           card = cardFor(select.value);
@@ -261,43 +329,42 @@
           event.preventDefault();
           if (busy) return showError('busy');
           interacted = true;
-          const key = input.value;
-          setBusy(true);
-          showError('');
-          try {
-            const deviceId = await stableDeviceId(store, () => window.localStorage, () => window.crypto.randomUUID());
-            const platform = activationPlatform(navigator);
-            const error = await activate(store, window.fetch.bind(window), {key, edition: card.id, deviceId, platform});
-            if (!error) {
-              navigator.storage?.persist?.().catch(() => {});
-              return await unlock(card);
-            }
-            showError(error);
-          } catch { showError('storage'); }
-          finally { setBusy(false); }
+          return runActivation(input.value);
         };
 
         element('licenseSubmit').disabled = false;
         showError('');
+        let unlockedNow = false;
         try {
-          const restored = await unlockedEdition(store, requestedEdition, card.id);
+          const restored = initialKey
+            ? (await hasUnlock(store, card.id) ? card.id : undefined)
+            : await unlockedEdition(store, requestedEdition, card.id);
           if (restored && !interacted) {
             setBusy(true);
             card = cardFor(restored);
             select.value = card.id;
             applyEdition(card);
             await unlock(card);
+            unlockedNow = true;
           }
         } catch { if (!interacted) showError('storage'); }
         finally { if (!interacted) setBusy(false); }
+
+        if (!unlockedNow && initialKey && !interacted) {
+          input.value = initialKey;
+          await runActivation(initialKey);
+        }
       },
       saveWorkspace: workspace => workspaceLoaded ? store.set('workspace:' + activeEdition, workspace) : Promise.resolve(),
       saveFiles: files => store.saveFiles(activeEdition, files),
     };
   }
 
-  if (typeof module !== 'undefined') module.exports = {createStore, stableDeviceId, activate, hasUnlock, unlockedEdition, editions, manifestPath};
-  else if (['/pocket-bot/app', '/pocket-bot/ios'].includes(window.location.pathname)) {
+  if (typeof module !== 'undefined') module.exports = {
+    createStore, stableDeviceId, activate, hasUnlock, unlockedEdition, editions, manifestPath,
+    normalizePathname, isWebEntryPath, extractInitialKey, clearStaleServiceWorkers,
+  };
+  else if (isWebEntryPath(window.location.pathname)) {
     document.documentElement.classList.add('pocket-web-app', 'pocket-locked');
     window.pocketPwa = mount(window);
   }

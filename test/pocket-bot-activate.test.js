@@ -200,3 +200,27 @@ test('reports Gumroad and Supabase failures without returning upstream details',
     }
   }
 });
+
+test('accepts trimmed keys for test:true creator purchases and 100%-off POCKETBETA coupon purchases', async () => {
+  for (const [rawKey, purchase] of [
+    ['  \n\tABCD1234-EF567890-ABCD1234-EF567890\r\n ', { test: true, refunded: false, chargebacked: false, disputed: false }],
+    [' BETA-1234-5678-9012 ', { price: 0, offer_code: 'POCKETBETA', refunded: false, chargebacked: false, disputed: false }],
+  ]) {
+    let sentKey;
+    const handler = createHandler({
+      env,
+      fetchImpl: async (url, options) => {
+        if (url === verifyUrl) {
+          sentKey = new URLSearchParams(options.body).get('license_key');
+          return Response.json({ success: true, uses: 1, purchase });
+        }
+        return Response.json([{ claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen, copy_number: 5 }]);
+      },
+    });
+    const result = await request(handler, { ...input, license_key: rawKey });
+    assert.equal(sentKey, rawKey.trim());
+    assert.equal(result.status, 200);
+    assert.equal(result.body.ok, true);
+    assert.equal(result.body.copy_number, 5);
+  }
+});

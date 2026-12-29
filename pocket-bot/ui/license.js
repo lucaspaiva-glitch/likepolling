@@ -125,10 +125,12 @@ async function startLicenseGate(onUnlocked) {
   };
   let unlocked;
   try {
+    if (typeof pocketBridge?.license_status !== 'function') throw 'storage';
     unlocked = await pocketBridge.license_status();
   } catch {
     showError('storage');
-    input.disabled = true;
+    input.disabled = false;
+    input.readOnly = false;
     gate.hidden = false;
     return;
   }
