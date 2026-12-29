@@ -1,8 +1,0 @@
-{
-  "edition": "lucas",
-  "revision": 3,
-  "rail": "Idea Stack",
-  "badge": "",
-  "prop": "slate",
-  "room_sound": { "entry_chime": "lucas-entry-v1.wav", "reply": "lucas-reply-v1.wav", "file_drop": "lucas-file-drop-v1.wav" }
-}

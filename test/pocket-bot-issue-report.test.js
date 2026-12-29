@@ -9,7 +9,7 @@ const { rewrites } = require('../vercel.json');
 
 const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 const report = {
-  bot_edition: 'lucas', app_version: '0.1.0-web.18', platform: 'ios_pwa',
+  bot_edition: 'carlos', app_version: '0.1.0-web.18', platform: 'ios_pwa',
   locale: 'pt-PT', category: 'wrong_language', note: '',
 };
 
@@ -62,7 +62,7 @@ test('the versioned POST route forwards only validated fields to the private rat
   assert.equal(url, 'https://db.example.test/rest/v1/rpc/submit_pocket_bot_issue_report');
   assert.equal(params.method, 'POST');
   assert.deepEqual(JSON.parse(params.body), {
-    p_bot_edition: 'lucas', p_app_version: '0.1.0-web.18', p_platform: 'ios_pwa',
+    p_bot_edition: 'carlos', p_app_version: '0.1.0-web.18', p_platform: 'ios_pwa',
     p_locale: 'pt-PT', p_category: 'wrong_language', p_note: 'Test […]',
   });
   accepted = false;
@@ -99,7 +99,7 @@ test('web and native issue reports use explicit submission and coarse metadata o
   const win = {
     navigator: {onLine: false, userAgent: 'iPhone'},
     location: {pathname: '/pocket-bot/ios'},
-    document: {documentElement: {dataset: {edition: 'lucas'}}},
+    document: {documentElement: {dataset: {edition: 'carlos'}}},
     AbortSignal,
     fetch: async (url, options) => {
       calls++;

@@ -38,14 +38,6 @@
   bottom: auto;
   height: calc(100% - var(--upper-height) - var(--lower-height) + 2px);
 }
-.office-film-edge {
-  position: absolute;
-  top: var(--upper-height);
-  bottom: var(--lower-height);
-  width: calc(100cqw * 42 / 970);
-  background: url("rooms/lucas-film-edge.webp") repeat-y top left / 100% auto;
-  mask-image: linear-gradient(to right, #000 88%, transparent);
-}
 html[data-edition] .office-room .chat-stream {
   position: relative;
   z-index: 1;
@@ -72,8 +64,6 @@ html[data-edition] .chat-card:is([data-view=chat], [data-view=intake]) .chat-str
   margin-block: auto 0;
 }
 .chat-card[data-view=chat] .chat-stream > [data-chat-typing]:last-child { margin-block-end: auto; }
-html[data-edition=lucas] .office-room { --message-tint: 252 231 210; }
-html[data-edition=walt] .office-room { --message-tint: 244 237 220; }
 html[data-edition=arnold] .office-room { --message-tint: 227 237 250; }
 html[data-edition=alan] .office-room { --message-tint: 245 233 215; }
 @media (min-width: 900px) {

@@ -1,21 +1,11 @@
 const roomPackOrigin = (globalThis.window?.pocketPwa ? '' :
   'https://www.likepolling.com') + '/assets/pocket-bot/room-packs/v1/';
 const roomPackProps = ['slate', 'desk', 'grid', 'meters', 'pin', 'none'];
-const roomPackEditions = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+const roomPackEditions = ['carlos', 'arnold', 'alan'];
 const roomPackMaxBytes = 2048;
 
 // Instrument registration uses the original crop's pixel grid for both the plate and SVG.
 const roomHardware = {
-  lucas: {
-    frame: [517, 158, 970, 626], wall: [303, 613, 635, 1470], seams: [505, 553],
-    film: [631, 194, 497, 86], tally: [1187, 227, 38, 35],
-    dial: [1344, 174, 128, 129], steam: [621, 649]
-  },
-  walt: {
-    frame: [505, 147, 978, 628], wall: [402, 669, 537, 1375], seams: [473, 550],
-    lamp: [783, 265], clock: [1361.5, 287, 87],
-    focus: [812, 709, 465, 19], focusStops: [867, 948, 1037, 1146]
-  },
   arnold: {
     frame: [469, 144, 1026, 605], wall: [256, 515, 486, 1478], seams: [256, 490],
     flaps: [1086, 167, 374, 65], balance: [621.5, 696, 92],

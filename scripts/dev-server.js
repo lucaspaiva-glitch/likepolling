@@ -70,7 +70,7 @@ http.createServer(async (req, res) => {
   const types = { '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.wav': 'audio/wav' };
   const worker = url.pathname === '/pocket-bot-sw.js';
   const uiAsset = url.pathname.match(pocketBotUiAsset);
-  const appIcon = url.pathname.match(/^\/assets\/pocket-bot\/app-icons\/(lucas|walt|arnold|alan|carlos)\.png$/);
+  const appIcon = url.pathname.match(/^\/assets\/pocket-bot\/app-icons\/(carlos|arnold|alan)\.png$/);
   const file = path.join(root, uiAsset ? 'pocket-bot/ui/' + uiAsset[1] :
     appIcon ? `pocket-bot/editions/${appIcon[1]}/icon.png` : path.normalize(url.pathname));
   const assetRoot = path.join(root, uiAsset ? 'pocket-bot/ui' : appIcon ? 'pocket-bot/editions' : 'assets');

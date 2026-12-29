@@ -1,16 +1,16 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Pocket Bot Lucas",
+  "productName": "Pocket Bot Carlos",
   "version": "0.1.0",
-  "identifier": "com.likepolling.pocketbot.lucas",
-  "mainBinaryName": "pocket-bot-lucas",
+  "identifier": "com.likepolling.pocketbot.carlos",
+  "mainBinaryName": "pocket-bot-carlos",
   "build": { "frontendDist": "../ui" },
   "app": {
     "withGlobalTauri": true,
     "macOSPrivateApi": true,
     "windows": [{
       "label": "main",
-      "title": "Pocket Bot · Lucas",
+      "title": "Pocket Bot · Carlos",
       "width": 500,
       "height": 760,
       "minWidth": 420,
@@ -31,12 +31,12 @@
     "android": { "minSdkVersion": 26 },
     "createUpdaterArtifacts": true,
     "macOS": { "minimumSystemVersion": "10.15" },
-    "icon": ["../editions/lucas/icon.ico", "../editions/lucas/icon.png", "../editions/lucas/icon.icns"]
+    "icon": ["../editions/carlos/icon.ico", "../editions/carlos/icon.png", "../editions/carlos/icon.icns"]
   },
   "plugins": {
     "updater": {
       "pubkey": "REPLACE_WITH_POCKET_BOT_TAURI_PUBLIC_KEY",
-      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/lucas/latest.json"],
+      "endpoints": ["https://www.likepolling.com/releases/pocket-bot/carlos/latest.json"],
       "requireSignedVersion": true,
       "windows": { "installMode": "passive" }
     }

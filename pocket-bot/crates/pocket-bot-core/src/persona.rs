@@ -7,25 +7,21 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum PersonaId {
     #[default]
-    Lucas,
-    Walt,
+    Carlos,
     Arnold,
     Alan,
-    Carlos,
 }
 
 impl PersonaId {
     pub const fn locked_edition() -> Self {
         match option_env!("POCKET_BOT_EDITION") {
             Some(id) => match id.as_bytes() {
-                b"lucas" => Self::Lucas,
-                b"walt" => Self::Walt,
                 b"arnold" => Self::Arnold,
                 b"alan" => Self::Alan,
                 b"carlos" => Self::Carlos,
                 _ => panic!("Invalid Pocket Bot edition"),
             },
-            None => Self::Lucas,
+            None => Self::Carlos,
         }
     }
 
@@ -46,29 +42,11 @@ impl PersonaId {
             };
         }
         match self {
-            Self::Lucas => room!(
-                "lucas",
-                "Lucas",
-                "Founder’s Creative Loft",
-                "Clear the desk. Start with what matters.",
-                "Idea Stack",
-                "",
-                "slate"
-            ),
-            Self::Walt => room!(
-                "walt",
-                "Walt",
-                "CEO Strategy Study",
-                "One decision. One owner. One next step.",
-                "Next Move",
-                "DECISION LOCKED",
-                "desk"
-            ),
             Self::Arnold => room!(
                 "arnold",
                 "Arnold",
-                "CFO / Ops Workshop",
-                "Put the evidence on the table.",
+                "Ops / Money Workshop",
+                "Put the plan and evidence on the table.",
                 "Evidence Desk",
                 "ALL CLEAR",
                 "grid"
@@ -86,7 +64,7 @@ impl PersonaId {
                 "carlos",
                 "Carlos",
                 "Creative War Room",
-                "Find the buyer’s story. Test one idea.",
+                "Shape the brand. Test one idea.",
                 "Hook Wall",
                 "SHIP IT",
                 "pin"
@@ -94,20 +72,12 @@ impl PersonaId {
         }
     }
 
-    pub const fn all() -> [Self; 5] {
-        [
-            Self::Lucas,
-            Self::Walt,
-            Self::Arnold,
-            Self::Alan,
-            Self::Carlos,
-        ]
+    pub const fn all() -> [Self; 3] {
+        [Self::Carlos, Self::Arnold, Self::Alan]
     }
 
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Lucas => "lucas",
-            Self::Walt => "walt",
             Self::Arnold => "arnold",
             Self::Alan => "alan",
             Self::Carlos => "carlos",
@@ -135,43 +105,15 @@ impl PersonaId {
             speed,
             description,
         ) = match self {
-            Self::Lucas => (
-                "Lucas",
-                "Founder",
-                "#b91c1c",
-                "Start with what matters.",
-                "Use plain language, first-party evidence and one thing a buyer can act on.",
-                "Be warm and direct. Acknowledge the concern before picking a next move.",
-                "Don’t willy nilly this: check the numbers and drop unnecessary steps.",
-                "Start with the one outcome a buyer wants and one way to prove it. Skip the rest for now.",
-                "am_adam",
-                11,
-                1.03,
-                "Direct American English",
-            ),
-            Self::Walt => (
-                "Walt",
-                "Company lead",
-                "#e85325",
-                "Make the next decision clear.",
-                "Name the decision, owner and next step.",
-                "Stay calm when priorities pile up.",
-                "Surface conflicts before changing course.",
-                "Pick the decision that unblocks the most work, then give it one owner.",
-                "bm_george",
-                26,
-                0.97,
-                "Steady British English",
-            ),
             Self::Arnold => (
                 "Arnold",
-                "Operations and finance",
+                "Business operations and finance",
                 "#4f6ef7",
-                "Check the evidence.",
-                "Separate checked facts from estimates.",
+                "Make the next decision clear.",
+                "Separate checked facts from estimates; name the decision, owner and next step.",
                 "Be even and specific, even when news is bad.",
                 "Do not treat missing evidence as a zero.",
-                "First write down what you can verify. Mark the gaps before acting on the total.",
+                "First write down what you can verify. Mark the gaps, then give the next move one owner.",
                 "am_michael",
                 16,
                 0.94,
@@ -193,13 +135,13 @@ impl PersonaId {
             ),
             Self::Carlos => (
                 "Carlos",
-                "Sales and marketing",
+                "Creative direction, sales and marketing",
                 "#8b5cf6",
-                "Give the buyer a reason to care.",
-                "Use plain buyer language and an actionable test.",
+                "Start with what matters to the buyer.",
+                "Use plain buyer language, first-party evidence and one actionable creative test.",
                 "Be upbeat without hype.",
                 "Challenge claims without a measurable result.",
-                "Lead with the buyer’s problem, then test one promise you can actually prove.",
+                "Lead with the buyer’s problem, choose the opening or hook, then test one promise you can actually prove.",
                 "am_fenrir",
                 14,
                 1.06,
@@ -334,7 +276,7 @@ mod tests {
         let id = PersonaId::locked_edition();
         assert_eq!(
             id.as_str(),
-            option_env!("POCKET_BOT_EDITION").unwrap_or("lucas")
+            option_env!("POCKET_BOT_EDITION").unwrap_or("carlos")
         );
         let card = id.card();
         assert_eq!(
@@ -366,7 +308,7 @@ mod tests {
         let mut responses = HashSet::new();
         for (id, color) in PersonaId::all()
             .into_iter()
-            .zip(["#b91c1c", "#e85325", "#4f6ef7", "#1f7a68", "#8b5cf6"])
+            .zip(["#8b5cf6", "#4f6ef7", "#1f7a68"])
         {
             let card = id.card();
             assert_eq!(card.spec, "partner_card_v3");
@@ -380,16 +322,16 @@ mod tests {
             assert!(responses.insert(card.example_dialogues[0].partner));
             validate_no_private_data(&card).unwrap();
         }
-        assert_eq!(PersonaId::default(), PersonaId::Lucas);
+        assert_eq!(PersonaId::default(), PersonaId::Carlos);
         assert_eq!(PersonaId::from_id("unknown"), None);
     }
 
     #[test]
     fn privacy_guard_checks_rules_profiles_and_both_sides_of_examples() {
-        let mut card = PersonaId::Lucas.card();
+        let mut card = PersonaId::Carlos.card();
         card.pushback_rules = vec!["Please send the bank account."];
         assert!(validate_no_private_data(&card).is_err());
-        let mut card = PersonaId::Walt.card();
+        let mut card = PersonaId::Arnold.card();
         card.voice_profile.description = "name@example.invalid";
         assert!(validate_no_private_data(&card).is_err());
         for (user, partner) in [("123-45-6789", "No"), ("Please check", "Merrill")] {

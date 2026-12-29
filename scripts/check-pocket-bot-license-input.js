@@ -65,6 +65,7 @@ async function verify(browser, name, profile, platform, installed) {
       return route.fulfill({ json: { ok: true, edition: request.edition, platform: request.platform, copy_number: 1 } });
     });
     assert.equal((await page.goto(app.href, { waitUntil: 'domcontentloaded' })).status(), 200);
+    await page.waitForFunction(() => new URL(window.location.href).searchParams.get('bot') === 'arnold');
     const key = page.locator('#licenseKey');
     const submit = page.locator('#licenseSubmit');
     const press = control => profile.hasTouch ? control.tap() : control.click();
@@ -108,6 +109,7 @@ async function verify(browser, name, profile, platform, installed) {
     for (const request of requests) {
       assert.equal(request.license_key, pastedKey);
       assert.equal(request.platform, platform);
+      assert.equal(request.edition, 'arnold');
     }
     if (name === 'iphone' || name === 'desktop') {
       assert.ok(!heavyAssets.some(path => /\/pdf-/.test(path)));

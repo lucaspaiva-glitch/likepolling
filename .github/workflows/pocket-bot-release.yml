@@ -98,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [lucas, walt, arnold, alan, carlos]
+        edition: [carlos, arnold, alan]
         os: [windows-latest, macos-latest]
         include:
           - os: windows-latest

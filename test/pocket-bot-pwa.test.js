@@ -4,7 +4,7 @@ const { join } = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const {
-  activate, createStore, stableDeviceId, hasUnlock, unlockedEdition, editions, manifestPath,
+  activate, createStore, stableDeviceId, hasUnlock, unlockedEdition, workspaceForEdition, editions, manifestPath,
   normalizePathname, isWebEntryPath, extractInitialKey, clearStaleServiceWorkers,
 } = require('../pocket-bot/ui/pwa');
 const { headers, redirects, rewrites } = require('../vercel.json');
@@ -72,8 +72,8 @@ test('the activation shell leaves PDF and fallback audio payloads out of the ini
   }
 });
 
-test('the five editions have separate Home Screen metadata, matching studio colors and native icons', () => {
-  assert.deepEqual(editions, ['lucas', 'walt', 'arnold', 'alan', 'carlos']);
+test('the three editions have separate Home Screen metadata, matching studio colors and native icons', () => {
+  assert.deepEqual(editions, ['carlos', 'arnold', 'alan']);
   const preview = read('pocket-bot/ui/preview-editions.js');
   const themes = new Set();
   for (const id of editions) {
@@ -201,11 +201,11 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
       fetch: async (_url, options) => {
         requests.push(JSON.parse(options.body));
         return valid
-          ? Response.json({ok: true, edition: 'walt', platform: 'ios_pwa', copy_number: 7})
+          ? Response.json({ok: true, edition: 'arnold', platform: 'ios_pwa', copy_number: 7})
           : Response.json({ok: false, error: 'invalid'}, {status: 400});
       },
     };
-    const card = {id: 'walt', edition: {window_title: 'Walt'}};
+    const card = {id: 'arnold', edition: {window_title: 'Arnold'}};
     const context = vm.createContext({
       window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
       setTimeout, clearTimeout, previewEditions: [card],
@@ -216,8 +216,8 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
     await window.pocketPwa.start((...args) => unlockedCalls.push(args));
     await new Promise(resolve => setImmediate(resolve));
 
-    assert.deepEqual(replaced, ['/pocket-bot/go?bot=walt']);
-    assert.deepEqual(requests, [{license_key: sampleKey, edition: 'walt', platform: 'ios_pwa', device_id: deviceId}]);
+    assert.deepEqual(replaced, ['/pocket-bot/go?bot=arnold']);
+    assert.deepEqual(requests, [{license_key: sampleKey, edition: 'arnold', platform: 'ios_pwa', device_id: deviceId}]);
     assert.deepEqual(unregistered, [1]);
     assert.deepEqual(deletedCaches, ['pocket-bot-shell-v21']);
     const keyField = elements.get('licenseKey');
@@ -272,22 +272,22 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
       crypto: {randomUUID: assert.fail},
       fetch: async (_url, options) => {
         requests.push(JSON.parse(options.body));
-        return Response.json({ok: true, edition: 'lucas', platform: 'ios_pwa', copy_number: 3});
+        return Response.json({ok: true, edition: 'carlos', platform: 'ios_pwa', copy_number: 3});
       },
     };
-    const lucas = {id: 'lucas', edition: {window_title: 'Lucas'}};
+    const carlos = {id: 'carlos', edition: {window_title: 'Carlos'}};
     const alan = {id: 'alan', edition: {window_title: 'Alan'}};
     const context = vm.createContext({
       window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
-      setTimeout, clearTimeout, previewEditions: [lucas, alan],
+      setTimeout, clearTimeout, previewEditions: [carlos, alan],
     });
     vm.runInContext(read('pocket-bot/ui/license.js'), context);
     vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
     const unlockedCalls = [];
     await window.pocketPwa.start((...args) => unlockedCalls.push(args));
-    assert.deepEqual(requests, [{license_key: sampleKey, edition: 'lucas', platform: 'ios_pwa', device_id: deviceId}]);
+    assert.deepEqual(requests, [{license_key: sampleKey, edition: 'carlos', platform: 'ios_pwa', device_id: deviceId}]);
     assert.equal(unlockedCalls.length, 1);
-    assert.equal(unlockedCalls[0][0].id, 'lucas');
+    assert.equal(unlockedCalls[0][0].id, 'carlos');
   }
 });
 
@@ -318,21 +318,43 @@ test('successful activation persists only an edition receipt, which is read offl
   assert.equal(await hasUnlock(store, 'alan'), false);
   assert.equal(await activate(store, fetchImpl, {key: ' test-key ', edition: 'alan', deviceId}), null);
   assert.equal(await hasUnlock({get: store.get}, 'alan'), true);
-  assert.equal(await hasUnlock(store, 'walt'), false);
+  assert.equal(await hasUnlock(store, 'arnold'), false);
   assert.deepEqual(Array.from(receipts.values()), [{edition: 'alan'}]);
 });
 
 test('relaunch prefers an unlocked requested edition, then the last edition with an offline receipt', async () => {
   const saved = new Map([['last-edition', 'alan'], ['unlock:alan', {edition: 'alan'}], ['unlock:lucas', {edition: 'lucas'}]]);
   const store = {get: async key => saved.get(key)};
-  assert.equal(await unlockedEdition(store, 'lucas', 'lucas'), 'lucas');
+  assert.equal(await unlockedEdition(store, 'lucas', 'lucas'), 'carlos');
   assert.equal(await unlockedEdition(store, 'walt', 'walt'), 'alan');
   assert.equal(await unlockedEdition(store, null, 'lucas'), 'alan');
   saved.delete('unlock:alan');
   assert.equal(await unlockedEdition(store, 'walt', 'walt'), undefined);
-  assert.equal(await unlockedEdition(store, 'unknown', 'lucas'), 'lucas');
+  assert.equal(await unlockedEdition(store, 'unknown', 'lucas'), 'carlos');
   saved.clear();
   assert.equal(await unlockedEdition(store, null, 'lucas'), undefined);
+});
+
+test('legacy workspaces follow retired Lucas and Walt receipts into their surviving editions', async () => {
+  const saved = new Map([
+    ['workspace:lucas', {brand: 'legacy creative book'}],
+    ['workspace:walt', {brand: 'legacy operations book'}],
+  ]);
+  const store = {get: async key => saved.get(key)};
+  assert.deepEqual(await workspaceForEdition(store, 'carlos'), {workspace: {brand: 'legacy creative book'}, workspaceLoaded: true});
+  assert.deepEqual(await workspaceForEdition(store, 'arnold'), {workspace: {brand: 'legacy operations book'}, workspaceLoaded: true});
+  saved.set('workspace:carlos', {brand: 'current creative book'});
+  assert.deepEqual(await workspaceForEdition(store, 'carlos'), {workspace: {brand: 'current creative book'}, workspaceLoaded: true});
+  const partialFailure = {get: async key => {
+    if (key === 'workspace:lucas') throw Error('read failed');
+    return undefined;
+  }};
+  assert.deepEqual(await workspaceForEdition(partialFailure, 'carlos'), {workspace: undefined, workspaceLoaded: false});
+  const canonicalFailure = {get: async key => {
+    if (key === 'workspace:carlos') throw Error('read failed');
+    if (key === 'workspace:lucas') return {brand: 'legacy creative book'};
+  }};
+  assert.deepEqual(await workspaceForEdition(canonicalFailure, 'carlos'), {workspace: {brand: 'legacy creative book'}, workspaceLoaded: false});
 });
 
 test('a numbered receipt persists in localStorage when IndexedDB is unavailable and reloads offline', async () => {

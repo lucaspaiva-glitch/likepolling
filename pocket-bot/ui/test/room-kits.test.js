@@ -17,8 +17,6 @@ const appRange = (start, end) => {
   return appScript.slice(from, to);
 };
 const approvedEntries = {
-  lucas: '22808d3ea230f31293c636130e7a6083f7fef6b9dbfadd7c9d558ab96dc78519',
-  walt: 'ae747a1ad2956b6a006a40cfc53e231bc21756e6121faa64a1ab5b5c6bfe7b3f',
   arnold: 'ace4ed3b71b649e8f6a1020467037b31c461c69d1e53148af6effab175662985',
   alan: 'd588066a8d1a98358e690fb196dd50fe879860b4c39c68f08e19c3f187e18492',
   carlos: 'fba61d7e7a4c058f5d81f499a693e65483cffbb72fd1c0973b99c0de632190d1'
@@ -42,7 +40,7 @@ function bandShare(samples, rate, low, high) {
   return 2 * band / (frames * total);
 }
 
-test('each of the 15 room-kit WAVs is a short, quiet, soft-edged stereo PCM cue', () => {
+test('each of the 9 room-kit WAVs is a short, quiet, soft-edged stereo PCM cue', () => {
   const hashes = new Set();
   for (const [edition, approved] of Object.entries(approvedEntries)) {
     let kitBytes = 0;
@@ -75,7 +73,7 @@ test('each of the 15 room-kit WAVs is a short, quiet, soft-edged stereo PCM cue'
     }
     assert(kitBytes < 300_000, `${edition} kit is ${kitBytes} bytes`);
   }
-  assert.equal(hashes.size, 15);
+  assert.equal(hashes.size, 9);
 });
 
 test('each revision 3 manifest wires its own entry, reply and file-drop cues', () => {
@@ -178,10 +176,6 @@ test('Android stages each locked edition with its original rooms, three WAVs and
     assert.deepEqual(readFileSync(path.join(staged, 'ui', 'issue-report.js')), readFileSync(path.join(root, 'ui', 'issue-report.js')));
     for (const suffix of ['room-plate', 'hardware']) {
       const asset = path.join('rooms', `${edition}-${suffix}.webp`);
-      assert.deepEqual(readFileSync(path.join(staged, 'ui', asset)), readFileSync(path.join(root, 'ui', asset)));
-    }
-    if (edition === 'lucas') {
-      const asset = path.join('rooms', 'lucas-film-edge.webp');
       assert.deepEqual(readFileSync(path.join(staged, 'ui', asset)), readFileSync(path.join(root, 'ui', asset)));
     }
     for (const cue of ['entry', 'reply', 'file-drop']) {

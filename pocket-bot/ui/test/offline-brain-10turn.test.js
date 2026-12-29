@@ -44,30 +44,6 @@ const audio = {label: 'recife-spot.wav', text: '', audio: {
   sampleRate: 48000, bitDepth: 24, channels: 2, duration: 19, peakDbfs: -1.5, fullScale: 0, estimatedLufs: -14
 }};
 const scenarios = {
-  lucas: [
-    ['Should we audit the packaging before changing it?', /OPTIMIZE.*night-shift nurses.*REDESIGN/],
-    ['No, that seems like too much to change at once.', /portable drink for break time.*one proof point/],
-    ['Give me the seven blocks for positioning.', /Visual Brand Board.*reasons to believe/],
-    ['What evidence is safe to use?', /80 mg caffeine per 250 mL.*denominator/],
-    ['How should the visual design feel?', /Leica.*Teenage Engineering.*warm light/],
-    ['What should the voice feel like?', /Think \/ feel \/ do.*warm, not harsh/],
-    ['What gate do we hit before going wider?', /Stage-Gate.*R\$ 8,90/],
-    ['What if the shop only gives us a few days?', /next gate smaller.*R\$ 8,90/],
-    ['Then how would you run the pilot?', /one buyer.*Recife.*R\$ 8,90/],
-    ['What is the audience?', /sample-brand-brief\.txt lists audience: night-shift nurses/]
-  ],
-  walt: [
-    ['Where should we start?', /Prioritize.*night-shift nurses.*launch lead/],
-    ['Who owns it?', /one launch lead accountable.*Recife/],
-    ['What if we choose one shop versus wide distribution?', /least irreversible spend.*Recife/],
-    ['No, instead we need a fair comparison.', /same Recife budget.*cost per paid trial/],
-    ['Budget R$ 600. How much can go into the test?', /600\.00.*maximum, not the target/],
-    ['What metric gives us a clear pass?', /paid trials divided by buyers.*R\$ 8,90/],
-    ['Add an idea: sampling at a hospital café.', /Park.*hospital café.*critical path/],
-    ['When would you stop?', /breaches its cap.*comparable buyer data/],
-    ['What sequence do we work through next week?', /lock one offer.*field test in Recife.*go\/hold review/],
-    ['What is the objective?', /lists goal: test paid trial in two shops/]
-  ],
   arnold: [
     ['What are the ledger totals?', /pilot-ledger\.csv.*1,200\.00.*500\.00.*900\.00/],
     ['What is gross profit?', /700\.00.*41\.67%.*58\.33%/],
@@ -130,6 +106,13 @@ for (const [persona, turns] of Object.entries(scenarios)) {
   });
 }
 
+test('retired Lucas and Walt personas route to Carlos and Arnold without breaking old links', () => {
+  assert.match(reply({persona: 'lucas', question: 'Give me a director’s cut for a trailer with a rough memo and montage.', items: [brief]}),
+    /Keep the rough voice memo.*close-up.*Cut the glossy montage/);
+  assert.match(reply({persona: 'walt', question: 'What comes first: a checkout bug or a prettier deck?', items: [brief]}),
+    /Fix checkout first.*park the deck.*failed payments/);
+});
+
 test('extracts marked-up text, flat PDF labels, and quoted CSV fields without sample pollution', () => {
   assert.equal(sources([{label: 'launch.md', text: '# Clover Soap - Brand Brief\n**Audience:** barbers'}]).facts.name, 'Clover Soap');
   assert.deepEqual(sources([{label: 'p.pdf', text: '', pdf: {sourceText: 'Product name: Bay Radio Launch city: Porto Retail price: €12'}}]).facts,
@@ -144,6 +127,43 @@ test('no audio or financial records is not treated as a measurement or verified 
   assert.match(reply({persona: 'arnold', question: 'Gross margin: revenue $100 and COGS €50', items: []}), /same currency/);
   assert.match(reply({persona: 'arnold', question: 'Gross margin: revenue R$ 1.500,00 and COGS R$ 500,00', items: []}), /1,000\.00.*66\.67%/);
   assert.match(reply({persona: 'alan', question: 'Inspect the file.', items: []}), /can’t infer clipping/);
+});
+
+test('Arnold repeats calculated financial results and calculates raw figures without launch advice', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Gross profit: revenue $1000 and COGS $400'), /Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  const repeated = ask('Gross profit: revenue $1000 and COGS $400');
+  assert.match(repeated, /inputs don’t change that result.*Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  assert.doesNotMatch(repeated, /Protect the current decision|launch lead/);
+  const rawState = {};
+  const raw = reply({persona: 'arnold', question: 'Revenue $1000; COGS $400; operating expenses $300', state: rawState});
+  assert.match(raw, /Gross profit:.*= \$600\.00.*operating burn \$300\.00 = \$300\.00 surplus/);
+  assert.doesNotMatch(raw, /Prioritize proving|launch lead/);
+  const same = reply({persona: 'arnold', question: 'Same figures.', state: rawState});
+  assert.match(same, /Gross profit:.*operating burn \$300\.00 = \$300\.00 surplus/);
+  assert.doesNotMatch(same, /Prioritize proving|launch lead/);
+
+  const periodState = {};
+  reply({persona: 'arnold', question: 'Operating expenses $300', state: periodState});
+  const marched = reply({persona: 'arnold', question: 'March revenue $1000; March COGS $400', state: periodState});
+  assert.match(marched, /Gross profit:.*= \$600\.00/);
+  assert.match(marched, /Use operating burn excluding COGS in the same period/);
+  assert.doesNotMatch(marched, /\$300\.00 surplus/);
+
+  const sameMonth = reply({persona: 'arnold', question: 'Gross profit: March revenue $1000; COGS for the same month $400'});
+  assert.match(sameMonth, /Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  assert.doesNotMatch(sameMonth, /needs same-period/);
+  const overwrittenMonth = reply({persona: 'arnold', question: 'Gross profit: March revenue $1000; COGS for the same month $400; April revenue $1200'});
+  assert.match(overwrittenMonth, /needs same-period revenue and COGS/);
+  assert.doesNotMatch(overwrittenMonth, /\$800\.00|gross margin is/);
+  const modalMay = reply({persona: 'arnold', question: 'Gross profit: March revenue $1000; COGS for the same month $400. We may revise these figures.'});
+  assert.match(modalMay, /Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  const pastedSpacing = reply({persona: 'arnold', question: 'Gross profit: March\t2025 revenue $1000; COGS for the same month $400'});
+  assert.match(pastedSpacing, /Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  const pastedConflict = reply({persona: 'arnold', question: 'Gross profit: March\t2025 revenue $1000; COGS for the same month $400; April revenue $1200'});
+  assert.match(pastedConflict, /needs same-period revenue and COGS/);
+  assert.doesNotMatch(pastedConflict, /\$800\.00|gross margin is/);
 });
 
 test('Arnold keeps percentages separate from currency and applies the newest cost figure', () => {

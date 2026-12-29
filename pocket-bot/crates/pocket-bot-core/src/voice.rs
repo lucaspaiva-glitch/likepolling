@@ -348,7 +348,7 @@ mod tests {
         assert!(!engine.status().model_cached);
         assert_eq!(prepared.try_recv(), Err(mpsc::TryRecvError::Empty));
         assert_eq!(
-            engine.synthesize_for_persona(PersonaId::Lucas, "Hi"),
+            engine.synthesize_for_persona(PersonaId::Carlos, "Hi"),
             Err(TtsError::Disabled)
         );
         assert!(engine.set_enabled(true).unwrap().model_cached);
@@ -357,7 +357,7 @@ mod tests {
             data.path().join("tts-models/kokoro-82m-sherpa-onnx")
         );
         assert_eq!(
-            engine.synthesize_for_persona(PersonaId::Lucas, " "),
+            engine.synthesize_for_persona(PersonaId::Carlos, " "),
             Err(TtsError::Empty)
         );
         for persona in PersonaId::all() {

@@ -4110,7 +4110,7 @@ function addThreadMessage(goal, role, text, save = true) {
 function answerBrandQuestion(goal, question, original = question) {
   const draft = getBrandDraft(goal);
   const context = readBrandContext(goal);
-  const persona = currentPartner?.id || 'lucas';
+  const persona = currentPartner?.id || 'carlos';
   const state = (draft.brainState ??= {})[persona] ??= {};
   const facts = {...context.facts};
   if (context.sampleRules) delete facts.name;

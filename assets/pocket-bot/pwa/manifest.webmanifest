@@ -1,11 +1,11 @@
 {
-  "id": "/pocket-bot/app?bot=lucas",
-  "name": "Pocket Bot · Lucas",
-  "short_name": "Lucas",
-  "start_url": "/pocket-bot/app?bot=lucas",
+  "id": "/pocket-bot/app?bot=carlos",
+  "name": "Pocket Bot · Carlos",
+  "short_name": "Carlos",
+  "start_url": "/pocket-bot/app?bot=carlos",
   "scope": "/pocket-bot/",
   "display": "standalone",
   "background_color": "#f5f2ed",
-  "theme_color": "#b91c1c",
-  "icons": [{ "src": "/assets/pocket-bot/app-icons/lucas.png", "sizes": "512x512", "type": "image/png" }]
+  "theme_color": "#8b5cf6",
+  "icons": [{ "src": "/assets/pocket-bot/app-icons/carlos.png", "sizes": "512x512", "type": "image/png" }]
 }

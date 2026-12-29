@@ -1,12 +1,11 @@
 const { createHash } = require('node:crypto');
 
 const EDITIONS = new Map([
-  ['lucas', 'LUCAS · 01/05'],
-  ['walt', 'WALT · 02/05'],
-  ['arnold', 'ARNOLD · 03/05'],
-  ['alan', 'ALAN · 04/05'],
-  ['carlos', 'CARLOS · 05/05'],
+  ['carlos', 'CARLOS · 01/03'],
+  ['arnold', 'ARNOLD · 02/03'],
+  ['alan', 'ALAN · 03/03'],
 ]);
+const LEGACY_EDITIONS = new Map([['lucas', 'carlos'], ['walt', 'arnold']]);
 const PLATFORMS = new Map([['windows', 'Windows'], ['macos', 'Mac'], ['android', 'Android'], ['ios_pwa', 'iPhone']]);
 const VERIFY_URL = 'https://api.gumroad.com/v2/licenses/verify';
 const DEFAULT_PRODUCT_ID = '6HoTo2GXnq01LM-aWTlXgg==';
@@ -18,12 +17,13 @@ function parseActivation(body) {
     try { body = JSON.parse(body); } catch { return null; }
   }
   const { license_key, edition, platform, device_id } = body || {};
+  const canonicalEdition = LEGACY_EDITIONS.get(edition) || edition;
   if (typeof license_key !== 'string' || typeof device_id !== 'string' ||
-      !EDITIONS.has(edition) || !PLATFORMS.has(platform)) return null;
+      !EDITIONS.has(canonicalEdition) || !PLATFORMS.has(platform)) return null;
   const key = license_key.trim();
   const device = device_id.trim();
   if (!/^[\x20-\x7e]{1,128}$/.test(key) || device.length < 8 || device.length > 128) return null;
-  return { key, edition, platform, device };
+  return { key, edition: canonicalEdition, requestedEdition: edition, platform, device };
 }
 
 function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
@@ -36,7 +36,7 @@ function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
     }
     const activation = parseActivation(req.body);
     if (!activation) return fail(400, 'invalid');
-    const { key, edition, platform, device } = activation;
+    const { key, edition, requestedEdition, platform, device } = activation;
 
     const product = (env.POCKET_BOT_GUMROAD_PRODUCT_ID ?? DEFAULT_PRODUCT_ID).trim();
     const db = env.SUPABASE_URL?.trim().replace(/\/+$/, '');
@@ -65,7 +65,7 @@ function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
         headers: { apikey: dbKey, Authorization: `Bearer ${dbKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           p_license_key_hash: hash(key.toLowerCase()),
-          p_edition: edition,
+          p_edition: requestedEdition,
           p_platform: platform,
           p_device_id_hash: hash(device),
         }),
@@ -85,9 +85,11 @@ function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
           typeof claim.last_seen_at !== 'string' || !Number.isInteger(claim.copy_number) ||
           claim.copy_number < 1) return fail(502, 'offline');
       const copy_number = claim.copy_number;
+      const legacy = requestedEdition !== edition;
       return res.status(200).json({
         ok: true, edition, platform, first_activated_at: claim.first_activated_at, last_seen_at: claim.last_seen_at,
-        copy_number, edition_stamp: `${EDITIONS.get(edition)} · #${String(copy_number).padStart(4, '0')}`,
+        copy_number,
+        ...(legacy ? {} : { edition_stamp: `${EDITIONS.get(edition)} · #${String(copy_number).padStart(4, '0')}` }),
       });
     } catch {
       return fail(502, 'offline');

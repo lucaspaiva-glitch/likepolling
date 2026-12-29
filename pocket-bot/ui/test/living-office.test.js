@@ -5,7 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const read = file => readFileSync(join(__dirname, '..', file));
-const editions = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+const editions = ['carlos', 'arnold', 'alan'];
 
 test('the active gallery reserves a controls row and a gap above the mascot', () => {
   const css = read('native.css').toString();
@@ -52,7 +52,7 @@ function mount() {
 test('all collectible plaques show the set badge and only unlocked numbered copies add a serial', () => {
   const {office, stamps} = mount();
   editions.forEach((edition, i) => {
-    const badge = `${edition.toUpperCase()} · 0${i + 1}/05`;
+    const badge = `${edition.toUpperCase()} · 0${i + 1}/03`;
     office.mount(edition);
     assert.equal(stamps.licenseEditionStamp.textContent, badge);
     assert.equal(stamps.roomEditionStamp.textContent, badge);
@@ -105,8 +105,6 @@ test('the conversation wall clears the instruments that border it', () => {
     const inset = band ? properties[band] - properties[`--wall-${name}`] : properties[`--wall-${name}`];
     return frameStart + Math.round(inset * width);
   };
-  assert(border('lucas', 'top', 158, 970) >= 303);
-  assert(border('walt', 'top', 147, 978) >= 402);
   assert(749 - (border('arnold', 'bottom', 0, 1026)) <= 515);
   assert(border('alan', 'top', 114, 1001) >= 359);
   assert(756 - (border('alan', 'bottom', 0, 1001)) < 661);

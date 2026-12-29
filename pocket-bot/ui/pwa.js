@@ -1,5 +1,7 @@
 (() => {
-  const editions = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+  const editions = ['carlos', 'arnold', 'alan'];
+  const legacyEditions = {lucas: 'carlos', walt: 'arnold'};
+  const canonicalEdition = edition => legacyEditions[edition] || edition;
   const webEntryPaths = new Set(['/pocket-bot/app', '/pocket-bot/ios', '/pocket-bot/go']);
   const deviceKey = 'pocket-bot-pwa-device';
 
@@ -186,16 +188,55 @@
   }
 
   function manifestPath(edition) {
-    return '/assets/pocket-bot/pwa/manifest' + (edition === 'lucas' ? '' : '-' + edition) + '.webmanifest';
+    return '/assets/pocket-bot/pwa/manifest' + (edition === 'carlos' ? '' : '-' + edition) + '.webmanifest';
+  }
+
+  async function unlockReceipt(store, edition) {
+    const canonical = canonicalEdition(edition);
+    if (!editions.includes(canonical)) return;
+    const current = await store.get('unlock:' + canonical);
+    if (current?.edition === canonical) return current;
+    for (const legacy of Object.keys(legacyEditions).filter(id => legacyEditions[id] === canonical)) {
+      const receipt = await store.get('unlock:' + legacy);
+      if (receipt?.edition === legacy) return {...receipt, edition: canonical};
+    }
   }
 
   async function hasUnlock(store, edition) {
-    return editions.includes(edition) && (await store.get('unlock:' + edition))?.edition === edition;
+    return (await unlockReceipt(store, edition))?.edition === canonicalEdition(edition);
+  }
+
+  async function workspaceForEdition(store, edition) {
+    const canonical = canonicalEdition(edition);
+    let workspace, readFailed = false;
+    const read = async key => {
+      try { return {ok: true, value: await store.get(key)}; }
+      catch { return {ok: false}; }
+    };
+    const current = await read('workspace:' + canonical);
+    readFailed = !current.ok;
+    workspace = current.value;
+    if (workspace == null) {
+      for (const legacy of Object.keys(legacyEditions).filter(id => legacyEditions[id] === canonical)) {
+        const legacyRead = await read('workspace:' + legacy);
+        if (!legacyRead.ok) {
+          readFailed = true;
+          break;
+        }
+        if (legacyRead.value != null) {
+          workspace = legacyRead.value;
+          break;
+        }
+      }
+    }
+    return {workspace, workspaceLoaded: !readFailed};
   }
 
   async function unlockedEdition(store, requestedEdition, defaultEdition) {
+    requestedEdition = canonicalEdition(requestedEdition);
+    defaultEdition = canonicalEdition(defaultEdition);
     if (await hasUnlock(store, requestedEdition)) return requestedEdition;
-    const lastEdition = await store.get('last-edition');
+    const lastEdition = canonicalEdition(await store.get('last-edition'));
     if (lastEdition !== requestedEdition && await hasUnlock(store, lastEdition)) return lastEdition;
     if (!editions.includes(requestedEdition) && defaultEdition !== lastEdition &&
         await hasUnlock(store, defaultEdition)) return defaultEdition;
@@ -206,8 +247,10 @@
     const store = createStore(window.indexedDB, () => window.localStorage);
     const element = id => document.getElementById(id);
     const initialUrl = new URL(window.location.href);
-    const requestedEdition = initialUrl.searchParams.get('bot');
+    const rawRequestedEdition = initialUrl.searchParams.get('bot');
+    const requestedEdition = canonicalEdition(rawRequestedEdition);
     let activeEdition;
+    let workspace;
     let workspaceLoaded = false;
 
     function applyEdition(card) {
@@ -248,7 +291,8 @@
       async start(onReady) {
         clearStaleServiceWorkers(window);
         const {key: initialKey, cleanedUrl, hadKey} = extractInitialKey(initialUrl);
-        if (hadKey) {
+        if (rawRequestedEdition !== requestedEdition) cleanedUrl.searchParams.set('bot', requestedEdition);
+        if (hadKey || rawRequestedEdition !== requestedEdition) {
           try { window.history?.replaceState?.(null, '', cleanedUrl.pathname + cleanedUrl.search + cleanedUrl.hash); } catch {}
         }
         element('pwaLicenseNote').hidden = false;
@@ -269,13 +313,8 @@
           localizeLicenseGate();
         };
         const unlock = async selected => {
-          const receipt = await store.get('unlock:' + selected.id);
-          let workspace;
-          workspaceLoaded = false;
-          try {
-            workspace = await store.get('workspace:' + selected.id);
-            workspaceLoaded = true;
-          } catch {}
+          const receipt = await unlockReceipt(store, selected.id);
+          ({workspace, workspaceLoaded} = await workspaceForEdition(store, selected.id));
           activeEdition = selected.id;
           await onReady(selected, workspace, receipt?.copy_number);
           input.value = '';
@@ -361,7 +400,7 @@
   }
 
   if (typeof module !== 'undefined') module.exports = {
-    createStore, stableDeviceId, activate, hasUnlock, unlockedEdition, editions, manifestPath,
+    createStore, stableDeviceId, activate, hasUnlock, unlockedEdition, workspaceForEdition, editions, manifestPath, canonicalEdition,
     normalizePathname, isWebEntryPath, extractInitialKey, clearStaleServiceWorkers,
   };
   else if (isWebEntryPath(window.location.pathname)) {

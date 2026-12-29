@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const read = (p) => readFileSync(require.resolve(`../${p}`), 'utf8');
 const homepage = read('index.html');
 const count = (re) => (homepage.match(re) || []).length;
-const bots = ['lucas', 'walt', 'arnold', 'alan', 'carlos'];
+const bots = ['carlos', 'arnold', 'alan'];
 
 test('homepage has one strip and one unified Newsstand card with safe fallbacks and no forms or checkout overlay', () => {
   assert.equal(count(/class="pb-strip" href="\/services" data-pb-buy="top"/g), 1);
@@ -37,15 +37,15 @@ test('the Newsstand styles stay inside the red, white, black and neutral gray pa
   }
 });
 
-test('Newsstand has all five figures and search has Walt and Carlos instead of the old orbs', () => {
+test('Newsstand has all three figures and search has Arnold and Carlos instead of the old orbs', () => {
   assert.doesNotMatch(homepage + read('assets/newsstand.css'), /(?:pb|ns)-orb\b/);
   assert.ok(homepage.includes('href="/assets/bot-figures.css"'));
   const tap = homepage.match(/id="ns-tap"[\s\S]*?<\/button>/)[0];
   const picker = homepage.match(/class="figure-picker"[\s\S]*?<\/div>/)[0];
   for (const bot of bots) {
-    assert.ok(tap.includes(`class="featured" data-figure="${bot}"${bot === 'lucas' ? '' : ' hidden'}>`));
+    assert.ok(tap.includes(`class="featured" data-figure="${bot}"${bot === 'carlos' ? '' : ' hidden'}>`));
     assert.ok(tap.includes(`/figures/${bot}-body.webp`));
-    assert.ok(picker.includes(`data-figure-pick="${bot}" aria-pressed="${bot === 'lucas'}"`));
+    assert.ok(picker.includes(`data-figure-pick="${bot}" aria-pressed="${bot === 'carlos'}"`));
     assert.ok(picker.includes(`/figures/${bot}-head.webp`));
     assert.ok(picker.includes(`data-no-i18n>${bot[0].toUpperCase() + bot.slice(1)}<`));
     for (const part of ['head', 'body']) {
@@ -55,7 +55,7 @@ test('Newsstand has all five figures and search has Walt and Carlos instead of t
     }
   }
   const ledge = homepage.match(/class="search-zone"[\s\S]*?id="search-form"/)[0];
-  assert.deepEqual([...ledge.matchAll(/class="peek" data-figure="(\w+)"/g)].map((match) => match[1]), ['walt', 'carlos']);
+  assert.deepEqual([...ledge.matchAll(/class="peek" data-figure="(\w+)"/g)].map((match) => match[1]), ['arnold', 'carlos']);
   assert.equal((ledge.match(/class="rig live"/g) || []).length, 2);
 });
 
@@ -86,7 +86,7 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
   const personas = ['youtubers', 'artists', 'brands'];
   const pills = personas.map((persona) => element({ dataset: { persona } }));
   const flows = personas.map((flow) => element({ dataset: { flow }, hidden: flow !== 'youtubers' }));
-  const figures = figureNames.map((figure) => element({ dataset: { figure }, hidden: figure !== 'lucas' }));
+  const figures = figureNames.map((figure) => element({ dataset: { figure }, hidden: figure !== 'carlos' }));
   const picks = [...bots, 'invalid'].map((figurePick) => element({ dataset: { figurePick } }));
   const peeks = [element(), element()];
   const timers = new Set();
@@ -168,19 +168,19 @@ test('sound is muted on load, the figure always answers a tap, and other cues wa
 test('picking a character updates the active figure and both picker and search reactions expire', async () => {
   const page = await run();
   const thinking = (node) => node.classList.contains('thinking');
+  await page.click(page.picks[2]);
+  assert.deepEqual(page.figures.map((figure) => figure.hidden), [true, true, false]);
+  assert.deepEqual(page.picks.map((pick) => pick.getAttribute('aria-pressed')), ['false', 'false', 'true', 'false']);
+  assert.ok(thinking(page.figures[2]));
   await page.click(page.picks[3]);
-  assert.deepEqual(page.figures.map((figure) => figure.hidden), [true, true, true, false, true]);
-  assert.deepEqual(page.picks.map((pick) => pick.getAttribute('aria-pressed')), ['false', 'false', 'false', 'true', 'false', 'false']);
-  assert.ok(thinking(page.figures[3]));
-  await page.click(page.picks[5]);
-  assert.equal(page.figures[3].hidden, false);
+  assert.equal(page.figures[2].hidden, false);
   assert.equal(page.timers.size, 1);
   await page.click(page.peeks[0]);
   assert.ok(thinking(page.peeks[0]));
   assert.ok(!thinking(page.peeks[1]));
   assert.equal(page.intros.length, 0);
   page.timers.forEach((expire) => expire());
-  assert.ok(!thinking(page.figures[3]) && !thinking(page.peeks[0]));
+  assert.ok(!thinking(page.figures[2]) && !thinking(page.peeks[0]));
 });
 
 test('tapping each bot starts its native intro synchronously and switching stops the previous clip', async () => {
@@ -208,13 +208,13 @@ test('tapping each bot starts its native intro synchronously and switching stops
     clip.currentTime = 2;
     previous = clip;
   }
-  await page.click(page.picks[4]);
+  await page.click(page.picks[3]);
   assert.equal(previous.paused, false);
   await page.click(tap);
   assert.equal(previous.paused, true);
   assert.equal(previous.currentTime, 0);
   assert.equal(tap.getAttribute('aria-pressed'), 'false');
-  assert.equal(page.figures[4].classList.contains('thinking'), false);
+  assert.equal(page.figures[2].classList.contains('thinking'), false);
   assert.equal(page.intros.length, bots.length);
 });
 
@@ -335,7 +335,7 @@ test('every new homepage string is translated in all languages', () => {
     'The robot of brand management',
     '€5 once per bot',
     '€5 once per bot. No subscription.',
-    'Five personal brand managers. Pick the one that fits your work.',
+    'Three personal brand managers. Pick the one that fits your work.',
     '100% local and private. Your files never leave your device.',
     'Explore Pocket Bot',
   ]) {
