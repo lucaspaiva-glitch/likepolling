@@ -87,6 +87,15 @@ pub fn prepare(
     root: &Path,
     memory: &[BrandFact],
 ) -> Result<Output, ExportError> {
+    prepare_localized(files, root, memory, "en-US")
+}
+
+pub fn prepare_localized(
+    files: &[PathBuf],
+    root: &Path,
+    memory: &[BrandFact],
+    locale: &str,
+) -> Result<Output, ExportError> {
     let photos = files
         .iter()
         .filter(|path| supports(path))
@@ -103,6 +112,9 @@ pub fn prepare(
         .next_back()
         .unwrap_or_default()
         .to_lowercase();
+    let casual = ["playful", "bold", "friendly"]
+        .iter()
+        .any(|style| tone.contains(style));
     for (i, photo) in photos.into_iter().enumerate() {
         let source = decode(photo)?;
         let prefix = format!("{:02}", i + 1);
@@ -126,19 +138,71 @@ pub fn prepare(
             .unwrap_or_default()
             .to_string_lossy()
             .replace(['-', '_'], " ");
-        let draft = if ["playful", "bold", "friendly"]
-            .iter()
-            .any(|style| tone.contains(style))
-        {
-            format!("A little closer: {subject}.\nMeet {subject}.\nA new look at {subject}.")
-        } else {
-            format!("A closer look at {subject}.\nIn focus: {subject}.\n{subject}, in detail.")
-        };
         if i > 0 {
             result.copy.push_str("\n\n");
         }
-        result.copy.push_str(&filter.cleaned(&draft));
+        result
+            .copy
+            .push_str(&filter.cleaned(&captions(&subject, locale, casual)));
     }
     result.text("caption-and-hooks.txt", result.copy.clone());
     Ok(result)
+}
+
+fn captions(subject: &str, locale: &str, casual: bool) -> String {
+    match (locale, casual) {
+        ("pt-PT", true) => format!(
+            "Mais de perto: {subject}.\nVem conhecer {subject}.\nVê {subject} com outros olhos."
+        ),
+        ("pt-PT", false) => format!(
+            "Um olhar mais atento sobre {subject}.\nEm destaque: {subject}.\n{subject}, ao pormenor."
+        ),
+        ("pt" | "pt-BR", true) => format!(
+            "De pertinho: {subject}.\nVenha conhecer {subject}.\nVeja {subject} com outros olhos."
+        ),
+        ("pt" | "pt-BR", false) => format!(
+            "Um olhar mais de perto sobre {subject}.\nEm destaque: {subject}.\n{subject}, em detalhes."
+        ),
+        ("es" | "es-ES", true) => format!(
+            "Un poco más de cerca: {subject}.\nDescubre {subject}.\nOtra forma de ver {subject}."
+        ),
+        ("es" | "es-ES", false) => format!(
+            "Una mirada más cercana a {subject}.\nEn primer plano: {subject}.\n{subject}, al detalle."
+        ),
+        (_, true) => {
+            format!("A little closer: {subject}.\nMeet {subject}.\nA new look at {subject}.")
+        }
+        (_, false) => {
+            format!("A closer look at {subject}.\nIn focus: {subject}.\n{subject}, in detail.")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::captions;
+
+    #[test]
+    fn both_tones_use_the_active_caption_language() {
+        for (locale, casual, neutral) in [
+            ("en-US", "Meet sol.", "In focus: sol."),
+            ("pt-PT", "Vem conhecer sol.", "sol, ao pormenor."),
+            ("pt-BR", "Venha conhecer sol.", "sol, em detalhes."),
+            ("es-ES", "Descubre sol.", "En primer plano: sol."),
+            ("fr", "Meet sol.", "In focus: sol."),
+        ] {
+            for (tone, expected) in [(true, casual), (false, neutral)] {
+                let lines = captions("sol", locale, tone);
+                assert_eq!(lines.lines().count(), 3);
+                assert!(lines.lines().any(|line| line == expected), "{lines}");
+                if matches!(locale, "pt-PT" | "pt-BR" | "es-ES") {
+                    assert!(
+                        !lines.contains("A little closer")
+                            && !lines.contains("A closer look")
+                            && !lines.contains("Meet ")
+                    );
+                }
+            }
+        }
+    }
 }

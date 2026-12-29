@@ -134,16 +134,16 @@ function nativeBook(goal) {
   };
 }
 
-function nativeBrainCard(title = 'Like Polling · Offline brain') {
+function nativeBrainCard(title = 'Like Polling · Offline brain', copy) {
   return `<aside class="book-section">
     <h4>${title}</h4>
     <p role="status" data-brain-status></p>
     <form onsubmit="event.preventDefault(); searchNativeBrain(this)">
-      <label class="brand-field">Search public data<input name="query" maxlength="160" required></label>
+      <label class="brand-field">${copy?.search ?? 'Search public data'}<input name="query" maxlength="160" required></label>
       <div class="inline-actions">
-        <button class="act-btn">Search offline</button>
-        <button class="act-btn" type="button" onclick="selectNativeBrain(this)">Choose bundle</button>
-        <button class="act-btn" type="button" onclick="fetchNativePulse(this)">Check live trends</button>
+        <button class="act-btn">${copy?.submit ?? 'Search offline'}</button>
+        <button class="act-btn" type="button" onclick="selectNativeBrain(this)">${copy?.bundle ?? 'Choose bundle'}</button>
+        <button class="act-btn" type="button" onclick="fetchNativePulse(this)">${copy?.trends ?? 'Check live trends'}</button>
       </div>
     </form>
     <div data-brain-results></div>
@@ -152,10 +152,12 @@ function nativeBrainCard(title = 'Like Polling · Offline brain') {
 
 async function refreshNativeBrain(card) {
   const status = card.querySelector('[data-brain-status]');
+  const copy = card.pocketMacroQuery && macroLocale();
   try {
     const brain = await pocketBridge.brain_status();
-    status.textContent = brain.available ? 'Offline bundle ready.' : 'No offline bundle yet. Choose a downloaded Like Polling bundle.';
-  } catch { status.textContent = 'Could not read this offline bundle.'; }
+    status.textContent = brain.available ? copy?.offline ?? 'Offline bundle ready.'
+      : copy?.choose ?? 'No offline bundle yet. Choose a downloaded Like Polling bundle.';
+  } catch { status.textContent = copy?.error ?? 'Could not read this offline bundle.'; }
 }
 
 async function selectNativeBrain(button) {
@@ -165,7 +167,10 @@ async function selectNativeBrain(button) {
       card.querySelector('[data-brain-results]').replaceChildren();
       await refreshNativeBrain(card);
     }
-  } catch { card.querySelector('[data-brain-status]').textContent = 'Choose a valid Like Polling offline bundle.'; }
+  } catch {
+    const copy = card.pocketMacroQuery && macroLocale();
+    card.querySelector('[data-brain-status]').textContent = copy?.choose ?? 'Choose a valid Like Polling offline bundle.';
+  }
 }
 
 let pendingPocketThoughts = 0;
@@ -189,7 +194,9 @@ async function searchNativeBrain(form) {
   const query = String(new FormData(form).get('query') || '').trim();
   if (!query) return;
   const parsed = nativeBrainChatQuery(query);
-  return renderNativeBrainResults(form.closest('aside'), parsed?.queries ? {...parsed, query} : {query});
+  const original = form.closest('aside').pocketMacroQuery;
+  return renderNativeBrainResults(form.closest('aside'), original?.display === query ? original.args
+    : parsed?.domain === 'world_bank' ? parsed : parsed?.queries ? {...parsed, query} : {query});
 }
 
 const nativeBrainAliases = [
@@ -317,12 +324,28 @@ function nativeBrainChatQuery(text) {
 }
 
 function showNativeBrainChat(args) {
-  const title = args.domain === 'world_bank' && /\bgdp\b/i.test(args.query)
+  const macro = args.domain === 'world_bank';
+  const copy = macro ? macroLocale() : undefined;
+  const gdp = macro && /\bgdp\b/i.test(args.query);
+  const title = copy ? 'Like Polling · ' + copy.live + (gdp ? ' / PIB' : '') : gdp
     ? 'Like Polling · Live Data / GDP' : 'Like Polling · Live Data';
-  const message = addMsg('bot', nativeBrainCard(title), false);
+  const message = addMsg('bot', nativeBrainCard(title, copy), false);
   const card = message.querySelector('aside');
-  card.querySelector('input[name=query]').value = [args.query, countryName(args.country)].filter(Boolean).join(' ');
-  card.querySelector('[data-brain-status]').textContent = 'Results from the offline brain.';
+  const field = card.querySelector('input[name=query]');
+  if (copy) {
+    const countries = nativeBrainCountries(args.query, foldBrainText(args.query)).countries.map(country => {
+      const code = regionCode(country);
+      return code ? new Intl.DisplayNames([copy.locale], {type: 'region'}).of(code) : country;
+    });
+    const metric = !gdp ? copy.search
+      : /\bgdp per person\b/i.test(args.query) ? copy.metrics[2][0]
+        : /\bgdp growth\b/i.test(args.query) ? copy.metrics[1][0] : 'PIB';
+    const year = gdp && args.query.match(/\b(?:19|20)\d{2}\b/)?.[0];
+    const display = [metric, ...countries, year].filter(Boolean).join(' · ');
+    field.value = display;
+    card.pocketMacroQuery = {display, args};
+  } else field.value = [args.query, countryName(args.country)].filter(Boolean).join(' ');
+  card.querySelector('[data-brain-status]').textContent = copy?.offline ?? 'Results from the offline brain.';
   card.insertBefore(card.querySelector('[data-brain-results]'), card.querySelector('form'));
   document.getElementById('chatCard').dataset.view = 'chat';
   scrollBrandPanel(message);
@@ -462,6 +485,115 @@ function plainBrainRow(doc) {
   return [doc.title, doc.body.slice(0, 500)];
 }
 
+const macroLocales = {
+  'pt-PT': {
+    live: "Dados em direto",
+    offline: "Resultados da base de dados sem ligação.",
+    search: "Pesquisar dados públicos",
+    submit: "Pesquisar sem ligação",
+    bundle: "Escolher base de dados",
+    trends: "Consultar tendências em direto",
+    searching: "A pesquisar neste dispositivo…",
+    empty: "Não foram encontrados registos.",
+    choose: "Escolhe primeiro uma base de dados sem ligação.",
+    error: "Não foi possível pesquisar nesta base de dados.",
+    takeaway: "Em resumo",
+    source: "Fonte: Banco Mundial.",
+    missing: "Não há um valor disponível nesta versão.",
+    indicator: "Indicador económico",
+    reported: "o valor registado foi",
+    people: " pessoas",
+    ppp: " (dólares internacionais)",
+    liveHeading: "Dados em direto da Like Polling",
+    countryPrompt: "Indica um país para consultar dados do Banco Mundial, por exemplo «PIB dos EUA».",
+    unavailable: "A base de dados completa está nas aplicações para Windows, Mac e Android. Liga-te à Internet para consultar os dados em direto da Like Polling, ou adiciona um ficheiro para trabalhar sem ligação.",
+    advice: "avalia a dimensão do mercado antes de preparares a proposta",
+    metrics: [
+      ["Dimensão da economia (PIB)","a economia valia"],
+      ["Crescimento do PIB","a taxa anual de crescimento da economia foi"],
+      ["PIB por habitante","a produção por habitante foi de"],
+      ["PIB por habitante em paridade do poder de compra","a produção por habitante ajustada aos preços locais foi de"],
+      ["PIB em paridade do poder de compra","a economia ajustada aos preços locais valia"],
+      ["Inflação","a inflação anual dos preços no consumidor foi de"],
+      ["Desemprego","a taxa de desemprego foi de"],
+      ["População","a população era de"],
+    ]
+  },
+  'pt': {
+    live: "Dados ao vivo",
+    offline: "Resultados da base de dados sem conexão.",
+    search: "Pesquisar dados públicos",
+    submit: "Pesquisar sem conexão",
+    bundle: "Escolher base de dados",
+    trends: "Consultar tendências ao vivo",
+    searching: "Buscando neste dispositivo…",
+    empty: "Nenhum registro encontrado.",
+    choose: "Escolha primeiro uma base de dados sem conexão.",
+    error: "Não foi possível buscar nesta base de dados.",
+    takeaway: "Em resumo",
+    source: "Fonte: Banco Mundial.",
+    missing: "Não há valor disponível nesta versão.",
+    indicator: "Indicador econômico",
+    reported: "o valor registrado foi",
+    people: " pessoas",
+    ppp: " (dólares internacionais)",
+    liveHeading: "Dados ao vivo da Like Polling",
+    countryPrompt: "Informe um país para consultar dados do Banco Mundial, por exemplo «PIB dos EUA».",
+    unavailable: "A base de dados completa está nos aplicativos para Windows, Mac e Android. Conecte-se à internet para consultar os dados ao vivo da Like Polling ou adicione um arquivo para trabalhar sem conexão.",
+    advice: "avalie o tamanho do mercado antes de preparar sua proposta",
+    metrics: [
+      ["Tamanho da economia (PIB)","a economia valia"],
+      ["Crescimento do PIB","a taxa anual de crescimento da economia foi"],
+      ["PIB por habitante","a produção por habitante foi de"],
+      ["PIB por habitante em paridade do poder de compra","a produção por habitante ajustada aos preços locais foi de"],
+      ["PIB em paridade do poder de compra","a economia ajustada aos preços locais valia"],
+      ["Inflação","a inflação anual ao consumidor foi de"],
+      ["Desemprego","a taxa de desemprego foi de"],
+      ["População","a população era de"],
+    ]
+  },
+  'es': {
+    live: "Datos en directo",
+    offline: "Resultados de la base de datos sin conexión.",
+    search: "Buscar datos públicos",
+    submit: "Buscar sin conexión",
+    bundle: "Elegir base de datos",
+    trends: "Consultar tendencias en directo",
+    searching: "Buscando en este dispositivo…",
+    empty: "No se encontraron registros.",
+    choose: "Elige primero una base de datos sin conexión.",
+    error: "No se pudo buscar en esta base de datos.",
+    takeaway: "En resumen",
+    source: "Fuente: Banco Mundial.",
+    missing: "No hay un valor disponible en esta versión.",
+    indicator: "Indicador económico",
+    reported: "el valor registrado fue",
+    people: " personas",
+    ppp: " (dólares internacionales)",
+    liveHeading: "Datos en directo de Like Polling",
+    countryPrompt: "Indica un país para consultar datos del Banco Mundial, por ejemplo «PIB de EE. UU.».",
+    unavailable: "La base de datos completa está en las aplicaciones para Windows, Mac y Android. Conéctate a internet para consultar los datos en directo de Like Polling o añade un archivo para trabajar sin conexión.",
+    advice: "evalúa el tamaño del mercado antes de preparar tu propuesta",
+    metrics: [
+      ["Tamaño de la economía (PIB)","el valor de la economía fue de"],
+      ["Crecimiento del PIB","la tasa anual de crecimiento de la economía fue del"],
+      ["PIB por habitante","la producción por habitante fue de"],
+      ["PIB por habitante en paridad de poder adquisitivo","la producción por habitante ajustada a los precios locales fue de"],
+      ["PIB en paridad de poder adquisitivo","el valor de la economía ajustado a los precios locales fue de"],
+      ["Inflación","la inflación anual de los precios de consumo fue del"],
+      ["Desempleo","la tasa de desempleo fue del"],
+      ["Población","la población era de"],
+    ]
+  },
+};
+
+function macroLocale() {
+  const code = typeof curLang === 'string' ? curLang : 'en';
+  const locale = {'pt-PT': 'pt-PT', pt: 'pt-BR', 'pt-BR': 'pt-BR', es: 'es-ES', 'es-ES': 'es-ES'}[code];
+  const copy = macroLocales[locale === 'pt-BR' ? 'pt' : locale === 'es-ES' ? 'es' : locale];
+  return copy && {...copy, locale};
+}
+
 const worldBankAdvice = {
   'NY.GDP.MKTP.CD': 'size your slice of this market before pitching it',
   'NY.GDP.MKTP.KD.ZG': 'plan your demand forecast around that pace',
@@ -486,9 +618,9 @@ function buyerTakeaway(documents) {
   if (!doc) return '';
   const id = doc.body.match(/\bWorld Bank indicator\s+([A-Z0-9.]+):/i)?.[1].toUpperCase();
   if (id) {
-    const [, sentence] = nativeBrainRow(doc);
-    const fact = sentence.replace(/\. Source: World Bank\.$/, '');
-    return fact === sentence || !worldBankAdvice[id] ? '' : `Takeaway: ${fact} — ${worldBankAdvice[id]}.`;
+    const copy = macroLocale();
+    const {fact} = worldBankRow(doc, copy);
+    return !fact || !worldBankAdvice[id] ? '' : `${copy?.takeaway ?? 'Takeaway'}: ${fact} — ${copy?.advice ?? worldBankAdvice[id]}.`;
   }
   const table = doc.source_table || '';
   const [title, detail] = plainBrainRow(doc);
@@ -501,26 +633,42 @@ function buyerTakeaway(documents) {
 }
 
 function nativeBrainRow(doc) {
+  return worldBankRow(doc, macroLocale())?.row ?? plainBrainRow(doc);
+}
+
+function worldBankRow(doc, copy) {
   const code = /\b[A-Z]{2,}(?:\.[A-Z0-9]{2,}){2,}\b/g;
   const measurement = doc.body.match(/\bWorld Bank indicator\s+([A-Z0-9.]+):\s*([^\n]*)/i);
-  if (!measurement) return plainBrainRow(doc);
+  if (!measurement) return;
   const id = measurement[1].toUpperCase();
-  const [label, meaning, unit, compact] = worldBankMetrics[id] || ['Economic indicator', 'the reported value was'];
+  const [defaultLabel, defaultMeaning, unit, compact] = worldBankMetrics[id] || ['Economic indicator', 'the reported value was'];
+  const [label, meaning] = copy ? copy.metrics[Object.keys(worldBankMetrics).indexOf(id)] ?? [copy.indicator, copy.reported]
+    : [defaultLabel, defaultMeaning];
   const raw = measurement[2].trim();
   const value = /^[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/i.test(raw) ? Number(raw) : NaN;
   const year = nativeBrainYear(doc);
-  const place = doc.title.includes(':') ? doc.title.split(':')[0].trim() : doc.title
+  const englishPlace = doc.title.includes(':') ? doc.title.split(':')[0].trim() : doc.title
     .replace(/\s+(?:GDP(?: per (?:person|capita)| growth)?|inflation|unemployment|population)$/i, '').replace(code, '').trim();
+  const region = copy && (/^[A-Z]{2}$/.test(doc.country_code ?? '') ? doc.country_code : regionCode(englishPlace));
+  const place = copy && region ? new Intl.DisplayNames([copy.locale], {type: 'region'}).of(region) : englishPlace;
   const title = [place, label, year].filter(Boolean).join(' · ');
-  if (!Number.isFinite(value)) return [title, 'No value is available in this snapshot. Source: World Bank.'];
+  const source = copy?.source ?? 'Source: World Bank.';
+  if (!Number.isFinite(value)) return {row: [title, (copy?.missing ?? 'No value is available in this snapshot.') + ' ' + source]};
   const absolute = Math.abs(value);
   const prefix = (value < 0 ? '−' : '') + (unit === 'USD' || unit === 'PPP' ? '$' : '');
   const magnitude = compact && [[1e12,'T',2], [1e9,'B',1], [1e6,'M',1]].find(([scale]) => absolute >= scale);
   const unitLabel = unit === 'PPP' ? ' (international dollars)' : unit === '%' ? '%' : unit === 'people' ? ' people' : '';
   const formatted = prefix + (magnitude ? (absolute / magnitude[0]).toFixed(magnitude[2]) + magnitude[1]
     : absolute.toLocaleString('en-US', {maximumFractionDigits: unit === 'USD' || unit === 'PPP' || unit === 'people' ? 0 : 2})) + unitLabel;
-  const takeaway = place ? 'For ' + place + ', ' + meaning : meaning[0].toUpperCase() + meaning.slice(1);
-  return [title, takeaway + ' ' + formatted + (year ? ' in ' + year : '') + '. Source: World Bank.'];
+  const translated = copy && new Intl.NumberFormat(copy.locale, {
+    ...(unit === 'USD' ? {style: 'currency', currency: 'USD', currencyDisplay: 'code'} : unit === '%' ? {style: 'percent'} : {}),
+    ...(compact ? {notation: 'compact', compactDisplay: 'long'} : {}),
+    maximumFractionDigits: compact || unit === '%' || !unit ? 2 : 0
+  }).format(unit === '%' ? value / 100 : value) + (unit === 'people' ? copy.people : unit === 'PPP' ? copy.ppp : '');
+  const takeaway = place ? (copy ? (copy.locale === 'es-ES' ? 'En ' : 'Em ') : 'For ') + place + ', ' + meaning
+    : meaning[0].toUpperCase() + meaning.slice(1);
+  const fact = takeaway + ' ' + (translated || formatted) + (year ? (copy ? (copy.locale === 'es-ES' ? ' en ' : ' em ') : ' in ') + year : '');
+  return {row: [title, fact + '. ' + source], fact};
 }
 
 async function renderNativeBrainResults(card, args) {
@@ -533,11 +681,13 @@ async function renderNativeBrainResults(card, args) {
     if (atEnd) stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
     if (stream) globalThis.window?.pocketStreamEdges?.update(stream);
   };
-  results.textContent = 'Searching locally…';
+  const copy = args.domain === 'world_bank' ? macroLocale() : undefined;
+  results.textContent = copy?.searching ?? 'Searching locally…';
   try {
-    const {available, documents} = await withPocketThinking(() => queryNativeBrain(args));
+    const {available, documents: found} = await withPocketThinking(() => queryNativeBrain(args));
+    const documents = copy ? found.filter(doc => worldBankRow(doc, copy)) : found;
     if (!available || !documents.length) {
-      updateResults(available ? 'No matching records.' : 'Choose an offline bundle first.');
+      updateResults(available ? copy?.empty ?? 'No matching records.' : copy?.choose ?? 'Choose an offline bundle first.');
       return;
     }
     const gdp = args.domain === 'world_bank' && /\bgdp\b/i.test(args.query);
@@ -545,7 +695,7 @@ async function renderNativeBrainResults(card, args) {
     const takeaway = buyerTakeaway(ordered);
     updateResults(decisionRows(ordered.map(nativeBrainRow), false, takeaway), true);
     return true;
-  } catch { updateResults('Could not search this offline bundle.'); }
+  } catch { updateResults(copy?.error ?? 'Could not search this offline bundle.'); }
 }
 
 const webDataUnavailable = 'The full offline public-data bundle lives in the Windows, Mac, and Android apps. Connect to the internet to check live Like Polling data here, or drop your own file for offline help.';
@@ -589,12 +739,14 @@ function liveVideoList(title, items) {
 }
 
 async function webPublicDataReply(text, {domain, trend}) {
+  const copy = domain === 'world_bank' ? macroLocale() : undefined;
+  const unavailable = copy?.unavailable ?? webDataUnavailable;
   const input = upperUs(text);
   const folded = foldBrainText(input);
   const {countries} = nativeBrainCountries(input, folded);
-  if (domain === 'world_bank' && !countries.length) return 'Name a country to check live World Bank figures here, for example “US GDP”.';
+  if (domain === 'world_bank' && !countries.length) return copy?.countryPrompt ?? 'Name a country to check live World Bank figures here, for example “US GDP”.';
   if (trend === 'tech') return 'Live tech trends aren’t on the web yet. The Windows, Mac, and Android apps have GitHub AI project data offline.';
-  if (!domain || navigator.onLine === false) return webDataUnavailable;
+  if (!domain || navigator.onLine === false) return unavailable;
   const get = async path => {
     const response = await fetch(path, {signal: AbortSignal.timeout(12000)});
     if (!response.ok) throw new Error('Live data ' + response.status);
@@ -627,12 +779,12 @@ async function webPublicDataReply(text, {domain, trend}) {
       const {key_stats: stats} = await get('/api/report?about=' + encodeURIComponent(country));
       return (stats?.kind === 'country' ? stats.tiles : [])
         .filter(tile => codes.includes(liveStatCodes[tile.label]))
-        .map(tile => ({title: country + ':', ref_date: String(tile.year),
+        .map(tile => ({title: country + ':', country_code: regionCode(country), ref_date: String(tile.year),
           body: `World Bank indicator ${liveStatCodes[tile.label]}: ${tile.value}`}));
     }))).flat();
     const rows = documents.map(doc => nativeBrainRow(doc).join('\n'));
-    return rows.length ? [buyerTakeaway(documents), 'Live Like Polling data', ...rows].filter(Boolean).join('\n\n') : webDataUnavailable;
-  } catch { return webDataUnavailable; }
+    return rows.length ? [buyerTakeaway(documents), copy?.liveHeading ?? 'Live Like Polling data', ...rows].filter(Boolean).join('\n\n') : unavailable;
+  } catch { return unavailable; }
 }
 
 function trendsCountry(locale) {
@@ -688,14 +840,14 @@ async function pickNativeOrganize(button) {
         <button class="act-btn undo" onclick="undoNativeOrganize(this)">Undo last moves</button></div>
       <div class="card-block">${plan.moves.map(move => `<div class="row-item"><div><div class="row-main">${escapeHtml(relative(move.from))}</div>
         <div class="row-sub">→ ${escapeHtml(relative(move.to))}</div></div></div>`).join('')}</div>
-      ${plan.conflicts.length ? `<p>${plan.conflicts.length} name conflicts left untouched.</p>` : ''}
+      ${plan.conflicts.length ? `<p>${organizeText('{n} name conflicts left untouched.', {n: plan.conflicts.length})}</p>` : ''}
       ${duplicates.length ? `<details><summary>Duplicate files · review first</summary>${duplicates.map(path =>
         `<div class="row-item"><span>${escapeHtml(relative(path))}</span><button class="act-btn" type="button">Move to Trash</button></div>`).join('')}</details>` : ''}`;
     host.querySelector('[data-move]').disabled = !plan.moves.length;
     host.querySelectorAll('details button').forEach((control, i) => {
       control.onclick = () => trashNativeFile(card, control, duplicates[i], basename(duplicates[i]));
     });
-    status.textContent = plan.moves.length ? `${plan.moves.length} moves ready to preview.` : 'No moves to suggest.';
+    status.textContent = organizeText(plan.moves.length ? '{n} moves ready to preview.' : 'No moves to suggest.', {n: plan.moves.length});
   });
 }
 
@@ -704,7 +856,7 @@ async function nativeOrganizeAction(card, action) {
   card.dataset.busy = 'true';
   const status = card.querySelector('[data-organize-status]');
   try { await action(status); }
-  catch (error) { status.textContent = typeof error === 'string' ? error : 'Could not finish this local action.'; }
+  catch { status.textContent = organizeText('Could not finish this local action.'); }
   finally { delete card.dataset.busy; }
 }
 
@@ -713,12 +865,12 @@ let lastNativeMoveRoot;
 function applyNativeOrganize(button) {
   const card = button.closest('.organize-card');
   return nativeOrganizeAction(card, async status => {
-    if (!window.confirm('Apply the previewed moves? You can undo the last batch here.')) return;
+    if (!window.confirm(organizeText('Apply the previewed moves? You can undo the last batch here.'))) return;
     button.disabled = true;
-    status.textContent = 'Moving files…';
+    status.textContent = organizeText('Moving files…');
     const moved = await pocketBridge.organize_apply({root: card.dataset.root});
     if (moved > 0) lastNativeMoveRoot = card.dataset.root;
-    status.textContent = `${moved} files moved. Undo is available here.`;
+    status.textContent = organizeText('{n} files moved. Undo is available here.', {n: moved});
     card.querySelectorAll('[data-native-plan] details button').forEach(control => { control.disabled = true; });
     playCue('done');
   });
@@ -731,7 +883,7 @@ function undoNativeOrganize(button) {
 async function undoNativeRoot(root) {
   const restored = await pocketBridge.organize_undo({root});
   if (restored) playCue('done');
-  return restored ? `${restored} files restored.` : 'No moves to undo.';
+  return organizeText(restored ? '{n} files restored.' : 'No moves to undo.', {n: restored});
 }
 
 function undoNativeCard(card) {
@@ -749,19 +901,19 @@ async function undoNativeChat() {
     return undoNativeCard(card);
   }
   try {
-    const message = lastNativeMoveRoot ? await undoNativeRoot(lastNativeMoveRoot) : 'No moves to undo.';
+    const message = lastNativeMoveRoot ? await undoNativeRoot(lastNativeMoveRoot) : organizeText('No moves to undo.');
     addMsg('bot', escapeHtml(message));
   } catch {
-    addMsg('bot', 'Could not undo the moves. No files were overwritten.');
+    addMsg('bot', organizeText('Could not undo the moves. No files were overwritten.'));
   }
 }
 
 function trashNativeFile(card, button, path, name) {
   return nativeOrganizeAction(card, async status => {
-    if (!window.confirm('Move ' + name + ' to the system Trash?')) return;
+    if (!window.confirm(organizeText('Move {name} to the system Trash?', {name}))) return;
     await pocketBridge.organize_trash({root: card.dataset.root, path});
     button.disabled = true;
     card.querySelector('[data-move]').disabled = true;
-    status.textContent = 'Moved to system Trash. Choose the folder again to refresh the preview.';
+    status.textContent = organizeText('Moved to system Trash. Choose the folder again to refresh the preview.');
   });
 }

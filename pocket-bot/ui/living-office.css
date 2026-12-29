@@ -76,6 +76,12 @@ html[data-edition=lucas] .office-room { --message-tint: 252 231 210; }
 html[data-edition=walt] .office-room { --message-tint: 244 237 220; }
 html[data-edition=arnold] .office-room { --message-tint: 227 237 250; }
 html[data-edition=alan] .office-room { --message-tint: 245 233 215; }
+@media (min-width: 900px) {
+  html[data-edition=alan] .chat-card[data-view=chat] .chat-stream {
+    --stream-padding-end: 28px;
+    inset-block-end: calc(100cqw * var(--lower-band) + var(--stream-clearance));
+  }
+}
 html[data-edition=carlos] .office-room { --message-tint: 240 230 250; }
 html[data-edition] .office-room .chat-stream::-webkit-scrollbar,
 html[data-edition] .office-room .chat-stream::-webkit-scrollbar-button { display: none; }

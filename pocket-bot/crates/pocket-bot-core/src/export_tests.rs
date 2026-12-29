@@ -239,6 +239,29 @@ fn renders_monthly_totals_and_flags_from_csv_xlsx_and_pdf_without_mixing_currenc
 }
 
 #[test]
+fn asset_prep_saves_the_same_localized_captions_it_previews() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let photo = root.join("luz-do-sol.png");
+    RgbaImage::from_pixel(2, 2, Rgba([0, 0, 0, 255]))
+        .save(&photo)
+        .unwrap();
+    let output = assets_prep::prepare_localized(&[photo], root, &memory(), "pt-PT").unwrap();
+    assert_eq!(
+        output.copy,
+        "Mais de perto: luz do sol.\nVem conhecer luz do sol.\nVê luz do sol com outros olhos."
+    );
+    assert_eq!(
+        bytes(&output, "caption-and-hooks.txt"),
+        output.copy.as_bytes()
+    );
+    assert!(matches!(
+        assets_prep::prepare_localized(&[], root, &[], "pt-BR"),
+        Err(ExportError::Empty)
+    ));
+}
+
+#[test]
 fn brand_fix_preserves_office_runs_and_structured_draft_formats() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -277,6 +300,45 @@ fn brand_fix_preserves_office_runs_and_structured_draft_formats() {
     let report = String::from_utf8(bytes(&output, "launch-brand-safe-diff.md")).unwrap();
     assert!(report.contains("Removed “GUARANTEED RESULTS” (1)"));
     assert!(report.contains("reference found"));
+}
+
+#[test]
+fn brand_fix_drops_orphaned_leading_punctuation_without_reformatting_drafts() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let plain = root.join("hours.txt");
+    fs::write(
+        &plain,
+        "... Keep this line.\r\n  Guaranteed results. Open on Friday!\r\nGuaranteed results.\r\nGuaranteed results .5 is the rate.\r\nHours (guaranteed results) vary.",
+    )
+    .unwrap();
+    let word = root.join("office-hours.docx");
+    docx_rs::Docx::new()
+        .add_paragraph(
+            docx_rs::Paragraph::new()
+                .add_run(docx_rs::Run::new().add_text("Guaranteed ").bold())
+                .add_run(docx_rs::Run::new().add_text("results"))
+                .add_run(docx_rs::Run::new().add_text(". Open on Friday!").italic()),
+        )
+        .build()
+        .pack(fs::File::create(&word).unwrap())
+        .unwrap();
+    let output = brand_fix::prepare(&[plain, word], root, &memory()).unwrap();
+    assert_eq!(
+        bytes(&output, "hours-brand-safe.txt"),
+        b"... Keep this line.\r\n  Open on Friday!\r\n\r\n .5 is the rate.\r\nHours () vary."
+    );
+    UndoLog::open(&root.join("undo.sqlite"))
+        .unwrap()
+        .run(root, &output.steps)
+        .unwrap();
+    let doc = entry(
+        &output.folder.join("office-hours-brand-safe.docx"),
+        "word/document.xml",
+    );
+    assert!(doc.contains(">Open on Friday!</w:t>"));
+    assert!(doc.contains("<w:i"));
+    assert!(!doc.contains("Guaranteed") && !doc.contains(">. Open"));
 }
 
 #[test]
@@ -361,6 +423,7 @@ fn brand_fix_neutralizes_csv_cells_and_reviews_both_office_soft_breaks() {
             .start_file(part, zip::write::SimpleFileOptions::default())
             .unwrap();
         write!(writer, "<{prefix}:p><{prefix}:r><{prefix}:t>GUARANTEED</{prefix}:t></{prefix}:r><{prefix}:br/><{prefix}:r><{prefix}:t>RESULTS stay safe.</{prefix}:t></{prefix}:r></{prefix}:p>").unwrap();
+        write!(writer, "<{prefix}:p><{prefix}:r><{prefix}:t>Guaranteed results</{prefix}:t></{prefix}:r><{prefix}:br/><{prefix}:r><{prefix}:t>... Open on Friday.</{prefix}:t></{prefix}:r></{prefix}:p>").unwrap();
         if ext == "pptx" {
             writer
                 .start_file(
@@ -394,6 +457,8 @@ fn brand_fix_neutralizes_csv_cells_and_reviews_both_office_soft_breaks() {
         zip.by_name(part).unwrap().read_to_string(&mut xml).unwrap();
         assert!(!xml.contains("GUARANTEED") && !xml.contains("RESULTS"));
         assert!(xml.contains("stay safe.") && xml.contains(&format!("<{prefix}:br/>")));
+        assert!(xml.contains(&format!("<{prefix}:br/><{prefix}:r><{prefix}:t>... Open on Friday.")));
+        assert!(!xml.contains("Guaranteed results"));
     }
 }
 

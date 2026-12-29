@@ -83,7 +83,7 @@
       });
   }
 
-  function claimCleaner(onRemoved = () => {}) {
+  function claimCleaner(onRemoved = () => {}, cleanLeading = false) {
     const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const words = facts.filter(fact => fact.kind === 'banned' && fact.value.trim())
       .map(fact => fact.value.trim()).sort((a, b) => b.length - a.length);
@@ -94,7 +94,24 @@
       (/[\p{L}\p{N}]$/u.test(word) ? '(?![\\p{L}\\p{N}])' : '')
     ).join('|');
     const claims = new RegExp(pattern, 'giu');
-    return text => text.replace(claims, matched => { onRemoved(matched.replace(/\s+/g, ' ')); return ''; });
+    if (!cleanLeading) return text => text.replace(claims, matched => { onRemoved(matched.replace(/\s+/g, ' ')); return ''; });
+    return text => {
+      const matches = [...text.matchAll(claims)];
+      let cursor = 0, leading = true, result = '';
+      for (const [i, match] of matches.entries()) {
+        const gap = text.slice(cursor, match.index);
+        const lines = gap.split(/[\r\n]/);
+        leading = (leading || lines.length > 1) && /^[^\S\r\n]*$/.test(lines.at(-1));
+        result += gap;
+        onRemoved(match[0].replace(/\s+/g, ' '));
+        cursor = match.index + match[0].length;
+        if (leading) {
+          const orphan = text.slice(cursor).match(/^[^\S\r\n]*[.!?,;:]+(?=\s|$)[^\S\r\n]*/)?.[0];
+          if (orphan && cursor + orphan.length <= (matches[i + 1]?.index ?? text.length)) cursor += orphan.length;
+        }
+      }
+      return result + text.slice(cursor);
+    };
   }
 
   async function readText(files) {
@@ -125,7 +142,7 @@
     if (!contents.some(text => text.trim())) throw new Error();
     const draftsAndDiffs = contents.map((text, i) => {
       const removed = new Map();
-      const clean = claimCleaner(word => removed.set(word, (removed.get(word) ?? 0) + 1));
+      const clean = claimCleaner(word => removed.set(word, (removed.get(word) ?? 0) + 1), true);
       const json = /\.json$/i.test(drafts[i].name);
       let fixed;
       if (json) {

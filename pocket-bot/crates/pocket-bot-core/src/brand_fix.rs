@@ -75,6 +75,20 @@ struct Review<'a> {
     observed: String,
 }
 
+fn horizontal_space(c: char) -> bool {
+    c != '\n' && c != '\r' && c.is_whitespace()
+}
+
+fn orphaned_prefix(text: &str) -> usize {
+    let tail = text.trim_start_matches(horizontal_space);
+    let remaining = tail.trim_start_matches(['.', '!', '?', ',', ';', ':']);
+    if tail.len() != remaining.len() && remaining.chars().next().is_none_or(char::is_whitespace) {
+        text.len() - remaining.trim_start_matches(horizontal_space).len()
+    } else {
+        0
+    }
+}
+
 impl<'a> Review<'a> {
     fn new(filter: &'a ClaimFilter) -> Self {
         Self {
@@ -87,15 +101,34 @@ impl<'a> Review<'a> {
     fn ranges(&mut self, text: &str) -> Vec<Range<usize>> {
         self.observed.push_str(text);
         self.observed.push('\n');
-        self.filter
+        let mut ranges = Vec::new();
+        let mut cursor = 0;
+        let mut leading = true;
+        let mut matches = self
+            .filter
             .0
             .iter()
             .flat_map(|rules| rules.find_iter(text))
-            .map(|m| {
-                *self.removed.entry(m.as_str().into()).or_default() += 1;
-                m.range()
-            })
-            .collect()
+            .peekable();
+        while let Some(m) = matches.next() {
+            *self.removed.entry(m.as_str().into()).or_default() += 1;
+            let mut range = m.range();
+            let gap = &text[cursor..range.start];
+            leading = if let Some((_, line)) = gap.rsplit_once(['\r', '\n']) {
+                line.chars().all(horizontal_space)
+            } else {
+                leading && gap.chars().all(horizontal_space)
+            };
+            if leading {
+                let end = range.end + orphaned_prefix(&text[range.end..]);
+                if matches.peek().is_none_or(|next| next.start() >= end) {
+                    range.end = end;
+                }
+            }
+            cursor = range.end;
+            ranges.push(range);
+        }
+        ranges
     }
 
     fn clean(&mut self, text: &str) -> String {
@@ -298,7 +331,7 @@ fn office_xml(source: &str, review: &mut Review<'_>) -> Result<String, ExportErr
             Event::Empty(tag) | Event::Start(tag)
                 if matches!(tag.name().as_ref(), "w:br" | "a:br") =>
             {
-                nodes.push((None, " ".into()));
+                nodes.push((None, "\n".into()));
             }
             Event::End(tag) if matches!(tag.name().as_ref(), "w:p" | "a:p" | "m:oMathPara") => {
                 review_nodes(&mut nodes, review, &mut edits);

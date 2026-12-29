@@ -447,7 +447,7 @@ html[data-edition] .chat-head .room-prop { display: none; }
 .settings-panel {
   position: absolute;
   inset: calc(100% + 4px) 8px auto auto;
-  width: min(230px, calc(100% - 16px));
+  width: min(320px, calc(100% - 16px));
   max-height: min(240px, 40dvh);
   overflow: auto;
   display: grid;
@@ -459,7 +459,8 @@ html[data-edition] .chat-head .room-prop { display: none; }
   box-shadow: 0 8px 22px #0b0b0c26;
   font: 600 12px/1.4 var(--studio-font);
 }
-.settings-panel > label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.settings-panel > label { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 4px; }
+.settings-panel #langSelect { width: 100%; min-width: 0; field-sizing: fixed; }
 .settings-panel .native-volume {
   width: 100%;
   height: 24px;
@@ -684,6 +685,8 @@ html[data-edition] body:not(:has(.tester-menu[open])) .pocket-bot-stack { justif
 html[data-edition] .room-plaque:has(.room-figure[aria-expanded=true]) .aura-status { position: absolute; }
 html[data-edition] body:not(:has(.tester-menu[open])) .pocket-bot-stack:has(.chat-card:is([data-view=chat], [data-view=intake]):not([hidden])) {
   --gallery-height: max(108px, 22dvh);
+  --gallery-controls: 44px;
+  --gallery-clearance: 12px;
   gap: 4px;
 }
 html[data-edition] .pocket-bot-stack:has(.chat-card:is([data-view=chat], [data-view=intake]):not([hidden])) .room-plaque {
@@ -693,7 +696,7 @@ html[data-edition] .pocket-bot-stack:has(.chat-card:is([data-view=chat], [data-v
   gap: 0;
 }
 html[data-edition] .pocket-bot-stack:has(.chat-card:is([data-view=chat], [data-view=intake]):not([hidden])) .room-figure {
-  --figure-height: calc(var(--gallery-height, 22dvh) - 50px);
+  --figure-height: max(28px, calc(var(--gallery-height, 22dvh) - var(--gallery-controls, 44px) - var(--gallery-clearance, 12px) - 40px));
 }
 html[data-edition] .pocket-bot-stack:has(.chat-card:is([data-view=chat], [data-view=intake]):not([hidden])) .room-plinth {
   width: max(178px, calc(var(--gallery-height, 22dvh) * .85));
@@ -705,8 +708,8 @@ html[data-edition] body:not(:has(.tester-menu[open])) .chat-card:is([data-view=c
 }
 html[data-edition] body:not(:has(.tester-menu[open])) .chat-card:is([data-view=chat], [data-view=intake]):not(:has(:is(.partner-memory, #voiceReview):not([hidden]))) .chat-head {
   position: absolute;
-  inset: auto 0 calc(100% + var(--gallery-height) - 42px);
-  min-height: 44px;
+  inset: auto 0 calc(100% + var(--gallery-height) - var(--gallery-controls));
+  min-height: var(--gallery-controls);
 }
 html[data-edition].pocket-native body:has(.chat-card:is([data-view=chat], [data-view=intake]):not([hidden])) .sim-bar {
   position: absolute;
@@ -771,14 +774,10 @@ html[data-edition] .chat-card:is([data-view=chat], [data-view=intake])[data-drag
   html[data-edition] .chat-card[data-view=workspace] { max-height: calc(100dvh - 150px); }
   .room-plaque { margin-block: 4px; gap: 3px; }
   .room-plinth { width: clamp(116px, 52%, 202px); }
-  html[data-edition] .pocket-bot-stack:has(.chat-card:is([data-view=intake], [data-view=workspace]):not([hidden])) .room-figure { --figure-height: min(19dvh, 150px); }
+  html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=workspace]:not([hidden])) .room-figure { --figure-height: min(19dvh, 150px); }
 }
 @media (max-width: 600px) and (560px < height <= 760px) {
-  html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=intake]:not([hidden])) .room-figure { --figure-height: 116px; }
   html[data-edition] .chat-card[data-view=intake] .born-upload { padding-block: 8px; }
-}
-@media (pointer: coarse) and (max-width: 400px) and (760px < height <= 860px) {
-  html[data-edition] .pocket-bot-stack:has(.chat-card[data-view=intake]:not([hidden])) .room-figure { --figure-height: 108px; }
 }
 @media (max-height: 560px) {
   html[data-edition] .chat-card:not([data-view=chat]) { overflow-y: auto; }

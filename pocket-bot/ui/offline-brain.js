@@ -217,7 +217,7 @@ const offlineBrain = (() => {
     return {totals, notes, unreadableCosts, cashWarning};
   }
 
-  function cfo({intent, data, ledgers, facts: f}) {
+  function cfo({intent, data, ledgers, facts: f}, locale) {
     const d = {...data};
     if (!d.cogs && d.cogsPct && d.revenue) {
       d.cogs = {...d.revenue, period: d.cogsPct.period || d.revenue.period, value: d.revenue.value * d.cogsPct.value / 100};
@@ -233,6 +233,12 @@ const offlineBrain = (() => {
     const show = key => fmt(d[key].value, key);
     const gross = !costGap('cogs') && exact('revenue', 'cogs') ? d.revenue.value - d.cogs.value : undefined;
     const net = gross != null && !costGap('burn') && exact('revenue', 'cogs', 'burn') ? gross - d.burn.value : undefined;
+    const localized = locale && new Intl.NumberFormat(locale, {maximumFractionDigits: 2});
+    const say = (pt, es, portugal = pt) => locale === 'es' ? es : locale === 'pt-PT' ? portugal : pt;
+    const localMoney = (value, ...keys) => {
+      const currency = keys.map(key => d[key]?.currency).find(Boolean);
+      return currency ? new Intl.NumberFormat(locale, {style: 'currency', currency}).format(value) : localized.format(value);
+    };
     const profit = () => costGap('cogs') || (periods('revenue', 'cogs').length > 1 ? periodMismatch('revenue', 'cogs')
       : gross == null ? (!d.revenue && d.cogsPct ? 'COGS is ' + number(d.cogsPct.value) + '% of revenue. I need the revenue amount to calculate gross profit.' : 'Gross profit needs same-period revenue and COGS in the same currency.')
       : 'Gross profit: ' + show('revenue') + ' revenue − ' + show('cogs') + ' COGS = ' + fmt(gross, 'revenue', 'cogs') + '.'
@@ -242,23 +248,54 @@ const offlineBrain = (() => {
       : 'Gross profit ' + fmt(gross, 'revenue', 'cogs') + ' less operating burn ' + show('burn') + ' = ' + fmt(net, 'revenue', 'cogs', 'burn')
         + (net < 0 ? ' deficit' : net > 0 ? ' surplus' : ' (break-even)') + '. This assumes operating burn excludes COGS.');
     switch (intent) {
-      case 'margin': return profit();
+      case 'margin': {
+        if (!localized) return profit();
+        if (gross == null) return say(
+          'Informe receitas e custos dos produtos vendidos no mesmo período e na mesma moeda.',
+          'Indica los ingresos y el coste de ventas del mismo periodo y en la misma moneda.',
+          'Indica as receitas e o custo das mercadorias vendidas no mesmo período e na mesma moeda.');
+        const amount = localMoney(gross, 'revenue', 'cogs');
+        const result = say(`Lucro bruto: ${amount}.`, `Beneficio bruto: ${amount}.`);
+        if (d.revenue.value <= 0) return result + say(
+          ' Não é possível calcular a margem percentual sem receita positiva.',
+          ' No se puede calcular el margen porcentual sin ingresos positivos.');
+        const percent = localized.format(100 * gross / d.revenue.value);
+        return result + say(` Margem bruta: ${percent}%.`, ` Margen bruto: ${percent}%.`);
+      }
       case 'burn': return operating();
       case 'runway': {
-        if (!d.cash && ledgers.cashWarning) return ledgers.cashWarning;
-        if (!d.deficit && costGap('cogs', 'burn')) return costGap('cogs', 'burn');
+        const missing = localized && say(
+          'Informe o saldo de caixa e o déficit operacional na mesma moeda e confirme o período dos valores.',
+          'Indica el saldo de caja y el déficit operativo en la misma moneda y confirma el periodo de los importes.',
+          'Indica o saldo de caixa e o défice operacional na mesma moeda e confirma o período dos valores.');
+        if (!d.cash && ledgers.cashWarning) return missing || ledgers.cashWarning;
+        if (!d.deficit && costGap('cogs', 'burn')) return missing || costGap('cogs', 'burn');
         const keys = d.deficit ? ['deficit'] : ['revenue', 'cogs', 'burn'];
         const tags = periods(...keys);
-        if (tags.length > 1) return periodMismatch(...keys);
+        if (tags.length > 1) return missing || periodMismatch(...keys);
         const deficit = d.deficit ? d.deficit.value : net == null ? undefined : -net;
         if (deficit == null || !d.cash || !compatible(...keys, 'cash'))
-          return 'I need cash on hand plus a monthly operating deficit in the same currency before quoting runway.';
-        if (deficit <= 0) return 'No cash runway countdown at these operating inputs: ' + (d.deficit ? 'the supplied deficit is not positive.' : operating());
+          return missing || 'I need cash on hand plus a monthly operating deficit in the same currency before quoting runway.';
+        if (deficit <= 0) return localized ? say(
+          'Sem déficit operacional, não há contagem regressiva de caixa.',
+          'Sin déficit operativo, no hay una cuenta atrás para agotar la caja.',
+          'Sem défice operacional, não há uma contagem decrescente para esgotar o caixa.')
+          : 'No cash runway countdown at these operating inputs: ' + (d.deficit ? 'the supplied deficit is not positive.' : operating());
         const period = tags[0];
         const months = ({annual: 12, quarterly: 3})[period] || 1;
         if (period && keys.some(key => !d[key]?.period))
-          return 'Runway needs a common reporting period. ' + keys.filter(key => !d[key]?.period).join(', ') + ' have no period; the supplied ' + period + ' figure can’t be assumed to match.';
+          return missing || 'Runway needs a common reporting period. ' + keys.filter(key => !d[key]?.period).join(', ') + ' have no period; the supplied ' + period + ' figure can’t be assumed to match.';
         const monthly = deficit / months;
+        if (localized) {
+          const cash = localMoney(d.cash.value, 'cash');
+          const loss = localMoney(monthly, ...keys);
+          const duration = localized.format(d.cash.value / monthly);
+          return say(
+            `Fôlego de caixa: ${cash} ÷ ${loss} de déficit mensal = ${duration} meses.`,
+            `Autonomía de caja: ${cash} ÷ ${loss} de déficit mensual = ${duration} meses.`,
+            `Autonomia de caixa: ${cash} ÷ ${loss} de défice mensal = ${duration} meses.`)
+            + (period ? '' : say(' Só vale se os valores forem mensais.', ' Solo es válido si los importes son mensuales.'));
+        }
         return 'Runway: ' + show('cash') + ' cash ÷ ' + fmt(monthly, ...keys) + ' monthly deficit = ' + number(d.cash.value / monthly) + ' months'
           + (months > 1 ? ' (' + period + ' deficit divided by ' + months + ').'
             : period ? ', if the monthly inputs hold.' : ', only if the untagged figures are monthly. Confirm the reporting period.');
@@ -382,8 +419,8 @@ const offlineBrain = (() => {
         'Use o chatbot grátis para perguntas gerais. Use o Walt quando uma decisão travar: uma prioridade, um responsável e uma métrica. Se não precisa disso sempre, não compre.',
         'Usa el chatbot gratis para preguntas generales. Úsame cuando una decisión se atasque: una prioridad, un responsable y una métrica. Si no lo necesitas a menudo, no compres.'],
       domain: ['Fix checkout first. Give the checkout engineer the available time; park the deck, campaign and feature work until people can pay. Tomorrow, measure failed payments divided by checkout attempts and verify the fix with a test purchase.',
-        'Corrija a cobrança primeiro. A pessoa responsável pelo checkout assume; deixe a campanha e os extras para depois. Amanhã, confira a taxa de falhas por tentativa de pagamento e faça uma compra de teste.',
-        'Corrige el fallo de cobro primero. La persona responsable del checkout se encarga; la campaña y las mejoras esperan. Mañana mide los pagos fallidos sobre los intentos de pago y haz una compra de prueba.'],
+        'Corrija a cobrança primeiro. A pessoa responsável pelos pagamentos assume; deixe a campanha e os extras para depois. Amanhã, confira a taxa de falhas por tentativa de pagamento e faça uma compra de teste.',
+        'Corrige el fallo de cobro primero. La persona responsable de los pagos se encarga; la campaña y las mejoras esperan. Mañana mide los pagos fallidos sobre los intentos de pago y haz una compra de prueba.'],
       next: ['Qual decisão está travada? Diga as opções e o prazo; eu ajudo a escolher um responsável e uma métrica.',
         '¿Qué decisión está atascada? Dame las opciones y el plazo; te ayudo a elegir un responsable y una métrica.']
     },
@@ -407,7 +444,7 @@ const offlineBrain = (() => {
       domain: ['Save As to Work_scratch; leave the original .reason file and exports alone. Loop the chorus and try a small vocal fader automation lift only where it disappears. A/B at matched loudness. Trim the mix before the output if peaks leave too little headroom; meter the loudest section and check the printed bounce for clipping. Export 24-bit WAV stems from the same start and end at the session sample rate; re-import them to check alignment. No limiter or mastering.',
         'Salve uma cópia em Work_scratch e não toque no arquivo .reason original. Repita o refrão e automatize uma pequena subida da voz só onde ela some. Compare no mesmo volume. Confira o pico no trecho mais alto, reduza o ganho da mix se faltar folga e verifique que o WAV não clipa. Exporte pistas WAV de 24 bits com o mesmo início e fim e confira o alinhamento. Sem masterização.',
         'Guarda una copia en Work_scratch y no toques el archivo .reason original. Repite el estribillo y automatiza una pequeña subida de la voz solo donde desaparece. Compara al mismo nivel. Mide el pico en la parte más fuerte, baja la ganancia de mezcla si falta margen y comprueba que el WAV no sature. Exporta pistas WAV de 24 bits con el mismo inicio y fin y verifica que se alineen. Sin masterizar.'],
-      next: ['Diga o trecho e o que você ouve. Vamos comparar no mesmo volume e testar uma alteração reversível numa cópia, sem tocar no original.',
+      next: ['Diga o trecho e o que você ouve. Podemos testar uma alteração no mesmo volume, em uma cópia, sem mexer nos arquivos originais.',
         'Dime el tramo y qué oyes. Comparemos al mismo volumen y probemos un cambio reversible en una copia, sin tocar el original.']
     },
     carlos: {
@@ -426,6 +463,32 @@ const offlineBrain = (() => {
   };
 
   const fold = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[’]/g, "'");
+  const portugalVoice = {
+    lucas: {
+      next: 'O que queres que o comprador perceba à primeira vista? Traz um exemplo e ajudo-te a escolher um sinal de marca e a cortar o resto.',
+      domain: 'Abre com um plano de pormenor das mãos a trabalhar e a voz de quem fez o trabalho. Corta a montagem demasiado polida: basta um gesto e uma voz autêntica.',
+      value: 'Para ideias, fica com o assistente gratuito. Posso ajudar-te a transformar um pedido numa decisão criativa: uma abertura, um corte e um teste com compradores.'
+    },
+    walt: {
+      next: 'Que decisão está por tomar? Diz-me quais são as opções e o prazo. Ajudo-te a escolher um responsável e a definir como medir o resultado.',
+      domain: 'Resolve primeiro a falha no pagamento. Quem trata dos pagamentos assume a tarefa; a campanha e as melhorias esperam. Amanhã, mede a taxa de falhas e faz uma compra de teste.',
+      value: 'Usa o assistente gratuito para perguntas gerais. Quando uma decisão não avança, ajudo-te a definir uma prioridade, um responsável e uma medida. Se raramente precisas disso, não compres.'
+    },
+    arnold: {
+      next: 'Indica o total das vendas ou a quantidade e o preço unitário, bem como as comissões, os custos e os reembolsos. Faço as contas sem inventar os dados que faltam.',
+      value: 'Não pagues duas vezes pela mesma resposta. Posso conferir os registos, mostrar as contas e assinalar o que falta verificar. Se não precisas disso, fica com o assistente gratuito.'
+    },
+    alan: {
+      next: 'Que problema ouves na mistura? Envia um ficheiro WAV ou indica o minuto e o segundo. Experimentamos uma alteração numa cópia da sessão.',
+      domain: 'Guarda uma cópia da sessão em Work_scratch e não alteres o ficheiro original. Repete o refrão e sobe ligeiramente a voz onde se perde. Compara ao mesmo volume, confirma que os picos têm margem e exporta as pistas em WAV de 24 bits, todas com o mesmo início e fim. Volta a importá-las para confirmar o alinhamento. Não uses limitador nem faças masterização.',
+      value: 'Se só queres uma definição de equalização, usa o assistente gratuito. No Reason 14, ajudo-te a proteger o original, comparar uma alteração ao mesmo volume, verificar a margem e exportar as pistas.'
+    },
+    carlos: {
+      next: 'A quem queres vender e o que está a travar a compra? Dá-me um exemplo da objeção para prepararmos uma frase de abertura e um teste.',
+      domain: 'Começa pelo benefício: «Os teus ficheiros ficam no teu dispositivo.» Compara esta abertura com uma sobre trabalhar sem ligação e mede quantas pessoas interessadas clicam.',
+      value: 'Usa o assistente gratuito para gerar ideias. Posso ajudar-te a transformar uma objeção numa frase de abertura e testar se atrai compradores interessados. Se não precisas do teste, não compres.'
+    }
+  };
   const languagePhrase = '(?:in (?:english|spanish|(?:(?:european|brazilian) )?portuguese)|e[mn] (?:ingles|espanhol|espanol|portugues(?: europeu| brasileiro| de portugal| do brasil)?))';
   const languagePrefix = new RegExp('^(' + languagePhrase + ')\\s*[,;:–—]\\s*');
   const languageCommand = new RegExp(
@@ -711,38 +774,54 @@ const offlineBrain = (() => {
     if (salePeriods(fold(text))) {
       return ['These figures cover different periods. Restate sales and every deduction for the same period before I subtract them.',
         'Esses valores são de períodos diferentes. Informe vendas e todas as deduções para o mesmo período antes de eu subtrair.',
-        'Estas cifras son de periodos distintos. Indica las ventas y todas las deducciones del mismo periodo antes de restarlas.'][locale];
+        'Estas cifras son de periodos distintos. Indica las ventas y todas las deducciones del mismo periodo antes de restarlas.',
+        'Estes valores são de períodos diferentes. Indica as vendas e todas as deduções do mesmo período antes de as subtrair.'][locale];
     }
     const currencies = new Set([price, ...parsed].flatMap(m => m?.currencies || []));
     if (!Number.isInteger(qty?.value) || qty.value <= 0 || !price || price.value < 0 || parsed.some(m => !m || m.value < 0) || currencies.size > 1) {
       return ['Check the inputs first: use a positive whole sales count and nonnegative prices and deductions in one currency.',
         'Confira os dados: use uma quantidade inteira e positiva, preço e deduções não negativos, e uma só moeda.',
-        'Comprueba los datos: usa una cantidad entera positiva, precio y deducciones no negativos, y una sola moneda.'][locale];
+        'Comprueba los datos: usa una cantidad entera positiva, precio y deducciones no negativos, y una sola moneda.',
+        'Confere os dados: utiliza uma quantidade inteira positiva, um preço e deduções não negativos e uma só moeda.'][locale];
     }
     const currency = [...currencies][0];
-    const fmt = v => new Intl.NumberFormat(['en-US','pt-BR','es-ES'][locale], {
+    const numberLocale = ['en-US', 'pt-BR', 'es-ES', 'pt-PT'][locale];
+    const fmt = v => new Intl.NumberFormat(numberLocale, {
       ...(currency ? {style:'currency', currency} : {}), minimumFractionDigits:0, maximumFractionDigits:2
     }).format(v).replace(/\s(?=\d)/g, '').replace(/\s+€$/, ' €');
     const gross = Math.round(qty.value * price.value * 100) / 100;
     const deductions = parsed.reduce((sum, m) => sum + (m.percent ? gross * m.value / 100
       : m.perUnit ? qty.value * m.value : m.value), 0);
     const net = Math.round((gross - deductions) * 100) / 100;
-    const margin = gross ? new Intl.NumberFormat(['en-US','pt-BR','es-ES'][locale], {style:'percent', maximumFractionDigits:2}).format(net / gross) : '—';
+    const margin = gross ? new Intl.NumberFormat(numberLocale, {style:'percent', maximumFractionDigits:2}).format(net / gross) : '—';
     return [
       `${fmt(gross)} gross (${qty.value} × ${fmt(price.value)}), ${fmt(net)} net before tax, ${margin} margin on gross. Using listed deductions only. Reconcile order and refund IDs with the payout report so no refund gets deducted twice.`,
       `${fmt(gross)} bruto (${qty.value} × ${fmt(price.value)}), ${fmt(net)} antes de impostos, ${margin} de margem sobre o bruto. Usei só as deduções informadas. Concilie pedidos e reembolsos com o extrato de repasses para não descontar nada duas vezes.`,
-      `${fmt(gross)} brutos (${qty.value} × ${fmt(price.value)}), ${fmt(net)} netos antes de impuestos y un margen del ${margin} sobre el bruto. Solo resté las deducciones indicadas. Concilia los pedidos y reembolsos con la liquidación para no restarlos dos veces.`
+      `${fmt(gross)} brutos (${qty.value} × ${fmt(price.value)}), ${fmt(net)} netos antes de impuestos y un margen del ${margin} sobre el bruto. Solo resté las deducciones indicadas. Concilia los pedidos y reembolsos con la liquidación para no restarlos dos veces.`,
+      `${fmt(gross)} de receita bruta (${qty.value} × ${fmt(price.value)}), ${fmt(net)} líquidos antes de impostos e ${margin} de margem sobre a receita bruta. Descontei apenas as deduções indicadas. Confere as encomendas e os reembolsos com o extrato de pagamentos para não os descontares duas vezes.`
     ][locale];
   }
 
-  function buyerReply(id, question, locale, state) {
-    const text = fold(question);
+  function buyerLanguage(text, locale) {
     const requested = requestedLanguage(text, locale);
-    const lang = requested ? ({en: 0, 'en-GB': 0, pt: 1, 'pt-PT': 1, es: 2})[requested] : replyLanguage(text);
+    const local = profileLocale(requested || locale);
+    const lang = ({en: 0, 'en-GB': 0, pt: 1, 'pt-PT': 3, es: 2})[local] ?? replyLanguage(text);
     const language = requested || locale || ['en', 'pt', 'es'][lang];
+    return {lang, language};
+  }
+
+  function buyerReply(id, question, text, {lang, language}, state) {
+    const regional = lang === 3 ? portugalVoice[id] : null;
     const audio = id !== 'alan' && /\b(?:mastering|masteriz\w*|lufs|reason 14|eq settings|audio eq|vocal eq|equaliza\w*|ecualiza\w*|limiter settings|headroom|mixagem)\b/.test(text);
     const filing = /\b(?:tax (?:fil\w*|forms?|returns?|deadlines?)|fil(?:e|ing) (?:my |your )?(?:taxes|forms)|legal (?:fil\w*|advice|forms?)|declar\w* (?:de imp\w*|fiscais|fiscales|tributarias)|imposto de renda|as(?:es|sess)or\w* legal)\b/.test(text);
-    if (audio || filing) return [audio && handoffs.audio[lang], audio && id === 'walt' && handoffs.original[lang], filing && handoffs.filing[lang]].filter(Boolean).join(' ');
+    if (audio || filing) {
+      const [audioText, original, filingText] = regional ? [
+        'Não indico ajustes de equalização, masterização ou LUFS sem ouvir a mistura. Leva ao Alan um WAV de referência e indica o momento do problema.',
+        'Não substituas o ficheiro .reason original. Trabalha numa cópia.',
+        'Não posso indicar declarações ou prazos nem substituir aconselhamento fiscal ou jurídico. O Arnold pode organizar os registos; confirma as obrigações com um contabilista certificado.'
+      ] : [handoffs.audio[lang], handoffs.original[lang], handoffs.filing[lang]];
+      return [audio && audioText, audio && id === 'walt' && original, filing && filingText].filter(Boolean).join(' ');
+    }
     const finalQuestion = !/[:\r\n"“”]/.test(question) && question.match(/\.\s+([^.!?]+[?？])\s*$/)?.[1];
     if (isIdentityQuestion(question) || (finalQuestion && isIdentityQuestion(finalQuestion))) {
       const i = profileOrder.indexOf(id);
@@ -753,10 +832,12 @@ const offlineBrain = (() => {
     }
     const launch = id === 'carlos' && /\b(?:hook|gancho|headline|growth test|prueba de crecimiento)\b/.test(text)
       && /\b(?:pocket bot|offline|sin conexion|sem conexao)\b/.test(text);
-    if (launch) return voice[id].domain[lang];
+    if (launch) return regional?.domain ?? voice[id].domain[lang];
     const free = /\b(?:free (?:ai|chatbot|chatgpt)|chatbot (?:gratis|gratuito)|ia (?:gratis|gratuita)|chatgpt (?:gratis|gratuito))\b/.test(text);
     const pay = /\b(?:pay|buy|worth|paid|instead|versus|vs|pagar|comprar|merece|vale|en vez)\b|€\s*5|5\s*€/.test(text);
-    if (free && pay) return voice[id].value[lang] + ' ' + privateWorkflow[lang];
+    if (free && pay) return regional
+      ? regional.value + ' São 5 € num pagamento único, sem subscrição. Funciona sem ligação; as perguntas e os ficheiros ficam no teu dispositivo.'
+      : voice[id].value[lang] + ' ' + privateWorkflow[lang];
     if (id === 'arnold') {
       const sales = inlineSales(question, lang);
       if (sales) return sales;
@@ -770,18 +851,26 @@ const offlineBrain = (() => {
         && /\b(?:bug|fallo|falha|quebra|fail\w*|campaign|campanha|campana)\b/.test(text))
       || (id === 'alan' && /\b(?:chorus|refrao|estribillo|stems|exportar (?:as pistas|las pistas))\b/.test(text)
         && /\b(?:vocal|voz|headroom|folga|margen|reason)\b/.test(text));
-    if (domain) return voice[id].domain[lang];
-    if (lang) return voice[id].next[lang - 1];
+    if (domain) return regional?.domain ?? voice[id].domain[lang];
   }
 
   function reply({persona, question, items, context = {}, state = {}, locale}) {
     const id = persona === 'arnold' || Object.hasOwn(personaActions, persona) ? persona : 'lucas';
-    const direct = buyerReply(id, question, locale, state);
+    const text = fold(question);
+    const buyer = buyerLanguage(text, locale);
+    const {lang} = buyer;
+    const direct = buyerReply(id, question, text, buyer, state);
     if (direct) return direct;
+    const prior = state.turns?.at(-1);
+    const followup = /^(?:and\b|what (?:if|about)\b|why\b|instead\b|but\b|no[,! ]|actually\b|make (?:it|that)\b|same\b|rerun\b)/i.test(question);
+    const localizedIntent = lang && id === 'arnold' && (
+      /\b(?:runway|months left|autonomia de caixa|autonomia de caja|folego de caixa)\b/.test(text) ? 'runway'
+        : /\b(?:margin|gross profit|cogs percentage|margem bruta|lucro bruto|margen bruto|beneficio bruto)\b/.test(text) || /\bcogs %/.test(text) ? 'margin'
+          : followup && ['margin', 'runway'].includes(prior?.intent) ? prior.intent : null);
+    if (lang && !localizedIntent) return (lang === 3 && portugalVoice[id].next) || voice[id].next[lang - 1];
     const {documents, facts} = sources(items);
     if (items?.length && items.every(item => item.sample)) delete facts.name;
     const turns = state.turns ??= [];
-    const prior = turns.at(-1);
     const ledgers = ledger(documents);
     const inputs = financial(question);
     const applyUpdate = update => {
@@ -795,11 +884,10 @@ const offlineBrain = (() => {
     const changes = identify(question, fields(question), []);
     if (inputs.price && !changes.price && /\b(?:price|priced)\b/i.test(question)) changes.price = inputs.price.raw;
     const f = Object.assign({}, facts, context.facts, ...turns.map(turn => turn.changes), changes);
-    const followup = /^(?:and\b|what (?:if|about)\b|why\b|instead\b|but\b|no[,! ]|actually\b|make (?:it|that)\b|same\b|rerun\b)/i.test(question);
     const intents = id === 'arnold' ? cfoIntents : Object.fromEntries(Object.entries(personaActions[id]).map(([key, [re]]) => [key, re]));
     const lookup = question.match(/^(?:what(?: is|'s)|who is|where is)\s+(?:(?:the|our|its|my)\s+)?(audience|buyer|city|price|geography|tone|voice|okr|objective|goal|typography|palette|colors?|project type)\s*[?.!]*$/i)?.[1]?.toLowerCase();
     const explicit = Object.keys(intents).find(key => intents[key]?.test(question));
-    const intent = explicit || (followup && prior?.intent) || 'start';
+    const intent = localizedIntent || explicit || (followup && prior?.intent) || 'start';
     const named = [f.name, context.name].find(name => name && !/^your (?:project|company|artist|youtube channel)$/i.test(name.trim()));
     const c = {intent, data, ledgers, facts: f, docs: documents, topic: clean(question.replace(/[?]+$/, '')),
       name: named || (id === 'alan' ? 'your mix' : 'your offer'),
@@ -808,10 +896,10 @@ const offlineBrain = (() => {
     const key = ({buyer: 'audience', geography: 'city', tone: 'voice', okr: 'goal', objective: 'goal', 'project type': 'type', color: 'colors', palette: 'colors'})[lookup] || lookup;
     const doc = lookup && documents.findLast(item => item.facts[key] === f[key] && f[key]);
     const primary = lookup && f[key] ? (doc ? doc.name + ' lists ' : 'Working ' ) + key + ': ' + f[key] + '.'
-      : id === 'arnold' ? cfo(c) : personaActions[id][intent][1](c);
+      : id === 'arnold' ? cfo(c, localizedIntent ? ['en-US', 'pt-BR', 'es', 'pt-PT'][lang] : undefined) : personaActions[id][intent][1](c);
     const repeated = turns.some(turn => turn.body === primary);
     let body = primary;
-    if (repeated && !lookup) {
+    if (repeated && !lookup && !localizedIntent) {
       const alt = alternatives[id]?.[intent] || alternatives[id]?.start;
       body = alt ? alt(c) : 'The inputs don’t change that result. Compare a revised amount, currency or period before making a different call. ' + primary;
       if (turns.some(turn => turn.body === body)) {

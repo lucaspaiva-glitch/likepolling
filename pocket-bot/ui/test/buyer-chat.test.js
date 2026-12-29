@@ -51,6 +51,27 @@ test('an explicitly requested introduction language wins over the interface loca
   assert.match(ask('alan', 'I write lyrics in Spanish. Who are you?', {locale: 'en-US'}), /I’m your personal brand manager/);
 });
 
+test('general replies use the selected language for all five bots, even for ambiguous or English prompts', () => {
+  const expected = {
+    'pt-PT': [/queres.*Traz/, /Diz-me/, /Indica o total/, /ficheiro WAV/, /queres vender/],
+    'pt-BR': [/você quer.*Traga/, /está travada/, /Passe o total/, /arquivos originais/, /você pode provar/],
+    'es-ES': [/comprador.*Dame/, /está atascada/, /Dame los ingresos/, /Dime el tramo/, /Quién compra/]
+  };
+  for (const [locale, replies] of Object.entries(expected)) {
+    for (const [i, persona] of personas.entries()) {
+      for (const prompt of ['', 'Hello', 'Hi', 'Ajuda', 'Olá', '¿Puedes ayudarme?', 'What now?']) {
+        const answer = ask(persona, prompt, {locale});
+        assert.match(answer, replies[i], locale + ': ' + persona);
+        assert.doesNotMatch(answer, /Sell the outcome|Prioritize|What do|Mark the|gross|buyer group/i);
+      }
+      assert.notEqual(ask(persona, 'Hi. Answer in English.', {locale}), ask(persona, 'Hi', {locale}));
+    }
+  }
+  assert.match(ask('arnold', '80 sales at €5, €52 in fees.', {locale: 'pt-PT'}), /receita bruta.*Confere as encomendas/);
+  assert.match(ask('arnold', '80 sales at €5, €52 in fees.', {locale: 'pt-BR'}), /bruto.*Concilie pedidos/);
+  assert.match(ask('walt', 'Give me EQ settings.', {locale: 'pt-PT'}), /ficheiro .reason/);
+});
+
 test('project names come from buyer context, not UI defaults or sample files', () => {
   for (const persona of personas) {
     assert.doesNotMatch(ask(persona, 'Where should we start?', {context: {name: 'Your Project'}}), /Your Project|^[^—]+ — /i);
@@ -126,6 +147,22 @@ test('Arnold computes inline sales, checks currency and distinguishes unknown de
 test('a brand-manager framing prefix does not override an inline sales request', () => {
   assert.match(ask('arnold', 'As my brand manager, compute net from 30 sales at £12 with £20 in fees.'), /£360 gross.*£340 net/);
   assert.match(ask('arnold', 'Are you my personal brand manager?'), /I’m your personal brand manager/);
+});
+
+test('Arnold calculates runway and gross margin without falling back to English', () => {
+  for (const [locale, runway, margin, months, ratio] of [
+    ['pt-PT', 'Autonomia de caixa', 'Margem bruta', /défice mensal = 6 meses/, /Margem bruta: 60%/],
+    ['pt-BR', 'Fôlego de caixa', 'Margem bruta', /déficit mensal = 6 meses/, /Margem bruta: 60%/],
+    ['es-ES', 'Autonomía de caja', 'Margen bruto', /déficit mensual = 6 meses/, /Margen bruto: 60%/]
+  ]) {
+    const state = {};
+    assert.match(ask('arnold', `${runway}? Cash balance €12000; annual net burn €24000`, {locale, state}), months);
+    assert.match(ask('arnold', 'What if annual net burn €48000?', {locale, state}), /= 3 meses/);
+    assert.match(ask('arnold', `${margin}? Revenue €5000; COGS €2000`, {locale}), ratio);
+    assert.doesNotMatch(ask('arnold', runway, {locale}), /meses|I need/);
+    assert.doesNotMatch(ask('arnold', `${margin}? Revenue €5000; COGS $2000`, {locale}), /60%|Gross profit/);
+  }
+  assert.match(ask('arnold', 'In English: runway? Cash €12000; monthly deficit €2000', {locale: 'pt-BR'}), /Runway:.*6 months/);
 });
 
 test('inline sales refuse mixed suffix currencies and mixed periods', () => {
