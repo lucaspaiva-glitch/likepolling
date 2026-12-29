@@ -137,14 +137,12 @@ const offlineBrain = (() => {
         }
       }
     }
-    const monthPeriods = new Set(Object.values(values)
-      .map(entry => entry?.period)
-      .filter(period => /^(?:monthly|january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?$/.test(period || '')));
-    if (monthPeriods.size === 1) {
-      const sameMonth = monthPeriods.values().next().value;
-      for (const entry of Object.values(values)) {
-        if (entry?.period === 'same month') entry.period = sameMonth;
-      }
+    const monthMention = /\b(monthly|per month|january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+(\d{4})\b)?/gi;
+    const monthPeriods = new Set([...text.toLowerCase().matchAll(monthMention)].map(match =>
+      (match[1] === 'per month' ? 'monthly' : match[1]) + (match[2] ? ' ' + match[2] : '')));
+    const sameMonth = monthPeriods.size === 1 ? monthPeriods.values().next().value : undefined;
+    for (const entry of Object.values(values)) {
+      if (entry?.period === 'same month') entry.period = sameMonth;
     }
     return values;
   }
