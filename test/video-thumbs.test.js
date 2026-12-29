@@ -691,6 +691,28 @@ test('closing the sponsor popup stops its tapped preview even when autoplay is d
   }
 });
 
+test('the touch sponsor iframe and its playback controls share the thumbnail stacking context', () => {
+  const rig = multiTrackRig(false);
+  const [track, other] = rig.tracks;
+  const closest = track.closest;
+  track.closest = (selector) => selector === '.mpe-vid' ? track : closest(selector);
+  assert.equal(rig.tap(track), true);
+  const [iframe] = rig.iframes;
+  const holder = iframe.parentNode;
+  rig.notify(iframe, { playerState: 1, muted: false, currentTime: .3 });
+  const controls = track.children.find((el) => el.classList.contains('lp-pvc-touch'));
+  assert.equal(holder.parentNode, track);
+  assert.ok(holder.classList.contains('sponsor'));
+  assert.ok(controls.classList.contains('on'));
+  const css = rig.document.head.children[0].textContent;
+  assert.match(css, /\.lp-hold\.sponsor \{ position: absolute; inset: 0; \}/);
+  assert.match(css, /\.lp-hold \{[^}]*z-index: 1;/);
+  assert.match(css, /\.lp-pvc \{[^}]*z-index: 3;/);
+  assert.equal(rig.tap(other), true);
+  assert.equal(holder.isConnected, false);
+  assert.equal(rig.hold.parentNode, rig.body);
+});
+
 test('Music Play retains an unmute update before the destination preview starts', () => {
   const rig = multiTrackRig(false, true);
   rig.see([rig.tracks[0]]);

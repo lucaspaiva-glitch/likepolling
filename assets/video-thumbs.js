@@ -73,7 +73,7 @@
 .lp-hold { position: fixed; top: 0; left: 0; z-index: 1; overflow: hidden; pointer-events: none; }
 .lp-hold .lp-prev { pointer-events: none; }
 .lp-hold.docked { z-index: 60; border-radius: 5px; }
-.lp-hold.sponsor:not(.docked) { z-index: 61; }
+.lp-hold.sponsor { position: absolute; inset: 0; }
 .lp-hold.loading { opacity: 0; }
 /* Keep a hit target in the card above Safari's separately composited video. */
 :is(${SEL}):has(> .lp-pvc-touch)::after { content: ''; position: absolute; inset: 0; z-index: 2; }
@@ -185,7 +185,6 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   function fit(el, f) {
     if (!hold || !el?.getBoundingClientRect) return;
     hold.classList.remove('docked');
-    hold.classList.toggle('sponsor', Boolean(el.closest?.('.mpe-vid')));
     const r = el.getBoundingClientRect();
     const className = f.className.replace(/\bon\b/, '').trim();
     const key = `${className}:${r.width}:${r.height}:${innerWidth}:${innerHeight}`;
@@ -214,7 +213,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   }
   function positionHold() {
     const f = hold?.firstChild;
-    if (!hold || !f || !box) return;
+    if (!hold || !f || !box || hold.classList.contains('sponsor')) return;
     if (!mouse && loud() && np?.classList.contains('on') && !inView(box)) {
       const slot = np.querySelector('.lp-np-slot');
       const sr = slot?.getBoundingClientRect?.();
@@ -603,7 +602,10 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
         hold = document.createElement('span');
         hold.className = 'lp-hold';
         hold.append?.(f);
-        document.body.appendChild(hold);
+        if (el.closest?.('.mpe-vid')) {
+          hold.classList.add('sponsor');
+          el.appendChild(hold);
+        } else document.body.appendChild(hold);
         el.querySelector('img')?.after(veil, ctl);
         if (startUnmuted) { paintSound(snd, true); syncBar(true); }
         positionHold();
@@ -664,7 +666,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     if (!f || !id) return;
     preloadTracks(nx);
     if (reveal) revealTrack(nx);
-    if (!readyFrames.has(f)) {
+    if (!readyFrames.has(f) || hold.classList.contains('sponsor') !== Boolean(nx.closest?.('.mpe-vid'))) {
       stop();
       start(nx, 0, true, sound);
       return;
