@@ -284,7 +284,7 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { 
       }
     } };
     card.querySelector = (sel) => sel.includes('ymu-ctt') ? titleEl : null;
-    thumb.closest = (sel) => sel === 'section' ? section : sel.startsWith('a,') ? card : horizontal ? row : null;
+    thumb.closest = (sel) => sel === '.mpe-vid' ? null : sel === 'section' ? section : sel.startsWith('a,') ? card : horizontal ? row : null;
     thumb.getBoundingClientRect = () => {
       const left = horizontal ? 35 + (rank - 1) * 320 - row.scrollLeft : 10;
       const top = inViewport ? 100 : -400;
