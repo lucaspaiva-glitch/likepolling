@@ -345,6 +345,16 @@ test('legacy workspaces follow retired Lucas and Walt receipts into their surviv
   assert.deepEqual(await workspaceForEdition(store, 'arnold'), {workspace: {brand: 'legacy operations book'}, workspaceLoaded: true});
   saved.set('workspace:carlos', {brand: 'current creative book'});
   assert.deepEqual(await workspaceForEdition(store, 'carlos'), {workspace: {brand: 'current creative book'}, workspaceLoaded: true});
+  const partialFailure = {get: async key => {
+    if (key === 'workspace:lucas') throw Error('read failed');
+    return undefined;
+  }};
+  assert.deepEqual(await workspaceForEdition(partialFailure, 'carlos'), {workspace: undefined, workspaceLoaded: false});
+  const canonicalFailure = {get: async key => {
+    if (key === 'workspace:carlos') throw Error('read failed');
+    if (key === 'workspace:lucas') return {brand: 'legacy creative book'};
+  }};
+  assert.deepEqual(await workspaceForEdition(canonicalFailure, 'carlos'), {workspace: {brand: 'legacy creative book'}, workspaceLoaded: false});
 });
 
 test('a numbered receipt persists in localStorage when IndexedDB is unavailable and reloads offline', async () => {

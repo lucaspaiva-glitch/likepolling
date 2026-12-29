@@ -208,25 +208,28 @@
 
   async function workspaceForEdition(store, edition) {
     const canonical = canonicalEdition(edition);
-    let workspace, workspaceLoaded = false;
+    let workspace, readFailed = false;
     const read = async key => {
-      try {
-        const value = await store.get(key);
-        workspaceLoaded = true;
-        return value;
-      } catch {}
+      try { return {ok: true, value: await store.get(key)}; }
+      catch { return {ok: false}; }
     };
-    workspace = await read('workspace:' + canonical);
+    const current = await read('workspace:' + canonical);
+    readFailed = !current.ok;
+    workspace = current.value;
     if (workspace == null) {
       for (const legacy of Object.keys(legacyEditions).filter(id => legacyEditions[id] === canonical)) {
-        const legacyWorkspace = await read('workspace:' + legacy);
-        if (legacyWorkspace != null) {
-          workspace = legacyWorkspace;
+        const legacyRead = await read('workspace:' + legacy);
+        if (!legacyRead.ok) {
+          readFailed = true;
+          break;
+        }
+        if (legacyRead.value != null) {
+          workspace = legacyRead.value;
           break;
         }
       }
     }
-    return {workspace, workspaceLoaded};
+    return {workspace, workspaceLoaded: !readFailed};
   }
 
   async function unlockedEdition(store, requestedEdition, defaultEdition) {
