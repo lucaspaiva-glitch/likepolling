@@ -448,18 +448,81 @@ html[data-edition] .chat-head .room-prop { display: none; }
   position: absolute;
   inset: calc(100% + 4px) 8px auto auto;
   width: min(320px, calc(100% - 16px));
-  max-height: min(240px, 40dvh);
+  max-height: min(360px, 48dvh);
   overflow: auto;
   display: grid;
   gap: 6px;
   padding: 9px;
   border: 1px solid var(--line);
   border-radius: 11px;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--edition-accent) 8%, rgb(243 237 228 / 96%));
+  backdrop-filter: blur(16px);
+  color: var(--ink);
   box-shadow: 0 8px 22px #0b0b0c26;
   font: 600 12px/1.4 var(--studio-font);
 }
-.settings-panel > label { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 4px; }
+#settingsOptions:not([hidden]), #issueReportForm:not([hidden]) { display: grid; gap: 8px; }
+#settingsOptions > label { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 4px; }
+.settings-panel:has(#issueReportForm:not([hidden])) {
+  max-height: min(440px, 50dvh);
+  padding: 12px;
+}
+#issueReportOpen { justify-self: start; }
+#issueReportForm h2 { margin: 0; font-size: 16px; }
+#issueReportCategories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+#issueReportCategories label { display: grid; cursor: pointer; max-width: 100%; }
+#issueReportCategories span {
+  display: grid;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--edition-accent) 5%, #f3ede4);
+  overflow-wrap: anywhere;
+}
+.issue-report-sr, #issueReportCategories input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+#issueReportCategories input:checked + span {
+  outline: 1px solid var(--accent-ink);
+  background: color-mix(in srgb, var(--edition-accent) 16%, #f3ede4);
+}
+#issueReportCategories input:focus-visible + span { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+#issueReportNote {
+  width: 100%;
+  min-height: 38px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: inherit;
+  background: color-mix(in srgb, var(--edition-accent) 5%, #f3ede4);
+  font: 400 16px/1.25 var(--studio-font);
+}
+#issueReportNote::placeholder { color: var(--text-soft); font-size: 13px; }
+#issueReportPrivacy, #issueReportStatus { margin: 0; color: var(--ink); }
+#issueReportStatus:empty { display: none; }
+.issue-report-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.settings-panel :is(#issueReportOpen, .issue-report-actions button) { min-height: 36px; white-space: normal; }
+.settings-panel :is(#issueReportOpen, .issue-report-actions button):disabled { opacity: .55; }
+html[data-edition] .chat-card .settings-panel :is(#issueReportOpen, .issue-report-actions button) {
+  background: color-mix(in srgb, var(--edition-accent) 5%, #f3ede4);
+  color: var(--ink);
+}
+html[data-edition] .chat-card .settings-panel .issue-report-actions button[type=submit]:not(:disabled) {
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--edition-accent) 16%, #f3ede4);
+}
+#issueReportCategories label, #issueReportOpen, .issue-report-actions button { -webkit-tap-highlight-color: transparent; }
+@media (pointer: coarse) {
+  .settings-panel :is(#issueReportOpen, .issue-report-actions button), #issueReportCategories span { min-height: 44px; }
+}
 .settings-panel #langSelect { width: 100%; min-width: 0; field-sizing: fixed; }
 .settings-panel .native-volume {
   width: 100%;

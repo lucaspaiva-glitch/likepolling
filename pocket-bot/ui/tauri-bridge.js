@@ -2,7 +2,7 @@
   const core = window.__TAURI__?.core;
   const available = typeof core?.invoke === 'function';
   const commands = [
-    'license_status', 'license_activate',
+    'license_status', 'license_activate', 'submit_issue_report',
     'brand_book_save', 'brand_book_load', 'brand_book_export_md',
     'personas_list', 'persona_get', 'persona_set',
     'partner_memory_list', 'partner_memory_upsert', 'partner_memory_delete',

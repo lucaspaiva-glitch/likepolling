@@ -92,6 +92,19 @@ pub async fn license_activate(
 }
 
 #[tauri::command]
+pub async fn submit_issue_report(
+    app: AppHandle,
+    state: State<'_, Bridge>,
+    locale: String,
+    category: String,
+    note: String,
+) -> Result<&'static str> {
+    state.require_license()?;
+    let version = app.package_info().version.to_string();
+    Ok(pocket_bot_core::net::submit_issue_report(&version, &locale, &category, &note).await)
+}
+
+#[tauri::command]
 pub async fn pick_sources(app: AppHandle) -> Result<Vec<PathBuf>> {
     app.state::<Bridge>().require_license()?;
     let paths = NativeFiles(&app)
