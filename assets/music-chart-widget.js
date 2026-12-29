@@ -66,7 +66,7 @@
     const ids = rows.map((r) => r.video_id);
     body.innerHTML = `
       <div class="ymu-cards">${rows.map((r, i) => `<a class="ymu-card${i > 4 ? ' lp-more' : ''}" style="--i:${i}" href="${plist(r.video_id, ids)}" target="_blank" rel="noopener">
-            <span class="ymu-cth"><img ${lpThumb(r.video_id)} alt="" loading="lazy"><b class="ymu-crk">${String(r.rank).padStart(2, '0')}</b><i class="ymu-cvw">${fmt(r.view_count)}</i>${window.lpVph && lpVph(r.view_count, r.published_at, r.fetched_at) != null ? `<i class="lp-vph">${fmt(lpVph(r.view_count, r.published_at, r.fetched_at))}/h</i>` : ''}</span>
+            <span class="ymu-cth"><img ${lpThumb(r.video_id)} alt="" loading="lazy" decoding="async"><b class="ymu-crk">${String(r.rank).padStart(2, '0')}</b><i class="ymu-cvw">${fmt(r.view_count)}</i>${window.lpVph && lpVph(r.view_count, r.published_at, r.fetched_at) != null ? `<i class="lp-vph">${fmt(lpVph(r.view_count, r.published_at, r.fetched_at))}/h</i>` : ''}</span>
             <span class="ymu-ctt" title="${esc(r.title)}">${esc(r.title)}</span>
             <span class="ymu-cch">${esc(r.channel_title)}</span></a>`).join('')}</div>
         ${rows.length > 5 ? `<table class="ymu-table">
@@ -76,7 +76,7 @@
           <tr>
             <td><span class="ymu-rank">${String(r.rank).padStart(2, '0')}</span></td>
             <td><a class="ymu-video" href="${plist(r.video_id, ids)}" target="_blank" rel="noopener">
-              <span class="lp-rth" style="--i:${r.rank - 6}"><img src="https://i.ytimg.com/vi/${encodeURIComponent(r.video_id)}/mqdefault.jpg" alt="" loading="lazy"><b>${String(r.rank).padStart(2, '0')}</b></span>
+              <span class="lp-rth" style="--i:${r.rank - 6}"><img src="https://i.ytimg.com/vi/${encodeURIComponent(r.video_id)}/mqdefault.jpg" alt="" loading="lazy" decoding="async"><b>${String(r.rank).padStart(2, '0')}</b></span>
               <span class="ymu-text"><span class="ymu-vt" title="${esc(r.title)}">${esc(r.title)}</span><span class="ymu-ch">${esc(r.channel_title)}</span></span>
             </a></td>
             <td class="n ymu-vol"><span class="ymu-num">${fmt(r.view_count)}</span>${window.lpVph && lpVph(r.view_count, r.published_at, r.fetched_at) != null ? `<span class="lp-vph-t">${fmt(lpVph(r.view_count, r.published_at, r.fetched_at))}/h</span>` : ''}<div class="ymu-bar" style="width:${Math.max(4, Math.round((Number(r.view_count) || 0) / top * 100))}%"></div></td>
@@ -91,7 +91,7 @@
   (async () => {
     try {
       const [rows, countries] = await Promise.all([
-        get('youtube_music_chart?select=country_code,rank,video_id,title,channel_title,thumbnail_url,view_count,like_count,published_at,fetched_at&rank=lte.10&order=country_code,rank'),
+        get('youtube_music_chart?select=country_code,rank,video_id,title,channel_title,view_count,like_count,published_at,fetched_at&rank=lte.10&order=country_code,rank'),
         get('youtube_active_users?select=country_code,country_name&order=country_name'),
       ]);
       const byCountry = {};

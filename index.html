@@ -10,6 +10,9 @@
   <meta property="og:url" content="https://www.likepolling.com/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2028%2028%22%3E%3Crect%20width%3D%2228%22%20height%3D%2228%22%20rx%3D%227%22%20fill%3D%22%23b0000e%22/%3E%3Cpolyline%20points%3D%225%2C21%208%2C19%2010.5%2C20.2%2013.5%2C16.5%2015.5%2C17.6%2018.5%2C12.5%2020.5%2C13.6%2023%2C6%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
   <link rel="preload" href="/assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preconnect" href="https://www.youtube-nocookie.com" crossorigin>
+  <link rel="preconnect" href="https://www.youtube.com" crossorigin>
+  <link rel="preconnect" href="https://i.ytimg.com" crossorigin>
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/offers.css">
   <link rel="stylesheet" href="/assets/news-wire-widget.css">
@@ -646,6 +649,16 @@
     @media (max-width: 700px) { .lp-rep { flex-direction: column; flex-wrap: nowrap; align-items: stretch; } .lp-rep { margin-bottom: 14px; } .lp-rep > p a { margin-left: 8px; } }
     .earn-note { margin: 10px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
     /* Below 1240px Trending and Music share one spot: the tabs flip between them (assets/chart-tabs.js). */
+    :is(#surfing, #marketing)[data-lp-pending] { display: block; }
+    .wrap { --lp-chart-reserve: 320px; --lp-ai-reserve: 320px; }
+    :is(#yt-trending, #yt-music, #fashion, #food, #edu):not([hidden], .lp-widget-unavailable):not(:has(.ytt-cards, .ymu-cards, .ytt-empty)),
+    :is(#surfing, #marketing, #gaming)[data-lp-pending]:not(.lp-widget-unavailable), .lp-shorts-pending { min-block-size: var(--lp-chart-reserve); }
+    #ai-builders:not([hidden], .lp-widget-unavailable):not(:has(.aib-repos > li)) { min-block-size: var(--lp-ai-reserve); }
+    :is(#yt-trending, #yt-music, #fashion, #food, #edu):not(:has(.ytt-cards, .ymu-cards, .ytt-empty)) > *,
+    :is(#surfing, #marketing)[data-lp-pending] > *, #ai-builders:not(:has(.aib-repos > li)) > * { visibility: hidden; }
+    @media (max-width: 560px) {
+      .wrap { --lp-chart-reserve: 820px; --lp-ai-reserve: 680px; }
+    }
     .tm-tabs { display: flex; gap: 4px; margin: 0 0 12px; padding: 4px; border-radius: 999px; background: #f5f5f7; }
     .tm-tabs button { flex: 1 1 0; min-width: 0; padding: 9px 10px; border: 0; border-radius: 999px; background: none; font: 600 14px Inter, system-ui, sans-serif; color: #6e6e73; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tm-tabs button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background-color .22s ease, color .22s ease; }
@@ -827,9 +840,9 @@
     <section class="ytt" id="yt-trending" aria-label="YouTube Trending: most popular videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
     <section class="ymu" id="yt-music" aria-label="YouTube Music: most popular music videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
     <section id="fashion" aria-label="Fashion: fashion videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
-    <section id="surfing" aria-label="Surf: surfing videos by country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp" hidden></section>
+    <section data-lp-pending id="surfing" aria-label="Surf: surfing videos by country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp" hidden></section>
     <section id="food" aria-label="Food: trending food videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
-    <section id="gaming" class="fsh" aria-labelledby="gaming-title">
+    <section data-lp-pending id="gaming" class="fsh" aria-labelledby="gaming-title">
       <div class="ytt">
         <div class="ytt-head">
           <h2 class="ytt-title" id="gaming-title">Gaming Index</h2><span class="ytt-spacer"></span>
@@ -839,7 +852,7 @@
         <ul id="gaming-videos" class="gaming-videos" role="list"></ul>
       </div>
     </section>
-    <section id="marketing" aria-labelledby="marketing-title" hidden data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
+    <section data-lp-pending id="marketing" aria-labelledby="marketing-title" hidden data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
     <section id="news-wire" aria-label="Creator News: headlines about YouTube and creators" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
     <section id="edu" aria-label="Education: learning videos and subjects in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
     <section id="ai-builders" aria-label="AI Builders: new AI projects on GitHub, every week" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
@@ -876,7 +889,7 @@ ENERGY</div>
         <div class="mpe-bar" aria-hidden="true"></div>
         <div class="mpe-slogan" data-no-i18n>Feel Good, Do Good</div>
       </a>
-      <a class="mpe-vid" href="https://www.youtube.com/watch?v=qfx23HPrKWs" target="_blank" rel="sponsored noopener" aria-label="Machu Picchu Energy video on YouTube (opens in a new tab)"><span class="lp-rth"><img src="https://i.ytimg.com/vi/qfx23HPrKWs/mqdefault.jpg" alt="" loading="lazy" width="320" height="180"><i class="mpe-play" aria-hidden="true"></i></span></a>
+      <a class="mpe-vid" href="https://www.youtube.com/watch?v=qfx23HPrKWs" target="_blank" rel="sponsored noopener" aria-label="Machu Picchu Energy video on YouTube (opens in a new tab)"><span class="lp-rth"><img src="https://i.ytimg.com/vi/qfx23HPrKWs/mqdefault.jpg" alt="" loading="lazy" decoding="async" width="320" height="180"><i class="mpe-play" aria-hidden="true"></i></span></a>
       <div class="mpe-url" data-no-i18n><a href="https://machupicchu.energy/" target="_blank" rel="sponsored noopener" tabindex="-1" aria-hidden="true"><i class="mpe-tag">Website</i>machupicchu.energy <span>↗</span></a></div>
       <div class="mpe-url" data-no-i18n><a href="https://www.instagram.com/machupicchuenergy.br/" target="_blank" rel="sponsored noopener" aria-label="Machu Picchu Energy on Instagram (opens in a new tab)"><i class="mpe-tag" aria-hidden="true">Instagram</i><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2" fill="currentColor"/></svg>@machupicchuenergy.br <span aria-hidden="true">↗</span></a></div>
     </div>
@@ -1475,20 +1488,21 @@ ENERGY</div>
     });
   </script>
   <script src="/assets/offers.js" defer></script>
-  <script src="/assets/politics-widget.js" defer></script>
+  <script type="application/x-likepolling-widget" data-lp-widget="pol-pop" data-src="/assets/politics-widget.js"></script>
   <script src="/assets/pulse-pop.js" defer></script>
   <script src="/assets/ad-sign.js" defer></script>
-  <script src="/assets/video-thumbs.js" defer></script>
+  <script src="/assets/video-thumbs.js?v=20261229-perf" defer></script>
   <script src="/assets/attention.js" defer></script>
-  <script src="/assets/trending-widget.js" defer></script>
-  <script src="/assets/music-chart-widget.js" defer></script>
+  <script src="/assets/home-widgets.js?v=20261229-perf" defer></script>
+  <script type="application/x-likepolling-widget" data-lp-widget="yt-trending yt-trending tm-tabs" data-src="/assets/trending-widget.js?v=20261229-perf"></script>
+  <script type="application/x-likepolling-widget" data-lp-widget="yt-music yt-music tm-tabs" data-src="/assets/music-chart-widget.js?v=20261229-perf"></script>
   <script src="/assets/chart-tabs.js" defer></script>
-  <script src="/assets/education-widget.js" defer></script>
-  <script src="/assets/fashion-widget.js" defer></script>
-  <script src="/assets/gaming.js" defer></script>
+  <script type="application/x-likepolling-widget" data-lp-widget="edu" data-src="/assets/education-widget.js?v=20261229-perf"></script>
+  <script src="/assets/fashion-widget.js?v=20261229-perf" defer></script>
+  <script type="application/x-likepolling-widget" data-lp-widget="gaming" data-src="/assets/gaming.js?v=20261229-perf"></script>
   <script src="/assets/news-story-card.js" defer></script>
-  <script src="/assets/ai-builders-widget.js" defer></script>
-  <script src="/assets/news-wire-widget.js" defer></script>
+  <script type="application/x-likepolling-widget" data-lp-widget="ai-builders" data-src="/assets/ai-builders-widget.js?v=20261229-perf"></script>
+  <script src="/assets/news-wire-widget.js?v=20261229-perf" defer></script>
   <script src="/assets/section-notes.js" defer></script>
   <script src="/assets/country-swipe.js" defer></script>
   <script src="/assets/ad-live.js" defer></script>

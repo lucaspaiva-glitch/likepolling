@@ -15,7 +15,6 @@
   const get = async (path) => { const r = await fetch(`${base}/rest/v1/${path}`, { headers: { apikey: key, Authorization: `Bearer ${key}` } }); if (!r.ok) throw new Error(r.status); return r.json(); };
   const tr = (s) => (window.LP_I18N ? window.LP_I18N.t(s) : s);
   const TABS = [['week', 'Trending'], ['month', 'This month'], ['year', 'This year']];
-  mount.hidden = true;
   mount.classList.add('aib');
   mount.innerHTML = `
       <section class="ytt"><div class="ytt-head"><h2 class="ytt-title">AI Builders</h2><span class="ytt-sym" data-no-i18n>GITHUB</span></div>
@@ -107,11 +106,11 @@
       const [w, m, y] = await Promise.all([latest('github_ai_repos_weekly'),
         latest('github_ai_repos_top', '&period=eq.month').catch(() => []), latest('github_ai_repos_top', '&period=eq.year').catch(() => [])]);
       [['week', w], ['month', m], ['year', y]].forEach(([id, rows]) => { if (rows.length) D[id] = rows; });
-      if (!D.week) return;
+      if (!D.week) { mount.hidden = true; return; }
       if (D.month || D.year) mount.querySelectorAll('[data-tab]').forEach((b) => { b.hidden = !D[b.dataset.tab]; });
       paint();
       mount.hidden = false;
-    } catch { /* section stays hidden */ }
+    } catch { mount.hidden = true; }
   })();
   document.addEventListener('lp:lang', () => { if (D.week) paint(); });
 })();

@@ -53,7 +53,8 @@
   const PICK = 'lp-shorts-lang';
   let shortsPick = null;
   try { const v = localStorage.getItem(PICK); if (LANGS.includes(v)) shortsPick = v; } catch (e) { /* no storage */ }
-  const shortsCounts = fetch(`${base}/rest/v1/news_shorts?select=lang`, { headers })
+  let shortsCounts;
+  const loadShortsCounts = () => shortsCounts ||= fetch(`${base}/rest/v1/news_shorts?select=lang`, { headers })
     .then((r) => (r.ok ? r.json() : []))
     .then((rows) => rows.reduce((m, r) => { m[r.lang] = (m[r.lang] || 0) + 1; return m; }, {}))
     .catch(() => ({}));
@@ -97,7 +98,8 @@
   // Channel names we already chart (Trending + Music Index). "Search channel"
   // only appears when a headline names one of them as a whole word.
   const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const known = Promise.all(['youtube_trending', 'youtube_music_chart'].map((t) =>
+  let known;
+  const loadKnown = () => known ||= Promise.all(['youtube_trending', 'youtube_music_chart'].map((t) =>
     fetch(`${base}/rest/v1/${t}?select=channel_title&rank=lte.10`, { headers }).then((r) => (r.ok ? r.json() : [])).catch(() => [])))
     .then((lists) => {
       const names = new Set();
@@ -190,7 +192,8 @@
   const lead = feedWrap.querySelector('.nw-lead');
   const credits = document.createElement('section');
   credits.className = 'nw nw-credits';
-  credits.hidden = true;
+  credits.hidden = !window.lpWhenNear;
+  if (window.lpWhenNear) credits.classList.add('lp-shorts-pending');
   credits.setAttribute('aria-labelledby', 'nw-shorts-title');
   mount.before(credits);
   // Popular Shorts get their own feed above the creator-economy articles.
@@ -654,7 +657,7 @@
         rows = await load(lang);
         if (!rows.length && lang !== 'en') rows = await load('en');
       }
-      channels = world ? [] : await known;
+      channels = world ? [] : await loadKnown();
       if (mine !== token) return;
       setFrontLabels(world, cc, lang, counts);
       if (world && !rows.length) {
@@ -667,7 +670,7 @@
         return;
       }
       if (!rows.length) throw new Error('no data');
-      mount.hidden = false;
+      mount.hidden = Boolean(rankHome);
       front.hidden = false;
       view = { items: rows, lang };
       empty.hidden = true;
@@ -836,7 +839,7 @@
     const mine = ++sToken;
     const ui = siteLang();
     const sl = shortsPick || ui;
-    const [rows, counts] = await Promise.all([loadShorts(sl), shortsCounts]);
+    const [rows, counts] = await Promise.all([loadShorts(sl), loadShortsCounts()]);
     if (mine !== sToken) return;
     stopPreview();
     closeShort();
@@ -852,9 +855,9 @@
     sFeed.classList.remove('nw-grid');
     sFeed.classList.add('ysh');
     sFeed.innerHTML = `<div class="ysh-cards">${ranked.slice(0, 5).map((v, i) => `<a class="ysh-card" href="${plist(i)}" target="_blank" rel="noopener">
-        <span class="ysh-cth"><img src="https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"><b class="ysh-crk">${rk(i)}</b>${v.view_count != null ? `<i class="ysh-cvw">${esc(compact(v.view_count, ui))}</i>` : ''}${window.lpVph && lpVph(v.view_count, v.published_at, v.fetched_at) != null ? `<i class="lp-vph">${esc(compact(lpVph(v.view_count, v.published_at, v.fetched_at), ui))}/h</i>` : ''}</span>
+        <span class="ysh-cth"><img src="https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><b class="ysh-crk">${rk(i)}</b>${v.view_count != null ? `<i class="ysh-cvw">${esc(compact(v.view_count, ui))}</i>` : ''}${window.lpVph && lpVph(v.view_count, v.published_at, v.fetched_at) != null ? `<i class="lp-vph">${esc(compact(lpVph(v.view_count, v.published_at, v.fetched_at), ui))}/h</i>` : ''}</span>
         <span class="ysh-ctt" title="${esc(v.title)}">${esc(v.title)}</span><span class="ysh-cch">${ch(v)}</span></a>`).join('')}</div>${ranked.length > 5 ? `<ol class="ysh-list" style="--r2:${Math.ceil((ranked.length - 5) / 2)};--r3:${Math.ceil((ranked.length - 5) / 3)}">${ranked.slice(5).map((v, j) => `<li><a href="${plist(j + 5)}" style="--j:${j}" target="_blank" rel="noopener">
-        <span class="ysh-rk">${rk(j + 5)}</span><span class="lp-rth lp-rth-s" style="--k:${(1 - j * 0.008).toFixed(3)}"><img src="https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
+        <span class="ysh-rk">${rk(j + 5)}</span><span class="lp-rth lp-rth-s" style="--k:${(1 - j * 0.008).toFixed(3)}"><img src="https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>
         <span class="ysh-tx"><span class="ysh-vt" title="${esc(v.title)}">${esc(v.title)}</span><span class="ysh-ch">${ch(v)}</span></span>
         <span class="ysh-vol"><span class="ysh-num">${v.view_count != null ? esc(compact(v.view_count, ui)) : '—'}</span>${window.lpVph && lpVph(v.view_count, v.published_at, v.fetched_at) != null ? `<span class="lp-vph-t">${esc(compact(lpVph(v.view_count, v.published_at, v.fetched_at), ui))}/h</span>` : ''}<span class="ysh-bar" style="width:${Math.max(4, Math.round((Number(v.view_count) || 0) / peak * 100))}%"></span></span></a></li>`).join('')}</ol>` : ''}`;
     sBox.querySelector('.nw-feed-wrap').hidden = !vids.length;
@@ -874,6 +877,7 @@
     sNext.title = tr('Next story');
     sBox.hidden = !Object.values(counts).some(Boolean);
     credits.hidden = sBox.hidden;
+    credits.classList.remove('lp-shorts-pending');
   }
 
   // "Trending in the most countries": channels counted by how many countries'
@@ -883,8 +887,11 @@
   const rankList = mount.querySelector('.nw-rank-list');
   // Shown in the truck's "Trending in the most countries" compartment (index.html) rather than on the page.
   const rankHome = document.getElementById('tr-pop-body');
-  if (rankHome) rankHome.append(rankBox);
-  const flagImg = (code, names) => `<img src="/assets/flags/${code.toLowerCase()}.svg" alt="" width="16" height="12" loading="lazy" title="${esc(names ? names.of(code) : code)}">`;
+  if (rankHome) {
+    rankHome.append(rankBox);
+    mount.hidden = true;
+  }
+  const flagImg = (code, names) => `<img src="/assets/flags/${code.toLowerCase()}.svg" alt="" width="16" height="12" loading="lazy" decoding="async" title="${esc(names ? names.of(code) : code)}">`;
 
   async function loadRanking() {
     const res = await fetch(rankUrl, { headers });
@@ -926,7 +933,14 @@
     rankBox.hidden = false;
   }
 
-  loadRanking().then((r) => { ranking = r; renderRanking(); }).catch((err) => console.error('News wire ranking:', err));
+  let shortsStarted = false;
+  const startShorts = () => {
+    shortsStarted = true;
+    renderShorts();
+  };
+  const startRanking = () => {
+    loadRanking().then((r) => { ranking = r; renderRanking(); }).catch((err) => console.error('News wire ranking:', err));
+  };
   // A new site language brings back that language's country for Shorts.
   document.addEventListener('lp:lang', () => {
     worldPick = null;
@@ -934,9 +948,15 @@
     shortsPick = null;
     try { localStorage.removeItem(PICK); } catch (e) { /* no storage */ }
     render();
-    renderShorts();
+    if (shortsStarted) renderShorts();
     renderRanking();
   });
   render();
-  renderShorts();
+  if (window.lpWhenNear) {
+    window.lpWhenNear(mount, startShorts, [credits]);
+    window.lpWhenNear(document.getElementById('tr-pop') || mount, startRanking);
+  } else {
+    startShorts();
+    startRanking();
+  }
 })();
