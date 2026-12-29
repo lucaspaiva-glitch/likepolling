@@ -118,3 +118,29 @@
 }
 .ymu-table .lp-rth { margin-right: calc(var(--rw) * var(--i, 0) * var(--st, .05)); }
 @container (max-width: 560px) { .ymu-table .lp-rth { margin-right: 0; } }
+
+/* Homepage phones: charts stay compact and stable; ranks swipe sideways instead of
+   injecting several screens of cards into the page as they load. */
+@media (max-width: 560px) {
+  .ytt-cards, .ymu-cards {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: flex-start !important;
+    gap: 12px !important;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .ytt-cards::-webkit-scrollbar, .ymu-cards::-webkit-scrollbar { display: none; }
+  .ytt-cards > .ytt-card, .ymu-cards > .ymu-card,
+  .ytt-cards > .ytt-card[style], .ymu-cards > .ymu-card[style] {
+    flex: 0 0 auto;
+    width: min(82%, 280px) !important;
+    margin-inline: 0 !important;
+    scroll-snap-align: center;
+  }
+  .ytt-cards > .lp-more, .ymu-cards > .lp-more { display: flex !important; }
+  .ytt-cards:has(> .lp-more) ~ .ytt-table, .ymu-cards:has(> .lp-more) ~ .ymu-table { display: none !important; }
+  .ytt-card[style] .ytt-cth img, .ymu-card[style] .ymu-cth img { aspect-ratio: 9 / 16; }
+}

@@ -13,6 +13,7 @@
   'use strict';
   const mount = document.getElementById('news-wire');
   if (!mount) return;
+  const worldOnly = mount.dataset.worldOnly === 'true';
   const base = (mount.dataset.supabaseUrl || '').replace(/\/$/, '');
   const key = mount.dataset.supabaseKey || '';
   if (!base || !key) return;
@@ -176,7 +177,7 @@
   fLabel.sym.el.textContent = 'WORLD·WIRE';
   fLabel.sub.el.textContent = tr('Top stories');
   fLabel.foot.el.textContent = '';
-  front.querySelector('.nw-asof').insertAdjacentHTML('beforebegin', '<span class="nw-wpick" hidden><img class="nw-pick-flag" src="" alt="" width="20" height="15"><select class="nw-select" data-no-i18n></select></span>');
+  front.querySelector('.nw-asof').insertAdjacentHTML('beforebegin', '<span class="nw-wpick" hidden><img class="nw-pick-flag" src="/assets/flags/us.svg" alt="" width="20" height="15"><select class="nw-select" data-no-i18n></select></span>');
   const wPick = front.querySelector('.nw-wpick');
   const wSel = wPick.querySelector('select');
   const wFlag = wPick.querySelector('img');
@@ -195,7 +196,7 @@
   credits.hidden = !window.lpWhenNear;
   if (window.lpWhenNear) credits.classList.add('lp-shorts-pending');
   credits.setAttribute('aria-labelledby', 'nw-shorts-title');
-  mount.before(credits);
+  if (!worldOnly) mount.before(credits);
   // Popular Shorts get their own feed above the creator-economy articles.
   const S_TITLE = 'Popular Shorts by country';
   const S_FOOT = "Videos are the most viewed Shorts of the last 2 days in the language of the country chosen above, found by YouTube search and ranked by views. Clicking one opens the whole ranking as a YouTube playlist. Refreshed every 12 hours.";
@@ -207,7 +208,7 @@
       </div>
       <div class="nw-pick">
         <span class="nw-pick-l" data-no-i18n>Country</span>
-        <img class="nw-pick-flag" src="" alt="" width="20" height="15">
+        <img class="nw-pick-flag" src="/assets/flags/us.svg" alt="" width="20" height="15">
         <select class="nw-select" data-no-i18n></select>
         <span class="nw-ghint" data-no-i18n></span>
       </div>
@@ -670,7 +671,7 @@
         return;
       }
       if (!rows.length) throw new Error('no data');
-      mount.hidden = Boolean(rankHome);
+      mount.hidden = mount.dataset.worldOnly === 'true' || Boolean(rankHome);
       front.hidden = false;
       view = { items: rows, lang };
       empty.hidden = true;
@@ -952,11 +953,13 @@
     renderRanking();
   });
   render();
-  if (window.lpWhenNear) {
-    window.lpWhenNear(mount, startShorts, [credits]);
-    window.lpWhenNear(document.getElementById('tr-pop') || mount, startRanking);
-  } else {
-    startShorts();
-    startRanking();
+  if (!worldOnly) {
+    if (window.lpWhenNear) {
+      window.lpWhenNear(mount, startShorts, [credits]);
+      window.lpWhenNear(document.getElementById('tr-pop') || mount, startRanking);
+    } else {
+      startShorts();
+      startRanking();
+    }
   }
 })();

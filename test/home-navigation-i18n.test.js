@@ -28,6 +28,14 @@ test('Popular Shorts uses a localized top-level section heading', () => {
   assert.match(widget, /sBox\.querySelector\('#nw-shorts-title'\)\.textContent = tr\(S_TITLE\)/);
 });
 
-test('Trending Politicians initializes before its initially hidden tab can be opened', () => {
-  assert.match(read('index.html'), /<script src="\/assets\/politics-widget\.js" defer><\/script>/);
+test('homepage keeps only the four core sections', () => {
+  const html = read('index.html');
+  for (const id of ['newsstand', 'news-front', 'yt-trending', 'yt-music']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  for (const id of ['fashion', 'food', 'gaming', 'marketing', 'edu', 'ai-builders']) {
+    assert.doesNotMatch(html, new RegExp(`<section[^>]*id="${id}"`));
+  }
+  assert.doesNotMatch(html, /<script src="\/assets\/ad-sign\.js" defer><\/script>/);
+  assert.doesNotMatch(read('assets/news-wire-widget.js'), /nw-pick-flag" src=""/);
 });
