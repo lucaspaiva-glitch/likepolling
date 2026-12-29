@@ -331,7 +331,7 @@ fn office_xml(source: &str, review: &mut Review<'_>) -> Result<String, ExportErr
             Event::Empty(tag) | Event::Start(tag)
                 if matches!(tag.name().as_ref(), "w:br" | "a:br") =>
             {
-                nodes.push((None, " ".into()));
+                nodes.push((None, "\n".into()));
             }
             Event::End(tag) if matches!(tag.name().as_ref(), "w:p" | "a:p" | "m:oMathPara") => {
                 review_nodes(&mut nodes, review, &mut edits);

@@ -423,6 +423,7 @@ fn brand_fix_neutralizes_csv_cells_and_reviews_both_office_soft_breaks() {
             .start_file(part, zip::write::SimpleFileOptions::default())
             .unwrap();
         write!(writer, "<{prefix}:p><{prefix}:r><{prefix}:t>GUARANTEED</{prefix}:t></{prefix}:r><{prefix}:br/><{prefix}:r><{prefix}:t>RESULTS stay safe.</{prefix}:t></{prefix}:r></{prefix}:p>").unwrap();
+        write!(writer, "<{prefix}:p><{prefix}:r><{prefix}:t>Guaranteed results</{prefix}:t></{prefix}:r><{prefix}:br/><{prefix}:r><{prefix}:t>... Open on Friday.</{prefix}:t></{prefix}:r></{prefix}:p>").unwrap();
         if ext == "pptx" {
             writer
                 .start_file(
@@ -456,6 +457,8 @@ fn brand_fix_neutralizes_csv_cells_and_reviews_both_office_soft_breaks() {
         zip.by_name(part).unwrap().read_to_string(&mut xml).unwrap();
         assert!(!xml.contains("GUARANTEED") && !xml.contains("RESULTS"));
         assert!(xml.contains("stay safe.") && xml.contains(&format!("<{prefix}:br/>")));
+        assert!(xml.contains(&format!("<{prefix}:br/><{prefix}:r><{prefix}:t>... Open on Friday.")));
+        assert!(!xml.contains("Guaranteed results"));
     }
 }
 
