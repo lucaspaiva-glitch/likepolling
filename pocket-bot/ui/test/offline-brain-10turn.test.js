@@ -159,6 +159,11 @@ test('Arnold repeats calculated financial results and calculates raw figures wit
   assert.doesNotMatch(overwrittenMonth, /\$800\.00|gross margin is/);
   const modalMay = reply({persona: 'arnold', question: 'Gross profit: March revenue $1000; COGS for the same month $400. We may revise these figures.'});
   assert.match(modalMay, /Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  const pastedSpacing = reply({persona: 'arnold', question: 'Gross profit: March\t2025 revenue $1000; COGS for the same month $400'});
+  assert.match(pastedSpacing, /Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  const pastedConflict = reply({persona: 'arnold', question: 'Gross profit: March\t2025 revenue $1000; COGS for the same month $400; April revenue $1200'});
+  assert.match(pastedConflict, /needs same-period revenue and COGS/);
+  assert.doesNotMatch(pastedConflict, /\$800\.00|gross margin is/);
 });
 
 test('Arnold keeps percentages separate from currency and applies the newest cost figure', () => {

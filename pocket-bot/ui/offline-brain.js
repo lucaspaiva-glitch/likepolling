@@ -94,7 +94,7 @@ const offlineBrain = (() => {
   const explicitPeriodToken = '(?:monthly|annual(?:ly)?|yearly|quarterly|january|february|march|april|may|june|july|august|september|october|november|december)(?:\\s+\\d{4}\\b)?';
   const periodToken = '(?:the same month|same month|' + explicitPeriodToken + ')';
   function reportingPeriod(raw = '') {
-    const period = raw.toLowerCase().trim();
+    const period = raw.toLowerCase().trim().replace(/\s+/g, ' ');
     if (/^annual(?:ly)?$|^yearly$/.test(period)) return 'annual';
     if (/^(?:the )?same month$/.test(period)) return 'same month';
     return period || undefined;
