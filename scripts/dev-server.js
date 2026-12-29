@@ -16,9 +16,10 @@ const servicesData = require('../api/services-data');
 
 const root = path.join(__dirname, '..');
 const port = Number(process.env.PORT || 3000);
-const pocketBotRoutes = new Set(['/pocket-bot/app', '/pocket-bot/ios']);
+const pocketBotRoutes = new Set(['/pocket-bot/app', '/pocket-bot/ios', '/pocket-bot/go']);
+const pocketBotRedirects = new Map([['/pocket-bot/app/', '/pocket-bot/app'], ['/pocket-bot/ios/', '/pocket-bot/ios'], ['/pocket-bot/go/', '/pocket-bot/go']]);
 const pocketBotUiAsset = /^\/pocket-bot\/([a-z-]+\.(?:css|js)|(?:rooms|figures)\/[a-z-]+\.(?:webp|png))$/;
-const pocketBotHeaders = require('../vercel.json').headers.find(route => route.source === '/pocket-bot/:entry(app|ios)').headers;
+const pocketBotHeaders = require('../vercel.json').headers.find(route => route.source === '/pocket-bot/:entry(app|ios|go)').headers;
 
 function serveMp3(req, res, file, size) {
   res.setHeader('Content-Type', 'audio/mpeg');
@@ -53,6 +54,11 @@ http.createServer(async (req, res) => {
     res.status = (code) => { res.statusCode = code; return res; };
     res.json = (body) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); return res; };
     return api(req, res);
+  }
+  const redirect = pocketBotRedirects.get(url.pathname);
+  if (redirect) {
+    res.writeHead(308, { Location: redirect + url.search });
+    return res.end();
   }
   const pocketBotApp = pocketBotRoutes.has(url.pathname);
   const page = pocketBotApp ? 'pocket-bot/ui/index.html' : { '/': 'index.html', '/index.html': 'index.html', '/privacy': 'privacy.html', '/extension': 'extension.html', '/services': 'services.html', '/support': 'support.html', '/support.html': 'support.html', '/report': 'report.html', '/terms': 'terms.html' }[url.pathname];

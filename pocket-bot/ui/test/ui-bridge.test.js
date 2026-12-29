@@ -510,16 +510,21 @@ test('locked UI verifies only on explicit submission, with no automatic retries 
   assert.equal(starts, 1);
 });
 
-test('missing native secure storage is visible and never triggers verification', async () => {
-  const {start, elements, classes} = loadLicense({
-    license_status: async () => { throw 'storage'; },
-    license_activate: assert.fail
-  });
-  await start(assert.fail);
-  assert(!elements.licenseGate.hidden);
-  assert(elements.licenseSubmit.disabled);
-  assert(classes.has('pocket-locked'));
-  assert.match(elements.licenseError.textContent, /Secure storage is unavailable/);
+test('missing native secure storage is visible, never triggers verification, and never disables #licenseKey', async () => {
+  for (const bridge of [
+    {license_status: async () => { throw 'storage'; }, license_activate: assert.fail},
+    {},
+    undefined,
+  ]) {
+    const {start, elements, classes} = loadLicense(bridge);
+    await start(assert.fail);
+    assert(!elements.licenseGate.hidden);
+    assert(elements.licenseSubmit.disabled);
+    assert.equal(elements.licenseKey.disabled, false);
+    assert.equal(elements.licenseKey.readOnly, false);
+    assert(classes.has('pocket-locked'));
+    assert.match(elements.licenseError.textContent, /Secure storage is unavailable/);
+  }
 });
 
 test('all 13 application locales have every activation label and error', async () => {
