@@ -136,9 +136,20 @@ test('Arnold repeats calculated financial results and calculates raw figures wit
   const repeated = ask('Gross profit: revenue $1000 and COGS $400');
   assert.match(repeated, /inputs don’t change that result.*Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
   assert.doesNotMatch(repeated, /Protect the current decision|launch lead/);
-  const raw = reply({persona: 'arnold', question: 'Revenue $1000; COGS $400; operating expenses $300'});
+  const rawState = {};
+  const raw = reply({persona: 'arnold', question: 'Revenue $1000; COGS $400; operating expenses $300', state: rawState});
   assert.match(raw, /Gross profit:.*= \$600\.00.*operating burn \$300\.00 = \$300\.00 surplus/);
   assert.doesNotMatch(raw, /Prioritize proving|launch lead/);
+  const same = reply({persona: 'arnold', question: 'Same figures.', state: rawState});
+  assert.match(same, /Gross profit:.*operating burn \$300\.00 = \$300\.00 surplus/);
+  assert.doesNotMatch(same, /Prioritize proving|launch lead/);
+
+  const periodState = {};
+  reply({persona: 'arnold', question: 'Operating expenses $300', state: periodState});
+  const marched = reply({persona: 'arnold', question: 'March revenue $1000; March COGS $400', state: periodState});
+  assert.match(marched, /Gross profit:.*= \$600\.00/);
+  assert.match(marched, /Use operating burn excluding COGS in the same period/);
+  assert.doesNotMatch(marched, /\$300\.00 surplus/);
 });
 
 test('Arnold keeps percentages separate from currency and applies the newest cost figure', () => {

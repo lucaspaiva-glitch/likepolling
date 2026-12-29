@@ -224,7 +224,11 @@ const offlineBrain = (() => {
     }
     const compatible = (...keys) => new Set(keys.map(key => d[key]?.currency).filter(Boolean)).size <= 1;
     const periods = (...keys) => [...new Set(keys.map(key => d[key]?.period).filter(Boolean))];
-    const exact = (...keys) => keys.every(key => d[key]) && compatible(...keys) && periods(...keys).length <= 1;
+    const exact = (...keys) => {
+      const tags = periods(...keys);
+      return keys.every(key => d[key]) && compatible(...keys) && tags.length <= 1
+        && (!tags.length || keys.every(key => d[key]?.period));
+    };
     const periodMismatch = (...keys) => 'Reporting periods don’t match: ' + keys.filter(key => d[key]?.period)
       .map(key => key + ' (' + d[key].period + ')').join(', ') + '. Use figures from the same reporting period.';
     const costGap = (...keys) => keys.filter(key => ledgers.unreadableCosts[key]?.length).map(key =>
@@ -273,6 +277,9 @@ const offlineBrain = (() => {
         const keys = d.deficit ? ['deficit'] : ['revenue', 'cogs', 'burn'];
         const tags = periods(...keys);
         if (tags.length > 1) return missing || periodMismatch(...keys);
+        const period = tags[0];
+        if (period && keys.some(key => d[key] && !d[key].period))
+          return missing || 'Runway needs a common reporting period. ' + keys.filter(key => d[key] && !d[key].period).join(', ') + ' have no period; the supplied ' + period + ' figure can’t be assumed to match.';
         const deficit = d.deficit ? d.deficit.value : net == null ? undefined : -net;
         if (deficit == null || !d.cash || !compatible(...keys, 'cash'))
           return missing || 'I need cash on hand plus a monthly operating deficit in the same currency before quoting runway.';
@@ -281,10 +288,7 @@ const offlineBrain = (() => {
           'Sin déficit operativo, no hay una cuenta atrás para agotar la caja.',
           'Sem défice operacional, não há uma contagem decrescente para esgotar o caixa.')
           : 'No cash runway countdown at these operating inputs: ' + (d.deficit ? 'the supplied deficit is not positive.' : operating());
-        const period = tags[0];
         const months = ({annual: 12, quarterly: 3})[period] || 1;
-        if (period && keys.some(key => !d[key]?.period))
-          return missing || 'Runway needs a common reporting period. ' + keys.filter(key => !d[key]?.period).join(', ') + ' have no period; the supplied ' + period + ' figure can’t be assumed to match.';
         const monthly = deficit / months;
         if (localized) {
           const cash = localMoney(d.cash.value, 'cash');
@@ -863,7 +867,9 @@ const offlineBrain = (() => {
       : Object.fromEntries(Object.entries(personaActions[id]).map(([key, [re]]) => [key, re]));
     const lookup = question.match(/^(?:what(?: is|'s)|who is|where is)\s+(?:(?:the|our|its|my)\s+)?(audience|buyer|city|price|geography|tone|voice|okr|objective|goal|typography|palette|colors?|project type)\s*[?.!]*$/i)?.[1]?.toLowerCase();
     const explicit = Object.keys(intents).find(key => intents[key]?.test(question));
-    const intent = localizedIntent || explicit || (followup && prior?.intent) || 'start';
+    const calculationInput = ['revenue', 'cogs', 'cogsPct', 'burn', 'deficit'].some(field => inputs[field]);
+    const intent = localizedIntent || explicit || (followup && prior?.intent)
+      || (id === 'arnold' && calculationInput ? 'cfo' : 'start');
     const named = [f.name, context.name].find(name => name && !/^your (?:project|company|artist|youtube channel)$/i.test(name.trim()));
     const c = {intent, data, ledgers, facts: f, docs: documents, topic: clean(question.replace(/[?]+$/, '')),
       name: named || (id === 'alan' ? 'your mix' : 'your offer'),
@@ -871,8 +877,7 @@ const offlineBrain = (() => {
       promise: f.benefit || 'one observable buyer benefit'};
     const key = ({buyer: 'audience', geography: 'city', tone: 'voice', okr: 'goal', objective: 'goal', 'project type': 'type', color: 'colors', palette: 'colors'})[lookup] || lookup;
     const doc = lookup && documents.findLast(item => item.facts[key] === f[key] && f[key]);
-    const calculationInput = ['revenue', 'cogs', 'cogsPct', 'burn', 'deficit', 'cash', 'units', 'unitCost', 'fees'].some(field => inputs[field]);
-    const cfoIntent = id === 'arnold' && (Object.hasOwn(cfoIntents, intent) || intent === 'start' && calculationInput);
+    const cfoIntent = id === 'arnold' && (Object.hasOwn(cfoIntents, intent) || intent === 'cfo');
     const primary = lookup && f[key] ? (doc ? doc.name + ' lists ' : 'Working ' ) + key + ': ' + f[key] + '.'
       : cfoIntent
         ? cfo(c, localizedIntent ? ['en-US', 'pt-BR', 'es', 'pt-PT'][lang] : undefined)
