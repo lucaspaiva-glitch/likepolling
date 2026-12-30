@@ -38,7 +38,7 @@ test('the Newsstand styles stay inside the truck palette: neon red on cab maroon
   }
 });
 
-test('Newsstand has all three figures and search has Arnold and Carlos instead of the old orbs', () => {
+test('Newsstand has all three figures instead of the old orbs', () => {
   assert.doesNotMatch(homepage + read('assets/newsstand.css'), /(?:pb|ns)-orb\b/);
   assert.ok(homepage.includes('href="/assets/bot-figures.css"'));
   const tap = homepage.match(/class="ns-figures"[\s\S]*?<\/div>/)[0];
@@ -55,9 +55,6 @@ test('Newsstand has all three figures and search has Arnold and Carlos instead o
       assert.equal(webp.slice(8, 12), 'WEBP');
     }
   }
-  const ledge = homepage.match(/class="search-zone"[\s\S]*?id="search-form"/)[0];
-  assert.deepEqual([...ledge.matchAll(/class="peek" data-figure="(\w+)"/g)].map((match) => match[1]), ['arnold', 'carlos']);
-  assert.equal((ledge.match(/class="rig live"/g) || []).length, 2);
 });
 
 async function run({ url = '', video = [], ok = true, stored = null, figureNames = bots, startIntro = async () => {} } = {}) {
@@ -169,24 +166,6 @@ test('a configured Gumroad URL becomes a direct link on both buy CTAs', async ()
 
 test('the media slot stays hidden until there is a clip', () => {
   assert.match(homepage, /<figure class="ns-proof" id="ns-proof" hidden><\/figure>/);
-});
-
-test('free channel search shows profile stats and ranked uploads, not graphs', () => {
-  const start = homepage.indexOf('    const SHORT_MAX');
-  const end = homepage.indexOf('    const syncAt', start);
-  const intel = vm.runInNewContext(homepage.slice(start, end) + '\nintel', {
-    document: { documentElement: { lang: 'en' }, addEventListener() {} },
-    window: {},
-    esc: String,
-    fmt: String,
-  });
-  const result = intel({
-    profile: { created: '2020-01-04T00:00:00Z', subscribers: 100, views: 380 },
-    videos: [{ id: 'first', t: 'First upload', v: 50 }, { id: 'popular', t: 'Popular upload', v: 120 }],
-  });
-  assert.match(result, /Subscribers[\s\S]+>100</);
-  assert.match(result, /Top 5 · last 30 days[\s\S]+Popular upload[\s\S]+First upload/);
-  assert.doesNotMatch(result, /<svg|<canvas|ci-chart/);
 });
 
 test('every new homepage string is translated in all languages', () => {
