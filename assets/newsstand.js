@@ -157,14 +157,37 @@
         : 'Votes are counted on this device only right now.';
     }
 
+    async function postVote(choice) {
+      const res = await fetch(`${base}/rest/v1/pocket_bot_votes`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({ choice }),
+      });
+      return res.ok;
+    }
+
     async function loadVotes() {
-      const counts = {};
+      const counts = new Map();
       if (base && key) {
         try {
-          const res = await fetch(`${base}/rest/v1/pocket_bot_votes?select=choice`, { headers });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          for (const row of await res.json()) counts[row.choice] = (counts[row.choice] || 0) + 1;
-          renderCounts(counts, true);
+          // A vote cast while the backend was unreachable is synced once, so early voters are not stranded.
+          let synced = null;
+          try { synced = localStorage.getItem('lp:pb-vote-synced'); } catch { /* private mode */ }
+          if (myVote && synced !== '1') {
+            if (await postVote(myVote)) {
+              try { localStorage.setItem('lp:pb-vote-synced', '1'); } catch { /* private mode */ }
+            }
+          }
+          // Page through every ballot: PostgREST caps one response, so a single fetch would undercount.
+          const pageSize = 1000;
+          for (let offset = 0; ; offset += pageSize) {
+            const res = await fetch(`${base}/rest/v1/pocket_bot_votes?select=choice&offset=${offset}&limit=${pageSize}`, { headers });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const rows = await res.json();
+            for (const row of rows) counts.set(row.choice, (counts.get(row.choice) || 0) + 1);
+            if (rows.length < pageSize) break;
+          }
+          renderCounts(Object.fromEntries(counts), true);
           return;
         } catch { /* fall through to local */ }
       }
@@ -181,12 +204,10 @@
       let remote = false;
       if (base && key) {
         try {
-          const res = await fetch(`${base}/rest/v1/pocket_bot_votes`, {
-            method: 'POST',
-            headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-            body: JSON.stringify({ choice }),
-          });
-          remote = res.ok;
+          remote = await postVote(choice);
+          if (remote) {
+            try { localStorage.setItem('lp:pb-vote-synced', '1'); } catch { /* private mode */ }
+          }
         } catch { /* local fallback */ }
       }
       if (!remote) {
