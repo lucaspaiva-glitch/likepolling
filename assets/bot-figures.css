@@ -61,7 +61,7 @@
 .search-zone { max-width: 760px; margin: 0 auto; }
 .search-zone .ledge { display: flex; justify-content: flex-end; align-items: flex-end; gap: 12px; padding-right: clamp(12px, 10vw, 136px); }
 .search-zone .peek {
-  width: clamp(62px, 17vw, 88px); padding: 0; border: 0; background: none; cursor: pointer; transition: translate .25s;
+  width: clamp(62px, 17vw, 88px); padding: 0; border: 0; background: none; transition: translate .25s;
 }
 .search-zone .peek:hover { translate: 0 -4px; }
 @media (max-width: 760px) {

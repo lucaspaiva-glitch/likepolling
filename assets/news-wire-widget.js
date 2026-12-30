@@ -35,8 +35,6 @@
   const tr = (s) => (window.LP_I18N ? window.LP_I18N.t(s) : s);
   const { render: storyCard, toggleMotion, resetCaption } = window.LP_NEWS_STORY;
   const cache = {};
-  const rankUrl = `${base}/rest/v1/youtube_trending?select=country_code,rank,channel_id,channel_title&rank=lte.10`;
-  let ranking = null;
   let token = 0;
 
   const shortsCache = {};
@@ -672,7 +670,7 @@
         return;
       }
       if (!rows.length) throw new Error('no data');
-      mount.hidden = mount.dataset.worldOnly === 'true' || Boolean(rankHome);
+      mount.hidden = mount.dataset.worldOnly === 'true';
       front.hidden = false;
       view = { items: rows, lang };
       empty.hidden = true;
@@ -882,66 +880,10 @@
     credits.classList.remove('lp-shorts-pending');
   }
 
-  // "Trending in the most countries": channels counted by how many countries'
-  // YouTube Trending top 10 (public.youtube_trending) they appear in right now.
-  // Ties: better average chart position, then name.
-  const rankBox = mount.querySelector('.nw-rank');
-  const rankList = mount.querySelector('.nw-rank-list');
-  // Shown in the truck's "Trending in the most countries" compartment (index.html) rather than on the page.
-  const rankHome = document.getElementById('tr-pop-body');
-  if (rankHome) {
-    rankHome.append(rankBox);
-    mount.hidden = true;
-  }
-  const flagImg = (code, names) => `<img src="/assets/flags/${code.toLowerCase()}.svg" alt="" width="16" height="12" loading="lazy" decoding="async" title="${esc(names ? names.of(code) : code)}">`;
-
-  async function loadRanking() {
-    const res = await fetch(rankUrl, { headers });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const rows = await res.json();
-    const total = new Set(rows.map((r) => r.country_code)).size;
-    const byChannel = new Map();
-    for (const r of rows) {
-      if (!/^[A-Z]{2}$/.test(r.country_code)) continue;
-      const c = byChannel.get(r.channel_id) || { id: r.channel_id, name: r.channel_title, best: new Map() };
-      const prev = c.best.get(r.country_code);
-      if (prev == null || r.rank < prev) c.best.set(r.country_code, r.rank);
-      byChannel.set(r.channel_id, c);
-    }
-    const list = [...byChannel.values()]
-      .map((c) => ({ ...c, n: c.best.size, avg: [...c.best.values()].reduce((a, b) => a + b, 0) / c.best.size, codes: [...c.best.entries()].sort((a, b) => a[1] - b[1]).map(([k]) => k) }))
-      .filter((c) => c.n >= 2)
-      .sort((a, b) => b.n - a.n || a.avg - b.avg || a.name.localeCompare(b.name))
-      .slice(0, 10);
-    return { total, list };
-  }
-
-  function renderRanking() {
-    if (!ranking || !ranking.list.length) { rankBox.hidden = true; return; }
-    const lang = siteLang();
-    let names = null;
-    try { names = new Intl.DisplayNames([lang === 'pt' ? 'pt-BR' : lang], { type: 'region' }); } catch (e) { /* codes only */ }
-    const MAXF = 6;
-    rankList.innerHTML = ranking.list.map((c, i) => `
-        <li><a href="https://www.youtube.com/channel/${encodeURIComponent(c.id)}" target="_blank" rel="noopener">
-          <span class="nw-rk">${String(i + 1).padStart(2, '0')}</span>
-          <span class="nw-rbody">
-            <span class="nw-rname">${esc(c.name)}</span>
-            <span class="nw-rflags">${c.codes.slice(0, MAXF).map((k) => flagImg(k, names)).join('')}${c.n > MAXF ? `<span class="nw-rmore">+${c.n - MAXF}</span>` : ''}</span>
-          </span>
-          <span class="nw-rcount"><b>${c.n}</b>/${ranking.total} <span>${esc(tr('countries'))}</span></span>
-          <span class="nw-rbar" style="width:${(100 * c.n / ranking.total).toFixed(1)}%"></span>
-        </a></li>`).join('');
-    rankBox.hidden = false;
-  }
-
   let shortsStarted = false;
   const startShorts = () => {
     shortsStarted = true;
     renderShorts();
-  };
-  const startRanking = () => {
-    loadRanking().then((r) => { ranking = r; renderRanking(); }).catch((err) => console.error('News wire ranking:', err));
   };
   // A new site language brings back that language's country for Shorts.
   document.addEventListener('lp:lang', () => {
@@ -951,16 +893,13 @@
     try { localStorage.removeItem(PICK); } catch (e) { /* no storage */ }
     render();
     if (shortsStarted) renderShorts();
-    renderRanking();
   });
   render();
   if (!worldOnly) {
     if (window.lpWhenNear) {
       window.lpWhenNear(mount, startShorts, [credits]);
-      window.lpWhenNear(document.getElementById('tr-pop') || mount, startRanking);
     } else {
       startShorts();
-      startRanking();
     }
   }
 })();

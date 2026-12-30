@@ -22,15 +22,6 @@
 .ns-title::before { content: ""; width: 3px; height: 16px; border-radius: 2px; background: var(--pb-red); box-shadow: 0 0 6px var(--pb-red); }
 .ns-tag { font-size: 12px; font-weight: 600; }
 
-.ns-sound {
-  min-height: 30px; padding: 3px 11px; border-radius: 99px; cursor: pointer;
-  border: 1px solid var(--pb-line); background: transparent; color: var(--pb-white); font: inherit; font-size: 12px;
-}
-.ns-head .ns-sound { margin-left: auto; }
-.ns-sound[aria-pressed="true"] { background: var(--pb-red); border-color: var(--pb-red); color: var(--pb-white); }
-.ns-sound { display: inline-flex; align-items: center; gap: 5px; }
-.ns-sound svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.ns-sound[aria-pressed="true"] .ns-muted, .ns-sound[aria-pressed="false"] .ns-on { display: none; }
 
 .ns-show { display: grid; gap: 16px; padding: 16px; border-top: 1px solid var(--pb-line); }
 .ns-visual {
@@ -40,11 +31,7 @@
 .ns-proof { align-self: stretch; margin: 0; }
 .ns-proof[hidden] { display: none; }
 .ns-proof video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius); }
-.ns-tap {
-  display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 4px 24px;
-  border: 0; background: none; color: var(--pb-gray); font: inherit; font-size: 11.5px; cursor: pointer;
-}
-.ns-tap[aria-pressed="true"] .ns-hear { color: var(--pb-red); text-decoration: underline; }
+.ns-figures { display: flex; flex-direction: column; align-items: center; padding: 4px 24px; }
 .ns-flow { min-height: 2.8em; font-size: 12px; font-weight: 700; line-height: 1.4; text-align: center; color: var(--pb-cream); }
 .ns-flow p { margin: 0; text-wrap: balance; }
 .ns-action { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; }
@@ -77,12 +64,10 @@
   .ns-head { padding: 10px 14px; }
   .ns-show { gap: 8px; padding: 10px 12px 12px; }
   .ns-visual { gap: 6px; padding: 10px 12px 8px; }
-  .ns-tap { gap: 4px; }
   .ns-action { gap: 6px; }
 }
 @media (max-width: 419px) {
-  .ns-sound { padding: 3px 8px; font-size: 11px; }
-}
+  }
 @media (max-width: 399px) {
   .ns-visual { padding-inline: 6px; }
 }
