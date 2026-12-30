@@ -629,7 +629,7 @@
     .wrap { --lp-chart-reserve: 1486px; }
     :is(#yt-trending, #yt-music):not([hidden], .lp-widget-unavailable):not(:has(.ytt-cards, .ymu-cards, .ytt-empty)) { min-block-size: var(--lp-chart-reserve); }
     .wrap { --lp-index-reserve: 1488px; --lp-gaming-reserve: 733px; }
-    :is(#fashion, #food):not([hidden], .lp-widget-unavailable):not(:has(.fsh-grid, .fsh-empty)) { min-block-size: var(--lp-index-reserve); }
+    :is(#fashion, #food):not([hidden], .lp-widget-unavailable):not(:has(.ytt-cards)) { min-block-size: var(--lp-index-reserve); }
     #gaming[data-lp-pending]:not(.lp-widget-unavailable) { min-block-size: var(--lp-gaming-reserve); }
     :is(#yt-trending, #yt-music):not(:has(.ytt-cards, .ymu-cards, .ytt-empty)) > * { visibility: hidden; }
     .lp-home > :is(#yt-trending, #yt-music) { min-block-size: var(--lp-chart-reserve); }
