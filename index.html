@@ -26,14 +26,16 @@
   <style>
 
 :root {
-      --red: #b0000e;
+      --red: #c81e1e;
       --red-dark: #7f000a;
       --red-soft: #fbf1f1;
-      --red-ring: rgba(176,0,14,.12);
-      --ink: #0d0d0d;
+      --red-ring: rgba(200,30,30,.12);
+      --ink: #141210;
       --muted: #737373;
-      --line: #ebebeb;
-      --bg: #ffffff;
+      --line: rgba(20,18,16,.16);
+      --bg: #f6f3ee;
+      --paper: #fbf9f5;
+      --catalog-font: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
       --radius: 12px;
     }
 * { box-sizing: border-box; }
@@ -41,6 +43,15 @@
 html, body { margin: 0; background: var(--bg); color: var(--ink); overflow-x: clip; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans CJK KR', 'Noto Sans CJK JP', sans-serif; -webkit-font-smoothing: antialiased; }
+.paper-grain { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 100; pointer-events: none; opacity: .07; mix-blend-mode: multiply; }
+.lp-head .top { box-shadow: inset 0 -1px var(--line); }
+.lp-head .brand-txt > span:first-child { font-family: var(--catalog-font); font-weight: 800; }
+body .lp-home > :is(.nw, .ytt, .ymu, .fsh) { background: var(--paper); border-color: var(--line); }
+.lp-home :is(.nw-head, .ytt-head, .ymu-head) {
+  background: linear-gradient(var(--red), var(--red)) left top / 12px 1px no-repeat, var(--bg);
+  border-color: var(--line);
+}
+.lp-home :is(.nw-head, .ytt-head, .ymu-head) h2 { font-family: var(--catalog-font); font-weight: 800; }
 button, input { font: inherit; }
 .lp-rep .lp-free { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; color: #6b6b6b; }
 .lp-row { display: contents; }
@@ -497,10 +508,14 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
   </style>
   <link rel="alternate" type="text/markdown" href="/llms.txt" title="Like Polling data for AI">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Dataset", "name": "Like Polling: what the world watches on YouTube", "description": "Estimated live YouTube viewers, YouTube Trending videos and YouTube Music top 10s, top news headlines (World News) for 14 countries, refreshed hourly. Live viewer figures are modelled estimates.", "url": "https://www.likepolling.com/data", "isAccessibleForFree": true, "creator": {"@type": "Organization", "name": "Like Polling", "url": "https://www.likepolling.com/"}, "keywords": ["YouTube", "trending", "music", "news", "countries"], "distribution": [{"@type": "DataDownload", "encodingFormat": "text/markdown", "contentUrl": "https://www.likepolling.com/llms-full.txt"}, {"@type": "DataDownload", "encodingFormat": "text/html", "contentUrl": "https://www.likepolling.com/data"}, {"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": "https://www.likepolling.com/api/v1/worldwide"}]}</script>
-<link rel="stylesheet" href="/assets/newsstand.css?v=20261230-clean">
-<link rel="stylesheet" href="/assets/bot-figures.css">
+<link rel="stylesheet" href="/assets/newsstand.css?v=archive">
+<link rel="stylesheet" href="/assets/bot-figures.css?v=archive">
 </head>
 <body>
+  <svg class="paper-grain" aria-hidden="true" focusable="false" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
+    <filter id="paperGrain"><feTurbulence type="fractalNoise" baseFrequency=".88" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+    <rect width="100%" height="100%" filter="url(#paperGrain)" />
+  </svg>
   <div class="wrap lp-home">
     <div class="lp-head">
     <header class="top">
@@ -549,7 +564,7 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
             <button type="button" data-figure-pick="alan" aria-pressed="false">
               <img src="/assets/pocket-bot/figures/alan-head.webp" alt="" width="28">
               <span data-no-i18n>Alan</span>
-              <small>Music</small>
+              <small>Sound Engineer</small>
             </button>
           </div>
           <div class="ns-flow" aria-live="polite">
@@ -561,9 +576,9 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
         <div class="ns-action">
           <div class="ns-name">
             <h3 data-no-i18n>Pocket Bot</h3>
-            <span class="ns-tag">One bot, one job: marketing, money, music</span>
+            <span class="ns-tag">One bot, one job: marketing, finance, sound engineering</span>
           </div>
-          <p class="ns-hook">Carlos does your marketing. Arnold is your pocket CFO. Alan does your music.</p>
+          <p class="ns-hook">Carlos does your marketing. Arnold is your pocket CFO. Alan is your Sound Engineer.</p>
           <div class="ns-pills">
             <button type="button" data-persona="youtubers" aria-pressed="true">YouTubers</button>
             <button type="button" data-persona="artists" aria-pressed="false">Artists</button>
@@ -625,7 +640,7 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
   <footer><div class="foot-tag">Human + AI analytics for what the world watches</div><div class="foot-src">Sources: YouTube Data API · Google News · Google Trends · Wikipedia · Wikidata · GDELT · GitHub · World Bank · MusicBrainz · Open Food Facts · Google Gemini (AI)</div>Like Polling · Data via YouTube Data API · Earnings are estimates (by country, topic and Shorts)<span aria-hidden="true"> · </span><a href="/data">Open data for AI</a><span aria-hidden="true"> · </span><a href="/services">Services</a><span aria-hidden="true"> · </span><a href="/support">Support</a></footer>
 
   <script src="/assets/earnings.js"></script>
-  <script src="/assets/i18n.js?v=20261230-pocket-shop"></script>
+  <script src="/assets/i18n.js?v=archive"></script>
   <script>
 
     const $ = (id) => document.getElementById(id);

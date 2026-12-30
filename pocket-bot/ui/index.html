@@ -6,13 +6,15 @@
 <title>Pocket Bot</title>
 <style>
   :root {
-    --red: #b0000e;
+    --red: #c81e1e;
     --red-dark: #7f000a;
-    --signal: #ff2a3c;
+    --signal: #d92626;
+    --paper: #f6f3ee;
+    --paper-light: #fbf9f5;
     --light: rgba(0, 0, 0, 0.08);
     --neutral-soft: rgba(0, 0, 0, 0.03);
-    --ink: #000;
-    --line: rgba(0, 0, 0, 0.24);
+    --ink: #141210;
+    --line: rgba(20, 18, 16, .16);
     --glass-surface: rgba(0, 0, 0, 0.03);
     --reading-glass: var(--glass-surface);
     --clear-glass: rgba(255, 255, 255, 0.04);
@@ -33,7 +35,7 @@
   body {
     font-family: var(--font);
     background: radial-gradient(ellipse at 92% 20%, var(--neutral-soft), transparent 60%),
-      linear-gradient(155deg, #fff 0%, #f9f9f9 54%, #ececec 100%);
+      linear-gradient(155deg, var(--paper-light), var(--paper));
     color: var(--text-main);
     font-weight: 700;
     min-height: 100vh;
@@ -42,6 +44,8 @@
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
   }
+
+  .paper-grain { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 100; pointer-events: none; opacity: .07; mix-blend-mode: multiply; }
 
   /* Top simulation bar */
   .sim-bar {
@@ -700,13 +704,17 @@
 <script src="updater.js"></script>
 <script src="issue-report.js"></script>
 <script src="youtube-learn.js"></script>
-<link rel="stylesheet" href="native.css">
-<link rel="stylesheet" href="living-office.css">
-<link rel="stylesheet" href="pwa.css">
+<link rel="stylesheet" href="native.css?v=archive">
+<link rel="stylesheet" href="living-office.css?v=archive">
+<link rel="stylesheet" href="pwa.css?v=archive">
 <link rel="stylesheet" href="drop.css">
 <script src="living-office.js"></script>
 </head>
 <body>
+<svg class="paper-grain" aria-hidden="true" focusable="false" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
+  <filter id="paperGrain"><feTurbulence type="fractalNoise" baseFrequency=".88" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+  <rect width="100%" height="100%" filter="url(#paperGrain)" />
+</svg>
 
 <div class="sim-bar">
   <div class="native-window" data-tauri-drag-region>

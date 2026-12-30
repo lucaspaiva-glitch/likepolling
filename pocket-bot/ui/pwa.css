@@ -3,8 +3,21 @@
 .pocket-web-app[data-edition] .chat-card #micBtn { display: none; }
 .pocket-web-app .composer-well { padding-inline-start: clamp(12px, 1.5vw, 20px); }
 .pocket-web-app #pwaFileStatus { padding: 4px 8px; font: 13px/1.35 system-ui, sans-serif; }
-.pocket-web-app .license-glass { gap: 10px; }
+.pocket-web-app .license-glass {
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-top-color: var(--red);
+  border-radius: 4px;
+  background:
+    linear-gradient(var(--red), var(--red)) left 9px top 9px / 12px 1px no-repeat,
+    linear-gradient(var(--red), var(--red)) left 9px top 9px / 1px 12px no-repeat,
+    linear-gradient(var(--red), var(--red)) right 9px bottom 9px / 12px 1px no-repeat,
+    linear-gradient(var(--red), var(--red)) right 9px bottom 9px / 1px 12px no-repeat,
+    rgb(251 249 245 / 76%);
+}
 .pocket-web-app .pwa-brand { display: flex; align-items: center; justify-self: center; gap: 7px; }
+.pocket-web-app :is(.pwa-brand, .license-glass h1) { font-family: var(--font); font-weight: 800; }
+.pocket-web-app #licenseSubmit:not(:disabled) { background: var(--red); border-color: var(--red); color: #fff; }
 .pocket-web-app #pwaEditionField { display: grid; gap: 4px; }
 .pocket-web-app #pwaEditionField select {
   width: 100%;

@@ -121,7 +121,7 @@ impl PersonaId {
             ),
             Self::Alan => (
                 "Alan",
-                "Audio engineer",
+                "Sound Engineer",
                 "#1f7a68",
                 "Listen, then change one thing.",
                 "Use concrete, reversible steps.",

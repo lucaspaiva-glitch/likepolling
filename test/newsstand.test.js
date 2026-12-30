@@ -34,20 +34,24 @@ test('homepage has one unified Pocket Bot Shop card with safe fallbacks and no f
   }
 });
 
-test('the Newsstand styles stay inside the truck palette: neon red on cab maroons with cream accents', () => {
+test('the Newsstand uses the homepage archival paper, carbon ink and signal red palette', () => {
   const styles = read('assets/newsstand.css');
-  const hex = new Set(styles.match(/#[0-9a-f]{3,8}\b/gi));
-  assert.deepEqual([...hex].sort(), ['#0a0a0a', '#2a0004', '#6e0009', '#d9a7ad', '#ff2a3c', '#fff', '#fff3c8']);
-  for (const [, rgb] of styles.matchAll(/rgba\((\d+, \d+, \d+)/g)) {
-    assert.ok(['255, 42, 60', '42, 0, 4'].includes(rgb), rgb);
-  }
+  const card = styles.match(/^\.ns \{([^}]+)\}/m)[1];
+  assert.match(homepage, /--red:\s*#c81e1e;/);
+  assert.match(homepage, /--ink:\s*#141210;/);
+  assert.match(homepage, /--bg:\s*#f6f3ee;/);
+  assert.match(homepage, /--paper:\s*#fbf9f5;/);
+  assert.match(card, /--pb-red:\s*var\(--red\);/);
+  assert.match(card, /--pb-line:\s*var\(--line\);/);
+  assert.match(card, /background:\s*var\(--paper\);\s*color:\s*var\(--ink\);/);
 });
 
 test('Newsstand has all three figures instead of the old orbs', () => {
   assert.doesNotMatch(homepage + read('assets/newsstand.css'), /(?:pb|ns)-orb\b/);
-  assert.ok(homepage.includes('href="/assets/bot-figures.css"'));
+  assert.match(homepage, /href="\/assets\/bot-figures\.css(?:\?v=[^"]+)?"/);
   const tap = homepage.match(/class="ns-figures"[\s\S]*?<\/div>/)[0];
   const picker = homepage.match(/class="figure-picker"[\s\S]*?<\/div>/)[0];
+  assert.match(picker, /<small>Sound Engineer<\/small>/);
   for (const bot of bots) {
     assert.ok(tap.includes(`class="featured" data-figure="${bot}"${bot === 'carlos' ? '' : ' hidden'}>`));
     assert.ok(tap.includes(`/figures/${bot}-body.webp`));
@@ -192,10 +196,10 @@ test('every new homepage string is translated in all languages', () => {
     'Feed it your videos or whole channel — it learns your sound and gets smarter every release',
     'Feed it your videos or whole channel — it learns your market and gets smarter every campaign',
     '€5 once · Offline · No subscription',
-    'One bot, one job: marketing, money, music',
+    'One bot, one job: marketing, finance, sound engineering',
     '€5 once per bot',
     '€5 once per bot. No subscription.',
-    'Carlos does your marketing. Arnold is your pocket CFO. Alan does your music.',
+    'Carlos does your marketing. Arnold is your pocket CFO. Alan is your Sound Engineer.',
     'Vote on the next Pocket Bot',
     'Language Coach',
     'Fitness Coach',

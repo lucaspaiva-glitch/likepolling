@@ -7,7 +7,7 @@
   overflow: hidden;
   container-type: inline-size;
   background: radial-gradient(ellipse at center, #50443a, #27211c);
-  border: 1px solid #504942;
+  border: 1px solid var(--line);
   border-radius: clamp(8px, 1.25vw, 15px);
 }
 .office-room::after {
@@ -18,6 +18,9 @@
   pointer-events: none;
   border-radius: inherit;
   box-shadow: inset 0 2px 7px #18121055, inset 0 0 0 1px #100c0a33;
+  background:
+    linear-gradient(var(--signal), var(--signal)) left 8px top 8px / 10px 1px no-repeat,
+    linear-gradient(var(--signal), var(--signal)) left 8px top 8px / 1px 10px no-repeat;
 }
 .office-scene, .office-band {
   position: absolute;
@@ -94,8 +97,7 @@ html[data-edition] .office-room .msg.thread-text {
   background: rgb(var(--message-tint) / var(--message-alpha));
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
-  border: 1px solid #fff5;
-  border-bottom-color: #fff2;
+  border: 1px solid var(--line);
   box-shadow: inset 0 1px 0 #fff6, 0 2px 7px #241a141f;
   color: #141210;
 }
