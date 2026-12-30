@@ -52,6 +52,7 @@ let partnerControlsStarted = false;
 let spokenEnabled = false;
 let speaking = 0;
 let resetDemoPartners;
+let renderPartnerMemory;
 
 function isPartnerRecallQuestion(question) {
   return /^what (?:do you remember|have you saved) about me[?.!]*$/i.test(String(question || '').trim());
@@ -198,6 +199,7 @@ window.startPartners = async function () {
     }
   };
   const refreshMemory = async () => renderMemory(await partners.list());
+  renderPartnerMemory = refreshMemory;
   resetDemoPartners = () => {
     if (pocketBridge.available) return;
     try { partners.reset(); }

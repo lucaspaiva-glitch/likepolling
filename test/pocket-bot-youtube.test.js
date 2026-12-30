@@ -1,0 +1,195 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {createHandler} = require('../api/v1');
+const {parseYouTubeUrl, parseCaptionExcerpt, parseChannelPage} = require('../lib/pocket-bot-youtube');
+const {rewrites} = require('../vercel.json');
+
+const origin = 'https://www.youtube.com';
+const videoId = 'dQw4w9WgXcQ';
+const channelId = 'UCHnyfMqiRRG1u-2MsSQLbXA';
+const videoUrl = origin + '/watch?v=' + videoId;
+const route = new URL(rewrites.find(rule => rule.source === '/api/v1/pocket-bot/youtube').destination, origin).searchParams.get('route');
+const embed = {title: 'The upload title', author_name: 'Creator', author_url: origin + '/channel/' + channelId};
+const page = response => '<script>var ytInitialPlayerResponse = ' + JSON.stringify(response) + ';</script>';
+const channelPage = data => '<script>var ytInitialData = ' + JSON.stringify(data) + ';</script>';
+
+async function send(handler, method, value, request = {}) {
+  const res = {headers: {}, setHeader(k, v) { this.headers[k] = v; },
+    status(code) { this.code = code; return this; }, json(value) { this.body = value; }};
+  await handler({method, query: {route, url: method === 'GET' ? value : undefined},
+    body: value, headers: {}, ...request}, res);
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+  return res;
+}
+
+test('canonicalizes supported video and channel links without forwarding tracking parameters', () => {
+  for (const link of ['http://youtube.com/watch?v=' + videoId, 'youtu.be/' + videoId + '?si=abc',
+    ...['shorts', 'live', 'embed'].map(part => 'https://m.youtube.com/' + part + '/' + videoId + '?t=1')]) {
+    assert.deepEqual(parseYouTubeUrl(link), {kind: 'video', id: videoId, url: videoUrl});
+  }
+  for (const path of ['/@creator', '/@creator/videos', '/c/creator', '/user/creator', '/channel/' + channelId]) {
+    const ref = parseYouTubeUrl(origin + path);
+    assert.equal(ref.kind, 'channel', path);
+    assert.equal(ref.url, origin + path.replace(/\/videos$/, ''));
+  }
+  assert.equal(parseYouTubeUrl(origin + '/%40caf%C3%A9').handle, '@café');
+});
+
+test('rejects unsupported methods and URL forms without making any outbound requests', async () => {
+  let calls = 0;
+  const handler = createHandler({env: {}, fetch: async () => { calls++; }});
+  for (const value of [undefined, [], 'https://127.0.0.1/watch?v=' + videoId, 'https://youtube.com.evil.test/watch?v=' + videoId,
+    `https://youtube.com@evil.test/watch?v=${videoId}`, `https://evil@www.youtube.com/watch?v=${videoId}`,
+    `https://www.youtube.com:445/watch?v=${videoId}`, 'https://www.youtube.com\\@evil.test/watch?v=' + videoId,
+    'https://www.youtube.com/attribution_link?u=/watch?v=' + videoId, 'https://www.youtube.com/playlist?list=1',
+    'https://youtu.be/' + videoId + '/extra', 'https://www.youtube.com/watch?v=short',
+    'https://www.youtube.com/channel/' + channelId + '/extra', 'https://www.youtube.com/@foo%2Fbar',
+    'https://www.youtube.com/@%ZZ', 'file://www.youtube.com/watch?v=' + videoId]) {
+    const res = await send(handler, 'GET', value);
+    assert.equal(res.code, 400, value);
+    assert.deepEqual(res.body, {ok: false, error: 'invalid_youtube_url'});
+  }
+  assert.equal((await send(handler, 'POST', '{')).code, 400);
+  const unsupported = await send(handler, 'PUT');
+  assert.equal(unsupported.code, 405);
+  assert.equal(unsupported.headers.Allow, 'GET, POST');
+  assert.equal(calls, 0);
+});
+
+test('versioned route reads watch metadata, uses safe caption tracks, and returns takeaways without database settings', async () => {
+  const calls = [];
+  const html = page({
+    videoDetails: {title: 'How to build a pond', channelId, author: 'Creator', keywords: ['ponds', 'gardens'],
+      shortDescription: 'Build a garden pond. Materials include {rocks and gravel}.', lengthSeconds: '123', viewCount: '4567'},
+    microformat: {playerMicroformatRenderer: {publishDate: '2025-01-02', ownerProfileUrl: origin + '/@creator'}},
+    captions: {playerCaptionsTracklistRenderer: {captionTracks: [
+      {baseUrl: 'https://evil.test/api/timedtext', languageCode: 'en'},
+      {baseUrl: origin + '/api/timedtext?lang=en', languageCode: 'en'},
+    ]}},
+  });
+  const handler = createHandler({env: {}, fetch: async (url, opts) => {
+    calls.push(url);
+    assert.equal(opts.redirect, 'error');
+    if (url === videoUrl) return new Response(html);
+    if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+    if (url === origin + '/api/timedtext?lang=en&fmt=json3') return Response.json({events: [{segs: [{utf8: 'Plan the depth first.'}]}]});
+    return new Response('', {status: 404});
+  }});
+  const {code, body} = await send(handler, 'POST', JSON.stringify({url: 'https://youtu.be/' + videoId}));
+  assert.equal(code, 200);
+  assert.equal(calls.length, 3);
+  assert.equal(new URL(calls[0]).searchParams.get('url'), videoUrl);
+  assert.equal(body.kind, 'video');
+  assert.equal(body.id, videoId);
+  assert.equal(body.title, 'How to build a pond');
+  assert.equal(body.channelName, 'Creator');
+  assert.equal(body.channelId, channelId);
+  assert.equal(body.channelUrl, origin + '/@creator');
+  assert.match(body.description, /materials include \{rocks and gravel\}/i);
+  assert.deepEqual(body.keywords, ['ponds', 'gardens']);
+  assert.equal(body.durationSeconds, 123);
+  assert.equal(body.viewCount, 4567);
+  assert.equal(body.publishedAt, '2025-01-02');
+  assert.equal(body.transcriptExcerpt, 'Plan the depth first.');
+  assert.equal(body.takeaways.length, 4);
+  assert.ok(body.takeaways.some(point => point.includes('Plan the depth first.')));
+  assert.equal(parseCaptionExcerpt('<transcript><text>Soil &amp; Water</text></transcript>'), 'Soil & Water');
+  assert.ok(parseCaptionExcerpt('<p>' + 'long '.repeat(500) + '</p>').length <= 1500);
+});
+
+test('uses partial oEmbed metadata, but reports unavailable when neither video source has a title', async () => {
+  const handler = createHandler({env: {}, fetch: async url => {
+    if (url === videoUrl) throw new Error('watch page failed');
+    return Response.json(embed);
+  }});
+  const partial = await send(handler, 'GET', videoUrl);
+  assert.equal(partial.code, 200);
+  assert.equal(partial.body.title, embed.title);
+  assert.equal(partial.body.channelId, channelId);
+  assert.equal(partial.body.transcriptExcerpt, '');
+  assert.match(partial.body.takeaways.join(' '), /Only basic metadata/);
+  const unavailable = createHandler({env: {}, fetch: async () => new Response('', {status: 429})});
+  for (const link of [videoUrl, origin + '/@creator']) {
+    const {code, body} = await send(unavailable, 'GET', link);
+    assert.equal(code, 502);
+    assert.deepEqual(body, {ok: false, error: 'youtube_unavailable'});
+  }
+});
+
+test('versioned YouTube GET and POST requests share the public rate limit before fetching upstream', async t => {
+  t.mock.method(Date, 'now', () => 60000);
+  const warn = t.mock.method(console, 'warn', () => {});
+  let calls = 0;
+  const handler = createHandler({env: {VERCEL: '1', PUBLIC_API_RATE_LIMIT_ENFORCE: '1'},
+    fetch: async () => { calls++; return Response.json(embed); }});
+  const request = {headers: {'x-vercel-forwarded-for': '192.0.2.1'}};
+  for (let i = 0; i < 120; i++) {
+    const get = i % 2 === 0;
+    assert.equal((await send(handler, get ? 'GET' : 'POST', get ? videoUrl : {url: videoUrl}, request)).code, 200);
+  }
+  const blocked = await send(handler, 'POST', {url: videoUrl}, request);
+  assert.equal(blocked.code, 429);
+  assert.equal(blocked.headers['Retry-After'], '60');
+  assert.equal(calls, 240);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal((await send(handler, 'GET', videoUrl, {headers: {'x-vercel-forwarded-for': '192.0.2.2'}})).code, 200);
+});
+
+test('resolves a handle and combines channel profile with up to ten recent uploads', async () => {
+  const html = channelPage({
+    metadata: {channelMetadataRenderer: {externalId: channelId, title: 'The Garden Lab', description: 'Practical garden builds.'}},
+    header: {pageHeaderRenderer: {content: {pageHeaderViewModel: {metadata: {contentMetadataViewModel: {
+      metadataRows: [{metadataParts: [{text: {content: '@gardenlab'}}, {text: {content: '45K subscribers'}}]}],
+    }}}}}},
+  });
+  const xml = '<feed><title>Garden Lab Feed</title>' + Array.from({length: 12}, (_, index) =>
+    '<entry><yt:videoId>000000000' + String(index).padStart(2, '0') + '</yt:videoId>' +
+    `<title>Compost &amp; soil ${index}</title><published>2025-02-03</published><media:description>Tips &#38; projects</media:description></entry>`).join('') + '</feed>';
+  const calls = [];
+  const handler = createHandler({env: {}, fetch: async url => {
+    calls.push(url);
+    return new Response(url === origin + '/@gardenlab' ? html : xml);
+  }});
+  const feedUrl = origin + '/feeds/videos.xml?channel_id=' + channelId;
+  const {code, body} = await send(handler, 'GET', origin + '/@gardenlab/videos');
+  assert.equal(code, 200);
+  assert.deepEqual(calls, [origin + '/@gardenlab', feedUrl]);
+  assert.equal(body.id, channelId);
+  assert.equal(body.name, 'The Garden Lab');
+  assert.equal(body.handle, '@gardenlab');
+  assert.equal(body.subscriberText, '45K subscribers');
+  assert.deepEqual(body.recentVideos[0], {videoId: '00000000000', title: 'Compost & soil 0', url: origin + '/watch?v=00000000000',
+    publishedAt: '2025-02-03', description: 'Tips & projects'});
+  assert.equal(body.recentVideos.length, 10);
+  assert.deepEqual(body.themes, ['compost', 'soil']);
+  assert.match(body.summary, /^Practical garden builds\. Based on the 10 latest public uploads/);
+  assert.equal(parseChannelPage(`<script>{"browseId":"${channelId}"}</script>`).id, channelId);
+});
+
+test('keeps channel profile information on an empty feed and uses the feed alone for a direct channel ID', async () => {
+  const url = origin + '/channel/' + channelId;
+  const handler = createHandler({env: {}, fetch: async path => new Response(path === url
+    ? channelPage({header: {c4TabbedHeaderRenderer: {title: 'Creator', channelId}}}) : '<feed></feed>')});
+  const empty = await send(handler, 'GET', url);
+  assert.equal(empty.code, 200);
+  assert.deepEqual(empty.body.recentVideos, []);
+  assert.deepEqual(empty.body.themes, []);
+  assert.match(empty.body.summary, /No recent uploads/);
+  const feedOnly = createHandler({env: {}, fetch: async path => path === url
+    ? new Response('', {status: 404}) : new Response('<feed><title>Feed Creator</title></feed>')});
+  assert.equal((await send(feedOnly, 'GET', url)).body.name, 'Feed Creator');
+});
+
+test('reads visible and accessible subscriber counts only from the requested channel header', () => {
+  const contents = {otherCreator: {subtitle: {content: '99M subscribers'}}};
+  for (const [part, expected] of [
+    [{text: {content: '16.8M560'}, accessibilityLabel: '16.8 million subscribers, 560 videos'}, '16.8 million subscribers'],
+    [{text: {content: '16.8M subscribers · 560 videos'}}, '16.8M subscribers'],
+    [{text: {content: '400'}, rendererContext: {accessibilityContext: {label: '400 subscribers'}}}, '400 subscribers'],
+    [{text: {content: 'Subscribers only'}, accessibilityLabel: '560 videos'}, ''],
+  ]) {
+    const metadata = {contentMetadataViewModel: {metadataRows: [{metadataParts: [part]}]}};
+    const header = {pageHeaderRenderer: {content: {pageHeaderViewModel: {metadata}}}};
+    assert.equal(parseChannelPage(channelPage({header, contents})).subscriberText, expected);
+  }
+});
