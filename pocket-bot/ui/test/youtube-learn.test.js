@@ -96,6 +96,36 @@ test('revisiting a learned video or channel leaves any edited content and catego
   }
 });
 
+test('Brand Book intake, copy and decision tasks keep YouTube links while regular chat learns them', async () => {
+  const trace = [];
+  const form = {};
+  let workspace;
+  const context = vm.createContext({
+    window: {pocketYouTube: {extractYouTubeUrl, learnFromYouTube: async text => { trace.push(['learn', text]); return 'Learned.'; }}},
+    document: {getElementById: () => ({dataset: {view: workspace ? 'workspace' : 'chat'}}), querySelector: () => workspace},
+    activeBook: 'personal', partners: {}, renderPartnerMemory() {}, pocketBridge: {available: false},
+    offlineBrain: {isIdentityQuestion: () => false}, isPartnerRecallQuestion: () => false,
+    addThreadMessage() {}, decisionGoals: {}, enterpriseGoals: {}, webPublicDataQuery: () => null,
+    reviewSuppliedCopy: (source, text) => { assert.equal(source, form); trace.push(['copy', text]); },
+    submitDecisionInput: (space, text) => { trace.push(['decision', text]); return space.dataset.decision === 'creative'; },
+    finishBorn: (_space, _files, links) => trace.push(['intake', ...links]),
+    answerBrandQuestion: (_goal, _low, text) => trace.push(['fallback', text]),
+    input: url,
+  });
+  vm.runInContext(appRange('function dispatchChatInput(', 'function addThreadMessage('), context);
+  for (const [kind, dataset] of [['book', {task: 'copy'}], ['book', {decision: 'creative'}],
+    ['book', {decision: 'innovation'}], ['book', {task: 'deck'}], ['born', {}]]) {
+    workspace = {dataset, hasAttribute: name => name === 'data-' + kind, querySelector: () => form};
+    await vm.runInContext('dispatchChatInput(input)', context);
+  }
+  workspace = undefined;
+  await vm.runInContext('dispatchChatInput(input)', context);
+  assert.deepEqual(trace, [
+    ['copy', url], ['decision', url], ['decision', url], ['fallback', url],
+    ['fallback', url], ['intake', url], ['learn', url],
+  ]);
+});
+
 test('an active beta tester can learn and reload without changing their existing receipt, workspace or memories', async () => {
   assert.match(ui, /<script src="youtube-learn\.js"><\/script>/);
   const card = {id: 'carlos', display_name: 'Carlos', edition: {window_title: 'Carlos'}};
