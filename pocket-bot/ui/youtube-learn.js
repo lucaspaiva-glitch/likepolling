@@ -4,6 +4,9 @@
   const stopWords = new Set('about also and are can could detail details did does find for from give had has have how into know learned learn like me more most much not one please recall recent remember say says see show some tell than that the their them there these they think this those through use video videos want was watch were what when where which who why will with would you your youtube channel channels'.split(' '));
   const terms = text => [...new Set((String(text || '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]{3,}/gu) || [])
     .filter(word => !stopWords.has(word)))];
+  const genericRecall = new Set('about account answers author captions count creator date description duration get going length link links long many memory metadata name number people platform post posted public publication published release released run running runtime source stats subscribers summary takeaways times title topic topics transcript upload uploaded uploads viewer viewers view views watched'.split(' '));
+  const specificTerms = text => terms(text).filter(word => !genericRecall.has(word) && /\p{L}/u.test(word));
+  const phrase = text => (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []).join(' ');
 
   function extractLink(text) {
     text = String(text || '');
@@ -127,21 +130,35 @@
   }
 
   async function recallYouTubeMemory(question, partners) {
-    const wanted = terms(question);
-    if (!wanted.length || !partners) return null;
+    if (!question || !partners) return null;
+    const wanted = specificTerms(question);
+    const words = ' ' + phrase(question) + ' ';
+    const tokens = new Set(question.match(/[\w-]+/g));
+    const handles = new Set((question.toLowerCase().match(/@[\p{L}\p{M}\p{N}_.-]+/gu) || [])
+      .map(handle => handle.replace(/[.-]+$/, '')));
+    const askingForMemory = /\b(?:learn(?:ed)?|remember|memory|saved)\b/i.test(question);
     let entries;
     try { entries = await partners.list(); } catch { return null; }
     let best, highest = 0;
     for (const entry of entries) {
-      if (!/^yt-(?:video|channel)-/.test(entry.id)) continue;
+      const id = entry.id.match(/^yt-(?:video|channel)-([\w-]+)$/)?.[1];
+      if (!id) continue;
       const lines = entry.content.split('\n');
-      const identity = terms(lines.slice(0, 2).join(' '));
-      const content = terms(entry.content);
+      const subjects = [lines[0].match(/^YouTube (?:video|channel):\s*(.+)$/i)?.[1],
+        lines[1]?.match(/^Channel:\s*(.+)$/i)?.[1]].filter(Boolean);
+      const handle = lines[1]?.match(/^@[\p{L}\p{M}\p{N}_.-]+/u)?.[0].toLowerCase();
+      const exact = tokens.has(id) || (handle && handles.has(handle));
+      const named = subjects.some(subject => {
+        const name = phrase(subject);
+        return specificTerms(subject).length && (name.includes(' ') || askingForMemory) && words.includes(' ' + name + ' ');
+      });
+      const identity = specificTerms(subjects.join(' '));
+      const topicLine = entry.content.match(/(?:^Topics listed by the creator:\s*|\brecurring topics include )([^\n]+)/im)?.[1];
+      const topics = specificTerms(topicLine);
       const direct = wanted.filter(word => identity.includes(word)).length;
-      const related = wanted.filter(word => content.includes(word)).length;
-      const explicit = /\b(?:youtube|channel|video|learn(?:ed)?|remember|saved)\b/i.test(question);
-      if (!direct && related < (explicit ? 1 : 2)) continue;
-      const score = direct * 3 + related;
+      const related = wanted.filter(word => identity.includes(word) || topics.includes(word)).length;
+      if (!exact && !named && related < 2) continue;
+      const score = (exact ? 1000 : 0) + (named ? 100 : 0) + direct * 3 + related;
       if (score > highest) { highest = score; best = lines; }
     }
     if (!best) return null;

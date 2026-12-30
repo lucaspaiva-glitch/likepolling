@@ -61,11 +61,26 @@ test('only sends the URL, saves a concise entry, refreshes Memory and recalls ma
   assert.equal(saved.confidence, 0.9);
   assert.ok(Math.abs(saved.updated_at - Date.now() / 1000) < 5);
   assert.match(saved.content, /YouTube video: A pond for dragonflies[\s\S]+wildlife pond/);
-  assert.match(await recallYouTubeMemory('What did you learn about dragonflies?', partners), /wildlife pond/);
-  assert.match(await recallYouTubeMemory('How many views did the dragonflies video get?', partners), /Views at lookup: 4,567/);
+  assert.match(await recallYouTubeMemory('What did you learn about a pond for dragonflies?', partners), /wildlife pond/);
+  assert.match(await recallYouTubeMemory('How many views did the pond for dragonflies video get?', partners), /Views at lookup: 4,567/);
   assert.equal(await recallYouTubeMemory('What is my deadline?', partners), null);
   assert.equal(await recallYouTubeMemory('Tell me about a similar video', {list: async () => []}), null);
   assert.equal(await recallYouTubeMemory('What about dragonflies?', {list: async () => { throw Error('blocked'); }}), null);
+});
+
+test('YouTube recall ignores generic statistics and a single incidental content word', async () => {
+  const entries = [
+    {id: 'yt-video-' + video.id, content: 'YouTube video: A pond for dragonflies\nChannel: The Garden Lab\nViews at lookup: 4,567'},
+    {id: 'yt-channel-' + channel.id, content: 'YouTube channel: The Garden Lab\n@gardenlab · 45K subscribers\nBased on the latest uploads, recurring topics include compost, soil.'},
+  ];
+  const partners = {list: async () => entries};
+  assert.equal(await recallYouTubeMemory('How many views did the bread recipe video get?', partners), null);
+  assert.equal(await recallYouTubeMemory('How many views did the garden furniture video get?', partners), null);
+  assert.equal(await recallYouTubeMemory('What did you learn about making compost tea?', partners), null);
+  assert.equal(await recallYouTubeMemory('What is the summary of this YouTube link?', partners), null);
+  assert.match(await recallYouTubeMemory('How many views did ' + video.id + ' get?', partners), /4,567/);
+  assert.match(await recallYouTubeMemory('Do you remember what @gardenlab does?', partners), /YouTube channel: The Garden Lab/);
+  assert.match(await recallYouTubeMemory('What did you learn about soil and compost?', partners), /YouTube channel: The Garden Lab/);
 });
 
 test('shows useful failure messages and never claims to have saved on a failed lookup or storage write', async () => {
