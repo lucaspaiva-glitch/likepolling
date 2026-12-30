@@ -147,10 +147,10 @@ test('picking a character updates the active figure', async () => {
 });
 
 test('persona pills swap the preview line and default to YouTubers', async () => {
-  assert.match(homepage, /data-flow="youtubers">Drop script or clip → Hook \+ thumbnail brief</);
+  assert.match(homepage, /data-flow="youtubers">Feed it your videos or whole channel — it learns your niche/);
   assert.match(homepage, /data-persona="youtubers" aria-pressed="true"/);
-  assert.match(homepage, /data-flow="artists" hidden>Drop tracks or folder → Clean \+ undo \+ release kit</);
-  assert.match(homepage, /data-flow="brands" hidden>Drop company PDF → Copy check \+ 1-page brief</);
+  assert.match(homepage, /data-flow="artists" hidden>Feed it your videos or whole channel — it learns your sound/);
+  assert.match(homepage, /data-flow="brands" hidden>Feed it your videos or whole channel — it learns your market/);
   const page = await run();
   await page.click(page.pills[1]);
   assert.deepEqual(page.flows.map((f) => f.hidden), [true, false, true]);
@@ -185,9 +185,9 @@ test('every new homepage string is translated in all languages', () => {
     'Windows PC installer emailed immediately · Instant VAT receipt',
     'Tap to hear',
     'Sound',
-    'Drop script or clip → Hook + thumbnail brief',
-    'Drop tracks or folder → Clean + undo + release kit',
-    'Drop company PDF → Copy check + 1-page brief',
+    'Feed it your videos or whole channel — it learns your niche and gets smarter over time',
+    'Feed it your videos or whole channel — it learns your sound and gets smarter every release',
+    'Feed it your videos or whole channel — it learns your market and gets smarter every campaign',
     '€5 once · Offline · No subscription',
     'One bot, one job: marketing, money, music',
     '€5 once per bot',

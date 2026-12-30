@@ -75,7 +75,7 @@ function checkJsonFeed(name, path, validate) {
 
 checkPage('Like Polling homepage', '/', [
   '<title>Like Polling',
-  'id="results"',
+  'id="newsstand"',
   'news-wire-widget',
   'trending-widget',
   'music-chart-widget',
