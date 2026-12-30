@@ -76,10 +76,24 @@ test('shows useful failure messages and never claims to have saved on a failed l
     async () => Response.json({ok: true})]) {
     assert.match(await learnFromYouTube(url, {partners, fetchImpl}), /Nothing was saved/);
   }
-  const reply = await learnFromYouTube(url, {partners: {save: async () => { throw new Error('storage full'); }},
+  const reply = await learnFromYouTube(url, {partners: {list: () => [], save: async () => { throw new Error('storage full'); }},
     fetchImpl: async () => Response.json(video), refreshMemory: assert.fail});
   assert.match(reply, /A pond for dragonflies[\s\S]+couldn’t save this to Memory/);
   assert.doesNotMatch(reply, /Saved to Memory on this device/);
+});
+
+test('revisiting a learned video or channel leaves any edited content and category untouched', async () => {
+  for (const [link, data] of [[url, video], ['https://www.youtube.com/@gardenlab', channel]]) {
+    const entry = {id: 'yt-' + data.kind + '-' + data.id, category: 'rule', content: 'My edited note.', updated_at: 10};
+    const entries = [entry];
+    let saves = 0;
+    const reply = await learnFromYouTube(link, {partners: {list: () => entries, save: () => { saves++; }},
+      fetchImpl: async () => Response.json(data)});
+    assert.equal(saves, 0);
+    assert.deepEqual(entries, [{...entry}]);
+    assert.match(reply, /Already in Memory on this device\.$/);
+    assert.doesNotMatch(reply, /Saved to Memory on this device/);
+  }
 });
 
 test('an active beta tester can learn and reload without changing their existing receipt, workspace or memories', async () => {
