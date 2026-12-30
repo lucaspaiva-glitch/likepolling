@@ -27,6 +27,7 @@ test('homepage has one unified Pocket Bot Shop card with safe fallbacks and no f
   assert.match(homepage, /<script src="\/assets\/services\.js\?v=[^"]+" defer><\/script>/);
   assert.match(card, /href="\/services">Explore Pocket Bot<\/a>/);
   assert.doesNotMatch(card, /Windows PC installer|Instant VAT receipt|Live · Pocket Bot/);
+  assert.match(homepage, /<script src="\/assets\/i18n\.js\?v=[^"]+"><\/script>/);
   assert.match(homepage, /<script src="\/assets\/newsstand\.js\?v=[^"]+" defer><\/script>/);
   for (const marker of ['id="lp-rail"', 'id="ad-tab"', 'id="ad-pop"', '<span class="lp-truck-cab"', '<span class="lp-truck-back"', '<span class="lp-truck-papers"', 'Sponsored: Machu Picchu Energy']) {
     assert.equal(homepage.includes(marker), false, marker);
@@ -80,7 +81,6 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
     };
   };
   const ids = Object.fromEntries(['ns-head'].map((id) => [id, element()]));
-  const strip = element({ dataset: { pbBuy: 'top' } });
   const cta = element({ dataset: { pbBuy: 'newsstand' } });
   ids['ns-cta'] = cta;
   const personas = ['youtubers', 'artists', 'brands'];
@@ -126,7 +126,7 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
     document: {
       getElementById: (id) => ids[id], createElement: () => element(), addEventListener() {},
       querySelectorAll: (selector) => ({
-        '[data-pb-buy]': [strip, cta], '[data-persona]': pills, '[data-flow]': flows,
+        '[data-pb-buy]': [cta], '[data-persona]': pills, '[data-flow]': flows,
         '.ns-figures .featured': figures, '[data-figure-pick]': picks, '.search-zone .peek': peeks,
       })[selector],
     },
@@ -138,7 +138,7 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   await settle();
   const click = async (node) => { node.click(); await settle(); };
-  return { ...ids, strip, cta, pills, flows, figures, picks, peeks, played, intros, storage, click, settle, timers, contexts: () => contexts };
+  return { ...ids, cta, pills, flows, figures, picks, peeks, played, intros, storage, click, settle, timers, contexts: () => contexts };
 }
 
 test('picking a character updates the active figure', async () => {
@@ -161,10 +161,9 @@ test('persona pills swap the preview line and default to YouTubers', async () =>
   assert.deepEqual(page.pills.map((p) => p.getAttribute('aria-pressed')), ['false', 'true', 'false']);
 });
 
-test('a configured Gumroad URL becomes a direct link on both buy CTAs', async () => {
+test('a configured Gumroad URL becomes a direct link on the shop CTA', async () => {
   const url = 'https://lucaspoll.gumroad.com/l/example';
   const page = await run({ url });
-  assert.equal(page.strip.href, `${url}?utm_source=lp_top`);
   assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand`);
 });
 
@@ -234,7 +233,7 @@ test('Pocket Bot checkout taps are counted as pocketbot', async () => {
     MutationObserver: class { observe() {} },
     URL, URLSearchParams,
   });
-  const link = { getAttribute: () => `${url}?utm_source=lp_top`, closest: (selector) => selector.startsWith('a[href*=') ? link : null };
+  const link = { getAttribute: () => `${url}?utm_source=lp_newsstand`, closest: (selector) => selector.startsWith('a[href*=') ? link : null };
   clicks.forEach((fn) => fn({ target: link }));
   assert.deepEqual(sent.map(({ kind, item }) => [kind, item]), [['buy', 'pocketbot']]);
   const { ITEMS } = require('../api/visit');
