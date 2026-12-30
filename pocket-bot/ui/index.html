@@ -699,6 +699,7 @@
 <script src="native.js"></script>
 <script src="updater.js"></script>
 <script src="issue-report.js"></script>
+<script src="youtube-learn.js"></script>
 <link rel="stylesheet" href="native.css">
 <link rel="stylesheet" href="living-office.css">
 <link rel="stylesheet" href="pwa.css">
@@ -4016,6 +4017,12 @@ function dispatchChatInput(text) {
   const workspace = inChat ? null : document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
+  const youtube = globalThis.window?.pocketYouTube;
+  if (youtube?.extractYouTubeUrl(text) && !pocketBridge.available) {
+    const produce = () => youtube.learnFromYouTube(text, {partners, refreshMemory: renderPartnerMemory});
+    const show = reply => addThreadMessage(goal, 'bot', reply);
+    return window.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
+  }
   const reviewingCopy = workspace?.dataset.task === 'copy' && workspace.hasAttribute('data-book');
   if (!reviewingCopy && isOrganizeIntent(text)) return openOrganize(goal);
   if (workspace?.hasAttribute('data-born') && offlineBrain.isIdentityQuestion(text)) {
@@ -4058,7 +4065,7 @@ function dispatchChatInput(text) {
     if (organized) undoOrganize();
     else syncOrganizeCard('No completed moves to undo in this simulation.');
   } else if (/^(?:creator shortlist|shortlist|creator cap|cap manager)\W*$/.test(low)) openCapManager();
-  else answerBrandQuestion(goal, low, text);
+  else return answerBrandQuestion(goal, low, text);
 }
 
 function isOrganizeIntent(text) {
@@ -4125,6 +4132,11 @@ function answerBrandQuestion(goal, question, original = question) {
   const produce = () => offlineBrain.reply({persona, question: original, items: draft.items,
     context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang});
   const show = answer => addThreadMessage(goal, 'bot', answer);
+  const youtube = globalThis.window?.pocketYouTube;
+  if (youtube && !pocketBridge.available) {
+    const withMemory = async () => (await youtube.recallYouTubeMemory(original, partners)) || produce();
+    return window.pocketChat ? window.pocketChat.reply(withMemory, show) : withMemory().then(show);
+  }
   return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : show(produce());
 }
 

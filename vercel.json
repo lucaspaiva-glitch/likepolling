@@ -137,6 +137,10 @@
       "destination": "/api/v1?route=pocket-bot%2Fissue-report"
     },
     {
+      "source": "/api/v1/pocket-bot/youtube",
+      "destination": "/api/v1?route=pocket-bot%2Fyoutube"
+    },
+    {
       "source": "/api/v1/:route",
       "destination": "/api/v1?route=:route"
     },

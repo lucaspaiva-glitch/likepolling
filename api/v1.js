@@ -14,6 +14,7 @@ const earnings = require('../assets/earnings.js');
 const { MAIN: COUNTRIES } = require('../lib/countries.js');
 const { createRateLimiter } = require('../lib/public-api-rate-limit');
 const { createIssueReportHandler } = require('../lib/pocket-bot-issue-report');
+const { createYouTubeHandler } = require('../lib/pocket-bot-youtube');
 const STALE_MS = 6 * 60 * 60 * 1000; // same rule as the site's search (index.html STALE_MS)
 const SHORTS_MAX_S = 180;
 const REFRESH_LIMIT = 20;            // YouTube refreshes per IP per hour (per server instance)
@@ -287,11 +288,13 @@ function toCsv(rows) {
 function createHandler(deps = {}) {
   const rateLimited = createRateLimiter('v1');
   const issueReport = createIssueReportHandler({ env: deps.env, fetchImpl: deps.fetch });
+  const pocketYouTube = createYouTubeHandler({fetchImpl: deps.fetch});
   return async function handler(req, res) {
     const env = deps.env || process.env;
     const now = deps.now ? deps.now() : Date.now();
     req.query = req.query || {};
     if (req.query.route === 'pocket-bot/issue-report') return issueReport(req, res);
+    if (req.query.route === 'pocket-bot/youtube') return pocketYouTube(req, res);
     corsHeaders(req, res, env);
     if (req.method === 'OPTIONS') {
       res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
