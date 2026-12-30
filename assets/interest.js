@@ -119,10 +119,9 @@
       politics: '#pol-pop', marketing: '#marketing', 'ai-builders': '#ai-builders',
       'creator-news': '#news-wire', search: '#lps', 'global-trending': '#tr-pop',
       'music-share': '#music-share-panel', 'ad-share': '#ad-share-panel',
-      sponsor: '#ad-pop', extension: '#cp-pop', 'channel-search': '#search-pop', 'channel-report': '#search-drawer',
+      sponsor: '#ad-pop', extension: '#cp-pop',
     };
     const sections = Object.entries(READ).map(([key, selector]) => ({ key, el: document.querySelector(selector), since: null, ms: 0 })).filter((s) => s.el);
-    const drawer = sections.find((s) => s.key === 'channel-report');
     const tick = (s, now) => { if (s.since !== null) s.ms += now - s.since; };
     const onScreen = (el) => {
       const r = el.getBoundingClientRect();
@@ -135,9 +134,8 @@
       frame = null;
       if (document.visibilityState !== 'visible') return;
       const now = performance.now();
-      const drawerOn = drawer && onScreen(drawer.el);
       for (const s of sections) {
-        const on = drawerOn ? s === drawer : s !== drawer && onScreen(s.el);
+        const on = onScreen(s.el);
         tick(s, now);
         s.since = on ? now : null;
       }
@@ -158,12 +156,8 @@
       resize.observe(document.body);
       sections.forEach(({ el }) => resize.observe(el));
     }
-    if (drawer) new MutationObserver(schedule).observe(drawer.el, { attributeFilter: ['aria-hidden'] });
     addEventListener('scroll', schedule, { passive: true });
     addEventListener('resize', schedule);
-    document.addEventListener('transitionend', (e) => {
-      if (e.target.id === 'search-drawer') schedule();
-    });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') schedule();
       else flush();
