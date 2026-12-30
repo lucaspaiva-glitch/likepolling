@@ -120,13 +120,11 @@
   color-scheme: light;
   --edition-accent: #b91c1c;
   --accent-ink: color-mix(in srgb, var(--edition-accent) 72%, #0b0b0c);
-  --accent-wash: color-mix(in srgb, var(--edition-accent) 7%, #fff);
-  --ink: #0b0b0c;
+  --accent-wash: color-mix(in srgb, var(--edition-accent) 7%, var(--paper-light));
   --text-soft: #52525b;
-  --line: rgba(10, 10, 12, .12);
-  --studio: #f4f4f2;
-  --surface: #fff;
-  --key-face: linear-gradient(#fff, #f2f2f0);
+  --studio: var(--paper);
+  --surface: rgb(251 249 245 / 80%);
+  --key-face: linear-gradient(var(--paper-light), var(--paper));
   --key-shadow: 0 1px 2px #0b0b0c12, inset 0 1px #ffffff59;
   --studio-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
@@ -155,13 +153,12 @@
   --figure-delay: -5.2s;
 }
 html[data-edition] body {
-  --studio: #e9e5de;
   --studio-gutter: clamp(8px, 2.6vw, 28px);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background:
-    radial-gradient(ellipse at 32% 16%, #fffdf7 0%, #f5f1e9 34%, transparent 69%),
+    radial-gradient(ellipse at 32% 16%, var(--paper-light) 0%, var(--paper) 34%, transparent 69%),
     radial-gradient(ellipse at 16% 84%, #c0b6a54d, transparent 52%),
-    linear-gradient(145deg, var(--studio), #dbd5cc);
+    linear-gradient(145deg, var(--paper), #e8ded2);
 }
 html[data-edition] body:has(.chat-card:is([data-view=chat], [data-view=intake]):not([hidden])) {
   background:
@@ -284,12 +281,13 @@ html[data-edition] .sim-controls { background: var(--studio); color: var(--ink);
 }
 .edition-stamp {
   padding: 3px 6px;
-  border: 1px solid #8b77605c;
+  border: 1px solid var(--line);
+  border-inline-start-color: var(--red);
   border-radius: 3px;
   background: linear-gradient(174deg, #f1e9dc, #d5c7b4);
   box-shadow: inset 0 1px #fff9, 0 1px 2px #40302029;
-  color: #4b3c2e;
-  font: 700 9px/1 var(--studio-font);
+  color: var(--ink);
+  font: 800 9px/1 var(--font);
   font-variant-numeric: tabular-nums;
   letter-spacing: .06em;
   text-shadow: 0 1px #fff8;
@@ -380,8 +378,8 @@ html[data-edition] .chat-card {
   min-height: 0;
   max-height: 100%;
   padding-inline: clamp(5px, 1vw, 14px);
-  background: linear-gradient(165deg, #f7f4ee, #ebe6dd 56%, #e1dbd0);
-  border: 1px solid #b9b0a2;
+  background: linear-gradient(165deg, var(--paper-light), var(--paper) 56%, #e8ded2);
+  border: 1px solid var(--line);
   border-radius: clamp(17px, 2.4vw, 34px);
   box-shadow: inset 0 1px #fffc, inset 0 -1px #6f65592e,
     0 2px 4px #382a191c, 0 18px 40px -20px #382a1966;
@@ -546,7 +544,7 @@ html[data-edition] .live-pill {
   background: var(--edition-accent);
   box-shadow: inset 0 1px 2px #fff9, 0 1px 2px #26160b5c;
 }
-html[data-edition] .chat-stream { padding: 12px; background: #f5f5f3; }
+html[data-edition] .chat-stream { padding: 12px; background: var(--paper); }
 html[data-edition] .chat-stream > * { flex-shrink: 0; }
 .chat-stream [data-history] > summary { color: var(--text-soft); cursor: pointer; font-size: 13px; }
 .chat-stream [data-history] > .msg.user { width: fit-content; margin-left: auto; }
