@@ -83,6 +83,33 @@ test('YouTube recall ignores generic statistics and a single incidental content 
   assert.match(await recallYouTubeMemory('What did you learn about soil and compost?', partners), /YouTube channel: The Garden Lab/);
 });
 
+test('two specific words from saved captions or descriptions can identify a video without its title', async () => {
+  const notes = [];
+  const partners = {list: () => notes, save: entry => notes.push(entry)};
+  const data = {...video, takeaways: ['Video description: Use a perforated liner.'],
+    transcriptExcerpt: 'Gravel keeps the membrane from slipping.'};
+  await learnFromYouTube(url, {partners, fetchImpl: async () => Response.json(data)});
+  assert.match(await recallYouTubeMemory('Why would gravel hold down a membrane?', partners), /Caption excerpt: Gravel keeps the membrane/);
+  assert.match(await recallYouTubeMemory('What about the perforated liner?', partners), /Video description: Use a perforated liner/);
+  assert.equal(await recallYouTubeMemory('What caption mentioned gravel, gravel, gravel?', partners), null);
+});
+
+test('exact one-word channel and creator names recall their saved information', async () => {
+  const partners = {list: () => [
+    {id: 'yt-video-00000000000', content: 'YouTube video: Science experiments\nChannel: Veritasium'},
+    {id: 'yt-channel-' + channel.id, content: 'YouTube channel: Veritasium\n@veritasium · 21.5 million subscribers'},
+    {id: 'yt-video-' + video.id, content: 'YouTube video: Bench test\nChannel: SmarterEveryDay\nViews at lookup: 500'},
+    {id: 'yt-channel-UCtest', content: 'YouTube channel: Views\n99 subscribers'},
+    {id: 'yt-channel-UCshort', content: 'YouTube channel: Ted\n12 subscribers'},
+  ]};
+  assert.match(await recallYouTubeMemory('How many subscribers does VERITASIUM have?', partners), /21\.5 million subscribers/);
+  assert.match(await recallYouTubeMemory('How many subscribers does @veritasium have?', partners), /21\.5 million subscribers/);
+  assert.match(await recallYouTubeMemory('How many views does SmarterEveryDay have?', partners), /Views at lookup: 500/);
+  assert.equal(await recallYouTubeMemory('How many subscribers does NotVeritasium have?', partners), null);
+  assert.equal(await recallYouTubeMemory('How many views does the video have?', partners), null);
+  assert.equal(await recallYouTubeMemory('How many subscribers does Ted have?', partners), null);
+});
+
 test('shows useful failure messages and never claims to have saved on a failed lookup or storage write', async () => {
   const partners = {save: assert.fail};
   assert.equal(await learnFromYouTube('What is my deadline?', {partners, fetchImpl: assert.fail}), null);
