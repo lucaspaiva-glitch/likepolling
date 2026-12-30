@@ -18,8 +18,9 @@ test('homepage has one strip and one unified Newsstand card with safe fallbacks 
   const card = head.slice(head.indexOf('<section class="ns"'), head.indexOf('</section>'));
   assert.ok(head.indexOf('pb-strip') < head.indexOf('<header'));
   assert.ok(head.indexOf('id="newsstand"') > head.indexOf('</header>'));
-  assert.ok(card.includes('id="ns-ticker"') && card.includes('class="ns-action"'));
-  assert.doesNotMatch(head, /<form|<input|<iframe|wikipedia|Launching on Gumroad/i);
+  assert.ok(card.includes('id="ns-sound"') && card.includes('class="ns-action"'));
+  assert.doesNotMatch(card, /ns-ticker|share-bars/);
+  assert.doesNotMatch(head.replace(/<input[^>]*id="ns-vote-input"[^>]*>/, ''), /<form|<input|<iframe|wikipedia|Launching on Gumroad/i);
   assert.doesNotMatch(homepage, /gumroad\.com\/js|gumroad\.js/);
   assert.ok(homepage.indexOf('/assets/services.js') < homepage.indexOf('/assets/newsstand.js'));
   assert.match(homepage, /<script src="\/assets\/services\.js\?v=[^"]+" defer><\/script>/);
@@ -28,12 +29,12 @@ test('homepage has one strip and one unified Newsstand card with safe fallbacks 
   assert.match(homepage, /<script src="\/assets\/newsstand\.js\?v=[^"]+" defer><\/script>/);
 });
 
-test('the Newsstand styles stay inside the red, white, black and neutral gray palette', () => {
+test('the Newsstand styles stay inside the truck palette: neon red on cab maroons with cream accents', () => {
   const styles = read('assets/newsstand.css');
   const hex = new Set(styles.match(/#[0-9a-f]{3,8}\b/gi));
-  assert.deepEqual([...hex].sort(), ['#0a0a0a', '#4b5563', '#b0000e', '#e5e7eb', '#fff']);
+  assert.deepEqual([...hex].sort(), ['#0a0a0a', '#2a0004', '#6e0009', '#d9a7ad', '#ff2a3c', '#fff', '#fff3c8']);
   for (const [, rgb] of styles.matchAll(/rgba\((\d+, \d+, \d+)/g)) {
-    assert.ok(['255, 255, 255', '229, 231, 235', '10, 10, 10', '185, 28, 28'].includes(rgb), rgb);
+    assert.ok(['255, 42, 60', '42, 0, 4'].includes(rgb), rgb);
   }
 });
 
@@ -77,9 +78,8 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
       ...extra,
     };
   };
-  const ids = Object.fromEntries(['ns-ticker', 'ns-source', 'ns-run', 'ns-sound', 'ns-head', 'ns-tap'].map((id) => [id, element()]));
+  const ids = Object.fromEntries(['ns-sound', 'ns-head', 'ns-tap'].map((id) => [id, element()]));
   ids['ns-tap'].setAttribute('aria-pressed', 'false');
-  ids['ns-motion'] = element({ parentNode: element() });
   const strip = element({ dataset: { pbBuy: 'top' } });
   const cta = element({ dataset: { pbBuy: 'newsstand' } });
   ids['ns-cta'] = cta;
@@ -278,17 +278,6 @@ test('a configured Gumroad URL becomes a direct link on both buy CTAs', async ()
   assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand`);
 });
 
-test('ticker shows video category shares and hides when there is no data', async () => {
-  const page = await run({ video: [{ label: 'Gaming', count: 3 }, { label: 'Music', count: 1 }] });
-  assert.equal(page['ns-ticker'].hidden, false);
-  assert.equal(page.strip.href, '/services');
-  assert.match(page['ns-source'].textContent, /United States/);
-  const [first] = page['ns-run'].children;
-  assert.deepEqual(first.children.map((li) => `${li.children[0]}${li.children[1].textContent}`), ['Gaming 75%', 'Music 25%']);
-  assert.equal((await run())['ns-ticker'].hidden, true);
-  assert.equal((await run({ ok: false }))['ns-ticker'].hidden, true);
-});
-
 test('the media slot stays hidden until there is a clip', () => {
   assert.match(homepage, /<figure class="ns-proof" id="ns-proof" hidden><\/figure>/);
 });
@@ -332,10 +321,18 @@ test('every new homepage string is translated in all languages', () => {
     'Drop tracks or folder → Clean + undo + release kit',
     'Drop company PDF → Copy check + 1-page brief',
     '€5 once · Offline · No subscription',
-    'The robot of brand management',
+    'One bot, one job: marketing, money, music',
     '€5 once per bot',
     '€5 once per bot. No subscription.',
-    'Three personal brand managers. Pick the one that fits your work.',
+    'Carlos does your marketing. Arnold is your pocket CFO. Alan does your music.',
+    'Vote on the next Pocket Bot',
+    'Language Coach',
+    'Fitness Coach',
+    'Study Buddy',
+    'Suggest a different bot…',
+    'Suggest',
+    'Marketing',
+    'CFO',
     '100% local and private. Your files never leave your device.',
     'Explore Pocket Bot',
   ]) {

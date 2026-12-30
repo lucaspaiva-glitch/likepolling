@@ -731,7 +731,7 @@
   </style>
   <link rel="alternate" type="text/markdown" href="/llms.txt" title="Like Polling data for AI">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Dataset", "name": "Like Polling: what the world watches on YouTube", "description": "Estimated live YouTube viewers, YouTube Trending videos and YouTube Music top 10s, top news headlines (World News) for 14 countries, refreshed hourly. Live viewer figures are modelled estimates.", "url": "https://www.likepolling.com/data", "isAccessibleForFree": true, "creator": {"@type": "Organization", "name": "Like Polling", "url": "https://www.likepolling.com/"}, "keywords": ["YouTube", "trending", "music", "news", "countries"], "distribution": [{"@type": "DataDownload", "encodingFormat": "text/markdown", "contentUrl": "https://www.likepolling.com/llms-full.txt"}, {"@type": "DataDownload", "encodingFormat": "text/html", "contentUrl": "https://www.likepolling.com/data"}, {"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": "https://www.likepolling.com/api/v1/worldwide"}]}</script>
-<link rel="stylesheet" href="/assets/newsstand.css?v=20261229-pocket-bot-v1">
+<link rel="stylesheet" href="/assets/newsstand.css?v=20261230-truck">
 <link rel="stylesheet" href="/assets/bot-figures.css">
 </head>
 <body>
@@ -739,7 +739,7 @@
     <div class="lp-head">
     <a class="pb-strip" href="/services" data-pb-buy="top">
       <b class="pb-name" data-no-i18n>Pocket Bot</b>
-      <span class="pb-hook">The robot of brand management</span>
+      <span class="pb-hook">One bot, one job: marketing, money, music</span>
       <span class="pb-price">€5 once per bot</span>
       <span class="pb-go"><span>Get Pocket Bot</span> <b aria-hidden="true">→</b></span>
     </a>
@@ -751,15 +751,7 @@
     <section class="ns" id="newsstand" aria-labelledby="ns-title">
       <div class="ns-head" id="ns-head">
         <h2 class="ns-title" id="ns-title">Newsstand</h2>
-      </div>
-      <div class="ns-ticker" id="ns-ticker" data-no-i18n hidden>
-        <div class="ns-led">
-          <span class="ns-dot" aria-hidden="true"></span>
-          <div class="ns-window" tabindex="0"><div class="ns-run" id="ns-run"></div></div>
-          <button type="button" class="ns-motion" id="ns-motion" aria-pressed="false"></button>
-          <button type="button" class="ns-sound" id="ns-sound" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path class="ns-muted" d="m10.5 6 4 4m0-4-4 4"/><path class="ns-on" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.3 6.3 0 0 1 0 9"/></svg><span>Sound</span></button>
-        </div>
-        <p class="ns-source" id="ns-source"></p>
+        <button type="button" class="ns-sound" id="ns-sound" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path class="ns-muted" d="m10.5 6 4 4m0-4-4 4"/><path class="ns-on" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.3 6.3 0 0 1 0 9"/></svg><span>Sound</span></button>
       </div>
       <div class="ns-show">
         <div class="ns-visual">
@@ -789,14 +781,17 @@
             <button type="button" data-figure-pick="carlos" aria-pressed="true">
               <img src="/assets/pocket-bot/figures/carlos-head.webp" alt="" width="28">
               <span data-no-i18n>Carlos</span>
+              <small>Marketing</small>
             </button>
             <button type="button" data-figure-pick="arnold" aria-pressed="false">
               <img src="/assets/pocket-bot/figures/arnold-head.webp" alt="" width="28">
               <span data-no-i18n>Arnold</span>
+              <small>CFO</small>
             </button>
             <button type="button" data-figure-pick="alan" aria-pressed="false">
               <img src="/assets/pocket-bot/figures/alan-head.webp" alt="" width="28">
               <span data-no-i18n>Alan</span>
+              <small>Music</small>
             </button>
           </div>
           <div class="ns-flow" aria-live="polite">
@@ -808,9 +803,9 @@
         <div class="ns-action">
           <div class="ns-name">
             <h3 data-no-i18n>Pocket Bot</h3>
-            <span class="ns-tag">The robot of brand management</span>
+            <span class="ns-tag">One bot, one job: marketing, money, music</span>
           </div>
-          <p class="ns-hook">Three personal brand managers. Pick the one that fits your work.</p>
+          <p class="ns-hook">Carlos does your marketing. Arnold is your pocket CFO. Alan does your music.</p>
           <div class="ns-pills">
             <button type="button" data-persona="youtubers" aria-pressed="true">YouTubers</button>
             <button type="button" data-persona="artists" aria-pressed="false">Artists</button>
@@ -821,6 +816,19 @@
           <p class="ns-cue">100% local and private. Your files never leave your device.</p>
           <a class="ns-details" href="/services">Explore Pocket Bot</a>
         </div>
+      </div>
+      <div class="ns-vote" id="ns-vote">
+        <h3 class="ns-vote-title">Vote on the next Pocket Bot</h3>
+        <div class="ns-vote-options" id="ns-vote-options">
+          <button type="button" data-vote="Language Coach"><span>Language Coach</span><b hidden></b></button>
+          <button type="button" data-vote="Fitness Coach"><span>Fitness Coach</span><b hidden></b></button>
+          <button type="button" data-vote="Study Buddy"><span>Study Buddy</span><b hidden></b></button>
+        </div>
+        <div class="ns-vote-custom">
+          <input type="text" id="ns-vote-input" maxlength="60" placeholder="Suggest a different bot…" aria-label="Suggest a different bot">
+          <button type="button" id="ns-vote-suggest">Suggest</button>
+        </div>
+        <p class="ns-vote-note" id="ns-vote-note"></p>
       </div>
     </section>
     </div>
@@ -1472,6 +1480,6 @@ ENERGY</div>
   <script src="/assets/country-swipe.js" defer></script>
   <script src="/assets/interest.js" defer></script>
   <script src="/assets/services.js?v=20261229-pocket-bot-v1" defer></script>
-  <script src="/assets/newsstand.js?v=20261228-bot-intros" defer></script>
+  <script src="/assets/newsstand.js?v=20261230-truck" defer></script>
 </body>
 </html>
