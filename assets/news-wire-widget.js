@@ -887,12 +887,6 @@
   // Ties: better average chart position, then name.
   const rankBox = mount.querySelector('.nw-rank');
   const rankList = mount.querySelector('.nw-rank-list');
-  // Shown in the truck's "Trending in the most countries" compartment (index.html) rather than on the page.
-  const rankHome = document.getElementById('tr-pop-body');
-  if (rankHome) {
-    rankHome.append(rankBox);
-    mount.hidden = true;
-  }
   const flagImg = (code, names) => `<img src="/assets/flags/${code.toLowerCase()}.svg" alt="" width="16" height="12" loading="lazy" decoding="async" title="${esc(names ? names.of(code) : code)}">`;
 
   async function loadRanking() {
@@ -957,10 +951,8 @@
   if (!worldOnly) {
     if (window.lpWhenNear) {
       window.lpWhenNear(mount, startShorts, [credits]);
-      window.lpWhenNear(document.getElementById('tr-pop') || mount, startRanking);
     } else {
       startShorts();
-      startRanking();
     }
   }
 })();
