@@ -179,3 +179,17 @@ test('keeps channel profile information on an empty feed and uses the feed alone
     ? new Response('', {status: 404}) : new Response('<feed><title>Feed Creator</title></feed>')});
   assert.equal((await send(feedOnly, 'GET', url)).body.name, 'Feed Creator');
 });
+
+test('reads visible and accessible subscriber counts only from the requested channel header', () => {
+  const contents = {otherCreator: {subtitle: {content: '99M subscribers'}}};
+  for (const [part, expected] of [
+    [{text: {content: '16.8M560'}, accessibilityLabel: '16.8 million subscribers, 560 videos'}, '16.8 million subscribers'],
+    [{text: {content: '16.8M subscribers · 560 videos'}}, '16.8M subscribers'],
+    [{text: {content: '400'}, rendererContext: {accessibilityContext: {label: '400 subscribers'}}}, '400 subscribers'],
+    [{text: {content: 'Subscribers only'}, accessibilityLabel: '560 videos'}, ''],
+  ]) {
+    const metadata = {contentMetadataViewModel: {metadataRows: [{metadataParts: [part]}]}};
+    const header = {pageHeaderRenderer: {content: {pageHeaderViewModel: {metadata}}}};
+    assert.equal(parseChannelPage(channelPage({header, contents})).subscriberText, expected);
+  }
+});
