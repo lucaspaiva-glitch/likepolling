@@ -13,11 +13,11 @@ const embed = {title: 'The upload title', author_name: 'Creator', author_url: or
 const page = response => '<script>var ytInitialPlayerResponse = ' + JSON.stringify(response) + ';</script>';
 const channelPage = data => '<script>var ytInitialData = ' + JSON.stringify(data) + ';</script>';
 
-async function send(handler, method, value) {
+async function send(handler, method, value, request = {}) {
   const res = {headers: {}, setHeader(k, v) { this.headers[k] = v; },
     status(code) { this.code = code; return this; }, json(value) { this.body = value; }};
   await handler({method, query: {route, url: method === 'GET' ? value : undefined},
-    body: value, headers: {}}, res);
+    body: value, headers: {}, ...request}, res);
   assert.equal(res.headers['Cache-Control'], 'no-store');
   return res;
 }
@@ -114,6 +114,25 @@ test('uses partial oEmbed metadata, but reports unavailable when neither video s
     assert.equal(code, 502);
     assert.deepEqual(body, {ok: false, error: 'youtube_unavailable'});
   }
+});
+
+test('versioned YouTube GET and POST requests share the public rate limit before fetching upstream', async t => {
+  t.mock.method(Date, 'now', () => 60000);
+  const warn = t.mock.method(console, 'warn', () => {});
+  let calls = 0;
+  const handler = createHandler({env: {VERCEL: '1', PUBLIC_API_RATE_LIMIT_ENFORCE: '1'},
+    fetch: async () => { calls++; return Response.json(embed); }});
+  const request = {headers: {'x-vercel-forwarded-for': '192.0.2.1'}};
+  for (let i = 0; i < 120; i++) {
+    const get = i % 2 === 0;
+    assert.equal((await send(handler, get ? 'GET' : 'POST', get ? videoUrl : {url: videoUrl}, request)).code, 200);
+  }
+  const blocked = await send(handler, 'POST', {url: videoUrl}, request);
+  assert.equal(blocked.code, 429);
+  assert.equal(blocked.headers['Retry-After'], '60');
+  assert.equal(calls, 240);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal((await send(handler, 'GET', videoUrl, {headers: {'x-vercel-forwarded-for': '192.0.2.2'}})).code, 200);
 });
 
 test('resolves a handle and combines channel profile with up to ten recent uploads', async () => {

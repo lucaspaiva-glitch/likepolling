@@ -294,7 +294,10 @@ function createHandler(deps = {}) {
     const now = deps.now ? deps.now() : Date.now();
     req.query = req.query || {};
     if (req.query.route === 'pocket-bot/issue-report') return issueReport(req, res);
-    if (req.query.route === 'pocket-bot/youtube') return pocketYouTube(req, res);
+    if (req.query.route === 'pocket-bot/youtube') {
+      if (rateLimited(req, res, env)) return;
+      return pocketYouTube(req, res);
+    }
     corsHeaders(req, res, env);
     if (req.method === 'OPTIONS') {
       res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
