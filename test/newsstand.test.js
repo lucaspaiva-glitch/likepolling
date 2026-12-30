@@ -9,14 +9,15 @@ const homepage = read('index.html');
 const count = (re) => (homepage.match(re) || []).length;
 const bots = ['carlos', 'arnold', 'alan'];
 
-test('homepage has one strip and one unified Newsstand card with safe fallbacks and no forms or checkout overlay', () => {
-  assert.equal(count(/class="pb-strip" href="\/services" data-pb-buy="top"/g), 1);
+test('homepage has one unified Pocket Bot Shop card with safe fallbacks and no forms or checkout overlay', () => {
+  assert.equal(count(/class="pb-strip" href="\/services" data-pb-buy="top"/g), 0);
   assert.equal(count(/class="ns-cta" id="ns-cta" href="\/services" data-pb-buy="newsstand">Get Pocket Bot · €5</g), 1);
-  assert.equal(count(/>Newsstand</g), 1);
+  assert.equal(count(/>Pocket Bot Shop</g), 1);
   assert.equal(count(/<section class="ns"/g), 1);
   const head = homepage.slice(homepage.indexOf('<div class="lp-head">'), homepage.indexOf('id="news-front"'));
   const card = head.slice(head.indexOf('<section class="ns"'), head.indexOf('</section>'));
-  assert.ok(head.indexOf('pb-strip') < head.indexOf('<header'));
+  assert.equal(head.includes('pb-strip'), false);
+  assert.ok(head.indexOf('<header') < head.indexOf('id="newsstand"'));
   assert.ok(head.indexOf('id="newsstand"') > head.indexOf('</header>'));
   assert.ok(card.includes('class="ns-action"'));
   assert.doesNotMatch(card, /ns-ticker|share-bars|ns-sound|ns-tap|Tap to hear/);
@@ -26,7 +27,11 @@ test('homepage has one strip and one unified Newsstand card with safe fallbacks 
   assert.match(homepage, /<script src="\/assets\/services\.js\?v=[^"]+" defer><\/script>/);
   assert.match(card, /href="\/services">Explore Pocket Bot<\/a>/);
   assert.doesNotMatch(card, /Windows PC installer|Instant VAT receipt|Live · Pocket Bot/);
+  assert.match(homepage, /<script src="\/assets\/i18n\.js\?v=[^"]+"><\/script>/);
   assert.match(homepage, /<script src="\/assets\/newsstand\.js\?v=[^"]+" defer><\/script>/);
+  for (const marker of ['id="lp-rail"', 'id="ad-tab"', 'id="ad-pop"', '<span class="lp-truck-cab"', '<span class="lp-truck-back"', '<span class="lp-truck-papers"', 'Sponsored: Machu Picchu Energy']) {
+    assert.equal(homepage.includes(marker), false, marker);
+  }
 });
 
 test('the Newsstand styles stay inside the truck palette: neon red on cab maroons with cream accents', () => {
@@ -76,7 +81,6 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
     };
   };
   const ids = Object.fromEntries(['ns-head'].map((id) => [id, element()]));
-  const strip = element({ dataset: { pbBuy: 'top' } });
   const cta = element({ dataset: { pbBuy: 'newsstand' } });
   ids['ns-cta'] = cta;
   const personas = ['youtubers', 'artists', 'brands'];
@@ -122,7 +126,7 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
     document: {
       getElementById: (id) => ids[id], createElement: () => element(), addEventListener() {},
       querySelectorAll: (selector) => ({
-        '[data-pb-buy]': [strip, cta], '[data-persona]': pills, '[data-flow]': flows,
+        '[data-pb-buy]': [cta], '[data-persona]': pills, '[data-flow]': flows,
         '.ns-figures .featured': figures, '[data-figure-pick]': picks, '.search-zone .peek': peeks,
       })[selector],
     },
@@ -134,7 +138,7 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   await settle();
   const click = async (node) => { node.click(); await settle(); };
-  return { ...ids, strip, cta, pills, flows, figures, picks, peeks, played, intros, storage, click, settle, timers, contexts: () => contexts };
+  return { ...ids, cta, pills, flows, figures, picks, peeks, played, intros, storage, click, settle, timers, contexts: () => contexts };
 }
 
 test('picking a character updates the active figure', async () => {
@@ -157,10 +161,9 @@ test('persona pills swap the preview line and default to YouTubers', async () =>
   assert.deepEqual(page.pills.map((p) => p.getAttribute('aria-pressed')), ['false', 'true', 'false']);
 });
 
-test('a configured Gumroad URL becomes a direct link on both buy CTAs', async () => {
+test('a configured Gumroad URL becomes a direct link on the shop CTA', async () => {
   const url = 'https://lucaspoll.gumroad.com/l/example';
   const page = await run({ url });
-  assert.equal(page.strip.href, `${url}?utm_source=lp_top`);
   assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand`);
 });
 
@@ -175,7 +178,7 @@ test('every new homepage string is translated in all languages', () => {
     '€5 once',
     'Get Pocket Bot',
     'Get Pocket Bot · €5',
-    'Newsstand',
+    'Pocket Bot Shop',
     'Live · Pocket Bot',
     'Offline brand manager',
     'Drop your files. Get clear brand decisions in seconds.',
@@ -210,6 +213,13 @@ test('every new homepage string is translated in all languages', () => {
   }
 });
 
+
+test('Pocket Bot Shop translations include European Portuguese', () => {
+  const dictionary = read('assets/i18n.js');
+  assert.match(dictionary, /"Pocket Bot Shop": "Loja Pocket Bot"/);
+  assert.doesNotMatch(dictionary, /"Newsstand":/);
+});
+
 test('Pocket Bot checkout taps are counted as pocketbot', async () => {
   const url = 'https://lucaspoll.gumroad.com/l/example';
   const sent = [];
@@ -223,7 +233,7 @@ test('Pocket Bot checkout taps are counted as pocketbot', async () => {
     MutationObserver: class { observe() {} },
     URL, URLSearchParams,
   });
-  const link = { getAttribute: () => `${url}?utm_source=lp_top`, closest: (selector) => selector.startsWith('a[href*=') ? link : null };
+  const link = { getAttribute: () => `${url}?utm_source=lp_newsstand`, closest: (selector) => selector.startsWith('a[href*=') ? link : null };
   clicks.forEach((fn) => fn({ target: link }));
   assert.deepEqual(sent.map(({ kind, item }) => [kind, item]), [['buy', 'pocketbot']]);
   const { ITEMS } = require('../api/visit');
