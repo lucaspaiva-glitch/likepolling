@@ -986,7 +986,7 @@ const offlineBrain = (() => {
   }
 
   const normalizeMep = text => text.replace(/[-‐‑‒–—/]/g, ' ').replace(/\s+/g, ' ');
-  const mepProgram = /\b(?:mep|marketing excellence program(?:me)?|(?:ab inbev|abi)\s+(?:templates?|stage gates?|scorecards?))\b/;
+  const mepProgram = /\b(?:mep|marketing excellence program(?:me)?|(?:ab inbev|abi)(?:'s)?\s+(?:templates?|stage gates?|scorecards?)|(?:templates?|stage gates?|scorecards?)\s+(?:from|by|of)\s+(?:ab inbev|abi))\b/;
 
   function renderMepTemplate(key) {
     const template = mepTemplates.find(([templateId]) => templateId === key);
@@ -1004,7 +1004,7 @@ const offlineBrain = (() => {
       || (!stages.length && (/\bstage gates?\s+scorecards?\b/.test(query) || (program && /\b(?:stage gates?|scorecards?)\b/.test(query))))) {
       stages = mepGates;
     }
-    if (!brand.length && program && /\btemplates?\b/.test(query)) brand.push('vbb', 'creative_brief', 'innovation_concept_card');
+    if (!brand.length && program && /\btemplates?\b/.test(query)) brand.push(...mepTemplates.map(([key]) => key));
     if (!brand.length && !stages.length && !program) return;
     const brandHandoff = 'Ask Carlos for VBB, the Creative Brief, and innovation concept or pack guidance.';
     const stageHandoff = 'Ask Arnold for SG1–SG4 scorecards, volume, margin, and unit economics.';

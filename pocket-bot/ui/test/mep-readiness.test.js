@@ -246,6 +246,17 @@ test('Branded Content and Creator Brief prompts retrieve the distinct MEP templa
   }
 });
 
+test('AB InBev template requests recognize possessives and source phrasing', () => {
+  for (const question of ["Show me AB InBev's templates.", 'Show me AB InBev’s templates.', 'Give me the templates from AB InBev.']) {
+    assert.equal(hasReferenceIntent(question), true, question);
+    const answer = reply({persona: 'carlos', question});
+    assert.match(answer, /^Values-Based Brand Positioning \(VBB\)/);
+    assert.match(answer, /^1-Page Creative Brief$/m);
+    assert.match(answer, /^Branded Content \/ Creator Brief$/m);
+    assert.match(answer, /^Innovation Concept Card$/m);
+  }
+});
+
 test('web chat requests Like Polling data for US GDP and ranks public content in-app', async () => {
   const requests = [];
   const sandbox = vm.createContext({navigator: {onLine: true}, curLang: 'en', AbortSignal,
