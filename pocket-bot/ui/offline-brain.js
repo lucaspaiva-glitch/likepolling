@@ -1065,10 +1065,10 @@ const offlineBrain = (() => {
   function conversationReply(id, question, text, {lang}, state) {
     const exactLanguage = /^\s*(?:oi+|olá+|ola+|valeu|obrigad[oa]|brigad[oa]|e ai|e aí)\s*[.!?]*\s*$/i.test(question)
       || /\bmeus\s+an[uú]ncios?\s+(?:estao|estão|tão|tao)\s+queimando\b/i.test(question)
-      || /^\s*por\s+qu[eê]\s*[?؟!]*\s*$/i.test(question) ? 'pt'
+      || /^\s*por\s+quê\s*[?؟!]*\s*$/i.test(question) ? 'pt'
       : /^\s*(?:hola|gracias|mil gracias)\s*[.!¡?]*\s*$/i.test(question)
         || /\bmis\s+anuncios?\s+(?:estan|están)\s+quemando\b/i.test(question)
-        || /^\s*¿+\s*por\s+que\s*[?؟!¡]*\s*$/i.test(question)
+        || /^\s*¿+\s*por\s+qu[eé]\s*[?؟!¡]*\s*$/i.test(question)
         || /^\s*por\s+qué\s*[?؟!¡]*\s*$/i.test(question) ? 'es'
         : /^\s*why\s*[?؟!]*\s*$/i.test(question) ? 'en' : null;
     const key = (exactLanguage === 'pt' && lang === 3 ? 'pt-PT' : exactLanguage) || (lang === 3 ? 'pt-PT' : lang === 1 ? 'pt' : lang === 2 ? 'es' : 'en');
@@ -1088,7 +1088,7 @@ const offlineBrain = (() => {
     };
     const contextKey = exactLanguage ? key : prior?.replyKey || key;
     const contextLines = conversationalLines[contextKey] || lines;
-    const whyFollowup = /^\s*[¿¡]*\s*(?:why|por que|por qué|porque|porqué)\s*[?؟!¡]*\s*$/i.test(question);
+    const whyFollowup = /^\s*[¿¡]*\s*(?:why|por que|por qué|por quê|porque|porqué)\s*[?؟!¡]*\s*$/i.test(question);
     const veryShort = /^\s*(?:hey+|hi+|hello|yo|oi+|ola+|olá+|hola)\s*[.!¡?]*\s*$/i.test(question);
     if (veryShort) return remember(lines.hey[id] + (laneNext ? ' ' + laneNext : ''), 'social', {replyKey: key});
     const grateful = /^\s*(?:(?:ok(?:ay)?[,.! ]+)?(?:thanks|thank you|thx)|valeu|obrigad[oa]|brigad[oa]|gracias|mil gracias)\s*[.!]*\s*$/i.test(question);

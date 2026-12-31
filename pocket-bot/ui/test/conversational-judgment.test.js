@@ -115,6 +115,27 @@ test('why after a missing-prior clarification explains the missing answer instea
   assert.doesNotMatch(output, /blank greeting/);
 });
 
+test('inverted accented Spanish why follow-ups use Spanish', () => {
+  const state = {turns: []};
+  ask('arnold', 'my ads are burning cash', state);
+  const output = cleanConversation(ask('arnold', '¿por qué?', state));
+  assert.match(output, /gasto en anuncios es coste/);
+});
+
+test('unaccented por que follows the prior reply language instead of forcing Portuguese', () => {
+  const state = {turns: []};
+  ask('arnold', 'mis anuncios están quemando dinero', state);
+  const output = cleanConversation(ask('arnold', 'por que?', state));
+  assert.match(output, /gasto en anuncios es coste/);
+});
+
+test('Portuguese clarification follow-ups are recognized and answered', () => {
+  const state = {turns: []};
+  ask('carlos', 'no, shorter', state);
+  const output = cleanConversation(ask('carlos', 'por quê?', state));
+  assert.match(output, /ainda não existe texto ou resultado anterior/);
+});
+
 test('a hypothetical burn cut does not overwrite the actual burn for later runway', () => {
   const state = {turns: []};
   ask('arnold', 'Runway: monthly revenue $1000, monthly COGS $400, monthly operating burn $700, cash $1200.', state);
