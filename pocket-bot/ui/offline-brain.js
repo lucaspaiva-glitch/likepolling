@@ -1377,7 +1377,7 @@ const offlineBrain = (() => {
       question.slice(Math.max(0, (priceMatch?.index || 0) - 30), (priceMatch?.index || 0) + (priceMatch?.[0]?.length || 0) + 20));
     const unitPrice = priceMatch && !budgetNear
       ? priceMatch[0].trim().replace(/[,.\s]+$/, '') : undefined;
-    const audience = product && question.match(new RegExp(product.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+for\\s+([^,.!?\\n]{3,40}?)(?=[,.!?\\n]|$)', 'i'))?.[1]
+    const audience = product && question.match(new RegExp(product.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+for\\s+(?!another client\\b)([^,.!?\\n]{3,40}?)(?=[,.!?\\n]|$)', 'i'))?.[1]
       || question.match(/\b(?:for|para)\s+((?:remote|night[- ]shift|young|busy|first[- ]time|local|freelance|indie|solo|small|gamers?|students?|nurses?|workers?|creators?)[^,.!?\n]{0,37}?)(?=[,.!?\n]|$)/i)?.[1];
     let finalProduct = product, finalCity = location ? location[0].toUpperCase() + location.slice(1) : undefined;
     if (!finalCity && finalProduct) {
@@ -1437,7 +1437,12 @@ const offlineBrain = (() => {
     const language = buyerLanguage(text, locale);
     const copyish = copyIntent.test(question) || copyChallenge.test(question);
     const currentFacts = Object.fromEntries(Object.entries(copyFacts(question)).filter(([, value]) => value));
-    if (!copyish && !Object.keys(currentFacts).length && (language.lang || buyerReply(persona, question, text, language, state))) return;
+    const moneyOnly = /^\s*(?:(?:R\$|US\$|\$|€|£)\s*[\d.,]+|[\d.,]+\s*(?:€|£|R\$|reais|euros?|d[oó]lares|dollars?))(?:\s*\/\s*[\p{L}]+)?\s*[.!?]?$/iu.test(question);
+    const correctionLanguage = /\b(?:price|pre[çc]o|pricing|budget|or[çc]amento|correct|actually|instead|na verdade|corrig|atualiz|mude|change)\b/i.test(question);
+    const factCorrection = state.copyFacts && (currentFacts.price || currentFacts.budget)
+      && !currentFacts.product && !currentFacts.name && !currentFacts.city && !currentFacts.audience
+      && (moneyOnly || correctionLanguage);
+    if (!copyish && !factCorrection && (language.lang || buyerReply(persona, question, text, language, state))) return;
     if (/\?{3,}/.test(question) && !/\b(?:could|please|can you|write|draft|make|should|how|what|why|where)\b/.test(text)) {
       const remembered = state.copyFacts;
       return remembered?.city ? 'I’m not sure what you want me to do with that. Do you want the 9am ' + remembered.city + ' post, or something else?'
@@ -1470,8 +1475,9 @@ const offlineBrain = (() => {
     const firstNamedBrief = currentFacts.name && !facts.name && (facts.product || facts.price || facts.budget || facts.audience)
       && copyish && !explicitIdentity && !referencesBrief;
     const productMarketShift = differentFact('product') && currentFacts.city && !sameFact('city');
-    const newBusiness = differentFact('name') || firstNamedBrief
-      || (moneyShift && (currentFacts.product || currentFacts.city)) || productMarketShift;
+    const anotherClient = /\b(?:another|different|new)\s+(?:client|customer|account)\b|\b(?:outro|outra|novo|nova)\s+(?:cliente|conta)\b/i.test(question);
+    const newBusiness = differentFact('name') || firstNamedBrief || anotherClient
+      || (moneyShift && (differentFact('product') || differentFact('city'))) || productMarketShift;
     const newProduct = differentFact('product');
     const newMarket = differentFact('city') && (currentFacts.product || currentFacts.name || currentFacts.budget);
     const newBudget = differentFact('budget') && (currentFacts.product || currentFacts.name || currentFacts.city

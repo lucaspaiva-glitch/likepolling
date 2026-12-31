@@ -697,6 +697,47 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   assert.match(corrected, /R\$95/);
   assert.doesNotMatch(corrected, /R\$80/);
 
+  const appQuestionState = {};
+  const appQuestionHistory = [];
+  const appQuestionAsk = question => {
+    const answer = localDoer({persona: 'carlos', items: [], state: appQuestionState, history: appQuestionHistory, question, context: {facts: {}}, locale: 'pt'});
+    appQuestionHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  appQuestionAsk('quero um plano de marketing para vender camisetas no Brasil, preço R$80');
+  appQuestionAsk('is Pocket Bot worth €5?');
+  const unchanged = appQuestionAsk('reescreve o plano');
+  assert.match(unchanged, /R\$80/);
+  assert.doesNotMatch(unchanged, /€5/);
+
+  const clientState = {};
+  const clientHistory = [];
+  const clientAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: clientState, history: clientHistory, question});
+    clientHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  clientAsk('I run BloomBox Flowers in Lisbon');
+  clientAsk('write a linkedin post for our peony subscription launch');
+  const otherClient = clientAsk('write a post for dried flower wreaths for another client');
+  assert.match(otherClient, /dried flower wreaths/);
+  assert.doesNotMatch(otherClient, /BloomBox Flowers|peony subscription|another client/);
+
+  const currencyState = {};
+  const currencyHistory = [];
+  const currencyAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: currencyState, history: currencyHistory, question});
+    currencyHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  currencyAsk('I run BloomBox Flowers in Lisbon');
+  currencyAsk('write a post for our peony subscription in Lisbon at $25');
+  const recurrenced = currencyAsk('write a post for our peony subscription in Lisbon at €35');
+  assert.match(recurrenced, /BloomBox Flowers/);
+  assert.match(recurrenced, /Lisbon/);
+  assert.match(recurrenced, /€35/);
+  assert.doesNotMatch(recurrenced, /\$25/);
+
   const file = {label: 'export.csv', text: 'metric,value\nrevenue,700\ncogs,240\nad_spend,180\nunits,20\nrefunds,1\nfees,8%'};
   const dropped = analyze({persona: 'arnold', items: [file]});
   assert.deepEqual(dropped.missing, []);
