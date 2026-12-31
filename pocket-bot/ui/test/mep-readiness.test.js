@@ -263,7 +263,7 @@ test('web chat requests Like Polling data for US GDP and ranks public content in
   const sandbox = vm.createContext({navigator: {onLine: true}, curLang: 'en', AbortSignal,
     fetch: async url => {
       requests.push(url);
-      return {ok: true, json: async () => url.startsWith('/api/report')
+      return {ok: true, json: async () => url.startsWith('/api/v1/about')
         ? {key_stats: {kind: 'country', tiles: [{label: 'Economy size (GDP)', value: 30769700000000, year: 2025}]}}
         : {items: [{title: 'Clip', channel_title: 'Maker'}]}};
     }});
@@ -271,7 +271,7 @@ test('web chat requests Like Polling data for US GDP and ranks public content in
   const ask = question => vm.runInContext('webPublicDataReply(' + JSON.stringify(question) + ', webPublicDataQuery(' + JSON.stringify(question) + '))', sandbox);
   assert.match(await ask('US GDP'), /\$30\.77T in 2025\. Source: World Bank/);
   assert.match(await ask('top YouTube videos in Brazil'), /1\. Clip · Maker/);
-  assert.deepEqual(requests, ['/api/report?about=United%20States', '/api/v1/trending?country=BR']);
+  assert.deepEqual(requests, ['/api/v1/about?q=United%20States', '/api/v1/trending?country=BR']);
 });
 
 test('all three editions keep their ranked analytics and PT-BR / Spanish chat and UI support', () => {

@@ -255,3 +255,11 @@ test('an active beta tester can learn and reload without changing their existing
   assert.deepEqual([...values].filter(([key]) => key !== memoryKey), existing);
   assert.deepEqual(fetches, ['/api/v1/pocket-bot/youtube']);
 });
+
+test('extracts bare @handles and playlist URLs but never emails', () => {
+  assert.equal(extractYouTubeUrl('check out @MrBeast please'), 'https://www.youtube.com/@MrBeast');
+  assert.equal(extractYouTubeUrl('@gardenlab'), 'https://www.youtube.com/@gardenlab');
+  assert.equal(extractYouTubeUrl('email me@example.com now'), null);
+  assert.equal(extractYouTubeUrl('https://youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf'),
+    'https://youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf');
+});

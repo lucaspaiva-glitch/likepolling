@@ -70,6 +70,7 @@
     select.hidden = false;
   } catch {
     status.textContent = 'The Gaming Index is unavailable right now.';
+    document.getElementById('gaming')?.setAttribute('hidden', '');
   } finally {
     document.getElementById('gaming')?.removeAttribute?.('data-lp-pending');
   }

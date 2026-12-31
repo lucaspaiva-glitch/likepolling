@@ -25,10 +25,13 @@
     const [id, ...anchors] = tag.dataset.lpWidget.split(' ');
     const target = document.getElementById(id);
     window.lpWhenNear(target, () => {
-      const script = document.createElement('script');
-      script.src = tag.dataset.src;
-      script.onerror = () => target.classList.add('lp-widget-unavailable');
-      document.head.appendChild(script);
+      const load = (retries) => {
+        const script = document.createElement('script');
+        script.src = tag.dataset.src;
+        script.onerror = () => retries > 0 ? setTimeout(() => load(retries - 1), 4000) : target.classList.add('lp-widget-unavailable');
+        document.head.appendChild(script);
+      };
+      load(1);
     }, anchors.length ? anchors.map((anchor) => document.getElementById(anchor)) : [target]);
   }
 })();

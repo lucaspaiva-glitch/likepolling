@@ -776,7 +776,7 @@ async function webPublicDataReply(text, {domain, trend}) {
     if (gdp && !growth && !perPerson) wanted.unshift('NY.GDP.MKTP.CD', 'NY.GDP.MKTP.KD.ZG', 'NY.GDP.PCAP.CD');
     const codes = wanted.length ? wanted : Object.values(liveStatCodes);
     const documents = (await Promise.all(countries.map(async country => {
-      const {key_stats: stats} = await get('/api/report?about=' + encodeURIComponent(country));
+      const {key_stats: stats} = await get('/api/v1/about?q=' + encodeURIComponent(country));
       return (stats?.kind === 'country' ? stats.tiles : [])
         .filter(tile => codes.includes(liveStatCodes[tile.label]))
         .map(tile => ({title: country + ':', country_code: regionCode(country), ref_date: String(tile.year),

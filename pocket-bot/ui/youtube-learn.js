@@ -15,12 +15,21 @@
       const url = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
       try {
         const path = new URL(url);
-        if (!/^\/(?:watch\/?$|(?:shorts|live|embed|channel|c|user)\/[^/]|@[^/])/i.test(path.pathname)
+        if (!/^\/(?:watch\/?$|playlist\/?$|(?:shorts|live|embed|channel|c|user)\/[^/]|@[^/])/i.test(path.pathname)
             && path.hostname !== 'youtu.be') continue;
         const start = match.index + match[0].indexOf(match[1]);
         return {url, question: (text.slice(0, start) + ' ' + text.slice(start + raw.length))
           .replace(/^[\s<([{="'“‘:,-]+|[\s>\])}"'”’:,.-]+$/g, '').trim()};
       } catch {}
+    }
+    // Bare @handles (never inside a link or an email address) open the channel directly.
+    const handle = /(?:^|[\s<([{="'“‘])@([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}_.-]{1,29})(?=[\s>\])}"'”’.,!?;:]|$)/u.exec(text);
+    if (handle) {
+      const start = handle.index + handle[0].indexOf('@');
+      const end = start + handle[1].length + 1;
+      const question = (text.slice(0, start) + ' ' + text.slice(end))
+        .replace(/^[\s<([{="'“‘:,-]+|[\s>\])}"'”’:,.-]+$/g, '').trim();
+      return {url: 'https://www.youtube.com/@' + handle[1], question};
     }
     return null;
   }
@@ -110,10 +119,10 @@
     try {
       const response = await fetchImpl(endpoint, {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({url: link.url}), signal: AbortSignal.timeout(10000)});
-      if (response.status === 400) return 'That link doesn’t look like a supported YouTube video or channel.';
+      if (response.status === 400) return 'That link doesn’t look like a supported YouTube video, playlist or channel.';
       if (response.ok) data = await response.json();
     } catch {}
-    if (!data?.ok || !['video', 'channel'].includes(data.kind) || !data.id || !name(data)) {
+    if (!data?.ok || !['video', 'channel', 'playlist'].includes(data.kind) || !data.id || !name(data)) {
       return 'I couldn’t read that YouTube link. Lookups need an internet connection and public YouTube information. Nothing was saved.';
     }
     const reply = formatYouTubeReply(data, link.question);

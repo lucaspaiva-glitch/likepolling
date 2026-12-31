@@ -1,4 +1,4 @@
-// Local stand-in for Vercel: serves the pages and mounts /api/metrics, /api/v1, /api/llms and /api/report.
+// Local stand-in for Vercel: serves the pages and mounts /api/metrics, /api/v1 and /api/llms.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -8,7 +8,6 @@ const shareBars = require('../api/share-bars');
 const v1 = require('../api/v1');
 const llms = require('../api/llms');
 const searchCount = require('../api/search-count');
-const report = require('../api/report');
 const visit = require('../api/visit');
 const complaint = require('../api/complaint');
 const pocketBotActivate = require('../api/pocket-bot-activate');
@@ -47,7 +46,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const v1Route = url.pathname.match(/^\/api\/v1\/(\w+|pocket-bot\/(?:issue-report|youtube))$/);
   if (v1Route) url.searchParams.set('route', v1Route[1]);
-  const api = v1Route ? v1 : { '/api/metrics': metrics, '/api/metrics/youtube-active': youtubeActive, '/api/share-bars': shareBars, '/api/llms': llms, '/api/search-count': searchCount, '/api/report': report, '/api/visit': visit, '/api/complaint': complaint, '/api/v1/pocket-bot/activate': pocketBotActivate, '/api/v1/pocket-bot/chat': pocketBotChat, '/api/services-data': servicesData }[url.pathname];
+  const api = v1Route ? v1 : { '/api/metrics': metrics, '/api/metrics/youtube-active': youtubeActive, '/api/share-bars': shareBars, '/api/llms': llms, '/api/search-count': searchCount, '/api/visit': visit, '/api/complaint': complaint, '/api/v1/pocket-bot/activate': pocketBotActivate, '/api/v1/pocket-bot/chat': pocketBotChat, '/api/services-data': servicesData }[url.pathname];
   if (process.env.DEV_COUNTRY) req.headers['x-vercel-ip-country'] = process.env.DEV_COUNTRY; // try local prices, e.g. DEV_COUNTRY=BR
   if (api) {
     req.query = Object.fromEntries(url.searchParams);

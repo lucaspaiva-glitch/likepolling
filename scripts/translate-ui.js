@@ -89,12 +89,15 @@ async function main() {
     .filter((a) => a.values.length === OLD_COLS || a.values[1] !== '' && (a.values[8] === enOf(a) || a.values[8] === a.context.replace(/^[\[{,\s]+|[:,\s]+$/g, '')
       || a.values.slice(OLD_COLS).some((v) => QUOTE.test(v)) && !QUOTE.test(a.values[1])));
   const uiItems = rows.map((a, id) => ({ id, en: enOf(a), pt: a.values[0], es: a.values[1] }));
-  // Report text.
-  const sandbox = { window: {} };
-  vm.runInNewContext(fs.readFileSync(REPORT, 'utf8'), sandbox);
-  const dict = sandbox.window.LP_REPORT_DICT;
-  const keys = Object.keys(dict.pt).filter((k) => Object.keys(NEW).some((l) => !(dict[l] && k in dict[l]) || dict[l][k] === k));
-  const repItems = keys.map((k, i) => ({ id: 100000 + i, en: k, pt: dict.pt[k], es: (dict.es || {})[k] ?? dict.pt[k] }));
+  // Report text (retired with the legacy report page; kept for older checkouts).
+  let dict = null, keys = [], repItems = [];
+  if (fs.existsSync(REPORT)) {
+    const sandbox = { window: {} };
+    vm.runInNewContext(fs.readFileSync(REPORT, 'utf8'), sandbox);
+    dict = sandbox.window.LP_REPORT_DICT;
+    keys = Object.keys(dict.pt).filter((k) => Object.keys(NEW).some((l) => !(dict[l] && k in dict[l]) || dict[l][k] === k));
+    repItems = keys.map((k, i) => ({ id: 100000 + i, en: k, pt: dict.pt[k], es: (dict.es || {})[k] ?? dict.pt[k] }));
+  }
   console.log(`ui rows ${uiItems.length}, report keys ${repItems.length}`);
   if (dry) { console.log(uiItems.slice(0, 3), repItems.slice(0, 2)); return; }
 
@@ -114,6 +117,7 @@ async function main() {
   fs.writeFileSync(UI, lines.join('\n'));
 
   // (Re)write the new report language blocks before the closing "};".
+  if (!dict) return;
   let rep = fs.readFileSync(REPORT, 'utf8');
   for (const l of Object.keys(NEW)) {
     const at = rep.indexOf(`\n${JSON.stringify(l)}: {\n`);

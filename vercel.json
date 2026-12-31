@@ -196,16 +196,8 @@
       "destination": "/support.html"
     },
     {
-      "source": "/report",
-      "destination": "/report.html"
-    },
-    {
       "source": "/terms",
       "destination": "/terms.html"
-    },
-    {
-      "source": "/ad",
-      "destination": "/ad.html"
     }
   ]
 }

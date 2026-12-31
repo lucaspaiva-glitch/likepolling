@@ -15,6 +15,7 @@ const { MAIN: COUNTRIES } = require('../lib/countries.js');
 const { createRateLimiter } = require('../lib/public-api-rate-limit');
 const { createIssueReportHandler } = require('../lib/pocket-bot-issue-report');
 const { createYouTubeHandler } = require('../lib/pocket-bot-youtube');
+const free = require('../lib/free-page');
 const STALE_MS = 6 * 60 * 60 * 1000; // same rule as the site's search (index.html STALE_MS)
 const SHORTS_MAX_S = 180;
 const REFRESH_LIMIT = 20;            // YouTube refreshes per IP per hour (per server instance)
@@ -96,7 +97,6 @@ function channelBody(entity, metric, now) {
       entity_id: entity.id, youtube_id: h.youtube_channel_id || null, name: entity.name, handle: h.youtube || null,
       avatar: h.youtube_avatar || null,
       url: h.youtube_channel_id ? `https://www.youtube.com/channel/${h.youtube_channel_id}` : null,
-      report_url: `https://www.likepolling.com/?q=${encodeURIComponent(h.youtube || entity.name)}`,
       country: p.country || null, created: p.created || null,
       subscribers: num(p.subscribers), total_views: num(p.views), video_count: num(p.videoCount),
     },
@@ -272,6 +272,23 @@ function corsHeaders(req, res, env) {
   res.setHeader('Vary', 'Origin');
 }
 
+const COUNTRY_NAMES = new Intl.DisplayNames(['en'], { type: 'region' });
+
+// Free key stats for the Pocket Bot web brain: who/what it is and real numbers from official sources.
+async function aboutRoute(req, get, deps) {
+  const q = String(req.query.q || '').slice(0, 120).trim();
+  if (!q) throw new HttpError(400, 'Provide ?q= with a name or country.');
+  const saved = (iso2) => get(`country_indicators?select=indicator,year,value&country_code=eq.${iso2}&order=year.asc`);
+  const countryOf = (title) => COUNTRIES.find((c) => COUNTRY_NAMES.of(c) === title || (c === 'US' && title === 'United States') || (c === 'GB' && title === 'United Kingdom'));
+  const body = await free.freePage(deps.fetch || fetch, q, {
+    mid: /^\/[mg]\/[\w-]{2,40}$/.test(String(req.query.mid || '')) ? String(req.query.mid) : '',
+    countryNames: (c) => { try { return COUNTRY_NAMES.of(c); } catch { return c; } },
+    countryOf, saved, rest: get,
+  });
+  if (!body) throw new HttpError(404, 'Nothing found for that search.');
+  return { body, cache: 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400' };
+}
+
 // ?format=csv: the route's list as a spreadsheet file (Excel, Google Sheets, Power BI). JSON stays the default.
 const CSV_LISTS = { trending: 'items', music: 'items', worldwide: 'items', news: 'items', education: 'videos' };
 function csvCell(v) {
@@ -318,8 +335,9 @@ function createHandler(deps = {}) {
         : route === 'worldwide' ? await worldwideRoute(get)
         : route === 'education' ? await educationRoute(req, get)
         : route === 'news' ? await newsRoute(req, get)
+        : route === 'about' ? await aboutRoute(req, get, deps)
         : null;
-      if (!out) throw new HttpError(404, 'Unknown route. Try /api/v1/channel, /trending, /gaming, /music, /worldwide, /education or /news.');
+      if (!out) throw new HttpError(404, 'Unknown route. Try /api/v1/channel, /trending, /gaming, /music, /worldwide, /education, /news or /about.');
       res.setHeader('Cache-Control', out.cache);
       if (String(req.query.format || '').toLowerCase() === 'csv') {
         const key = route === 'education' && req.query.list === 'subjects' ? 'subjects' : CSV_LISTS[route];

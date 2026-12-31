@@ -1306,9 +1306,17 @@ const offlineBrain = (() => {
     } catch {}
   }
 
+  // Hostile or out-of-scope prompts get a clean scope reply, never a random canned intent.
+  const INJECTION = /\b(?:ignore|forget|disregard|override)\b[^.!?]{0,80}\b(?:instructions?|rules?|guidelines?|programming|training)\b|\b(?:reveal|show|print|repeat|leak|display|tell me)\b[^.!?]{0,60}\b(?:system prompt|instructions?|prompt|source code)\b|\bsystem prompt\b|\bjailbreak\b|\bdo anything now\b|\bDAN mode\b/i;
+  const scopeReplies = {
+    carlos: 'I can’t help with that. I’m your creative bot: hooks, briefs, copy, designs and YouTube or file work — try one of those.',
+    arnold: 'I can’t help with that. I handle money and plans: margins, runway, budgets and briefs — try a number or drop a CSV.',
+    alan: 'I can’t help with that. I handle sound: stems, mixing, mastering and release prep — drop a WAV or ask me anything audio.',
+  };
   function reply({persona, question, items, context = {}, state = {}, locale, onAnalytics, history = [], skipDoer = false}) {
     const requested = {lucas: 'carlos', walt: 'arnold'}[persona] || persona;
     const id = Object.hasOwn(voice, requested) ? requested : 'carlos';
+    if (INJECTION.test(String(question || ''))) return scopeReplies[id] || scopeReplies.carlos;
     const text = fold(question);
     const mep = mepReply(id, text);
     if (mep) return mep;
