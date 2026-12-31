@@ -137,16 +137,22 @@
       return 'I couldn’t read that YouTube link. Lookups need an internet connection and public YouTube information. Nothing was saved.';
     }
     const reply = formatYouTubeReply(data, link.question);
+    let updated = false;
     try {
       const id = 'yt-' + data.kind + '-' + data.id;
-      if ((await partners.list()).some(entry => entry.id === id)) return reply + '\n\nAlready in Memory on this device.';
+      const existing = (await partners.list()).find(entry => entry.id === id);
+      if (existing) {
+        const hasNewExcerpt = Boolean(data.transcriptExcerpt) && !/\bCaptions:/.test(existing.content || '');
+        if (!hasNewExcerpt) return reply + '\n\nAlready in Memory on this device.';
+        updated = true;
+      }
       await partners.save({id, category: 'context',
         content: memoryContent(data), confidence: 0.9, updated_at: Math.floor(Date.now() / 1000)});
     } catch {
       return reply + '\n\nI couldn’t save this to Memory.';
     }
     try { await refreshMemory?.(); } catch {}
-    return reply + '\n\nSaved to Memory on this device.';
+    return reply + (updated ? '\n\nUpdated Memory on this device.' : '\n\nSaved to Memory on this device.');
   }
 
   async function recallYouTubeMemory(question, partners) {
