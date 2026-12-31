@@ -49,6 +49,36 @@ test('Carlos writes different launch, LinkedIn and challenge responses for a new
   }
 });
 
+test('Carlos remembers natural launch details and delivers three distinct LinkedIn drafts', () => {
+  const state = {};
+  const drafts = [
+    'hi i run BloomBox Flowers in Lisbon, write a linkedin post for our peony subscription launch',
+    'write the actual post again',
+    'write the actual post a third time',
+  ].map(question => reply({persona: 'carlos', question, state}));
+  assert.equal(new Set(drafts).size, 3);
+  for (const draft of drafts) {
+    for (const fact of [/BloomBox Flowers/, /peony subscription/i, /Lisbon/]) assert.match(draft, fact);
+  }
+  const unknown = {};
+  const clarifications = drafts.map(() => reply({persona: 'carlos', question: 'Write a LinkedIn post.', state: unknown}));
+  assert.notEqual(clarifications[0], clarifications[1]);
+  assert.notEqual(clarifications[1], clarifications[2]);
+});
+
+test('Arnold reads informal selling prices without confusing them with costs', () => {
+  const rest = ', cost 9 each, spent 800 usd ads, sold 61 units, 4 refunds, fees 6%';
+  for (const price of ['we sell candles at 24 usd', '$24 each', '@ 24', '24 usd per unit']) {
+    const verdict = reply({persona: 'arnold', question: price + rest});
+    assert.match(verdict, /^NO.*-\$68\.84[\s\S]*KILL/);
+    for (const figure of ['$1,464.00', '$96.00', '$87.84', '$1,280.16', '$549.00', '$800.00']) assert.ok(verdict.includes(figure), figure);
+  }
+  const euros = reply({persona: 'arnold', question: '24 eur per unit' + rest.replace(' usd', ' eur')});
+  assert.match(euros, /^NO.*-€68\.84/);
+  assert.match(reply({persona: 'arnold', question: '24 eur per unit' + rest}), /different currencies/);
+  assert.match(reply({persona: 'arnold', question: rest.replace('cost 9 each', 'cost $9 each')}), /missing: selling price/);
+});
+
 test('Arnold computes and revises exact profit, fees, margin, CAC and break-even', () => {
   const state = {};
   const ask = question => reply({persona: 'arnold', question, state});
@@ -180,6 +210,20 @@ function clippedFixture() {
   for (const [offset, n] of [[20, 1], [22, 1], [32, 2], [34, 16], [44, 32767], [46, -32768], [48, 7000]]) v.setInt16(offset, n, true);
   return buffer;
 }
+
+test('Alan changes mood and subject on a natural stinger follow-up', () => {
+  const state = {};
+  const first = audioDeliverable('Make an upbeat stinger for Juniper Workshop.', state);
+  const question = 'now a chill lofi one for BeastMode apparel';
+  const followup = audioDeliverable(question, state);
+  assert.equal(followup.audio.blob.type, 'audio/wav');
+  assert.match(followup.text, /^BeastMode apparel — .*C major/);
+  assert.match(followup.text, /soft electric keys/);
+  assert.notDeepEqual(followup.audio.buffer, first.audio.buffer);
+  assert.match(reply({persona: 'alan', question}), /^BeastMode apparel — .*C major/);
+  assert.match(reply({persona: 'alan', question: 'now cinematic', state}), /BeastMode apparel.*A minor/);
+  assert.equal(audioDeliverable('What is chill?', {}), undefined);
+});
 
 test('Alan produces a playable 15-second PCM stinger and remembers a creation challenge', async () => {
   const state = {};

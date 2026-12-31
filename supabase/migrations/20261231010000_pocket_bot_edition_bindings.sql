@@ -4,11 +4,12 @@ lock table public.pocket_bot_devices in share row exclusive mode;
 
 create table public.pocket_bot_edition_bindings (
   license_key_hash text primary key,
-  edition text check (edition in ('carlos', 'arnold', 'alan'))
+  edition text check (edition in ('carlos', 'arnold', 'alan')),
+  edition_verified boolean not null default false
 );
 alter table public.pocket_bot_edition_bindings enable row level security;
 revoke all on public.pocket_bot_edition_bindings from public, anon, authenticated;
-grant select, insert on public.pocket_bot_edition_bindings to service_role;
+grant select, insert, update on public.pocket_bot_edition_bindings to service_role;
 
 update public.pocket_bot_devices
 set edition = case edition when 'lucas' then 'carlos' when 'walt' then 'arnold' end
@@ -33,17 +34,26 @@ declare
   bound_edition text;
 begin
   p_edition := case p_edition when 'lucas' then 'carlos' when 'walt' then 'arnold' else p_edition end;
-  insert into public.pocket_bot_edition_bindings (license_key_hash, edition)
-  values (p_license_key_hash, p_edition)
-  on conflict (license_key_hash) do nothing;
+  insert into public.pocket_bot_edition_bindings as binding (license_key_hash, edition, edition_verified)
+  values (p_license_key_hash, p_edition, true)
+  on conflict (license_key_hash) do update
+    set edition = excluded.edition, edition_verified = true
+    where not binding.edition_verified or binding.edition is null
+  returning binding.edition into bound_edition;
 
-  select binding.edition into bound_edition
-  from public.pocket_bot_edition_bindings as binding
-  where binding.license_key_hash = p_license_key_hash;
+  if found then
+    update public.pocket_bot_devices as devices
+    set edition = p_edition
+    where devices.license_key_hash = p_license_key_hash and devices.edition <> p_edition;
+  else
+    select binding.edition into bound_edition
+    from public.pocket_bot_edition_bindings as binding
+    where binding.license_key_hash = p_license_key_hash;
 
-  if bound_edition is distinct from p_edition then
-    return query select false, null::timestamptz, null::timestamptz, null::integer;
-    return;
+    if bound_edition is distinct from p_edition then
+      return query select false, null::timestamptz, null::timestamptz, null::integer;
+      return;
+    end if;
   end if;
 
   insert into public.pocket_bot_devices as devices (license_key_hash, edition, platform, device_id_hash)

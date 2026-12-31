@@ -1063,9 +1063,9 @@ const offlineBrain = (() => {
     const currency = /(?:\b(?:usd|eur|gbp|brl|pen|cad|aud|nzd|chf|jpy|cny|inr|mxn|ars|clp|cop|zar|sek|nok|dkk|pln|krw|sgd|hkd|aed)\b|r\$|us\$|s\/\.?|[€£¥₹₩₽$])/.source;
     const money = '(' + currency + ')?\\s*' + numeric + '(?:\\s*(' + currency + ')(?!\\s*\\d))?';
     const currencies = new Set();
-    const read = (...patterns) => {
+    const readFrom = (source, ...patterns) => {
       for (const pattern of patterns) {
-        const match = text.match(new RegExp(pattern));
+        const match = source.match(new RegExp(pattern));
         if (!match) continue;
         const [, prefix, digits, suffix] = match;
         for (const sign of digits == null ? [] : [prefix, suffix].filter(Boolean)) {
@@ -1074,19 +1074,25 @@ const offlineBrain = (() => {
         return amount(digits ?? prefix)?.value;
       }
     };
+    const read = (...patterns) => readFrom(text, ...patterns);
     const adLabel = '(?:ads|ad spend|ad budget)';
     const adMoney = money.replaceAll('\\s', '[^\\S\\r\\n]');
+    const costPatterns = ['\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
+      money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money];
+    const withoutCost = costPatterns.reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), ' '), text);
     const refundAmount = /\bnet revenue\b/.test(text) ? read('\\brefunds?(?: amount)?\\s*[:=]?\\s*(?=' + currency + ')' + money,
       '(?=' + currency + ')' + money + '\\s+(?:in )?refunds?\\b') : undefined;
     const inputs = {
-      cost: read('\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
-        money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money),
+      cost: read(...costPatterns),
       ads: read('\\b' + adLabel + '\\b[^\\S\\r\\n]*(?:(?:is|was|to|of)\\b[^\\S\\r\\n]*)?(?:[:=]\\s*|[^\\S\\r\\n]*)' + adMoney,
         adMoney + '[^\\S\\r\\n]+(?:on )?' + adLabel + '\\b'),
       units: read('\\b(?:sold|sales)\\s+' + numeric + '\\s*(?:units?|kits?)\\b',
         numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b', '\\bunits sold\\s*[:=]?\\s*' + numeric),
       price: read('\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
-        '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money),
+        '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
+        '\\bsell(?:ing)?\\s+[^,;.!?\r\n]+?\\s+at\\s+' + money, '@\\s*' + money) ?? readFrom(withoutCost,
+        '(?<![\\w.,-])' + money + '\\s+per unit\\b',
+        '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b'),
       refunds: refundAmount != null ? undefined : read('(?<![\\d.,-])' + numeric + '\\s+refunds?\\b',
         '\\brefunds?\\s*(?:are|to|=|:)?\\s*' + numeric + '(?!\\s*%)'),
       fee: read('\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b'),
@@ -1106,14 +1112,17 @@ const offlineBrain = (() => {
     if (!(netOnly && hasFigures || parsed.cost != null || parsed.ads != null || (active || state.lastCsv) && hasFigures ||
       active && (adDecision || /\b(?:profit\w*|margin|cac|break[ -]even|scale|kill)\b/.test(text)))) return;
     if (!active && !state.lastCsv && parsed.cost == null && parsed.units == null && analytics?.analyze({persona: 'arnold', question})) return;
-    if ([...currencies].some(code => code !== 'USD')) {
-      if (!active && !state.lastCsv && Object.keys(parsed).length === 1 && parsed.cost != null) return;
-      return 'FIX — I can’t combine different currencies. Restate all figures in one currency (USD for this calculation).';
-    }
-    const cents = value => Math.round(value * 100);
-    const dollar = value => (value / 100).toLocaleString('en-US', {style: 'currency', currency: 'USD'});
     const standaloneNet = netOnly && parsed.units != null && parsed.price != null;
     const complete = Object.keys(inputs).every(key => parsed[key] != null);
+    const priorCurrency = state.unitEconomicsCurrency || 'USD';
+    const currencyCode = [...currencies][0] || (complete || standaloneNet ? 'USD' : priorCurrency);
+    if (currencies.size > 1 || !['USD', 'EUR'].includes(currencyCode) ||
+        !(complete || standaloneNet) && currencyCode !== priorCurrency) {
+      if (!active && !state.lastCsv && Object.keys(parsed).length === 1 && parsed.cost != null) return;
+      return 'FIX — I can’t combine different currencies. Restate all figures in one currency (USD or EUR).';
+    }
+    const cents = value => Math.round(value * 100);
+    const dollar = value => (value / 100).toLocaleString('en-US', {style: 'currency', currency: currencyCode});
     const reset = active && (complete || Object.keys(inputs).every(key => active[key] != null) &&
       Object.hasOwn(parsed, 'units') && Object.hasOwn(parsed, 'price') &&
       !/\b(?:same|instead|actually|what if|change|update)\b/.test(text));
@@ -1140,6 +1149,7 @@ const offlineBrain = (() => {
           ' Assumes no unlisted deductions.' : '');
     }
     state.unitEconomicsPeriod = period;
+    state.unitEconomicsCurrency = currencyCode;
     const values = state.unitEconomics = {...(!reset && active), ...parsed};
     const missing = Object.keys(inputs).filter(key => values[key] == null);
     if (missing.length) return 'FIX — I can’t tell whether this makes money yet. I’m missing: ' +
@@ -1174,10 +1184,11 @@ const offlineBrain = (() => {
   const copyChallenge = /\b(?:actually reading|same startup advice|canned|didn.t write|did not write|not what i asked)\b/i;
 
   function copyFacts(question) {
-    const subject = question.match(/\b(?:work at|for|called|named)\s+([\p{Lu}][\p{L}\d’'-]*(?:\s+(?:[\p{Lu}][\p{L}\d’'-]*|del|de|da|do)){0,5})(?=\s|[,.!?—–:]|$)/u)?.[1];
+    const subject = question.match(/\b(?:[Ww]ork at|[Rr]un|[Oo]wn|[Ff]ounded|[Ff]or|[Cc]alled|[Nn]amed)\s+([\p{Lu}][\p{L}\d’'-]*(?:\s+(?:[\p{Lu}][\p{L}\d’'-]*|del|de|da|do)){0,5})(?=\s|[,.!?—–:]|$)/u)?.[1];
     const solar = question.match(/\bsolar\s*(?:panels?|kits?|installations?)\b/i)?.[0];
-    const product = solar || question.match(/\b(?:we sell|we make|our product is)\s+([^,.!?\n]{2,75}?)(?=\s+(?:in|for)\b|[,.!?\n]|$)/i)?.[1];
-    const location = product && question.match(/\bin\s+([\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,.!?\n]|\s|$)/u)?.[1];
+    const launch = question.match(/\b(?:for (?:our |the )?|launching (?:our |the )?|our )([^,.!?\n]{2,75}?)\s+(?:launch|release|rollout)\b/i)?.[1];
+    const product = solar || launch || question.match(/\b(?:(?:we|i) (?:sell|make|build)|our product is)\s+([^,.!?\n]{2,75}?)(?=\s+(?:in|for|at)\b|[,.!?\n]|$)/i)?.[1];
+    const location = (product || subject) && question.match(/\bin\s+((?!our\b|the\b|a\b|an\b)[\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,.!?\n]|\s|$)/u)?.[1];
     return {name: subject && !/^(?:LinkedIn|Instagram|YouTube)$/i.test(subject) ? subject : undefined,
       city: location ? location[0].toUpperCase() + location.slice(1) : undefined,
       product: product?.replace(/^solarpanels?/i, 'solar panels')};
@@ -1200,20 +1211,26 @@ const offlineBrain = (() => {
       Object.assign(facts, Object.fromEntries(Object.entries(copyFacts(input)).filter(([, value]) => value)));
     }
     state.copyFacts = facts;
-    const revision = state.copyWritten && /\b(?:that sounds|rewrite it|make it|give me the actual|less corporate|more human)\b/i.test(question);
+    const revision = state.copyWritten && /(?:\b(?:that sounds|rewrite it|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
     if (!copyIntent.test(question) && !copyChallenge.test(question) && !revision) return;
     if (!facts.product) facts.product = facts.type;
     const {name, city, product, audience} = facts;
     const winner = state.lastCsv?.winner;
-    if (!product && !winner && !name) return 'What are we announcing, and who should see it? Give me the product or brand name and I’ll write the post.';
+    if (!product && !winner && !name) {
+      state.copyClarification = !state.copyClarification;
+      return state.copyClarification ? 'What are we announcing, and who should see it? Give me the product or brand name and I’ll write the post.'
+        : 'What’s the one thing readers should try or learn about? Give me its name and I’ll turn that into a post.';
+    }
     const solar = /\bsolar\b/i.test(product || '');
     const winnerCity = winner?.title.match(/\bin ([\p{Lu}][\p{L}’'-]+)(?=\s|[,.!?]|$)/u)?.[1];
     const place = city || winnerCity ? ' in ' + (winnerCity || city) : '';
     const team = name ? 'At ' + name + ', we' : 'We';
-    const intent = /\blinkedin\b/i.test(question) ? 'linkedin' : copyChallenge.test(question) ? 'challenge' : 'launch';
     const draft = state.copyDraft;
+    const linkedinRevision = draft?.intent === 'linkedin' && /\b(?:again|(?:second|third|another) time|another (?:version|post|draft)|rewrite it)\b/i.test(question);
+    const intent = /\blinkedin\b/i.test(question) || linkedinRevision ? 'linkedin' : copyChallenge.test(question) ? 'challenge' : 'launch';
     const repeat = draft?.intent === intent && draft?.question === question ? (draft.repeat + 1) % 2 : 0;
-    state.copyDraft = {intent, question, repeat};
+    const version = linkedinRevision ? ((draft.version || 0) + 1) % 3 : 0;
+    state.copyDraft = {intent, question, repeat, version};
     const linkedin = intent === 'linkedin';
     const challenged = copyChallenge.test(question);
     const hook = winner?.title || (solar ? (repeat ? 'If the lights go out' + place + ', what would you keep running?' :
@@ -1225,6 +1242,11 @@ const offlineBrain = (() => {
     const evidence = winner ? 'CSV winner: ' + winner.title + ' (' + winner.count + ' ' + winner.metric + ').\n\n' : '';
     const challenge = challenged ? 'Yes. I’m using ' + [name, product && product + place, winner?.title].filter(Boolean).join(' · ') + '. Here’s the copy:\n\n' : '';
     if (linkedin || challenged) {
+      if (version && product) return evidence + (version === 1
+        ? 'Thinking about trying ' + product + place + '?\n\n' + team +
+          ' are getting ready to launch. What would you want to know before signing up?'
+        : product[0].toUpperCase() + product.slice(1) + ' is coming' + place + '.\n\n' + team +
+          ' want to hear what would make it worth trying. Tell us what you’d look for first.');
       const opening = winner?.title || (repeat ? (solar ? 'What should your solar setup keep running first?' :
         'Would ' + (product || name) + ' earn a place in your routine?') : solar
         ? challenged ? 'When the grid goes down' + place + ', what needs to stay on?' : 'A solar plan starts with what you can’t afford to switch off.'
@@ -1417,19 +1439,30 @@ const offlineBrain = (() => {
       instruments: 'driven sub bass, bright stabs, tight percussion', harmonic: 0.72, decay: 12},
   };
 
-  function stingerPlan(question, state) {
+  function stingerStyle(question) {
     const text = fold(question).replace(/\bnot\s+\w+/g, '');
-    const style = /\b(?:hype|gym|aggressive|drill)\b/.test(text) ? 'hype'
+    return /\b(?:hype|gym|aggressive|drill)\b/.test(text) ? 'hype'
       : /\b(?:trap|luxury|night)\b/.test(text) ? 'trap'
       : /\b(?:tech|minimal|hardware|clean)\b/.test(text) ? 'tech'
-      : /\b(?:lo[ -]?fi|chill|relaxed|jazzy)\b/.test(text) ? 'lofi'
+      : /\b(?:lo[ -]?fi|chill|relaxed|jazzy|ambient|indie)\b/.test(text) ? 'lofi'
       : /\b(?:dark|cinematic|moody|dramatic|minor)\b/.test(text) ? 'cinematic'
         : /\b(?:upbeat|energetic|dance|edm|pop|fast|rock)\b/.test(text) ? 'upbeat'
           : /\b(?:warm|trustworthy|acoustic|nylon|gentle)\b/.test(text) ? 'acoustic' : undefined;
+  }
+
+  function stingerSubject(question) {
+    const subject = question.match(/\bfor\s+(?:(?:our|the)\s+)?([\p{L}][\p{L}\d’'-]*(?:[ \t]+[\p{L}\d’'-]+){0,5})(?=[,.!?]|\s|$)/u)?.[1]
+      ?.split(/\s+(?:in|at|with|that|but|not)\s+/i)[0];
+    return subject && !/^(?:me|us|it|you|them|now|this|that)$/i.test(subject) ? subject : copyFacts(question).name;
+  }
+
+  function stingerPlan(question, state) {
+    const text = fold(question);
+    const style = stingerStyle(question);
     const prior = state.stingerPlan;
     const profile = style || prior?.profile || 'acoustic';
     const requestedBpm = Number(text.match(/\b(\d{2,3})\s*bpm\b/)?.[1]);
-    const name = copyFacts(question).name || prior?.name;
+    const name = stingerSubject(question) || prior?.name;
     const range = {trap: [138, 145], upbeat: [118, 126], tech: [110, 120], hype: [140, 150], lofi: [82, 92], acoustic: [82, 92]}[profile];
     const seed = name ? Array.from(fold(name)).reduce((h, c) => (Math.imul(h, 31) + c.codePointAt(0)) >>> 0, 0) : 0;
     const brandedBpm = name && range ? range[0] + seed % (range[1] - range[0] + 1) : stingerProfiles[profile].bpm;
@@ -1460,6 +1493,7 @@ const offlineBrain = (() => {
     if (/\b(?:de clip|declip|normali[sz]\w*|clipping|corrected wav|fixed wav)\b/.test(text) &&
       /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';
     if (/\b(?:stinger|jingle|15\s*(?:s|sec|second)s? audio)\b/.test(text) ||
+      stingerStyle(question) && (state.stingerRequested || stingerSubject(question)) ||
       /\b(?:bpm|chords|arrangement)\b/.test(text) && /\b(?:produce|create|compose|exact daw)\b/.test(text) ||
       state.stingerRequested && /\b(?:did not make|didn.t make|actually make|produce (?:it|the audio)|make it|bpm)\b/.test(text)) return 'stinger';
   }
