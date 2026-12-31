@@ -1443,10 +1443,22 @@ const offlineBrain = (() => {
         : 'I’m not sure what you want me to do with that. What would you like me to write or decide?';
     }
     const docFacts = sources(items?.filter(item => !item.sample)).facts;
-    const facts = {...docFacts, ...context.facts, ...(context.name && {name: context.name}), ...state.copyFacts};
-    for (const input of [...history.filter(turn => turn.role === 'user').map(turn => turn.text), question]) {
+    const baseFacts = {...docFacts, ...context.facts, ...(context.name && {name: context.name})};
+    const facts = {...baseFacts, ...state.copyFacts};
+    for (const input of history.filter(turn => turn.role === 'user').map(turn => turn.text)) {
       Object.assign(facts, Object.fromEntries(Object.entries(copyFacts(input)).filter(([, value]) => value)));
     }
+    const currentFacts = Object.fromEntries(Object.entries(copyFacts(question)).filter(([, value]) => value));
+    const sameFact = key => currentFacts[key] && facts[key]
+      && String(currentFacts[key]).toLowerCase() === String(facts[key]).toLowerCase();
+    const introducesBrief = currentFacts.product || currentFacts.name || currentFacts.city
+      || currentFacts.budget && /\b(?:new|another|different|separate|outro|outra|novo|nova)\b/i.test(question);
+    if (introducesBrief && !['product', 'name', 'city'].some(sameFact)) {
+      for (const key of ['name', 'city', 'product', 'price', 'budget', 'audience']) {
+        if (!Object.hasOwn(baseFacts, key) && !Object.hasOwn(currentFacts, key)) delete facts[key];
+      }
+    }
+    Object.assign(facts, currentFacts);
     state.copyFacts = facts;
     const revision = state.copyWritten && /(?:\b(?:that sounds|rewrite it|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
     if (!copyIntent.test(question) && !copyChallenge.test(question) && !revision) return;
@@ -1471,7 +1483,7 @@ const offlineBrain = (() => {
       const wherePlan = language.lang ? (city ? 'a ' + city : 'a tua zona') : city || 'your area';
       state.copyWritten = true;
       if (language.lang === 1 || language.lang === 3 || language.language?.startsWith?.('pt')) {
-        const moneyText = [facts.price, facts.budget, question].join(' ');
+        const moneyText = /R\$|reais\b|\bbrasil\b|€|euros?\b/i.test(question) ? question : [facts.price, facts.budget, question].join(' ');
         const br = /R\$|reais\b|\bbrasil\b/i.test(moneyText) && !/€/.test(moneyText);
         const centavo = /R\$|reais\b/i.test(moneyText) ? 'um real' : /€|euros?\b/i.test(moneyText) ? 'um euro' : 'um dólar';
         const lines = br ? [

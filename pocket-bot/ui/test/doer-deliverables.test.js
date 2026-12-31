@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 const {reply, audioDeliverable, onlineReply} = require('../offline-brain.js');
-const {rememberCsv, analyze} = require('../analytics-intel.js');
+const {rememberCsv, analyze, formatText} = require('../analytics-intel.js');
 const {rememberWav} = require('../drop.js');
 
 const copyPrompt = 'Write the actual LinkedIn post for Machu Picchu Energy. We sell solar panels in Cusco.';
@@ -623,6 +623,32 @@ test('golden exam: Victor re-verification repros (round 2, generalized)', () => 
   assert.match(briefCafe, /10-minute walk/);
   assert.match(briefCafe, /5-coffee card|30 neighbors/);
   assert.doesNotMatch(briefCafe, /the exact buyers you already reach|simplest way to get the outcome/);
+});
+
+test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictions', () => {
+  const state = {};
+  const ask = question => reply({persona: 'carlos', items: [], state, question});
+  ask('write a launch linkedin post for Chrono Crate, a €29/month mystery snack box for remote workers. punchy, not cringe, 80 words max, include hook and CTA');
+
+  const brazil = ask('quero um plano de marketing de 7 dias para vender camisetas no Brasil, orçamento R$1.500/mo');
+  assert.match(brazil, /camisetas/);
+  assert.match(brazil, /R\$1\.500\/mo/);
+  assert.match(brazil, /escolha|publique|conte/);
+  assert.match(brazil, /no Brasil/);
+  assert.doesNotMatch(brazil, /€29|Chrono Crate|mystery snack|remote workers/);
+  assert.doesNotMatch(brazil, /escolhe UMA|escreve-a|diz-nos|achas|em Brasil/);
+
+  const lisbon = ask('plano de marketing de 7 dias para meu café em Lisboa, orçamento €200');
+  assert.match(lisbon, /café|cafe/);
+  assert.match(lisbon, /Lisboa/);
+  assert.match(lisbon, /€200/);
+  assert.doesNotMatch(lisbon, /€29|R\$1\.500|camisetas|Chrono Crate/);
+
+  const file = {label: 'export.csv', text: 'metric,value\nrevenue,700\ncogs,240\nad_spend,180\nunits,20\nrefunds,1\nfees,8%'};
+  const dropped = analyze({persona: 'arnold', items: [file]});
+  assert.deepEqual(dropped.missing, []);
+  assert.match(dropped.profit, /Net profit after ads: 189/);
+  assert.doesNotMatch(formatText(dropped), /Missing inputs/);
 });
 
 test('golden exam: Victor round-3 repros (PT commerce tokens, no invented launch)', () => {
