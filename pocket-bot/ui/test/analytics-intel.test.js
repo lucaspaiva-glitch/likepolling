@@ -107,9 +107,35 @@ test('Arnold refuses cross-period checkout calculations but keeps same-period re
   assert.equal(metric(same, 3), undefined);
   assert.match(metric(same, 4), /8%/);
   assert.match(metric(same, 5), /Units: 10/);
-  const years = ask('arnold', '2025 clicks 500, 2026 sales 25');
+  const years = ask('arnold', '2025: clicks 500, 2026: sales 25');
   assert.equal(metric(years, 1), undefined);
   assert.match(formatText(years), /Reporting period mismatch: .*2026.*2025/);
+});
+
+test('Four-digit metric counts are not bare reporting years', () => {
+  const audio = ask('alan', '2000 plays 100 skips, 1260 completions');
+  assert.match(metric(audio, 1), /63%/);
+  assert.match(metric(audio, 2), /5%/);
+  const checkout = ask('arnold', '2025 views 25 sales');
+  assert.match(metric(checkout, 1), /Conversion: 1\.23%/);
+  assert.doesNotMatch(formatText(checkout), /Reporting period mismatch/);
+});
+
+test('Checkout captures punctuated period headers and dotted month abbreviations', () => {
+  const headers = ask('arnold', 'November: clicks 500, ad spend $40; December: sales 25, 2 refunds');
+  assert.equal(metric(headers, 1), undefined);
+  assert.equal(metric(headers, 3), undefined);
+  assert.match(metric(headers, 4), /8%/);
+  assert.match(formatText(headers), /Reporting period mismatch: .*dec.*nov/);
+
+  const dotted = ask('arnold', 'Sept. 2025 clicks 500, 25 sales in September 2026');
+  assert.equal(metric(dotted, 1), undefined);
+  assert.match(formatText(dotted), /Reporting period mismatch: .*sep 2026.*sep 2025/);
+  const same = ask('arnold', 'Sept. 2025: clicks 500, 25 sales in September 2025');
+  assert.match(metric(same, 1), /Conversion: 5%/);
+  const explicitYears = ask('arnold', '500 clicks in 2025, in 2026 sales 25');
+  assert.equal(metric(explicitYears, 1), undefined);
+  assert.match(formatText(explicitYears), /Reporting period mismatch: .*2026.*2025/);
 });
 
 test('missing, vanity-only, malformed and unrelated inputs do not produce fabricated metrics', () => {

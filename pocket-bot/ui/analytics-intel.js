@@ -31,13 +31,14 @@ const pocketAnalytics = (() => {
     + /(?:%|[ \t]*s\b|[ \t]*(?:USD|EUR|BRL|GBP)\b)?/.source;
   const months = /jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?/.source;
   const year = '(?:19|20)\\d{2}';
-  const periodLabel = '(?:(?:' + months + '|q[1-4])(?:[ \\t]+' + year + ')?|' + year + ')';
-  const periodPrefix = '(?:\\b(' + periodLabel + ')[ \\t]+)?';
-  const periodSuffix = '(?:[ \\t]+(?:for|in)[ \\t]+(' + periodLabel + ')\\b)?';
-  const labeledYear = '(?![ \\t]*' + year + '[ \\t]+(?:' + tags + ')(?![\\w-])[ \\t]*[:=]?[ \\t]*' + amount + ')';
+  const namedPeriod = '(?:' + months + '|q[1-4])\\b\\.?(?:[ \\t]+' + year + '\\b)?';
+  const periodPrefix = '(?:\\b(' + namedPeriod + '|(?:in|for)[ \\t]+' + year + '\\b|' + year
+    + '(?=[ \\t]*:))([ \\t]*:[ \\t\\r\\n]*|[ \\t]+))?';
+  const periodSuffix = '(?:[ \\t]+(?:for|in)[ \\t]+(' + namedPeriod + '|' + year + '\\b))?';
   const pairs = new RegExp(periodPrefix + '\\b(' + tags + ')(?![\\w-])[ \\t]*[:=]?[ \\t]*(' + amount + ')(?![\\w:]|[.,]\\d)' + periodSuffix
-    + '|' + periodPrefix + '(?<![\\w.])' + labeledYear + '(' + amount + ')[ \\t]+(' + tags + ')(?![\\w-])' + periodSuffix, 'gi');
-  const normalizedPeriod = label => label?.toLowerCase().replace(/[ \\t]+/g, ' ').replace(new RegExp('^(' + months + ')\\b'), month => month.slice(0, 3));
+    + '|' + periodPrefix + '(?<![\\w.])(' + amount + ')[ \\t]+(' + tags + ')(?![\\w-])' + periodSuffix, 'gi');
+  const normalizedPeriod = label => label.toLowerCase().replace(/^(?:in|for)\s+|\./g, '').replace(/[ \t]+/g, ' ')
+    .replace(new RegExp('^(' + months + ')\\b'), month => month.slice(0, 3));
   const rates = ['hold', 'shorts', 'ctr', 'depth', 'completionRate', 'conversion', 'refundRate', 'margin', 'grossMargin', 'skipRate', 'saveRate'];
   const currencies = {'$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL'};
   const money = ['gross', 'net', 'fees', 'cogs', 'refundValue', 'spend', 'fixed', 'unit', 'cac'];
@@ -113,14 +114,18 @@ const pocketAnalytics = (() => {
   const financeSource = /\b(gumroad|checkout|sales export|analytics)\b/i;
   function pasted(question, persona) {
     const fields = new Set(), values = {};
-    for (const [, leftPeriod, label, after, afterPeriod, rightPeriod, before, otherLabel, beforePeriod] of question.matchAll(pairs)) {
+    let headerPeriod;
+    for (const [, leftPeriod, leftSeparator, label, after, afterPeriod, rightPeriod, rightSeparator, before, otherLabel, beforePeriod] of question.matchAll(pairs)) {
       const id = field(label || otherLabel);
       fields.add(id);
+      const prefix = leftPeriod || rightPeriod;
+      if ((leftSeparator || rightSeparator)?.includes(':')) headerPeriod = prefix;
       const entry = metric(id, after || before);
       if (entry) {
         const [key, parsed] = entry;
-        const periods = [leftPeriod, afterPeriod, rightPeriod, beforePeriod].filter(Boolean).map(normalizedPeriod);
-        values[key] = {...parsed, periods};
+        const periods = [prefix, afterPeriod || beforePeriod].filter(Boolean);
+        if (!periods.length && headerPeriod) periods.push(headerPeriod);
+        values[key] = {...parsed, periods: periods.map(normalizedPeriod)};
       }
     }
     if (!fields.size || persona === 'arnold' && !financeSource.test(question)
