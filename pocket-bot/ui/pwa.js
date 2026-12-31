@@ -294,7 +294,7 @@
     const store = createStore(window.indexedDB, () => window.localStorage);
     const element = id => document.getElementById(id);
     const initialUrl = new URL(window.location.href);
-    const rawRequestedEdition = initialUrl.searchParams.get('bot');
+    const rawRequestedEdition = initialUrl.searchParams.get('bot') ?? initialUrl.searchParams.get('edition');
     const requestedEdition = canonicalEdition(rawRequestedEdition);
     const addingKey = initialUrl.searchParams.get('key-entry') === '1';
     let activeEdition;
@@ -333,7 +333,6 @@
       const role = typeof offlineBrain !== 'undefined' && offlineBrain.editionRole?.(card.id);
       if (role) {
         element('pwaEditionRole').textContent = role;
-        element('pwaEditionRole').hidden = false;
       }
       for (const id of editions) {
         const button = element('pwaBot-' + id);
@@ -354,10 +353,8 @@
         if (hadKey || rawRequestedEdition !== requestedEdition) {
           try { window.history?.replaceState?.(null, '', cleanedUrl.pathname + cleanedUrl.search + cleanedUrl.hash); } catch {}
         }
-        element('pwaLicenseNote').hidden = false;
         element('pwaBrand').hidden = false;
         element('pwaEditionField').hidden = false;
-        element('pwaToolbar').hidden = false;
 
         const gate = element('licenseGate'), select = element('pwaEdition'), input = element('licenseKey');
         input.disabled = false;
@@ -394,6 +391,7 @@
           const receipt = await unlockReceipt(store, selected.id);
           ({workspace, workspaceLoaded} = await workspaceForEdition(store, selected.id));
           activeEdition = selected.id;
+          element('pwaToolbar').hidden = false;
           await onReady(selected, workspace, receipt?.copy_number);
           const chatNotice = element('pwaChatNotice');
           if (chatNotice) chatNotice.hidden = false;

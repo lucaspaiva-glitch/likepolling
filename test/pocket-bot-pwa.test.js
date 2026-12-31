@@ -62,6 +62,7 @@ test('all web entry routes serve the shared workspace with no-cache headers and 
   assert.ok(headers.some(route => route.headers.some(header => header.key === 'X-Robots-Tag' && header.value === 'noindex, nofollow')));
   assert.match(ui, /id="licenseKey" type="text"[^>]*autocapitalize="characters"/);
   assert.match(ui, /id="pwaLicenseNote" hidden/);
+  assert.match(ui, /id="pwaEditionRole" hidden/);
   assert.match(ui, /id="pwaEditionLabel"/);
   assert.match(ui, /id="dropFiles" type="file" multiple hidden/);
 });
@@ -526,7 +527,7 @@ test('the PWA key field and activation work across browser platforms, including 
     const window = {
       document, navigator: {userAgent, platform, maxTouchPoints, standalone},
       pocketOffice: {renderEditionStamp() {}},
-      location: new URL('https://example.com/pocket-bot' + path + '?bot=alan'),
+      location: new URL('https://example.com/pocket-bot' + path + (path === '/ios' ? '?edition=alan' : '?bot=alan')),
       matchMedia: () => ({matches: false}),
       localStorage: {getItem: () => deviceId, setItem() {}},
       indexedDB: {open() {
