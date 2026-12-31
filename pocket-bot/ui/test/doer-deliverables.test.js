@@ -70,12 +70,15 @@ test('Carlos writes an Instagram launch post from either order of the brand and 
   for (const question of [
     'hey i own Velvet Roast Coffee in Porto, write an instagram launch post for our cold brew cans',
     'write an instagram launch post for our cold brew cans, we are Velvet Roast Coffee in Porto',
-    "I'm with Velvet Roast Coffee in Porto. Write an Instagram post about our cold brew cans.",
     'From Velvet Roast Coffee in Porto: write an Instagram caption launching cold brew cans.',
   ]) {
     const draft = reply({persona: 'carlos', question});
     assert.match(draft, /Velvet Roast Coffee just launched cold brew cans in Porto/);
   }
+  // no launch wording in the prompt -> present-tense offer, never an invented launch
+  const plain = reply({persona: 'carlos', question: "I'm with Velvet Roast Coffee in Porto. Write an Instagram post about our cold brew cans."});
+  assert.match(plain, /Velvet Roast Coffee — cold brew cans in Porto/);
+  assert.doesNotMatch(plain, /just launched/);
 });
 
 test('Arnold parses channel ad spend and shorthand sold counts in EUR and USD', () => {
@@ -620,4 +623,20 @@ test('golden exam: Victor re-verification repros (round 2, generalized)', () => 
   assert.match(briefCafe, /10-minute walk/);
   assert.match(briefCafe, /5-coffee card|30 neighbors/);
   assert.doesNotMatch(briefCafe, /the exact buyers you already reach|simplest way to get the outcome/);
+});
+
+test('golden exam: Victor round-3 repros (PT commerce tokens, no invented launch)', () => {
+  const pedidos = reply({persona: 'arnold', items: [], local: 'pt',
+    question: 'fiz 18 pedidos a R$90, custo R$35 por unidade, gastei R$400 no insta, 1 estorno, taxa 5%, to lucrando?'});
+  assert.match(pedidos, /^SIM — você lucrou R\$\s?419,00/);
+  assert.doesNotMatch(pedidos, /Faltam/);
+
+  const noLaunch = reply({persona: 'carlos', items: [],
+    question: 'need ad copy for my mobile dog grooming van in Austin, $180 test budget, make it sound local not corporate'});
+  assert.doesNotMatch(noLaunch, /[Jj]ust launched/);
+  assert.match(noLaunch, /Mobile dog grooming van in Austin/);
+
+  const launchPost = reply({persona: 'carlos', items: [],
+    question: 'write a launch linkedin post for Night Owl Coffee, a $12/month decaf subscription for night-shift nurses. human, no hype, 70 words max, hook + CTA'});
+  assert.match(launchPost, /just launched/);
 });

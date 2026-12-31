@@ -1215,22 +1215,22 @@ const offlineBrain = (() => {
       ads: read('\\b' + adLabel + '\\b[^\\S\\r\\n]*(?:(?:is|was|to|of)\\b[^\\S\\r\\n]*)?(?:[:=]\\s*|[^\\S\\r\\n]*)' + adMoney,
         '\\bspent[^\\S\\r\\n]+' + adMoney + '[^\\S\\r\\n]+on[^\\S\\r\\n]+[^,;.!?\r\n]*?\\bads\\b',
         adMoney + '[^\\S\\r\\n]+(?:on )?' + adLabel + '\\b',
-        '\\bgastei[^\\S\\r\\n]+' + adMoney + '[^\\S\\r\\n]+(?:em|com|on)[^\\S\\r\\n]+[^,;.!?\\r\\n]*?(?:an[úu]ncios?|anunsios?|publicidade|ads)\\b'),
+        '\\bgastei[^\\S\\r\\n]+' + adMoney + '[^\\S\\r\\n]+(?:em|com|on)[^\\S\\r\\n]+[^,;.!?\\r\\n]*?(?:an[úu]ncios?|anunsios?|publicidade|ads)\\b', '\\bgastei[^\\S\\r\\n]+' + adMoney + '[^\\S\\r\\n]+(?:no|na|em|on)\\s+(?:insta(?:gram)?|tiktok|face(?:book)?|meta|google|youtube)\\b'),
       units: read('\\b(?:sold|sales)\\s+' + numeric + '\\s*(?:units?|kits?)\\b',
         '(?<![\\w.,-])' + numeric + '\\s+(?:unidades?|vendidas?)\\b', '\\b(?:unidades?|vendas?)\\s*[:=]?\\s*' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)',
         numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b', '\\bunits sold\\s*[:=]?\\s*' + numeric,
-        '(?<![\\w.,-])' + numeric + '[^\\S\\r\\n]+sold\\b', '\\bvendi\\s+' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)', '(?<![\\w.,-])' + numeric + '\\s+vendas?\\s+de\\b', '\\bforam\\s+' + numeric + '\\s+vendas?\\b'),
+        '(?<![\\w.,-])' + numeric + '[^\\S\\r\\n]+sold\\b', '\\bvendi\\s+' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)', '(?<![\\w.,-])' + numeric + '\\s+vendas?\\s+de\\b', '\\bforam\\s+' + numeric + '\\s+vendas?\\b', '\\b(?:fiz|fez)\\s+' + numeric + '\\s*(?:pedidos?|encomendas?|vendas?)\\b', '(?<![\\w.,-])' + numeric + '\\s+(?:pedidos?|encomendas?|unidades?)\\b'),
       price: read('\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
         '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
         '\\b(?:charging|priced at|retailing at)\\s*' + money,
         '\\bpre[çc]o(?:\\s+de venda)?\\s*(?:[eé]|is|de|=|:)?\\s*' + money,
         '\\bsell(?:ing)?\\s+[^,;.!?\r\n]+?\\s+at\\s+' + money, '@\\s*' + money) ?? readFrom(withoutCost,
         '(?<![\\w.,-])' + money + '\\s+per unit\\b',
-        '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b', money + '\\s+cada\\b', '\\bpor\\s+' + money, '\\bvendas?\\s+de\\s*' + money),
+        '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b', money + '\\s+cada\\b', '\\bpor\\s+' + money, '\\bvendas?\\s+de\\s*' + money, '\\b(?:pedidos?|encomendas?|unidades?|vendas?)\\s+a\\s*' + money),
       refunds: refundAmount != null ? undefined : read('(?<![\\d.,-])' + numeric + '\\s+refunds?\\b',
         '\\brefunds?\\s*(?:are|to|=|:)?\\s*' + numeric + '(?!\\s*%)',
         '(?<![\\d.,-])' + numeric + '\\s+reembolsos?\\b', '\\breembolsos?\\s*[:=]?\\s*' + numeric + '(?!\\s*%)',
-        '(?<![\\d.,-])' + numeric + '\\s+devoluc(?:ao|oes)\\b', '\\bdevoluc(?:ao|oes)\\s*[:=]?\\s*' + numeric + '(?!\\s*%)'),
+        '(?<![\\d.,-])' + numeric + '\\s+devoluc(?:ao|oes)\\b', '\\bdevoluc(?:ao|oes)\\s*[:=]?\\s*' + numeric + '(?!\\s*%)', '(?<![\\d.,-])' + numeric + '\\s+(?:estornos?|chargebacks?)\\b', '\\bestornos?\\s*[:=]?\\s*' + numeric + '(?!\\s*%)'),
       fee: read('\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b',
         '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b'),
     };
@@ -1564,9 +1564,13 @@ const offlineBrain = (() => {
         : !product && !name ? team + ' are revisiting this because it earned ' + winner.count + ' ' + winner.metric +
           '. What would you like to see us cover next?'
         : challenged ? team + ' want to know what ' + (audience || 'you') + ' reach for today. Where would ' + (product || name) + ' need to do better?'
-          : (name ? name + ' just launched' : 'Just launched') + ' ' + (product || name) +
-            (facts.price ? ' for ' + facts.price : '') + (audience ? ' — built for ' + audience : '') + place +
-            '. One job, done right — no hype, no filler.';
+          : /\b(?:launch|launched|launching|lançamento|lancamento)\b/i.test(question)
+            ? (name ? name + ' just launched' : 'Just launched') + ' ' + (product || name) +
+              (facts.price ? ' for ' + facts.price : '') + (audience ? ' — built for ' + audience : '') + place +
+              '. One job, done right — no hype, no filler.'
+            : (name ? name + ' — ' + (product || name) : (product || name)[0].toUpperCase() + (product || name).slice(1)) + place +
+              (facts.price ? ' for ' + facts.price : '') + (audience ? ' — built for ' + audience : '') +
+              '. One job, done right — no hype, no filler.';
       const cta = !solar && (facts.price || audience) ? '\n\nTry it this week' + (facts.price ? ' — ' + facts.price + '.' : '.') + ' Tell us what you think.' : '';
       return challenge + evidence + (repeat && winner ? detail + '\n\n' + opening : opening + '\n\n' + detail) +
         (solar ? '\n\n' + (challenged ? 'What would you keep running first?' : 'If you’re comparing solar options' + place + ', what’s first on your list?') : cta);
@@ -1575,8 +1579,11 @@ const offlineBrain = (() => {
       ? team + ' want to make solar easier to understand' + (audience ? ' for ' + audience : place) +
         '. Start with what you need to keep running. Then ask what your roof, a battery, and your daily energy use can realistically support.\n\n' +
         'If you’re weighing solar' + place + ', tell us what you’d want to keep on first when the grid goes down.'
-      : product ? (name ? name + ' just launched' : 'Just launched') + ' ' + product + (facts.price ? ' for ' + facts.price : '') +
-        (audience ? ' — built for ' + audience : '') + place + '. One job, done right — no hype, no filler.' +
+      : product ? (/\b(?:launch|launched|launching|lançamento|lancamento)\b/i.test(question)
+          ? (name ? name + ' just launched' : 'Just launched') + ' ' + product
+          : (name ? name + ' — ' + product : product[0].toUpperCase() + product.slice(1))) +
+        (facts.price ? ' for ' + facts.price : '') + (audience ? ' — built for ' + audience : '') + place +
+        '. One job, done right — no hype, no filler.' +
         '\n\nTry it this week' + (facts.price ? ' — ' + facts.price : '') + '. Tell us what you think.'
         : team + ' are sharing this because it struck a chord. What stood out to you, and what would you like us to cover next?';
     return challenge + evidence + (repeat && (!solar || winner) ? body + '\n\n' + hook : hook + '\n\n' + body);
