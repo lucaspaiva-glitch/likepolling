@@ -89,14 +89,22 @@
   text-align: start;
   cursor: pointer;
 }
-.pwa-menu-sheet button:hover { background: var(--paper); border-color: var(--line); }
-.pwa-menu-privacy {
-  margin: 4px 0 0;
-  padding: 8px 10px 2px;
-  border-top: 1px solid var(--line);
+.pwa-menu-sheet button:hover,
+.pwa-menu-sheet a.pwa-menu-link:hover { background: var(--paper); border-color: var(--line); }
+.pwa-menu-sheet a.pwa-menu-link {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  margin-top: 2px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-top-color: var(--line);
+  border-radius: 4px;
   color: var(--muted, #5d554e);
-  font: 400 11px/1.35 system-ui, sans-serif;
+  font: 500 13px/1.2 system-ui, sans-serif;
+  text-decoration: none;
 }
+.pwa-menu-sheet a.pwa-menu-link[hidden] { display: none; }
 
 /* 4-device Install modal */
 #pwaInstallGuide {
@@ -224,6 +232,7 @@ html.pocket-web-app .office-room::after { background: none; }
 html.pocket-web-app[data-edition] #chatCard,
 html.pocket-web-app[data-edition] .chat-card[data-view=chat] {
   border-top: 1px solid var(--line);
+  box-shadow: inset 0 -1px #6f65592e, 0 2px 4px #382a191c, 0 18px 40px -20px #382a1966;
   overflow: hidden;
 }
 html.pocket-web-app[data-edition] #chatCard .chat-head .head-settings > summary,

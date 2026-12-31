@@ -164,3 +164,21 @@ test('attaches public YouTube video URLs natively as Gemini fileData parts and f
   assert.equal(result.body.reply, '113 BPM synth-pop classic.');
   assert.equal(result.body.model, 'gemini-2.5-flash');
 });
+
+test('retries next fallback model on timeout, 429, or 5xx', async () => {
+  let calls = 0;
+  const handler = createHandler({env, fetchImpl: async url => {
+    const {host, pathname} = new URL(url);
+    if (pathname.includes('/rpc/')) return Response.json(true);
+    if (host === 'example.supabase.co') return Response.json([{edition: 'alan'}]);
+    if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Alan'}});
+    calls++;
+    if (calls === 1) throw new DOMException('timed out', 'TimeoutError');
+    if (calls === 2) return new Response(null, {status: 429});
+    return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text: 'Recovered on fallback.'}]}}]});
+  }});
+  const result = await send(handler, {...body, edition: 'alan', message: 'Check https://youtu.be/dQw4w9WgXcQ'});
+  assert.equal(calls, 3);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.reply, 'Recovered on fallback.');
+});

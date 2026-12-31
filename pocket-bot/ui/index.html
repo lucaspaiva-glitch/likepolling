@@ -785,7 +785,7 @@
       <button type="button" id="pwaBookButton" role="menuitem" hidden onclick="showHome(); document.getElementById('pwaMenu').open = false;">My book</button>
       <button type="button" id="pwaSoundButton" role="menuitem" onclick="toggleMute(); document.getElementById('pwaMenu').open = false;">Sound on</button>
       <button type="button" id="pwaSettingsButton" role="menuitem">Settings</button>
-      <p id="pwaChatNotice" class="pwa-menu-privacy" hidden>Online chat sends recent messages and file summaries to Gemini. Original files stay on this device.</p>
+      <a id="pwaChatNotice" class="pwa-menu-link" href="/privacy" target="_blank" rel="noopener" role="menuitem" hidden>Privacy</a>
     </div>
   </details>
 </header>
@@ -834,7 +834,7 @@
     <input id="licenseKey" type="text" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="characters" required>
     <button id="licenseSubmit" type="submit" disabled></button>
     <p id="licenseError" role="status"></p>
-    <p id="pwaGateDevices" class="pwa-gate-devices">Works on iPhone, Android, Mac &amp; Windows · <button type="button" id="pwaGateInstallLink" class="pwa-inline-link">How to install</button></p>
+    <p id="pwaGateDevices" class="pwa-gate-devices">Works on iPhone, Android, Mac &amp; Windows<br><button type="button" id="pwaGateInstallLink" class="pwa-inline-link">How to install</button></p>
   </form>
 </main>
 
@@ -4235,7 +4235,7 @@ function sendInput() {
   clearVoiceReview();
   const inp = document.getElementById('chatInput'), text = inp.value.trim();
   if (!text) return; inp.value = '';
-  inp.style.height = 'auto';
+  if (inp.style) inp.style.height = 'auto';
   const chat = globalThis.window?.pocketChat;
   return chat?.afterPending ? chat.afterPending(() => dispatchChatInput(text)) : dispatchChatInput(text);
 }
@@ -4741,10 +4741,9 @@ if (window.pocketPwa) {
   window.pocketPwa.start(async (card, workspace, copyNumber) => {
     window.previewEdition = card;
     await window.startPocketRoom();
-    const hideBook = !canUseBrandManager();
-    document.getElementById('goalsBtn').hidden = hideBook;
+    document.getElementById('goalsBtn').hidden = !canUseBrandManager();
     const pwaBook = document.getElementById('pwaBookButton');
-    if (pwaBook) pwaBook.hidden = hideBook;
+    if (pwaBook) pwaBook.hidden = !canUseBrandManager();
     window.pocketOffice.renderEditionStamp(card.id, copyNumber);
     window.startPartners();
     resetSim(true, workspace);

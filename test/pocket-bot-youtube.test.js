@@ -130,7 +130,7 @@ test('versioned YouTube GET and POST requests share the public rate limit before
   const blocked = await send(handler, 'POST', {url: videoUrl}, request);
   assert.equal(blocked.code, 429);
   assert.equal(blocked.headers['Retry-After'], '60');
-  assert.equal(calls, 240);
+  assert.equal(calls, 480);
   assert.equal(warn.mock.callCount(), 1);
   assert.equal((await send(handler, 'GET', videoUrl, {headers: {'x-vercel-forwarded-for': '192.0.2.2'}})).code, 200);
 });
@@ -335,4 +335,88 @@ test('retries InnerTube player captions when desktop watch captionTracks return 
   assert.equal(body.transcriptSource, 'captions');
   assert.equal(body.transcriptExcerpt, 'InnerTube rescued caption line after desktop 429.');
   assert.ok(seen.some(u => u.includes('/youtubei/v1/player')));
+});
+
+test('still tries InnerTube when desktop watch returns 429 and oEmbed returns 200', async () => {
+  const handler = createHandler({env: {}, fetch: async url => {
+    if (url === videoUrl) return new Response('rate limited', {status: 429});
+    if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+    if (url.includes('/youtubei/v1/player')) {
+      return Response.json({
+        videoDetails: {title: 'Rescued After Watch 429', author: 'Creator', lengthSeconds: '90'},
+        captions: {playerCaptionsTracklistRenderer: {captionTracks: [{baseUrl: origin + '/api/timedtext?v=dQw4w9WgXcQ&lang=en&from=it', languageCode: 'en'}]}},
+      });
+    }
+    if (url.includes('from=it')) return Response.json({events: [{segs: [{utf8: 'InnerTube worked after watch 429.'}]}]});
+    return new Response('', {status: 404});
+  }});
+  const {code, body} = await send(handler, 'GET', videoUrl);
+  assert.equal(code, 200);
+  assert.equal(body.transcriptStatus, 'ok');
+  assert.equal(body.transcriptSource, 'captions');
+  assert.equal(body.transcriptExcerpt, 'InnerTube worked after watch 429.');
+});
+
+test('tries InnerTube and Gemini even when both desktop watch and oEmbed return 429', async () => {
+  const handler = createHandler({env: {GEMINI_API_KEY: 'test-key'}, fetch: async url => {
+    if (url === videoUrl || url.startsWith(origin + '/oembed?')) return new Response('rate limited', {status: 429});
+    if (url.includes('/youtubei/v1/player')) return new Response('rate limited', {status: 429});
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return Response.json({candidates: [{content: {parts: [{text: 'Spoken summary directly from Gemini video.'}]}}]});
+    }
+    return new Response('', {status: 404});
+  }});
+  const {code, body} = await send(handler, 'GET', videoUrl);
+  assert.equal(code, 200);
+  assert.equal(body.transcriptStatus, 'ok');
+  assert.equal(body.transcriptSource, 'gemini_video');
+  assert.equal(body.transcriptExcerpt, 'Spoken summary directly from Gemini video.');
+  assert.ok(body.takeaways.some(line => line.startsWith('From the video: “')));
+  assert.ok(!body.takeaways.some(line => line.startsWith('From the captions:')));
+});
+
+test('tries IOS InnerTube client when ANDROID returns a title without captions', async () => {
+  const clients = [];
+  const handler = createHandler({env: {}, fetch: async (url, opts) => {
+    if (url === videoUrl) return new Response('rate limited', {status: 429});
+    if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+    if (url.includes('/youtubei/v1/player')) {
+      const payload = JSON.parse(opts.body);
+      clients.push(payload.context.client.clientName);
+      if (payload.context.client.clientName === 'ANDROID') {
+        return Response.json({videoDetails: {title: 'Android No Captions', author: 'Creator'}});
+      }
+      return Response.json({
+        videoDetails: {title: 'IOS With Captions', author: 'Creator'},
+        captions: {playerCaptionsTracklistRenderer: {captionTracks: [{baseUrl: origin + '/api/timedtext?v=dQw4w9WgXcQ&lang=en&from=ios', languageCode: 'en'}]}},
+      });
+    }
+    if (url.includes('from=ios')) return Response.json({events: [{segs: [{utf8: 'IOS client delivered captions.'}]}]});
+    return new Response('', {status: 404});
+  }});
+  const {code, body} = await send(handler, 'GET', videoUrl);
+  assert.equal(code, 200);
+  assert.deepEqual(clients, ['ANDROID', 'IOS']);
+  assert.equal(body.transcriptStatus, 'ok');
+  assert.equal(body.transcriptExcerpt, 'IOS client delivered captions.');
+});
+
+test('continues to next Gemini video model when first returns 400', async () => {
+  const models = [];
+  const handler = createHandler({env: {GEMINI_API_KEY: 'test-key'}, fetch: async url => {
+    if (url === videoUrl) return new Response('<html></html>');
+    if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+    if (url.includes('/youtubei/v1/player')) return new Response('', {status: 429});
+    if (url.includes('generativelanguage.googleapis.com')) {
+      models.push(url);
+      if (models.length === 1) return new Response('bad request', {status: 400});
+      return Response.json({candidates: [{content: {parts: [{text: 'Fallback Gemini model read the video.'}]}}]});
+    }
+    return new Response('', {status: 404});
+  }});
+  const {code, body} = await send(handler, 'GET', videoUrl);
+  assert.equal(code, 200);
+  assert.equal(models.length, 2);
+  assert.equal(body.transcriptSource, 'gemini_video');
+  assert.equal(body.transcriptExcerpt, 'Fallback Gemini model read the video.');
 });

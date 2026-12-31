@@ -372,24 +372,32 @@ test('relaunch honors an explicit locked edition and only falls back without a k
   assert.equal(await unlockedEdition(store, null, 'lucas'), undefined);
 });
 
-test('install uses the deferred native prompt, offers iPhone instructions without it, and hides in standalone', async () => {
+test('install opens the 4-device modal, triggers the deferred native prompt from Install app inside it, and hides in standalone', async () => {
   const button = {};
+  const installNow = {hidden: true};
   const steps = {};
   const mode = {matches: false};
   const events = new Map();
   let opened = 0;
-  const guide = {showModal() { opened++; }};
-  const document = {getElementById: id => ({pwaInstallButton: button, pwaInstallSteps: steps, pwaInstallGuide: guide})[id]};
+  let closed = 0;
+  const guide = {open: false, showModal() { opened++; this.open = true; }, close() { closed++; this.open = false; }};
+  const document = {getElementById: id => ({
+    pwaInstallButton: button, pwaInstallNow: installNow, pwaInstallSteps: steps, pwaInstallGuide: guide,
+  })[id]};
   const window = {document, navigator: {userAgent: 'iPhone Safari'}, matchMedia: () => mode,
     addEventListener: (name, handler) => events.set(name, handler)};
   installControl(window);
   assert.equal(button.hidden, false);
   await button.onclick();
   assert.equal(opened, 1);
+  assert.equal(installNow.hidden, true);
   assert.match(steps.textContent, /1\. In Safari, tap Share.*\n2\. Tap Add to Home Screen/);
+  guide.open = false;
   window.navigator.userAgent = 'Windows Chrome';
   await button.onclick();
+  assert.equal(opened, 2);
   assert.match(steps.textContent, /browser menu.*Install Pocket Bot/);
+  guide.open = false;
   let prevented = false;
   let prompted = 0;
   events.get('beforeinstallprompt')({
@@ -399,8 +407,12 @@ test('install uses the deferred native prompt, offers iPhone instructions withou
   });
   await button.onclick();
   assert.equal(prevented, true);
+  assert.equal(opened, 3);
+  assert.equal(installNow.hidden, false);
+  assert.equal(prompted, 0);
+  await installNow.onclick();
   assert.equal(prompted, 1);
-  assert.equal(opened, 2);
+  assert.equal(closed, 1);
   assert.equal(button.hidden, true);
   mode.matches = true;
   installControl(window);

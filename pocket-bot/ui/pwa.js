@@ -238,12 +238,8 @@
     };
     if (installNow) installNow.onclick = () => triggerNativeInstall();
     if (button) {
-      button.onclick = async () => {
+      button.onclick = () => {
         if (menu) menu.open = false;
-        if (deferred) {
-          await triggerNativeInstall();
-          return;
-        }
         openGuide();
       };
     }

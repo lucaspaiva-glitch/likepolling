@@ -177,8 +177,11 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
       contents,
     };
     const candidates = youtubeVideos.length ? [...MODELS, ...VIDEO_FALLBACK_MODELS] : MODELS;
-    const timeoutMs = youtubeVideos.length ? 20000 : 12000;
+    const deadline = Date.now() + (youtubeVideos.length ? 22000 : 18000);
+    const perModelCap = youtubeVideos.length ? 11000 : 10000;
     for (const model of candidates) {
+      const remaining = deadline - Date.now();
+      if (remaining < 500) break;
       const generationConfig = model.startsWith('gemini-3')
         ? { maxOutputTokens: 2400, thinkingConfig: { thinkingLevel: 'MINIMAL' } }
         : { maxOutputTokens: 2400 };
@@ -186,9 +189,10 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
       try {
         const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
-          body, signal: AbortSignal.timeout(timeoutMs), redirect: 'error',
+          body, signal: AbortSignal.timeout(Math.min(perModelCap, remaining)), redirect: 'error',
         });
-        if (response.status === 404 || (youtubeVideos.length && response.status === 400)) continue;
+        if (response.status === 404 || response.status === 429 || response.status >= 500
+            || (youtubeVideos.length && response.status === 400)) continue;
         if (!response.ok) break;
         const result = await response.json();
         const candidate = result?.candidates?.[0];
@@ -198,7 +202,7 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
           return res.status(200).json({ ok: true, reply, model });
         }
         break;
-      } catch { break; }
+      } catch { continue; }
     }
     return fail(503, 'assistant_unavailable');
   };
