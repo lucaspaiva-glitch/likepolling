@@ -727,9 +727,9 @@
 <script src="preview-editions.js"></script>
 <script src="room-packs.js"></script>
 <script src="partners.js"></script>
-<script src="analytics-intel.js"></script>
-<script src="offline-brain.js"></script>
-<script src="license.js"></script>
+<script src="analytics-intel.js?v=mep-readiness"></script>
+<script src="offline-brain.js?v=mep-readiness"></script>
+<script src="license.js?v=mep-readiness"></script>
 <script src="drop.js"></script>
 <script src="native.js"></script>
 <script src="updater.js"></script>
@@ -1358,6 +1358,7 @@ function stopReplay() {
 
 function cycleStory() { storyIdx = (storyIdx + 1) % storyList.length; runStory(storyList[storyIdx]); }
 function runStory(s) {
+  if (!canUseBrandManager() && s !== 'collapsed') return;
   storyIdx = storyList.indexOf(s);
   setChatOpen(s !== 'collapsed');
   if (s === 'goals') {
@@ -1892,7 +1893,12 @@ function setLang(code, cue = true) {
   if (cue) playCue('tap');
 }
 
+function canUseBrandManager() {
+  return !globalThis.window?.pocketPwa || currentPartner?.id === 'carlos';
+}
+
 function showHome(goal = activeBook) {
+  if (!canUseBrandManager()) return;
   clearBookCards();
   setChatOpen(true);
   openBrandBuilder(goal);
@@ -2074,6 +2080,7 @@ function scrollBrandPanel(panel) {
 }
 
 function openBrandBuilder(goal, more = false, preview = false) {
+  if (!canUseBrandManager()) return;
   const draft = getBrandDraft(goal);
   if (draft.built && !more && !preview) {
     showBrandBook(goal, draft, makeBookSections(draft.items), false);
@@ -2281,6 +2288,7 @@ function receiveChatDrop(event) {
     .map(line => line.trim()).filter(line => /^https?:\/\//i.test(line));
   if (!files.length && !links.length) return;
   event.preventDefault();
+  if (!canUseBrandManager()) return receiveEditionFiles(Array.from(files), activeBook);
   let workspace = card.querySelector('.brand-workspace');
   const bookOpen = workspace?.hasAttribute('data-editor') || workspace?.hasAttribute('data-born') && card.dataset.view !== 'chat';
   if (files.length && !links.length && !bookOpen && window.pocketPwa &&
@@ -2307,7 +2315,30 @@ function receiveChatDrop(event) {
   finishBorn(workspace, files, links);
 }
 
-async function receiveAnalyticsFiles(files, goal) {
+async function receiveEditionFiles(files, goal) {
+  if (currentPartner.id === 'arnold') {
+    const csv = files.filter(file => /\.csv$/i.test(file.name));
+    if (csv.length) return receiveAnalyticsFiles(csv, goal, false);
+  } else if (currentPartner.id === 'alan') {
+    const filesToInspect = files.filter(file => /\.(wav|mp3|flac)$/i.test(file.name));
+    if (filesToInspect.length) {
+      const draft = getBrandDraft(goal);
+      storeBrandFiles(draft, filesToInspect);
+      await Promise.all(draft.items.map(item => item.pending));
+      window.pocketPwa.saveFiles(filesToInspect).catch(() => {});
+      for (const file of filesToInspect) {
+        const item = draft.items.findLast(item => item.signature === pdfSignature(file));
+        addThreadMessage(goal, 'user', file.name);
+        addThreadMessage(goal, 'bot', offlineBrain.reply({persona: 'alan', question: 'Inspect this audio file.', items: item ? [item] : []}));
+      }
+      return;
+    }
+  }
+  addThreadMessage(goal, 'bot', currentPartner.id === 'alan' ? 'Attach a WAV, MP3 or FLAC bounce for audio inspection.'
+    : 'Attach a CSV with conversion, revenue or cost data for analysis.');
+}
+
+async function receiveAnalyticsFiles(files, goal, offerOther = true) {
   const persona = currentPartner?.id || 'carlos';
   const remaining = await Promise.all(files.map(async file => {
     if (!/\.csv$/i.test(file.name) || file.size > 2 * 1024 * 1024) return file;
@@ -2325,7 +2356,8 @@ async function receiveAnalyticsFiles(files, goal) {
   }
   if (analyzed.length) window.pocketPwa.saveFiles(analyzed.map(result => result.file)).catch(() => {});
   const other = remaining.filter(result => !result.analytics);
-  if (other.length) return window.pocketDrop.offerFiles(other);
+  if (other.length) return offerOther ? window.pocketDrop.offerFiles(other)
+    : addThreadMessage(goal, 'bot', 'No usable analytics in: ' + other.map(file => file.name).join(', ') + '. Attach a CSV with recognized metrics.');
 }
 
 const dropChatCard = document.getElementById('chatCard');
@@ -3879,6 +3911,7 @@ function showB2bStory() {
 }
 
 function simulateDrop() {
+  if (!canUseBrandManager()) return;
   setChatOpen(true);
   let workspace = document.querySelector('.brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
@@ -3901,6 +3934,7 @@ function simulateDrop() {
 }
 
 function openCapManager() {
+  if (!canUseBrandManager()) return;
   const workspace = document.querySelector('[data-book]');
   if (workspace) startBookTask(workspace, 'shortlist', 'Creator shortlist');
   playCue('tap');
@@ -3969,6 +4003,7 @@ function restoreCreator(idx) {
 }
 
 function openOrganize(goal = document.querySelector('.brand-workspace')?.dataset.goal || activeBook) {
+  if (!canUseBrandManager()) return;
   if (pocketBridge.available) return openNativeOrganize(goal);
   playCue('tap');
   const filenames = [...new Set(getBrandDraft(goal).items.filter(item => item.signature).map(item => item.label))];
@@ -4081,6 +4116,7 @@ function dispatchChatInput(text) {
   const workspace = inChat ? null : document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
+  if (typeof offlineBrain !== 'undefined' && offlineBrain.hasReferenceIntent?.(text)) return answerBrandQuestion(goal, low, text, true);
   if (inChat && globalThis.window?.pocketAnalytics && window.pocketAnalytics.analyze({persona: currentPartner?.id || 'carlos', question: text})) {
     return answerBrandQuestion(goal, low, text, true);
   }
@@ -4478,6 +4514,7 @@ if (window.pocketPwa) {
   window.pocketPwa.start(async (card, workspace, copyNumber) => {
     window.previewEdition = card;
     await window.startPocketRoom();
+    document.getElementById('goalsBtn').hidden = !canUseBrandManager();
     window.pocketOffice.renderEditionStamp(card.id, copyNumber);
     window.startPartners();
     resetSim(true, workspace);
