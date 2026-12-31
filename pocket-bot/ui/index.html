@@ -4242,12 +4242,14 @@ function isOrganizeIntent(text) {
     || /^[¿¡]?(?:(?:por favor|podes|pode|puedes|podrias)\s*,?\s+)?(?:arrum(?:a|e|ar)|organi(?:za|ze|zar|ce)|orden(?:a|e|ar))\s+(?:(?:os|los)\s+)?(?:(?:meus|mis)\s+)?(?:ficheiros|arquivos|archivos)(?:\s*,?\s+por favor)?[.!?]*$/.test(prompt);
 }
 
-function renderAnalyticsCard({title, source, metrics, notes, missing, decision, reason}) {
+function renderAnalyticsCard({title, source, metrics, notes, missing, decision, reason, profit}) {
   const escape = escapeHtml;
   const rows = metrics.map(({rank, label, value}) =>
     '<div class="analytics-row"><dt>#' + escape(String(rank)) + ' ' + escape(label) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
   return '<section class="analytics-card" aria-label="Analytics readout"><h3>' + escape(title) + '</h3><p>' + escape(source) + '</p>' +
-    (rows ? '<dl>' + rows + '</dl>' : '') + notes.map(note => '<p>' + escape(note) + '</p>').join('') +
+    (rows ? '<dl>' + rows + '</dl>' : '') +
+    (profit ? '<p class="analytics-profit">' + escape(profit) + '</p>' : '') +
+    notes.map(note => '<p>' + escape(note) + '</p>').join('') +
     (missing.length ? '<p><strong>Missing inputs:</strong> ' + escape(missing.join('; ')) + '</p>' : '') +
     '<p class="analytics-decision"><strong>' + escape(decision) + '</strong> ' + escape(reason) + '</p></section>';
 }
