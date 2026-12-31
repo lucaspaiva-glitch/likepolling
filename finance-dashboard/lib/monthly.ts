@@ -1,3 +1,4 @@
+import { countGumroadSale, emptyLikePollingSaleUnits, type LikePollingSaleUnits } from "./like-polling";
 import type { Transaction } from "./types";
 
 const LIKE_POLLING_CATEGORY = "Like Polling";
@@ -63,6 +64,7 @@ export interface MonthlySummaryRow {
   likePollingProfitDelta: MonthDelta;
   reportsSold: number;
   adsSold: number;
+  pocketBotsSold: LikePollingSaleUnits["pocketBots"];
   portfolioEnd: number | null;
   portfolioChangePct: number | null;
   visitors: number | null;
@@ -158,8 +160,8 @@ export function resolveSelectedMonth(
   return availableMonths[0] ?? cur;
 }
 
-export function computeDelta(current: number, previous: number | null): MonthDelta {
-  if (previous === null) return { previous: null, diff: null, pct: null };
+export function computeDelta(current: number | null, previous: number | null): MonthDelta {
+  if (current === null || previous === null) return { previous: null, diff: null, pct: null };
   const diff = round2(current - previous);
   const pct = previous !== 0 ? (current - previous) / Math.abs(previous) : null;
   return { previous: round2(previous), diff, pct };
@@ -264,13 +266,14 @@ export function buildMonthlySummaries(params: {
       lpRevenue: number;
       reportsSold: number;
       adsSold: number;
+      pocketBotsSold: LikePollingSaleUnits["pocketBots"];
       categories: Map<string, number>;
     }
   >();
   const bucket = (m: string) => {
     let r = raw.get(m);
     if (!r) {
-      r = { spending: 0, income: 0, lpCosts: 0, lpRevenue: 0, reportsSold: 0, adsSold: 0, categories: new Map() };
+      r = { spending: 0, income: 0, lpCosts: 0, lpRevenue: 0, reportsSold: 0, adsSold: 0, pocketBotsSold: emptyLikePollingSaleUnits().pocketBots, categories: new Map() };
       raw.set(m, r);
     }
     return r;
@@ -286,8 +289,13 @@ export function buildMonthlySummaries(params: {
     if (t.category === LIKE_POLLING_REVENUE_CATEGORY) {
       b.lpRevenue += t.amount;
       if (t.amount > 0 && /^gumroad · /i.test(t.payee ?? "")) {
-        if (/ad spot/i.test(t.payee ?? "")) b.adsSold += 1;
-        else b.reportsSold += 1;
+        const units = emptyLikePollingSaleUnits();
+        countGumroadSale(units, t.payee, t.raw_data);
+        b.reportsSold += units.reports;
+        b.adsSold += units.ads;
+        for (const edition of Object.keys(units.pocketBots) as Array<keyof LikePollingSaleUnits["pocketBots"]>) {
+          b.pocketBotsSold[edition] += units.pocketBots[edition];
+        }
       }
       continue;
     }
@@ -336,10 +344,11 @@ export function buildMonthlySummaries(params: {
       likePollingProfitDelta: computeDelta(likePollingProfit, adjacentPrev ? adjacentPrev.likePollingProfit : null),
       reportsSold: b?.reportsSold ?? 0,
       adsSold: b?.adsSold ?? 0,
+      pocketBotsSold: b?.pocketBotsSold ?? emptyLikePollingSaleUnits().pocketBots,
       portfolioEnd: pSlice.endValue,
       portfolioChangePct: pSlice.changePct,
       visitors,
-      visitorsDelta: computeDelta(visitors ?? 0, adjacentPrev && adjacentPrev.visitors !== null && visitors !== null ? adjacentPrev.visitors : null),
+      visitorsDelta: computeDelta(visitors, adjacentPrev ? adjacentPrev.visitors : null),
       topCategories,
     };
     rows.push(row);

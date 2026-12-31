@@ -17,6 +17,8 @@ interface Sale {
   gumroad_fee?: number; // cents
   refunded?: boolean;
   chargedback?: boolean;
+  variants?: Record<string, string>;
+  variants_and_quantity?: string;
 }
 
 export async function syncGumroad() {
@@ -71,7 +73,7 @@ export async function syncGumroad() {
       amount,
       category: "Like Polling revenue",
       type: txType(amount),
-      raw_data: { source: "gumroad", sale_id: s.id, product: s.product_name, price_cents: s.price },
+      raw_data: { source: "gumroad", sale_id: s.id, product: s.product_name, price_cents: s.price, variants: s.variants ?? null, variants_and_quantity: s.variants_and_quantity ?? null },
     });
     if (s.gumroad_fee) {
       const fee = -s.gumroad_fee / 100;

@@ -20,6 +20,7 @@ export interface Transaction {
   category: string | null;
   type: string | null;
   pending?: boolean;
+  raw_data?: unknown;
 }
 
 export interface ImportRow {

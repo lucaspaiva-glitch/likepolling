@@ -35,6 +35,7 @@ export interface PocketBotReconciliation {
   error: string | null;
   month: string;
   activeKeys: number | null;
+  multiEditionKeys: number | null;
   licenseRows: number | null;
   serialCopies: number | null;
   serialDelta: number | null;
@@ -96,7 +97,16 @@ export function summarizePocketBot(
   const monthSaleRows = inMonth(saleRows);
   const monthFeeRows = inMonth(feeRows);
 
-  const activeKeys = licenses ? new Set(licenses.map((row) => row.license_key_hash)).size : null;
+  const activeKeys = licenses ? new Set(licenses.map((row) => `${row.license_key_hash}\0${row.edition}`)).size : null;
+  const editionsByHash = new Map<string, Set<string>>();
+  for (const row of licenses ?? []) {
+    const editions = editionsByHash.get(row.license_key_hash) ?? new Set<string>();
+    editions.add(row.edition);
+    editionsByHash.set(row.license_key_hash, editions);
+  }
+  const multiEditionKeys = licenses
+    ? Array.from(editionsByHash.values()).filter((editions) => editions.size > 1).length
+    : null;
   const licenseRows = licenses?.length ?? null;
   const serialCopies = counters ? counters.reduce((total, row) => total + row.last_copy_number, 0) : null;
   const sales = saleRows.length;
@@ -108,6 +118,7 @@ export function summarizePocketBot(
   return {
     month,
     activeKeys,
+    multiEditionKeys,
     licenseRows,
     serialCopies,
     serialDelta: serialCopies === null || licenseRows === null ? null : serialCopies - licenseRows,

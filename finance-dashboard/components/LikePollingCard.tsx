@@ -113,6 +113,22 @@ export default function LikePollingCard({
             <p className="text-sm font-semibold tabular-nums text-tremor-content-strong">{value}</p>
           </div>
         ))}
+        <div className="col-span-2 rounded border border-tremor-border px-1 py-1">
+          <p className="text-[11px] text-tremor-content">Pocket Bots sold</p>
+          <p className="text-sm font-semibold tabular-nums text-tremor-content-strong">
+            {mv.units.pocketBots.carlos + mv.units.pocketBots.arnold + mv.units.pocketBots.alan + mv.units.pocketBots.unknown}
+          </p>
+          <p className="text-[10px] tabular-nums text-tremor-content-subtle">
+            Carlos {mv.units.pocketBots.carlos} · Arnold {mv.units.pocketBots.arnold} · Alan {mv.units.pocketBots.alan}
+            {mv.units.pocketBots.unknown > 0 ? ` · Unspecified ${mv.units.pocketBots.unknown}` : ""}
+          </p>
+        </div>
+        {mv.units.other > 0 && (
+          <div className="col-span-2 rounded border border-tremor-border px-1 py-1">
+            <p className="text-[11px] text-tremor-content">Other Gumroad sales</p>
+            <p className="text-sm font-semibold tabular-nums text-tremor-content-strong">{mv.units.other}</p>
+          </div>
+        )}
       </div>
       {data.cash != null && (
         <div className="mt-2 flex items-center justify-between rounded border border-tremor-border px-2 py-1.5 text-xs">

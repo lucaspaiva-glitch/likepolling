@@ -83,9 +83,10 @@ export const masterKeyAccounts: MasterKeyAccount[] = [
   },
   {
     service: "Devin",
-    use: "Runs Arnold, Walt and site work",
+    use: "Runs Carlos, Arnold, Alan and Victor",
     owner: "unknown",
     type: "Not verified",
+    note: "Carlos owns the Website, Pocket Bots, marketing and content; Arnold owns CFO, Vault, analytics and structure; Alan owns sound and music; Victor is the read-only red-team critic.",
     vaultVendor: "Devin (Cognition)",
     recovery: NOT_RECORDED,
     handover: "Needs doc",

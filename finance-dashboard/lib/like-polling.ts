@@ -73,6 +73,56 @@ export function likePollingPlan(rows: Transaction[], vendorOf: Map<string, strin
   return { basis, vendors, months: [1, 2, 3].map((n) => ({ month: addMonths(today.slice(0, 7), n), total })) };
 }
 
+export interface PocketBotSaleUnits {
+  carlos: number;
+  arnold: number;
+  alan: number;
+  unknown: number;
+}
+
+export interface LikePollingSaleUnits {
+  reports: number;
+  ads: number;
+  pocketBots: PocketBotSaleUnits;
+  other: number;
+}
+
+export const emptyLikePollingSaleUnits = (): LikePollingSaleUnits => ({
+  reports: 0,
+  ads: 0,
+  pocketBots: { carlos: 0, arnold: 0, alan: 0, unknown: 0 },
+  other: 0,
+});
+
+function gumroadSaleText(payee: string | null, rawData?: unknown): { product: string; variants: string } {
+  const raw = rawData && typeof rawData === "object" ? rawData as Record<string, unknown> : {};
+  const rawVariants = raw.variants && typeof raw.variants === "object" && !Array.isArray(raw.variants)
+    ? Object.values(raw.variants as Record<string, unknown>).filter((v): v is string => typeof v === "string").join(" ")
+    : "";
+  const variants = [rawVariants, typeof raw.variants_and_quantity === "string" ? raw.variants_and_quantity : ""]
+    .filter(Boolean)
+    .join(" ");
+  const rawProduct = typeof raw.product === "string" ? raw.product : null;
+  const product = (rawProduct ?? payee ?? "").replace(/^gumroad\s*·\s*/i, "");
+  return { product, variants };
+}
+
+export function countGumroadSale(units: LikePollingSaleUnits, payee: string | null, rawData?: unknown): void {
+  const { product, variants } = gumroadSaleText(payee, rawData);
+  if (/ad spot/i.test(product)) {
+    units.ads += 1;
+    return;
+  }
+  if (/pocket bot/i.test(product)) {
+    const editionText = `${variants} ${product}`;
+    const edition = /\bcarlos\b/i.test(editionText) ? "carlos" : /\barnold\b/i.test(editionText) ? "arnold" : /\balan\b/i.test(editionText) ? "alan" : "unknown";
+    units.pocketBots[edition] += 1;
+    return;
+  }
+  if (/\breports?\b/i.test(product)) units.reports += 1;
+  else units.other += 1;
+}
+
 export interface LikePollingMonthView {
   month: string;
   frozen: boolean;
@@ -83,7 +133,7 @@ export interface LikePollingMonthView {
   prevCosts: number | null;
   prevRevenue: number | null;
   prevProfit: number | null;
-  units: { reports: number; ads: number };
+  units: LikePollingSaleUnits;
   vendors: Array<{ name: string; total: number; prevTotal: number | null }>;
   daily: Array<{ date: string; spent: number }>;
 }
@@ -98,7 +148,7 @@ export interface LikePollingSummary {
   revenue: number;
   months: Array<{ month: string; costs: number; revenue: number }>; // newest first
   plan: LikePollingPlan;
-  units: { reports: number; ads: number }; // Gumroad sales still standing (refunds are removed at sync)
+  units: LikePollingSaleUnits; // Gumroad sales still standing (refunds are removed at sync)
   cash?: number | null; // Like Polling's PayPal balance, when connected
   monthView: LikePollingMonthView;
 }
@@ -139,14 +189,12 @@ export function likePollingMonthView(
 
   let revenue = 0;
   let prevRevenue = 0;
-  const units = { reports: 0, ads: 0 };
+  const units = emptyLikePollingSaleUnits();
   for (const t of revRows) {
     const m = t.date.slice(0, 7);
     if (m === month) {
       revenue += t.amount;
-      if (t.amount > 0 && /^gumroad · /i.test(t.payee ?? "")) {
-        units[/ad spot/i.test(t.payee ?? "") ? "ads" : "reports"]++;
-      }
+      if (t.amount > 0 && /^gumroad · /i.test(t.payee ?? "")) countGumroadSale(units, t.payee, t.raw_data);
     } else if (m === prev) {
       hasPrev = true;
       prevRevenue += t.amount;
@@ -198,10 +246,10 @@ export function likePollingSummary(
   const monthOf = (k: string) => months.get(k) ?? months.set(k, { costs: 0, revenue: 0 }).get(k)!;
   for (const t of rows) monthOf(t.date.slice(0, 7)).costs += -t.amount;
   let revenue = 0;
-  const units = { reports: 0, ads: 0 };
+  const units = emptyLikePollingSaleUnits();
   for (const t of txs.filter((t) => t.category === LIKE_POLLING_REVENUE_CATEGORY)) {
     revenue += t.amount;
-    if (t.amount > 0 && /^gumroad · /i.test(t.payee ?? "")) units[/ad spot/i.test(t.payee ?? "") ? "ads" : "reports"]++;
+    if (t.amount > 0 && /^gumroad · /i.test(t.payee ?? "")) countGumroadSale(units, t.payee, t.raw_data);
     monthOf(t.date.slice(0, 7)).revenue += t.amount;
   }
   const list = Array.from(vendors, ([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total);
