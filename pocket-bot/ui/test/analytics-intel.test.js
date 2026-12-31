@@ -71,6 +71,16 @@ test('Alan only ranks measured listener signals, from pasted stats or CSV', () =
   assert.equal(ask('alan', 'plays 20, skips 20, completions 0').decision, 'CUT');
 });
 
+test('Arnold preserves decimal commas in pasted and CSV checkout amounts', () => {
+  const brl = ask('arnold', 'Gumroad: revenue R$ 1.500,00, fees R$ 12,50, refunds 0');
+  assert.match(metric(brl, 1), /R\$1,500\.00.*R\$1,487\.50/);
+  const euro = ask('arnold', 'Checkout: €12,50 revenue; €1,25 fees; refunds 0');
+  assert.match(metric(euro, 1), /€12\.50.*€11\.25/);
+  const csv = ask('arnold', 'revenue;fees;refunds;currency\n1.500,00;12,50;0;EUR');
+  assert.match(metric(csv, 1), /€1,500\.00.*€1,487\.50/);
+  assert.match(metric(ask('arnold', 'Checkout: revenue $1,500.25'), 1), /\$1,500\.25/);
+});
+
 test('missing, vanity-only, malformed and unrelated inputs do not produce fabricated metrics', () => {
   const vanity = ask('carlos', 'Instagram: likes 300, impressions 10000, followers 900');
   assert.equal(vanity.metrics.length, 0);

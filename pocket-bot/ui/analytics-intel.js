@@ -25,18 +25,23 @@ const pocketAnalytics = (() => {
   const aliases = new Map(Object.entries(groups).flatMap(([id, names]) => names.split('|').map(name => [clean(name), id])));
   const field = label => aliases.get(clean(label).replace(/ %$/, ''));
   const tags = [...aliases.keys()].sort((a, b) => b.length - a.length).map(s => s.replace(/ /g, '[ ._-]+')).join('|');
-  const amount = /(?:US\$|R\$|[$€£]|USD|EUR|BRL|GBP)?[ \t]*-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:%|[ \t]*s\b|[ \t]*(?:USD|EUR|BRL|GBP)\b)?/.source;
-  const pairs = new RegExp('\\b(' + tags + ')(?![\\w-])[ \\t]*[:=]?[ \\t]*(' + amount + ')(?![\\w:]|\\.\\d)|(?<![\\w.])(' + amount + ')[ \\t]+(' + tags + ')(?![\\w-])', 'gi');
+  const digitsPattern = /-?(?:\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)/.source;
+  const currencyPattern = /US\$|R\$|[$€£]|USD|EUR|BRL|GBP/.source;
+  const amount = '(?:' + currencyPattern + ')?[ \\t]*' + digitsPattern
+    + /(?:%|[ \t]*s\b|[ \t]*(?:USD|EUR|BRL|GBP)\b)?/.source;
+  const pairs = new RegExp('\\b(' + tags + ')(?![\\w-])[ \\t]*[:=]?[ \\t]*(' + amount + ')(?![\\w:]|[.,]\\d)|(?<![\\w.])(' + amount + ')[ \\t]+(' + tags + ')(?![\\w-])', 'gi');
   const rates = ['hold', 'shorts', 'ctr', 'depth', 'completionRate', 'conversion', 'refundRate', 'margin', 'grossMargin', 'skipRate', 'saveRate'];
   const currencies = {'$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL'};
   const money = ['gross', 'net', 'fees', 'cogs', 'refundValue', 'spend', 'fixed', 'unit', 'cac'];
 
   function value(id, raw, currency = '') {
     if (id === 'watch' && /^\d+(?::[0-5]\d){1,2}$/.test(raw)) return {n: raw.split(':').reduce((n, part) => n * 60 + Number(part), 0)};
-    const match = raw.match(/^(US\$|R\$|[$€£]|USD|EUR|BRL|GBP)?\s*(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(%|s|USD|EUR|BRL|GBP)?$/i);
+    const match = raw.match(new RegExp('^(' + currencyPattern + ')?\\s*(' + digitsPattern + ')\\s*(%|s|USD|EUR|BRL|GBP)?$', 'i'));
     if (!match) return;
     const [, prefix, digits, suffix] = match;
-    const n = Number(digits.replaceAll(',', ''));
+    const decimalComma = digits.lastIndexOf(',') > digits.lastIndexOf('.')
+      && !/^-?\d{1,3}(?:,\d{3})+$/.test(digits);
+    const n = Number(decimalComma ? digits.replaceAll('.', '').replace(',', '.') : digits.replaceAll(',', ''));
     const codes = [currency, prefix, suffix === '%' || suffix?.toLowerCase() === 's' ? '' : suffix]
       .filter(Boolean).map(code => currencies[code.toUpperCase()] || code.toUpperCase());
     if (!Number.isFinite(n) || n < 0 && !['net', 'unit', 'growth', 'margin', 'grossMargin'].includes(id)
