@@ -81,6 +81,19 @@ test('Arnold preserves decimal commas in pasted and CSV checkout amounts', () =>
   assert.match(metric(ask('arnold', 'Checkout: revenue $1,500.25'), 1), /\$1,500\.25/);
 });
 
+test('Arnold treats currency-bearing sales as revenue and plain sales as order count', () => {
+  for (const input of ['Checkout: 500 clicks, sales $250', 'Checkout: 500 clicks, 250 USD sales',
+    'Clicks,Sales\n500,$250']) {
+    const result = ask('arnold', input);
+    assert.equal(metric(result, 1), 'Gross: $250.00');
+    assert.match(formatText(result), /Missing inputs: sales or signups/);
+  }
+  const result = ask('arnold', 'Checkout: 500 clicks, sales $250, 25 orders, $40 ad spend');
+  assert.match(metric(result, 1), /Conversion: 5%.*Gross: \$250\.00/);
+  assert.match(metric(result, 3), /\$1\.60/);
+  assert.match(metric(ask('arnold', 'Clicks,Sales,Revenue,Currency\n500,25,250,USD'), 1), /Conversion: 5%/);
+});
+
 test('missing, vanity-only, malformed and unrelated inputs do not produce fabricated metrics', () => {
   const vanity = ask('carlos', 'Instagram: likes 300, impressions 10000, followers 900');
   assert.equal(vanity.metrics.length, 0);

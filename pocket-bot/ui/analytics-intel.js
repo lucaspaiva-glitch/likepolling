@@ -33,22 +33,26 @@ const pocketAnalytics = (() => {
   const rates = ['hold', 'shorts', 'ctr', 'depth', 'completionRate', 'conversion', 'refundRate', 'margin', 'grossMargin', 'skipRate', 'saveRate'];
   const currencies = {'$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL'};
   const money = ['gross', 'net', 'fees', 'cogs', 'refundValue', 'spend', 'fixed', 'unit', 'cac'];
+  const amountValue = new RegExp('^(' + currencyPattern + ')?\\s*(' + digitsPattern + ')\\s*(%|s|USD|EUR|BRL|GBP)?$', 'i');
 
-  function value(id, raw, currency = '') {
-    if (id === 'watch' && /^\d+(?::[0-5]\d){1,2}$/.test(raw)) return {n: raw.split(':').reduce((n, part) => n * 60 + Number(part), 0)};
-    const match = raw.match(new RegExp('^(' + currencyPattern + ')?\\s*(' + digitsPattern + ')\\s*(%|s|USD|EUR|BRL|GBP)?$', 'i'));
+  function metric(id, raw, currency = '') {
+    if (id === 'watch' && /^\d+(?::[0-5]\d){1,2}$/.test(raw)) return [id, {n: raw.split(':').reduce((n, part) => n * 60 + Number(part), 0)}];
+    const match = raw.match(amountValue);
     if (!match) return;
     const [, prefix, digits, suffix] = match;
     const decimalComma = digits.lastIndexOf(',') > digits.lastIndexOf('.')
       && !/^-?\d{1,3}(?:,\d{3})+$/.test(digits);
     const n = Number(decimalComma ? digits.replaceAll('.', '').replace(',', '.') : digits.replaceAll(',', ''));
-    const codes = [currency, prefix, suffix === '%' || suffix?.toLowerCase() === 's' ? '' : suffix]
+    const suffixCode = suffix === '%' || suffix?.toLowerCase() === 's' ? '' : suffix;
+    if (id === 'sales' && (prefix || suffixCode)) id = 'gross';
+    const codes = [currency, prefix, suffixCode]
       .filter(Boolean).map(code => currencies[code.toUpperCase()] || code.toUpperCase());
     if (!Number.isFinite(n) || n < 0 && !['net', 'unit', 'growth', 'margin', 'grossMargin'].includes(id)
       || suffix === '%' && !rates.includes(id) || suffix?.toLowerCase() === 's' && id !== 'watch'
       || rates.includes(id) && n > 100 && id !== 'depth'
+      || (!money.includes(id) && (prefix || suffixCode))
       || money.includes(id) && (new Set(codes).size > 1 || codes[0] && !/^[A-Z]{3}$/.test(codes[0]))) return;
-    return {n, currency: money.includes(id) ? codes[0] || '' : ''};
+    return [id, {n, currency: money.includes(id) ? codes[0] || '' : ''}];
   }
 
   function parseRows(text, delimiter) {
@@ -90,8 +94,8 @@ const pocketAnalytics = (() => {
       return {fields, source, invalid: !rows || rows.slice(1).some(row => row.length !== ids.length),
         rows: (rows || []).slice(1).filter(row => row.length === ids.length && !/^(total|all posts|all videos)$/i.test(row[title] || row[0]))
           .map(row => ({date: Date.parse(row[date]), platform: row[platform], values: Object.fromEntries(ids.flatMap((id, i) => {
-            const entry = id && value(id, row[i], row[currency]);
-            return entry ? [[id, entry]] : [];
+            const entry = id && metric(id, row[i], row[currency]);
+            return entry ? [entry] : [];
           }))}))};
     }
   }
@@ -104,8 +108,8 @@ const pocketAnalytics = (() => {
     for (const [, label, after, before, otherLabel] of question.matchAll(pairs)) {
       const id = field(label || otherLabel);
       fields.add(id);
-      const entry = value(id, after || before);
-      if (entry) values[id] = entry;
+      const entry = metric(id, after || before);
+      if (entry) values[entry[0]] = entry[1];
     }
     if (!fields.size || persona === 'arnold' && !financeSource.test(question)
       && [...fields].every(id => ['sales', 'gross', 'net', 'fees', 'cogs', 'refundValue', 'refunds', 'margin', 'grossMargin'].includes(id))) return;
