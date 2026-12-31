@@ -782,6 +782,7 @@
     <div class="pwa-menu-sheet" role="menu">
       <button type="button" id="pwaKeyButton" role="menuitem">Add key</button>
       <button type="button" id="pwaInstallButton" role="menuitem">Install</button>
+      <button type="button" id="pwaBookButton" role="menuitem" hidden onclick="openGoals(); document.getElementById('pwaMenu').open = false;">My book</button>
       <button type="button" id="pwaSoundButton" role="menuitem" onclick="toggleMute(); document.getElementById('pwaMenu').open = false;">Sound on</button>
       <button type="button" id="pwaSettingsButton" role="menuitem">Settings</button>
       <p id="pwaChatNotice" class="pwa-menu-privacy" hidden>Online chat sends recent messages and file summaries to Gemini. Original files stay on this device.</p>
@@ -4724,7 +4725,10 @@ if (window.pocketPwa) {
   window.pocketPwa.start(async (card, workspace, copyNumber) => {
     window.previewEdition = card;
     await window.startPocketRoom();
-    document.getElementById('goalsBtn').hidden = !canUseBrandManager();
+    const hideBook = !canUseBrandManager();
+    document.getElementById('goalsBtn').hidden = hideBook;
+    const pwaBook = document.getElementById('pwaBookButton');
+    if (pwaBook) pwaBook.hidden = hideBook;
     window.pocketOffice.renderEditionStamp(card.id, copyNumber);
     window.startPartners();
     resetSim(true, workspace);
