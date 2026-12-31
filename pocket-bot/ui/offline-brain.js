@@ -1038,8 +1038,9 @@ const offlineBrain = (() => {
       return body;
     };
     const compact = body => {
-      const first = String(body || '').split(/\n+/).map(part => part.trim()).filter(Boolean)[0] || '';
-      return first.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ').slice(0, 260);
+      const parts = String(body || '').split(/\n+/).map(part => part.trim()).filter(Boolean);
+      const content = parts.length > 1 && parts[0].length <= 45 && !/[.!?:]$/.test(parts[0]) ? parts.slice(1) : parts;
+      return content.join(' ').split(/(?<=[.!?])\s+/).slice(0, 2).join(' ').slice(0, 260);
     };
     const veryShort = /^\s*(?:hey+|hi+|hello|yo|oi+|ola+|olá+|hola)\s*[.!¡?]*\s*$/i.test(question);
     if (veryShort) return remember(lines.hey[id] + (laneNext ? ' ' + laneNext : ''));

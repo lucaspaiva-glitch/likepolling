@@ -57,6 +57,15 @@ test('Arnold recomputes a natural burn-cut follow-up from the prior calculation'
   assert.doesNotMatch(followup, /^Same inputs, same result/);
 });
 
+test('shortening a structured offer keeps the offer content after its heading', () => {
+  const state = {turns: []};
+  ask('carlos', 'write a one-page offer for a pocket bot for solo creators', state);
+  const shorter = cleanConversation(ask('carlos', 'no, shorter', state));
+  assert.match(shorter, /Buyer:/);
+  assert.match(shorter, /Promise:/);
+  assert.doesNotMatch(shorter, /^One-page offer$/);
+});
+
 test('a hypothetical burn cut does not overwrite the actual burn for later runway', () => {
   const state = {turns: []};
   ask('arnold', 'Runway: monthly revenue $1000, monthly COGS $400, monthly operating burn $700, cash $1200.', state);
