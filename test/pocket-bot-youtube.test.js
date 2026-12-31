@@ -303,3 +303,36 @@ test('falls back to InnerTube player and Gemini native YouTube fileData when wat
   assert.ok(seen.some(u => u.includes('/youtubei/v1/player')));
   assert.ok(seen.some(u => u.includes('generativelanguage.googleapis.com')));
 });
+
+test('retries InnerTube player captions when desktop watch captionTracks return 429', async () => {
+  const seen = [];
+  const desktopHtml = page({
+    videoDetails: {title: 'Test Video', author: 'Creator', lengthSeconds: '212'},
+    captions: {playerCaptionsTracklistRenderer: {captionTracks: [{baseUrl: origin + '/api/timedtext?v=dQw4w9WgXcQ&lang=en', languageCode: 'en'}]}},
+  });
+  const handler = createHandler({env: {}, fetch: async (url, opts) => {
+    seen.push(url);
+    if (url === videoUrl) return new Response(desktopHtml);
+    if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+    if (url.includes('/api/timedtext?v=dQw4w9WgXcQ&lang=en') && !url.includes('source=innertube')) {
+      return new Response('rate limited', {status: 429});
+    }
+    if (url.includes('/youtubei/v1/player')) {
+      return Response.json({
+        videoDetails: {title: 'Test Video', author: 'Creator', lengthSeconds: '212'},
+        captions: {playerCaptionsTracklistRenderer: {captionTracks: [{baseUrl: origin + '/api/timedtext?v=dQw4w9WgXcQ&lang=en&source=innertube', languageCode: 'en'}]}},
+      });
+    }
+    if (url.includes('source=innertube')) {
+      assert.match(opts.headers['User-Agent'] || '', /com\.google\.android\.youtube/);
+      return Response.json({events: [{segs: [{utf8: 'InnerTube rescued caption line after desktop 429.'}]}]});
+    }
+    return new Response('', {status: 404});
+  }});
+  const {code, body} = await send(handler, 'GET', videoUrl);
+  assert.equal(code, 200);
+  assert.equal(body.transcriptStatus, 'ok');
+  assert.equal(body.transcriptSource, 'captions');
+  assert.equal(body.transcriptExcerpt, 'InnerTube rescued caption line after desktop 429.');
+  assert.ok(seen.some(u => u.includes('/youtubei/v1/player')));
+});

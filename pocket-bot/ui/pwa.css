@@ -218,7 +218,43 @@
   font: 600 13px/1 system-ui, sans-serif;
 }
 
-.pocket-web-app .live-pill.pwa-status-pill { display: none; }
+.pwa-gate-devices { display: none; }
+html.pocket-web-app .live-pill.pwa-status-pill { display: none; }
+html.pocket-web-app .office-room::after { background: none; }
+html.pocket-web-app[data-edition] #chatCard,
+html.pocket-web-app[data-edition] .chat-card[data-view=chat] {
+  border-top: 1px solid var(--line);
+  overflow: hidden;
+}
+html.pocket-web-app[data-edition] #chatCard .chat-head .head-settings > summary,
+html.pocket-web-app .chat-card .chat-head .head-settings > summary {
+  display: none;
+}
+html.pocket-web-app #chatCard .chat-head .head-settings {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+html.pocket-web-app .chat-card .head-settings[open] > .settings-panel {
+  position: fixed;
+  inset-inline-end: 10px;
+  inset-block-start: 54px;
+  z-index: 90;
+  max-height: calc(100dvh - 70px);
+  overflow-y: auto;
+}
+@media (min-width: 601px) {
+  .pocket-web-app .desktop-area,
+  .pocket-web-app #pocketWorkspace {
+    padding-block-start: 8px;
+  }
+  .pocket-web-app .pocket-bot-stack {
+    gap: 6px;
+  }
+  .pocket-web-app .room-plaque {
+    padding-block: 4px 2px;
+  }
+}
 
 /* License gate styling */
 .pocket-web-app .license-glass {
@@ -295,6 +331,27 @@
   color: var(--red);
   font-size: 13px;
   line-height: 1.4;
+}
+.pocket-web-app #pwaGateDevices {
+  display: block;
+  margin: 4px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted, #5d554e);
+  text-align: center;
+}
+.pocket-web-app .pwa-inline-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--red);
+  font: 600 12px/1.4 system-ui, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 /* Chat-first mobile layout (<= 600px) */
@@ -391,7 +448,7 @@
     letter-spacing: -.01em;
     text-align: start;
   }
-  .pocket-web-app .live-pill.pwa-status-pill {
+  html.pocket-web-app .live-pill.pwa-status-pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;

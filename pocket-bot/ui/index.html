@@ -834,6 +834,7 @@
     <input id="licenseKey" type="text" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="characters" required>
     <button id="licenseSubmit" type="submit" disabled></button>
     <p id="licenseError" role="status"></p>
+    <p id="pwaGateDevices" class="pwa-gate-devices">Works on iPhone, Android, Mac &amp; Windows · <button type="button" id="pwaGateInstallLink" class="pwa-inline-link">How to install</button></p>
   </form>
 </main>
 
@@ -4200,7 +4201,7 @@ function updateChatPlaceholder() {
   if (!input) return;
   const name = currentPartner?.display_name || window.previewEdition?.display_name || '';
   if (curLang === 'en' || curLang === 'en-GB') {
-    input.placeholder = name ? `Ask ${name}, or paste a link...` : 'Ask anything, or paste a link...';
+    input.placeholder = name ? `Ask ${name}...` : 'Ask anything...';
   } else {
     input.placeholder = I18N[curLang]?.ph || ui('Ask, paste a YouTube video/channel, or drop a file');
   }
@@ -4690,6 +4691,9 @@ if (attachBtn && dropBarEl) {
     attachBtn.setAttribute('aria-expanded', 'false');
   });
 }
+document.getElementById('pwaGateInstallLink')?.addEventListener('click', () => {
+  window.pocketInstall?.openGuide?.();
+});
 const pwaSettingsBtn = document.getElementById('pwaSettingsButton');
 if (pwaSettingsBtn && headSettings) {
   pwaSettingsBtn.addEventListener('click', event => {
