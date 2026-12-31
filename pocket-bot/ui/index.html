@@ -4200,11 +4200,18 @@ function dispatchChatInput(text) {
   if (!activeBookTask && (youtubeLink || youtube?.extractYouTubeUrl(text))) {
     const produce = async () => {
       const pastedUrl = /(?:https?:\/\/)?(?:youtube\.com|youtu\.be)\//i.test(text);
-      if (!pastedUrl && (youtubeLink?.question || '').length > 3) {
+      const memoryAsk = /\b(?:what (?:did|do) (?:we|you|i) (?:save|learn|remember|know)|what.s (?:in|saved in) (?:memory|the memory)|recall)\b/i.test(text);
+      if ((!pastedUrl || memoryAsk) && (youtubeLink?.question || '').length > 3) {
         const recalled = await youtube.recallYouTubeMemory(text, partners).catch(() => null);
         if (recalled) return recalled;
       }
-      return youtube.learnFromYouTube(text, {partners, refreshMemory: renderPartnerMemory});
+      try {
+        return await youtube.learnFromYouTube(text, {partners, refreshMemory: renderPartnerMemory});
+      } catch (error) {
+        const recalled = await youtube.recallYouTubeMemory(text, partners).catch(() => null);
+        if (recalled) return recalled;
+        throw error;
+      }
     };
     const show = reply => addThreadMessage(goal, 'bot', reply);
     return window.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
