@@ -544,12 +544,14 @@ html[data-edition] .live-pill {
 .live-pill::before {
   content: '';
   flex: none;
-  width: clamp(7px, 1vw, 13px);
-  height: clamp(7px, 1vw, 13px);
+  width: clamp(7px, 1vw, 11px);
+  height: clamp(7px, 1vw, 11px);
   border-radius: 50%;
-  background: var(--edition-accent);
-  box-shadow: inset 0 1px 2px #fff9, 0 1px 2px #26160b5c;
+  background: #8c8279;
+  box-shadow: inset 0 1px 2px #fff9, 0 1px 2px #26160b3d;
 }
+.live-pill[data-online="true"]::before { background: #1f8f4e; }
+.live-pill[data-online="false"]::before { background: #a87b43; }
 html[data-edition] .chat-stream { padding: 12px; background: var(--paper); }
 html[data-edition] .chat-stream > * { flex-shrink: 0; }
 .chat-stream [data-history] > summary { color: var(--text-soft); cursor: pointer; font-size: 13px; }
@@ -618,13 +620,18 @@ html[data-edition] #licenseSubmit {
 }
 html[data-edition] .chat-card :is(.icon-btn, #micBtn, .send-btn):active:not(:disabled) { box-shadow: inset 0 1px 3px #0b0b0c30; }
 html[data-edition] .chat-composer #chatInput {
-  padding-inline: 0 5px;
+  padding: 10px 6px;
+  min-height: 42px;
+  max-height: 120px;
   background: transparent;
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  font-size: clamp(16px, 1.5vw, 20px);
+  font-size: 16px;
+  line-height: 1.35;
   font-weight: 450;
+  overflow-y: auto;
+  resize: none;
 }
 .composer-well {
   display: flex;

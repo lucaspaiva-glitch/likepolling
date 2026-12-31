@@ -143,3 +143,24 @@ test('production fails closed when shared quota is unavailable', async () => {
   }});
   assert.deepEqual((await send(handler)).body, {ok: false, error: 'quota_unavailable'});
 });
+
+test('attaches public YouTube video URLs natively as Gemini fileData parts and falls back to video-capable models', async () => {
+  let sawFileData = false;
+  const handler = createHandler({env, fetchImpl: async (url, options) => {
+    const {host, pathname} = new URL(url);
+    if (pathname.includes('/rpc/')) return Response.json(true);
+    if (host === 'example.supabase.co') return Response.json([{edition: 'alan'}]);
+    if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Alan'}});
+    const payload = JSON.parse(options.body);
+    const lastParts = payload.contents.at(-1).parts;
+    assert.ok(lastParts.some(part => part.fileData?.fileUri === 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'));
+    sawFileData = true;
+    if (!pathname.includes('gemini-2.5-flash')) return new Response(null, {status: 400});
+    return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text: '113 BPM synth-pop classic.'}]}}]});
+  }});
+  const result = await send(handler, {...body, edition: 'alan', message: 'Break down https://youtu.be/dQw4w9WgXcQ?t=5 for me'});
+  assert.equal(sawFileData, true);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.reply, '113 BPM synth-pop classic.');
+  assert.equal(result.body.model, 'gemini-2.5-flash');
+});

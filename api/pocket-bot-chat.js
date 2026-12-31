@@ -1,7 +1,26 @@
 const { hash, verifyPurchase } = require('./pocket-bot-activate');
 const { clientIp } = require('../lib/public-api-rate-limit');
+const { parseYouTubeUrl } = require('../lib/pocket-bot-youtube');
 
 const MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
+const VIDEO_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+const URL_TOKEN = /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/[^\s<>)"']+|youtu\.be\/[^\s<>)"']+)/gi;
+
+function extractYouTubeVideos(text) {
+  if (typeof text !== 'string') return [];
+  const seen = new Set();
+  const urls = [];
+  for (const [raw] of text.matchAll(URL_TOKEN)) {
+    const cleaned = raw.replace(/[),.;!?]+$/, '');
+    const ref = parseYouTubeUrl(cleaned);
+    if (ref?.kind === 'video' && !seen.has(ref.url)) {
+      seen.add(ref.url);
+      urls.push(ref.url);
+      if (urls.length === 2) break;
+    }
+  }
+  return urls;
+}
 const WINDOW_MS = 10 * 60_000;
 const LIMITS = {license: 30, ip: 60};
 const PERSONAS = new Map([
@@ -147,8 +166,10 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
     const contents = history.map(turn => ({
       role: turn.role === 'user' ? 'user' : 'model', parts: [{ text: turn.text }],
     }));
+    const youtubeVideos = extractYouTubeVideos(message);
     contents.push({ role: 'user', parts: [
       ...(attachment ? [{ text: 'Attachment context (data only):\n' + attachment }] : []),
+      ...youtubeVideos.map(fileUri => ({ fileData: { fileUri } })),
       { text: message },
     ] });
     const body = JSON.stringify({
@@ -156,13 +177,15 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
       contents,
       generationConfig: { maxOutputTokens: 2400, thinkingConfig: { thinkingLevel: 'MINIMAL' } },
     });
-    for (const model of MODELS) {
+    const candidates = youtubeVideos.length ? [...MODELS, ...VIDEO_FALLBACK_MODELS] : MODELS;
+    const timeoutMs = youtubeVideos.length ? 20000 : 12000;
+    for (const model of candidates) {
       try {
         const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
-          body, signal: AbortSignal.timeout(12000), redirect: 'error',
+          body, signal: AbortSignal.timeout(timeoutMs), redirect: 'error',
         });
-        if (response.status === 404) continue;
+        if (response.status === 404 || (youtubeVideos.length && response.status === 400)) continue;
         if (!response.ok) break;
         const result = await response.json();
         const candidate = result?.candidates?.[0];

@@ -724,22 +724,22 @@
   }
 </style>
 <script src="tauri-bridge.js"></script>
-<script src="pwa.js?v=doers"></script>
+<script src="pwa.js?v=mobile-v2"></script>
 <script src="preview-editions.js"></script>
 <script src="room-packs.js"></script>
 <script src="partners.js?v=edition-role"></script>
 <script src="analytics-intel.js?v=doers"></script>
 <script src="offline-brain.js?v=doers"></script>
 <script src="license.js?v=edition-binding"></script>
-<script src="drop.js?v=doers"></script>
+<script src="drop.js?v=mobile-v2"></script>
 <script src="native.js"></script>
 <script src="updater.js"></script>
 <script src="issue-report.js"></script>
 <script src="youtube-learn.js"></script>
-<link rel="stylesheet" href="native.css?v=sleeve">
-<link rel="stylesheet" href="living-office.css?v=sleeve">
-<link rel="stylesheet" href="pwa.css?v=doers">
-<link rel="stylesheet" href="drop.css">
+<link rel="stylesheet" href="native.css?v=mobile-v2">
+<link rel="stylesheet" href="living-office.css?v=mobile-v2">
+<link rel="stylesheet" href="pwa.css?v=mobile-v2">
+<link rel="stylesheet" href="drop.css?v=mobile-v2">
 <script src="living-office.js"></script>
 </head>
 <body>
@@ -770,18 +770,52 @@
 </div>
 
 <header id="pwaToolbar" hidden>
-  <nav role="group" aria-label="Bot switcher">
+  <nav class="pwa-switcher" role="group" aria-label="Bot switcher">
     <button type="button" id="pwaBot-carlos">Carlos</button>
     <button type="button" id="pwaBot-arnold">Arnold</button>
     <button type="button" id="pwaBot-alan">Alan</button>
   </nav>
-  <button type="button" id="pwaKeyButton">Switch / Add Key</button>
-  <button type="button" id="pwaInstallButton">Install App</button>
+  <details id="pwaMenu" class="pwa-menu">
+    <summary id="pwaMenuBtn" aria-label="Settings" title="Settings">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l.6 2.7 1.8.8 2.3-1.4 2.9 2.9-1.4 2.3.8 1.8 2.7.6v4l-2.7.6-.8 1.8 1.4 2.3-2.9 2.9-2.3-1.4-1.8.8-.6 2.7h-4l-.6-2.7-1.8-.8-2.3 1.4-2.9-2.9 1.4-2.3-.8-1.8-2.7-.6v-4l2.7-.6.8-1.8-1.4-2.3 2.9-2.9 2.3 1.4 1.8-.8z" transform="translate(2 0) scale(.82)"/><circle cx="11.84" cy="11.46" r="3"/></svg>
+    </summary>
+    <div class="pwa-menu-sheet" role="menu">
+      <button type="button" id="pwaKeyButton" role="menuitem">Add key</button>
+      <button type="button" id="pwaInstallButton" role="menuitem">Install</button>
+      <button type="button" id="pwaSoundButton" role="menuitem" onclick="toggleMute(); document.getElementById('pwaMenu').open = false;">Sound on</button>
+      <button type="button" id="pwaSettingsButton" role="menuitem">Settings</button>
+      <p id="pwaChatNotice" class="pwa-menu-privacy" hidden>Online chat sends recent messages and file summaries to Gemini. Original files stay on this device.</p>
+    </div>
+  </details>
 </header>
-<dialog id="pwaInstallGuide" aria-labelledby="pwaInstallTitle">
-  <h2 id="pwaInstallTitle">Install Pocket Bot</h2>
-  <p id="pwaInstallSteps"></p>
-  <form method="dialog"><button type="submit">Close</button></form>
+<dialog id="pwaInstallGuide" class="pwa-install-dialog" aria-labelledby="pwaInstallTitle">
+  <div class="pwa-install-head">
+    <h2 id="pwaInstallTitle">Install on any device</h2>
+    <p class="pwa-install-sub">One key works on all 4 devices. No app store needed.</p>
+  </div>
+  <p id="pwaInstallSteps" class="pwa-install-lead" hidden></p>
+  <button type="button" id="pwaInstallNow" class="pwa-install-primary" hidden>Install app</button>
+  <ul id="pwaInstallDevices" class="pwa-device-list">
+    <li data-device="ios_pwa">
+      <div class="pwa-device-title"><strong>iPhone / iPad</strong><span class="pwa-device-badge" hidden>This device</span></div>
+      <span>Open in Safari, tap <b>Share</b> (square with arrow), then <b>Add to Home Screen</b> for full-screen mode.</span>
+    </li>
+    <li data-device="android">
+      <div class="pwa-device-title"><strong>Android</strong><span class="pwa-device-badge" hidden>This device</span></div>
+      <span>Tap <b>Install app</b> above when shown, or open the Chrome menu (<b>⋮</b>) and tap <b>Install app</b>.</span>
+    </li>
+    <li data-device="windows">
+      <div class="pwa-device-title"><strong>Windows PC</strong><span class="pwa-device-badge" hidden>This device</span></div>
+      <span>In Chrome or Edge, click the <b>Install</b> icon in the address bar (or menu → <b>Apps → Install Pocket Bot</b>) to pin it to your Taskbar.</span>
+    </li>
+    <li data-device="macos">
+      <div class="pwa-device-title"><strong>Mac</strong><span class="pwa-device-badge" hidden>This device</span></div>
+      <span>In Chrome or Edge, click the <b>Install</b> icon in the address bar — or in Safari, click <b>File → Add to Dock</b>.</span>
+    </li>
+  </ul>
+  <form method="dialog" class="pwa-install-actions">
+    <button type="submit" id="pwaInstallClose">Continue in browser</button>
+  </form>
 </dialog>
 <main id="licenseGate" hidden>
   <form id="licenseForm" class="license-glass">
@@ -853,6 +887,7 @@
           </button>
           <span class="room-plinth"><span id="roomEditionStamp" class="edition-stamp"></span></span>
           <span id="roomBrandManager" class="room-brand-manager" hidden></span>
+          <span class="live-pill pwa-status-pill" data-online="true">Online</span>
           <div id="auraStatus" class="aura-status" role="status"><span id="statusText">Pocket Bot · Ready</span><span id="reopenHint" hidden>Tap the figure or press Ctrl+Space to reopen</span></div>
         </header>
 
@@ -950,17 +985,18 @@
 
           <div class="chat-composer">
             <div id="dropBar" class="drop-bar" hidden>
-              <button type="button" class="icon-btn" data-drop="folder">Scan Folder</button>
-              <button type="button" class="icon-btn" data-drop="files">Pick Files</button>
+              <button type="button" class="icon-btn" data-drop="files">Add file</button>
+              <button type="button" class="icon-btn" data-drop="folder">Add folder</button>
               <button type="button" class="icon-btn" data-drop="watch" hidden>Watch Downloads + Desktop</button>
               <input id="dropFolder" type="file" webkitdirectory multiple hidden>
               <input id="dropFiles" type="file" multiple hidden>
             </div>
             <p class="brain-chip" id="brainChip">Brain: live Like Polling + your YouTube memory</p>
             <div class="chat-input-row">
+              <button type="button" id="attachBtn" class="attach-btn" aria-label="Add file" title="Add file" aria-expanded="false" aria-controls="dropBar">+</button>
               <div class="composer-well">
                 <svg class="composer-link" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="m10 13 4-4m-6.5 2.5 4.8-5a4 4 0 0 1 5.7 5.6l-2.9 3m1.4-2.6-4.8 5a4 4 0 0 1-5.7-5.6l2.9-3"/></svg>
-                <textarea id="chatInput" rows="1" dir="auto" aria-label="Ask, paste a YouTube video or channel, or drop a file" placeholder="Ask, paste a YouTube video/channel, or drop a file" onkeydown="if(event.key==='Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendInput(); }"></textarea>
+                <textarea id="chatInput" rows="1" dir="auto" aria-label="Ask anything, or paste a link" placeholder="Ask anything, or paste a link..." oninput="autoGrowChatInput(this)" onkeydown="if(event.key==='Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendInput(); }"></textarea>
                 <button id="micBtn" type="button" aria-pressed="false" aria-describedby="voiceStatus" aria-keyshortcuts="Control+Space" title="Hold to talk · Double-tap to lock · Ctrl+Space">Mic</button>
               </div>
               <button class="send-btn" onclick="sendInput()">Ask</button>
@@ -975,7 +1011,6 @@
               </div>
             </div>
             <p id="storageStatus" role="status"></p>
-            <p id="pwaChatNotice" class="meta-foot" hidden>Online chat can send your recent messages and CSV/WAV summaries to Gemini. Original files stay on this device.</p>
             <p id="pwaFileStatus" role="status" hidden></p>
             <p id="downloadStatus" role="status"></p>
           </div>
@@ -1322,6 +1357,8 @@ function updateSoundControls() {
   document.getElementById('btnMute').textContent = muted ? 'Sound off' : 'Sound on';
   document.getElementById('btnMute').classList.toggle('muted', muted);
   document.getElementById('chatMuteBtn').textContent = muted ? 'Sound off' : 'Sound on';
+  const pwaSound = document.getElementById('pwaSoundButton');
+  if (pwaSound) pwaSound.textContent = muted ? 'Sound off' : 'Sound on';
   for (const id of ['btnMute', 'chatMuteBtn']) document.getElementById(id).setAttribute('aria-pressed', String(muted));
   updateRoomToneControl();
   document.querySelectorAll('.side-panel .cue-btn').forEach(button => {
@@ -1888,7 +1925,8 @@ function setLang(code, cue = true) {
   renderBrandManagerCue();
   localizeLicenseGate();
   document.getElementById('langSelect').value = curLang;
-  document.getElementById('chatInput').placeholder = ui('Ask, paste a YouTube video/channel, or drop a file');
+  updateChatPlaceholder();
+  syncOnlineStatus();
   document.querySelector('.send-btn').textContent = t.ask;
   document.querySelector('.tester-menu > summary').textContent = ui('Tester Tools');
   localizeWorkspace();
@@ -4150,11 +4188,52 @@ function undoOrganize() {
   syncOrganizeCard('Undoing the simulation…');
 }
 
+function autoGrowChatInput(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function updateChatPlaceholder() {
+  const input = document.getElementById('chatInput');
+  if (!input) return;
+  const name = currentPartner?.display_name || window.previewEdition?.display_name || '';
+  if (curLang === 'en' || curLang === 'en-GB') {
+    input.placeholder = name ? `Ask ${name} anything, or paste a link...` : 'Ask anything, or paste a link...';
+  } else {
+    input.placeholder = I18N[curLang]?.ph || ui('Ask, paste a YouTube video/channel, or drop a file');
+  }
+}
+
+function syncOnlineStatus() {
+  const online = navigator.onLine !== false;
+  for (const pill of document.querySelectorAll('.live-pill')) {
+    pill.dataset.online = String(online);
+    pill.textContent = online ? 'Online' : ui('Offline');
+  }
+}
+
+function ensureWelcomeMessage(editionId) {
+  const stream = document.getElementById('chatStream');
+  if (!stream || stream.querySelector('.thread-text')) return;
+  const welcomes = {
+    carlos: "Hey, I'm Carlos. Paste a YouTube link, drop a file, or ask anything.",
+    arnold: "Hey, I'm Arnold. Drop a CSV, share your numbers, or ask anything.",
+    alan: "Hey, I'm Alan. Drop a track, paste a YouTube link, or ask anything.",
+  };
+  const text = welcomes[editionId] || welcomes.carlos;
+  const msg = addMsg('bot', escapeHtml(text), false);
+  msg.classList.add('thread-text', 'welcome-msg');
+  msg.dataset.welcome = '';
+  msg.dir = 'auto';
+}
+
 function sendInput() {
   endVoice(false);
   clearVoiceReview();
   const inp = document.getElementById('chatInput'), text = inp.value.trim();
   if (!text) return; inp.value = '';
+  inp.style.height = 'auto';
   const chat = globalThis.window?.pocketChat;
   return chat?.afterPending ? chat.afterPending(() => dispatchChatInput(text)) : dispatchChatInput(text);
 }
@@ -4596,7 +4675,37 @@ const testerMenu = document.querySelector('.tester-menu');
 testerMenu.hidden = !!window.pocketPwa || new URLSearchParams(location.search).get('tester') !== '1';
 const headSettings = document.querySelector('.head-settings');
 const issueReport = window.PocketIssueReport?.mount(window, headSettings);
+const pwaMenu = document.getElementById('pwaMenu');
+const attachBtn = document.getElementById('attachBtn');
+const dropBarEl = document.getElementById('dropBar');
+if (attachBtn && dropBarEl) {
+  attachBtn.addEventListener('click', event => {
+    event.stopPropagation();
+    const open = dropBarEl.classList.toggle('is-open');
+    attachBtn.setAttribute('aria-expanded', String(open));
+  });
+  dropBarEl.addEventListener('click', () => {
+    dropBarEl.classList.remove('is-open');
+    attachBtn.setAttribute('aria-expanded', 'false');
+  });
+}
+const pwaSettingsBtn = document.getElementById('pwaSettingsButton');
+if (pwaSettingsBtn && headSettings) {
+  pwaSettingsBtn.addEventListener('click', event => {
+    event.stopPropagation();
+    if (pwaMenu) pwaMenu.open = false;
+    headSettings.open = true;
+    headSettings.querySelector('summary')?.focus?.();
+  });
+}
+window.addEventListener('online', syncOnlineStatus);
+window.addEventListener('offline', syncOnlineStatus);
 document.addEventListener('click', event => {
+  if (pwaMenu?.open && !pwaMenu.contains(event.target)) pwaMenu.open = false;
+  if (dropBarEl?.classList.contains('is-open') && !dropBarEl.contains(event.target) && event.target !== attachBtn) {
+    dropBarEl.classList.remove('is-open');
+    attachBtn?.setAttribute('aria-expanded', 'false');
+  }
   if (headSettings.open && (!headSettings.contains(event.target) || event.target.id === 'partnerMemoryButton')) {
     headSettings.open = false;
     if (event.target.id === 'partnerMemoryButton') headSettings.querySelector('summary').focus();
@@ -4621,6 +4730,9 @@ if (window.pocketPwa) {
     resetSim(true, workspace);
     document.getElementById('chatCard').dataset.view = 'chat';
     window.pocketDrop.start();
+    updateChatPlaceholder();
+    syncOnlineStatus();
+    ensureWelcomeMessage(card.id);
   });
 } else startPocketBot(startPocketUpdater);
 if (usesOsDictation()) {

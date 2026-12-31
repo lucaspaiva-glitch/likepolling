@@ -269,3 +269,37 @@ test('playlist URLs parse and list their videos', async () => {
   assert.equal(body.name, 'My Mix');
   assert.equal(body.recentVideos.length, 1);
 });
+
+test('falls back to InnerTube player and Gemini native YouTube fileData when watch captions are stripped or 429-blocked', async () => {
+  const seen = [];
+  const handler = createHandler({env: {GEMINI_API_KEY: 'gemini-test'}, fetch: async (url, opts) => {
+    seen.push(url);
+    if (url === videoUrl) return new Response('<!doctype html><html><body>no captions here</body></html>');
+    if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+    if (url.includes('/youtubei/v1/player')) {
+      const payload = JSON.parse(opts.body);
+      assert.equal(payload.videoId, videoId);
+      assert.equal(payload.context.client.clientName, 'ANDROID');
+      return Response.json({
+        videoDetails: {title: 'InnerTube Title', author: 'Creator', lengthSeconds: '212'},
+        captions: {playerCaptionsTracklistRenderer: {captionTracks: [{baseUrl: origin + '/api/timedtext?lang=en', languageCode: 'en'}]}},
+      });
+    }
+    if (url.includes('/api/timedtext')) return new Response('rate limited', {status: 429});
+    if (url.startsWith('https://generativelanguage.googleapis.com/v1beta/models/')) {
+      assert.equal(opts.headers['x-goog-api-key'], 'gemini-test');
+      const payload = JSON.parse(opts.body);
+      assert.deepEqual(payload.contents[0].parts[0], {fileData: {fileUri: videoUrl}});
+      return Response.json({candidates: [{content: {parts: [{text: 'Spoken summary from Gemini native video read.'}]}}]});
+    }
+    return new Response('', {status: 404});
+  }});
+  const {code, body} = await send(handler, 'GET', videoUrl);
+  assert.equal(code, 200);
+  assert.equal(body.title, 'InnerTube Title');
+  assert.equal(body.transcriptStatus, 'ok');
+  assert.equal(body.transcriptSource, 'gemini_video');
+  assert.equal(body.transcriptExcerpt, 'Spoken summary from Gemini native video read.');
+  assert.ok(seen.some(u => u.includes('/youtubei/v1/player')));
+  assert.ok(seen.some(u => u.includes('generativelanguage.googleapis.com')));
+});
