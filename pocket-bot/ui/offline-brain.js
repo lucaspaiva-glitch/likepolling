@@ -1051,9 +1051,9 @@ const offlineBrain = (() => {
     const lines = conversationalLines[key];
     const laneNext = lang === 3 ? portugalVoice[id].next : lang ? voice[id].next[lang - 1] : '';
     const prior = state.turns?.at(-1);
-    const remember = (body, intent = 'social') => {
+    const remember = (body, intent = 'social', memory = {}) => {
       const turns = state.turns ??= [];
-      turns.push({intent, inputs: {}, changes: {}, topic: clean(question.replace(/[?]+$/, '')), body});
+      turns.push({intent, inputs: memory.inputs || {}, changes: memory.changes || {}, topic: clean(question.replace(/[?]+$/, '')), body, replyKey: memory.replyKey || key});
       if (turns.length > 32) turns.shift();
       return body;
     };
@@ -1062,21 +1062,26 @@ const offlineBrain = (() => {
       const content = parts.length > 1 && parts[0].length <= 45 && !/[.!?:]$/.test(parts[0]) ? parts.slice(1) : parts;
       return content.join(' ').split(/(?<=[.!?])\s+/).slice(0, 2).join(' ').slice(0, 260);
     };
+    const contextKey = prior?.replyKey || key;
+    const contextLines = conversationalLines[contextKey] || lines;
+    const whyFollowup = /^\s*[¿¡]*\s*(?:why|por que|por qué|porque|porqué)\s*[?؟!¡]*\s*$/i.test(question);
     const veryShort = /^\s*(?:hey+|hi+|hello|yo|oi+|ola+|olá+|hola)\s*[.!¡?]*\s*$/i.test(question);
-    if (veryShort) return remember(lines.hey[id] + (laneNext ? ' ' + laneNext : ''));
+    if (veryShort) return remember(lines.hey[id] + (laneNext ? ' ' + laneNext : ''), 'social', {replyKey: key});
     const grateful = /^\s*(?:(?:ok(?:ay)?[,.! ]+)?(?:thanks|thank you|thx)|valeu|obrigad[oa]|brigad[oa]|gracias|mil gracias)\s*[.!]*\s*$/i.test(question);
-    if (grateful) return remember(lines.thanks[id]);
-    if (prior?.intent === 'social' && /^\s*(?:why|por que|por qué|porque|porqué)\s*[?؟!¡]*\s*$/i.test(question)) return remember(lines.why[id]);
-    if (prior?.intent === 'advice' && /^\s*(?:why|por que|por qué|porque|porqué)\s*[?؟!¡]*\s*$/i.test(question)) return remember(lines.whyAds[id]);
+    if (grateful) return remember(lines.thanks[id], 'social', {replyKey: key});
+    if (prior?.intent === 'social' && whyFollowup) return remember(contextLines.why[id], 'social', {replyKey: contextKey});
+    if (prior?.intent === 'advice' && whyFollowup) return remember(contextLines.whyAds[id], 'social', {replyKey: contextKey});
     const pushback = /^\s*(?:(?:no[,!]?\s+)?(?:shorter|too long|try again|again)|(?:that|this) sucks(?:[,!]?\s+try again)?|terrible|awful|nope|wrong)\s*[.!]*\s*$/i.test(question)
       || /^\s*(?:(?:(?:não|nao)[,!]?\s+)?(?:mais curt[oa]|tenta de novo|tente de novo|refaz|refaça)|(?:ruim|péssimo|pessimo))\s*[.!]*\s*$/i.test(question)
       || /^\s*(?:(?:no[,!]?\s+)?(?:más corto|mas corto|intenta de nuevo|inténtalo de nuevo)|(?:mala|fatal|eso no sirve))\s*[.!]*\s*$/i.test(question);
     if (pushback) {
-      if (/shorter|mais curt|mas cort|más cort/i.test(question) && prior?.body) return remember(compact(prior.body), 'pushback');
-      return remember(prior?.body ? lines.redo[id] + '\n\n' + compact(prior.body) : lines.needPrior[id], 'pushback');
+      const memory = prior ? {inputs: prior.inputs, changes: prior.changes, replyKey: prior.replyKey || key} : {replyKey: key};
+      const intent = prior?.intent || 'social';
+      if (/shorter|mais curt|mas cort|más cort/i.test(question) && prior?.body) return remember(compact(prior.body), intent, memory);
+      return remember(prior?.body ? contextLines.redo[id] + '\n\n' + compact(prior.body) : lines.needPrior[id], intent, memory);
     }
     if (/\b(?:my\s+)?ads?\s+(?:are\s+)?burning cash\b|\b(?:meus\s+)?an[uú]ncios?\s+(?:estao|estão|tão|tao)\s+queimando\s+(?:dinheiro|caixa)\b|\b(?:mis\s+)?anuncios?\s+(?:estan|están)\s+quemando\s+(?:dinero|efectivo)\b/i.test(question)) {
-      return remember(lines.ads[id], 'advice');
+      return remember(lines.ads[id], 'advice', {replyKey: key});
     }
   }
 

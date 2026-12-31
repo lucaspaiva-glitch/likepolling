@@ -74,6 +74,31 @@ test('why after ad-burn advice explains that advice instead of the greeting answ
   assert.doesNotMatch(output, /blank greeting/);
 });
 
+test('localized ad explanations survive inverted punctuation and short follow-ups', () => {
+  const state = {turns: []};
+  ask('arnold', 'mis anuncios están quemando dinero', state);
+  const output = cleanConversation(ask('arnold', '¿por qué?', state));
+  assert.match(output, /gasto en anuncios es coste/);
+  assert.doesNotMatch(output, /ad spend is a cost/);
+});
+
+test('ad follow-ups keep the complaint language even in an English interface', () => {
+  const state = {turns: []};
+  ask('arnold', 'meus anúncios estão queimando dinheiro', state);
+  const output = cleanConversation(ask('arnold', 'por que?', state));
+  assert.match(output, /gasto com anúncio é custo/);
+  assert.doesNotMatch(output, /ad spend is a cost/);
+});
+
+test('shortening ad advice preserves its context for a why follow-up', () => {
+  const state = {turns: []};
+  ask('arnold', 'my ads are burning cash', state);
+  const shorter = cleanConversation(ask('arnold', 'no, shorter', state));
+  assert.match(shorter, /cost test/);
+  const output = cleanConversation(ask('arnold', 'why?', state));
+  assert.match(output, /ad spend is a cost until paid orders prove payback/);
+});
+
 test('a hypothetical burn cut does not overwrite the actual burn for later runway', () => {
   const state = {turns: []};
   ask('arnold', 'Runway: monthly revenue $1000, monthly COGS $400, monthly operating burn $700, cash $1200.', state);
