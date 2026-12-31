@@ -4200,8 +4200,7 @@ function dispatchChatInput(text) {
   if (!activeBookTask && (youtubeLink || youtube?.extractYouTubeUrl(text))) {
     const produce = async () => {
       const pastedUrl = /(?:https?:\/\/)?(?:youtube\.com|youtu\.be)\//i.test(text);
-      const memoryAsk = /\b(?:what (?:did|do) (?:we|you|i) (?:save|learn|remember|know)|what.s (?:in|saved in) (?:memory|the memory)|recall)\b/i.test(text);
-      if ((!pastedUrl || memoryAsk) && (youtubeLink?.question || '').length > 3) {
+      if (!pastedUrl && (youtubeLink?.question || '').length > 3) {
         const recalled = await youtube.recallYouTubeMemory(text, partners).catch(() => null);
         if (recalled) return recalled;
       }
