@@ -693,9 +693,10 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   };
   correctionAsk('quero um plano de marketing para vender camisetas no Brasil, preço R$80');
   correctionAsk('R$95');
+  correctionAsk('Corrige para R$97');
   const corrected = correctionAsk('reescreve o plano');
-  assert.match(corrected, /R\$95/);
-  assert.doesNotMatch(corrected, /R\$80/);
+  assert.match(corrected, /R\$97/);
+  assert.doesNotMatch(corrected, /R\$80|R\$95/);
 
   const appQuestionState = {};
   const appQuestionHistory = [];
@@ -722,6 +723,31 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   const otherClient = clientAsk('write a post for dried flower wreaths for another client');
   assert.match(otherClient, /dried flower wreaths/);
   assert.doesNotMatch(otherClient, /BloomBox Flowers|peony subscription|another client/);
+
+  const welcomeState = {};
+  const welcomeHistory = [];
+  const welcomeAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: welcomeState, history: welcomeHistory, question});
+    welcomeHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  welcomeAsk('I run BloomBox Flowers in Lisbon');
+  welcomeAsk('write a linkedin post for our peony subscription launch');
+  const welcome = welcomeAsk('write a LinkedIn post welcoming a new customer');
+  assert.match(welcome, /BloomBox Flowers|peony subscription/);
+  assert.doesNotMatch(welcome, /What are we announcing/);
+
+  const oldPriceState = {};
+  const oldPriceHistory = [];
+  const oldPriceAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: oldPriceState, history: oldPriceHistory, question});
+    oldPriceHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  oldPriceAsk('write a post for Chrono Crate, €29/month');
+  const freshBudget = oldPriceAsk('quero um plano de marketing de 7 dias para vender camisetas no Brasil, orçamento R$1.500/mo');
+  assert.match(freshBudget, /R\$1\.500\/mo/);
+  assert.doesNotMatch(freshBudget, /€29|Chrono Crate/);
 
   const currencyState = {};
   const currencyHistory = [];

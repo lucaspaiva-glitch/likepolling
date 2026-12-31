@@ -1350,7 +1350,8 @@ const offlineBrain = (() => {
     const launch = unformat(question.match(/\b(?:for (?:our |the )?|launching (?:our |the )?|our )([^,.!?\n]{2,75}?)\s+(?:launch|release|rollout)\b/i)?.[1]);
     const described = question.match(/\b(?:(?:we|i) (?:sell|make|build)|our product is)\s+([^,.!?\n]{2,75}?)(?=\s+(?:in|for|at)\b|[,.!?\n]|$)/i)?.[1];
     const aboutTopic = copyIntent.test(question) && question.match(/\bpost\s+about\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from|with|plus|com)\b|[,.!?\n]|$)/i)?.[1];
-    const brief = aboutTopic || unformat(copyIntent.test(question) && question.match(/\b(?:post\s+(?:about|for)|launch(?:ing)?(?!\s+post\b)|for)\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from|with|plus|com)\b|[,.!?\n]|$)/i)?.[1]);
+    const clientTopic = copyIntent.test(question) && question.match(/\bpost\s+for\s+(?:another|a\s+(?:new|different))\s+client\s*(?:about|,)\s*([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from|with|plus|com)\b|[,.!?\n]|$)/i)?.[1];
+    const brief = aboutTopic || clientTopic || unformat(copyIntent.test(question) && question.match(/\b(?:post\s+(?:about|for)|launch(?:ing)?(?!\s+post\b)|for)\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from|with|plus|com)\b|[,.!?\n]|$)/i)?.[1]);
     const appositive = forBrand && question.match(new RegExp('\\bfor\\s+' + forBrand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       + '\\s*,\\s*(?:an?|the)\\s+([^,!?\\n]{3,75}?)(?=\\s+for\\s|[,!?\\n]|\\.(?!\\d)|$)', 'i'))?.[1]
       ?.replace(/^(?:[€$£][\d.,]+(?:\/[\p{L}]+)?[\p{L}\d’'/+-]*\s+)+/iu, '');
@@ -1438,10 +1439,10 @@ const offlineBrain = (() => {
     const copyish = copyIntent.test(question) || copyChallenge.test(question);
     const currentFacts = Object.fromEntries(Object.entries(copyFacts(question)).filter(([, value]) => value));
     const moneyOnly = /^\s*(?:(?:R\$|US\$|\$|€|£)\s*[\d.,]+|[\d.,]+\s*(?:€|£|R\$|reais|euros?|d[oó]lares|dollars?))(?:\s*\/\s*[\p{L}]+)?\s*[.!?]?$/iu.test(question);
-    const correctionLanguage = /\b(?:price|pre[çc]o|pricing|budget|or[çc]amento|correct|actually|instead|na verdade|corrig|atualiz|mude|change)\b/i.test(question);
-    const factCorrection = state.copyFacts && (currentFacts.price || currentFacts.budget)
-      && !currentFacts.product && !currentFacts.name && !currentFacts.city && !currentFacts.audience
-      && (moneyOnly || correctionLanguage);
+    const correctionLanguage = /\b(?:price|pre[çc]o|pricing|budget|or[çc]amento|correct\w*|actually|instead|na verdade|corrig\w*|atualiz\w*|mud\w*|change\w*|now|agora)\b/i.test(question);
+    const moneyCorrection = (currentFacts.price || currentFacts.budget)
+      && !currentFacts.product && !currentFacts.name && !currentFacts.city && !currentFacts.audience && moneyOnly;
+    const factCorrection = state.copyFacts && Object.keys(currentFacts).length && (correctionLanguage || moneyCorrection);
     if (!copyish && !factCorrection && (language.lang || buyerReply(persona, question, text, language, state))) return;
     if (/\?{3,}/.test(question) && !/\b(?:could|please|can you|write|draft|make|should|how|what|why|where)\b/.test(text)) {
       const remembered = state.copyFacts;
@@ -1474,10 +1475,11 @@ const offlineBrain = (() => {
     const referencesBrief = /\b(?:our|my|this|that|same|it|nosso|nossa|meu|minha)\b/i.test(question);
     const firstNamedBrief = currentFacts.name && !facts.name && (facts.product || facts.price || facts.budget || facts.audience)
       && copyish && !explicitIdentity && !referencesBrief;
-    const productMarketShift = differentFact('product') && currentFacts.city && !sameFact('city');
-    const anotherClient = /\b(?:another|different|new)\s+(?:client|customer|account)\b|\b(?:outro|outra|novo|nova)\s+(?:cliente|conta)\b/i.test(question);
-    const newBusiness = differentFact('name') || firstNamedBrief || anotherClient
-      || (moneyShift && (differentFact('product') || differentFact('city'))) || productMarketShift;
+    const productMarketShift = differentFact('product') && currentFacts.city && !sameFact('city') && !sameFact('name');
+    const anotherClient = /\bfor\s+(?:another|different|new)\s+(?:client|account)\b|\bpara\s+(?:outro|outra|novo|nova)\s+(?:cliente|conta)\b/i.test(question);
+    const moneyBackedShift = moneyShift && !sameFact('name')
+      && ((currentFacts.product && !sameFact('product')) || (currentFacts.city && !sameFact('city')));
+    const newBusiness = differentFact('name') || firstNamedBrief || anotherClient || moneyBackedShift || productMarketShift;
     const newProduct = differentFact('product');
     const newMarket = differentFact('city') && (currentFacts.product || currentFacts.name || currentFacts.budget);
     const newBudget = differentFact('budget') && (currentFacts.product || currentFacts.name || currentFacts.city
@@ -1500,7 +1502,7 @@ const offlineBrain = (() => {
     state.copyFacts = facts;
     const revision = state.copyWritten && /(?:\b(?:that sounds|rewrite it|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
     if (!copyIntent.test(question) && !copyChallenge.test(question) && !revision) return;
-    if (!facts.product) facts.product = facts.type;
+    if (!facts.product && facts.type) facts.product = facts.type;
     const {name, city, product, audience} = facts;
     const winner = state.lastCsv?.winner;
     if (!product && !winner && !name) {
