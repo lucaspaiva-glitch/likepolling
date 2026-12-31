@@ -903,6 +903,11 @@ const offlineBrain = (() => {
         arnold: 'Anytime. Bring the next number or decision when you’re ready.',
         alan: 'Anytime. Bring the next sound problem when you’re ready.'
       },
+      why: {
+        carlos: 'Because a blank greeting gives me no real work yet. Send the thing to make or fix.',
+        arnold: 'Because a blank greeting gives me no number or decision yet. Send the decision.',
+        alan: 'Because a blank greeting gives me no sound problem yet. Send the mix or sound issue.'
+      },
       redo: {
         carlos: 'Tighter pass:',
         arnold: 'Tighter decision:',
@@ -929,6 +934,11 @@ const offlineBrain = (() => {
         carlos: 'Tam junto. Manda a próxima quando quiser.',
         arnold: 'Tam junto. Traz o próximo número ou decisão quando quiser.',
         alan: 'Tam junto. Traz o próximo problema de som quando quiser.'
+      },
+      why: {
+        carlos: 'Porque um oi sozinho ainda não me dá trabalho real. Manda o que criar ou consertar.',
+        arnold: 'Porque um oi sozinho ainda não me dá número nem decisão. Manda a decisão.',
+        alan: 'Porque um oi sozinho ainda não me dá problema de som. Manda a mix ou o problema.'
       },
       redo: {
         carlos: 'Versão mais curta:',
@@ -957,6 +967,11 @@ const offlineBrain = (() => {
         arnold: 'Sempre. Envia o próximo número ou decisão quando quiseres.',
         alan: 'Sempre. Envia o próximo problema de som quando quiseres.'
       },
+      why: {
+        carlos: 'Porque um olá sozinho ainda não me dá trabalho real. Envia o que criar ou corrigir.',
+        arnold: 'Porque um olá sozinho ainda não me dá número nem decisão. Envia a decisão.',
+        alan: 'Porque um olá sozinho ainda não me dá problema de som. Envia a mistura ou o problema.'
+      },
       redo: {
         carlos: 'Versão mais curta:',
         arnold: 'Decisão mais curta:',
@@ -983,6 +998,11 @@ const offlineBrain = (() => {
         carlos: 'De nada. Manda lo siguiente cuando quieras.',
         arnold: 'De nada. Trae el siguiente número o decisión cuando quieras.',
         alan: 'De nada. Trae el siguiente problema de sonido cuando quieras.'
+      },
+      why: {
+        carlos: 'Porque un saludo solo todavía no me da trabajo real. Manda qué crear o arreglar.',
+        arnold: 'Porque un saludo solo todavía no me da número ni decisión. Manda la decisión.',
+        alan: 'Porque un saludo solo todavía no me da problema de sonido. Manda la mezcla o el problema.'
       },
       redo: {
         carlos: 'Versión más corta:',
@@ -1025,6 +1045,7 @@ const offlineBrain = (() => {
     if (veryShort) return remember(lines.hey[id] + (laneNext ? ' ' + laneNext : ''));
     const grateful = /^\s*(?:(?:ok(?:ay)?[,.! ]+)?(?:thanks|thank you|thx)|valeu|obrigad[oa]|brigad[oa]|gracias|mil gracias)\s*[.!]*\s*$/i.test(question);
     if (grateful) return remember(lines.thanks[id]);
+    if (prior?.intent === 'social' && /^\s*(?:why|por que|por qué|porque|porqué)\s*[?؟!¡]*\s*$/i.test(question)) return remember(lines.why[id]);
     const pushback = /^\s*(?:(?:no[,!]?\s+)?(?:shorter|too long|try again|again)|(?:that|this) sucks(?:[,!]?\s+try again)?|terrible|awful|nope|wrong)\s*[.!]*\s*$/i.test(question)
       || /^\s*(?:(?:(?:não|nao)[,!]?\s+)?(?:mais curt[oa]|tenta de novo|tente de novo|refaz|refaça)|(?:ruim|péssimo|pessimo))\s*[.!]*\s*$/i.test(question)
       || /^\s*(?:(?:no[,!]?\s+)?(?:más corto|mas corto|intenta de nuevo|inténtalo de nuevo)|(?:mala|fatal|eso no sirve))\s*[.!]*\s*$/i.test(question);
@@ -1885,7 +1906,7 @@ const offlineBrain = (() => {
       onAnalytics?.(readout);
       return analytics.formatText(readout);
     }
-    const prior = state.turns?.at(-1);
+    const prior = [...(state.turns || [])].reverse().find(turn => turn.intent !== 'social');
     const followup = /^(?:and\b|what (?:if|about)\b|why\b|instead\b|but\b|no[,! ]|actually\b|make (?:it|that)\b|same\b|rerun\b)/i.test(question);
     const localizedIntent = lang && id === 'arnold' && (
       /\b(?:runway|months left|autonomia de caixa|autonomia de caja|folego de caixa)\b/.test(text) ? 'runway'

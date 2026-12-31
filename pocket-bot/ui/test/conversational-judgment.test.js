@@ -67,6 +67,13 @@ test('a hypothetical burn cut does not overwrite the actual burn for later runwa
   assert.doesNotMatch(current, /24 months/);
 });
 
+test('follow-ups after small talk still answer instead of inheriting a missing social action', () => {
+  const state = {turns: []};
+  ask('arnold', 'hey', state);
+  const output = cleanConversation(ask('arnold', 'why?', state));
+  assert.match(output, /blank greeting gives me no number or decision/);
+});
+
 test('repeated unmatched fallback never emits the retired robotic finance error', () => {
   const state = {turns: []};
   for (const persona of ['carlos', 'arnold', 'alan']) {
