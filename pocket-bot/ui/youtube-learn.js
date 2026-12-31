@@ -142,12 +142,21 @@
       const id = 'yt-' + data.kind + '-' + data.id;
       const existing = (await partners.list()).find(entry => entry.id === id);
       if (existing) {
-        const hasNewExcerpt = Boolean(data.transcriptExcerpt) && !/\bCaptions:/.test(existing.content || '');
-        if (!hasNewExcerpt) return reply + '\n\nAlready in Memory on this device.';
+        const prevContent = String(existing.content || '');
+        const hasCaptions = /(?:From the captions:|Caption excerpt:)/.test(prevContent);
+        if (!data.transcriptExcerpt || hasCaptions) return reply + '\n\nAlready in Memory on this device.';
         updated = true;
+        await partners.save({
+          id,
+          category: existing.category || 'context',
+          content: prevContent + '\nCaption excerpt: ' + short(data.transcriptExcerpt, 350),
+          confidence: existing.confidence ?? 0.9,
+          updated_at: Math.floor(Date.now() / 1000),
+        });
+      } else {
+        await partners.save({id, category: 'context',
+          content: memoryContent(data), confidence: 0.9, updated_at: Math.floor(Date.now() / 1000)});
       }
-      await partners.save({id, category: 'context',
-        content: memoryContent(data), confidence: 0.9, updated_at: Math.floor(Date.now() / 1000)});
     } catch {
       return reply + '\n\nI couldn’t save this to Memory.';
     }
