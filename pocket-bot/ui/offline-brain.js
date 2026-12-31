@@ -761,7 +761,7 @@ const offlineBrain = (() => {
   }
 
   const privateWorkflow = [
-    '€5 one-time, no subscription. This workflow runs offline on your device; your prompts and files stay there.',
+    '€5 one-time, no subscription. Local tools work offline. Online chat can send messages and CSV/WAV context to Gemini.',
     '€5 uma única vez, sem assinatura. Este fluxo funciona offline no seu aparelho; suas perguntas e arquivos ficam nele.',
     '5 € una sola vez, sin suscripción. Este flujo funciona sin conexión en tu dispositivo; tus preguntas y archivos se quedan ahí.'
   ];
@@ -953,7 +953,7 @@ const offlineBrain = (() => {
 
   const referenceIntents = {
     egon: /\begon\s*marzullo\b/,
-    creators: /\b(?:machu picchu(?: energy)?|(?:early )?celsius)\b.*\b(?:playbook|creators?|influencers?|shortlist|lookalikes?|benchmarks?)\b|\b(?:creator|influencer) playbook\b/,
+    creators: /\b(?:creator|influencer) playbook\b/,
     authenticity: /\b(?:fake[ -]followers?|audience authenticity|follower authenticity)\b/,
     mixing: /\b(?:(?:mixing(?:(?: and | & |\/)(?:mastering))?|mastering) bible|vhbzmkejmgg)\b/,
   };
@@ -980,7 +980,8 @@ const offlineBrain = (() => {
     if (id !== 'carlos') return 'Ask Carlos for brand positioning, creator research, and audience authenticity.';
     if (topic === 'authenticity') return authenticityReply(question);
     if (topic === 'egon') return 'Egon Marzullo positioning loop: Write who it’s for, the problem, the alternative and your distinct promise. Build a proof kit with evidence for that promise, then build named target lists. Test one channel at a time: start with Shorts or TikTok, not both at once. Track the funnel from qualified reach to clicks, trials and sales. Have Sales log objections, Marketing turn them into testable messages, and Product turn recurring evidence-backed objections into fixes; review together and repeat.';
-    return 'Machu Picchu Energy / Early Celsius creator playbook: Cap the shortlist at 100k followers per creator. Start with a dream creator and look for lookalikes by audience, content style and credible local fit. “Vibe, alcance e onde está o público”: shortlist by vibe, reach and audience location. Work neighborhood by neighborhood in Rio and São Paulo (SP); pair creators with venues their audiences already visit. Benchmark comparable creator posts over 90 days using median views/reach, saves and shares per reach, and qualified clicks or redemptions where available. Compare like formats; don’t invent metrics the public posts don’t show.';
+    return 'Creator playbook: Cap the shortlist at 100k followers per creator. Start with a dream creator and look for lookalikes by audience, content style and credible local fit. “Vibe, alcance e onde está o público”: shortlist by vibe, reach and audience location. ' +
+      'Work neighborhood by neighborhood in the target market and pair creators with venues their audiences already visit. Benchmark comparable creator posts over 90 days using median views/reach, saves and shares per reach, and qualified clicks or redemptions where available. Compare like formats; don’t invent metrics the public posts don’t show.';
   }
 
   function hasReferenceIntent(question) {
@@ -1074,11 +1075,12 @@ const offlineBrain = (() => {
       }
     };
     const adLabel = '(?:ads|ad spend|ad budget)';
+    const adMoney = money.replaceAll('\\s', '[^\\S\\r\\n]');
     const inputs = {
       cost: read('\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
         money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money),
-      ads: read('\\b' + adLabel + '\\b\\s*(?:(?:is|was|to|of)\\b\\s*)?[:=]?\\s*' + money,
-        money + '\\s+(?:on )?' + adLabel + '\\b'),
+      ads: read('\\b' + adLabel + '\\b[^\\S\\r\\n]*(?:(?:is|was|to|of)\\b[^\\S\\r\\n]*)?[:=]?[^\\S\\r\\n]*' + adMoney,
+        adMoney + '[^\\S\\r\\n]+(?:on )?' + adLabel + '\\b'),
       units: read('\\b(?:sold|sales)\\s+' + numeric + '\\s*(?:units?|kits?)\\b',
         numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b', '\\bunits sold\\s*[:=]?\\s*' + numeric),
       price: read('\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
@@ -1087,19 +1089,34 @@ const offlineBrain = (() => {
       fee: read('\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b'),
     };
     const active = state.unitEconomics;
-    const csvDecision = state.lastCsv && /\b(?:csv|(?:that|the|this) (?:spreadsheet|export|file))\b/.test(text) &&
-      /\b(?:ads?|kill|scale|decision|tomorrow)\b/.test(text);
+    const csvDecision = state.lastCsv && (
+      /\b(?:csv|(?:that|the|this) (?:spreadsheet|export|file))\b/.test(text) && /\b(?:ads?|kill|scale|decision|tomorrow)\b/.test(text) ||
+      /\bads?\b/.test(text) && /\b(?:kill|scale|pause|hold|increase|cut|stop)\b/.test(text));
     if (inputs.fee == null && (active || csvDecision || inputs.cost != null && inputs.ads != null)) inputs.fee =
       read('^\\s*' + numeric + '\\s*%[?\\s]*$', '(?:^|[,;])\\s*' + numeric + '\\s*%(?:[.,;!?]|$)');
     const parsed = Object.fromEntries(Object.entries(inputs).filter(([, value]) => value !== undefined));
     const hasFigures = Object.keys(parsed).length > 0;
+    const netOnly = /\bnet revenue\b/.test(text) &&
+      !/\b(?:profit\w*|margin|cac|break[ -]even|scale|kill|making money)\b/.test(text);
     if (csvDecision && !hasFigures) return analytics.adDecision(state.lastCsv);
-    if (!(parsed.cost != null || parsed.ads != null || (active || state.lastCsv) && hasFigures ||
+    if (!(netOnly && hasFigures || parsed.cost != null || parsed.ads != null || (active || state.lastCsv) && hasFigures ||
       active && /\b(?:profit\w*|margin|cac|break[ -]even|scale|kill)\b/.test(text))) return;
     if (!active && !state.lastCsv && parsed.cost == null && parsed.units == null && analytics?.analyze({persona: 'arnold', question})) return;
     if ([...currencies].some(code => code !== 'USD')) {
       if (!active && !state.lastCsv && Object.keys(parsed).length === 1 && parsed.cost != null) return;
       return 'FIX — I can’t combine different currencies. Restate all figures in one currency (USD for this calculation).';
+    }
+    const cents = value => Math.round(value * 100);
+    const dollar = value => (value / 100).toLocaleString('en-US', {style: 'currency', currency: 'USD'});
+    if (netOnly && parsed.units != null && parsed.price != null) {
+      const {units, price, refunds = 0, fee = 0} = parsed;
+      if (!Number.isSafeInteger(units) || !Number.isSafeInteger(refunds) || refunds > units || fee > 100) {
+        return 'FIX — Check the inputs: refunds cannot exceed units sold, counts must be whole numbers, and fees must be 0–100%.';
+      }
+      const gross = units * cents(price), refunded = refunds * cents(price), fees = Math.round(gross * fee / 100);
+      return 'Net revenue: ' + dollar(gross - refunded - fees) + ' (' + dollar(gross) + ' gross − ' + dollar(fees) +
+        ' fees − ' + dollar(refunded) + ' refunds).' + (parsed.refunds == null || parsed.fee == null ?
+          ' Assumes no unlisted deductions.' : '');
     }
     const complete = Object.keys(inputs).every(key => parsed[key] != null);
     const reset = active && (complete || Object.keys(inputs).every(key => active[key] != null) &&
@@ -1122,8 +1139,6 @@ const offlineBrain = (() => {
     const {cost, ads, units, price, refunds, fee} = values;
     if (!Object.values(values).every(value => Number.isFinite(value) && value >= 0) || !Number.isSafeInteger(units) ||
         !Number.isSafeInteger(refunds) || refunds > units || fee > 100) return 'FIX — Check the inputs: refunds cannot exceed units sold, counts must be whole numbers, and fees must be 0–100%.';
-    const cents = value => Math.round(value * 100);
-    const dollar = value => (value / 100).toLocaleString('en-US', {style: 'currency', currency: 'USD'});
     const pct = (numerator, denominator) => denominator > 0 ? (100 * numerator / denominator).toFixed(2) + '%' : 'n/a';
     const gross = units * cents(price), refunded = refunds * cents(price), fees = Math.round(gross * fee / 100);
     const net = gross - refunded - fees, cogs = units * cents(cost), adSpend = cents(ads);
@@ -1153,9 +1168,8 @@ const offlineBrain = (() => {
     const subject = question.match(/\b(?:work at|for|called|named)\s+([\p{Lu}][\p{L}\d’'-]*(?:\s+(?:[\p{Lu}][\p{L}\d’'-]*|del|de|da|do)){0,5})(?=\s|[,.!?—–:]|$)/u)?.[1];
     const solar = question.match(/\bsolar\s*(?:panels?|kits?|installations?)\b/i)?.[0];
     const product = solar || question.match(/\b(?:we sell|we make|our product is)\s+([^,.!?\n]{2,75}?)(?=\s+(?:in|for)\b|[,.!?\n]|$)/i)?.[1];
-    const location = (product || /\bsolar\b/i.test(question)) && question.match(/\bin\s+([\p{Lu}][\p{L}’'-]*(?:\s+[\p{Lu}][\p{L}’'-]*)?|peru|cusco)(?=[,.!?\n]|\s|$)/u)?.[1];
-    const known = /\bMachu Picchu Energy\b/i.test(question) ? 'Machu Picchu Energy' : undefined;
-    return {name: known || (subject && !/^(?:LinkedIn|Instagram|YouTube)$/i.test(subject) ? subject : undefined),
+    const location = product && question.match(/\bin\s+([\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,.!?\n]|\s|$)/u)?.[1];
+    return {name: subject && !/^(?:LinkedIn|Instagram|YouTube)$/i.test(subject) ? subject : undefined,
       city: location ? location[0].toUpperCase() + location.slice(1) : undefined,
       product: product?.replace(/^solarpanels?/i, 'solar panels')};
   }
@@ -1187,13 +1201,33 @@ const offlineBrain = (() => {
     const winnerCity = winner?.title.match(/\bin ([\p{Lu}][\p{L}’'-]+)(?=\s|[,.!?]|$)/u)?.[1];
     const place = city || winnerCity ? ' in ' + (winnerCity || city) : '';
     const team = name ? 'At ' + name + ', we' : 'We';
-    const hook = winner?.title || (solar ? 'What happens when the lights go out' + place + '?' :
+    const intent = /\blinkedin\b/i.test(question) ? 'linkedin' : copyChallenge.test(question) ? 'challenge' : 'launch';
+    const draft = state.copyDraft;
+    const repeat = draft?.intent === intent && draft?.question === question ? (draft.repeat + 1) % 2 : 0;
+    state.copyDraft = {intent, question, repeat};
+    const linkedin = intent === 'linkedin';
+    const challenged = copyChallenge.test(question);
+    const hook = winner?.title || (solar ? (repeat ? 'If the lights go out' + place + ', what would you keep running?' :
+      'What happens when the lights go out' + place + '?') :
       facts.benefit && city ? city + ', what’s your go-to when you need ' + facts.benefit + '?' :
       product ? 'What would make you give ' + product + ' a try?' : 'Meet ' + name + '.');
     state.copyWritten = true;
     if (/\b(?:hook|headline)\b/i.test(question) && !/\b(?:post|caption|linkedin|script)\b/i.test(question)) return hook;
     const evidence = winner ? 'CSV winner: ' + winner.title + ' (' + winner.count + ' ' + winner.metric + ').\n\n' : '';
-    const challenge = copyChallenge.test(question) ? 'Yes. I’m using ' + [name, product && product + place, winner?.title].filter(Boolean).join(' · ') + '. Here’s the copy:\n\n' : '';
+    const challenge = challenged ? 'Yes. I’m using ' + [name, product && product + place, winner?.title].filter(Boolean).join(' · ') + '. Here’s the copy:\n\n' : '';
+    if (linkedin || challenged) {
+      const opening = winner?.title || (repeat ? (solar ? 'What should your solar setup keep running first?' :
+        'Would ' + (product || name) + ' earn a place in your routine?') : solar
+        ? challenged ? 'When the grid goes down' + place + ', what needs to stay on?' : 'A solar plan starts with what you can’t afford to switch off.'
+        : challenged ? 'What would make ' + (product || name) + ' useful' + place + '?' : 'Meet ' + (product || name) + '.');
+      const detail = solar
+        ? team + (challenged ? ' start with the fridge, the lights, or the equipment you work with. That list tells you more about the right setup than a panel count does.'
+          : ' start with the loads that matter most. Then we look at the roof, battery options, and the hours those loads need to run.')
+        : challenged ? team + ' want to know what ' + (audience || 'you') + ' reach for today. Where would ' + (product || name) + ' need to do better?'
+          : team + ' are introducing ' + (product || name) + (audience ? ' for ' + audience : place) + '. What would you want to see before giving it a try?';
+      return challenge + evidence + (repeat && winner ? detail + '\n\n' + opening : opening + '\n\n' + detail) +
+        (solar ? '\n\n' + (challenged ? 'What would you keep running first?' : 'If you’re comparing solar options' + place + ', what’s first on your list?') : '');
+    }
     const body = solar
       ? team + ' want to make solar easier to understand' + (audience ? ' for ' + audience : place) +
         '. Start with what you need to keep running. Then ask what your roof, a battery, and your daily energy use can realistically support.\n\n' +
@@ -1201,7 +1235,7 @@ const offlineBrain = (() => {
       : product ? team + ' are introducing ' + product + (audience ? ' for ' + audience : place) +
         '. We’d love to hear what you reach for today and what would make you switch.\n\nWhat’s the one thing you’d want to know before trying it?'
         : team + ' are sharing this because it struck a chord. What stood out to you, and what would you like us to cover next?';
-    return challenge + evidence + hook + '\n\n' + body;
+    return challenge + evidence + (repeat && (!solar || winner) ? body + '\n\n' + hook : hook + '\n\n' + body);
   }
 
   async function onlineReply({pwa, navigator, fetchImpl, edition, question, history = [], state = {}, facts = {}}) {
@@ -1244,7 +1278,7 @@ const offlineBrain = (() => {
     const {lang} = buyer;
     if (id === 'alan' && audioIntent(question, state) === 'stinger') {
       state.stingerRequested = true;
-      return stingerArrangement;
+      return stingerArrangement(stingerPlan(question, state));
     }
     const doer = !skipDoer && !lang && localDoer({persona: id, question, items, context, state, history});
     if (doer && id !== 'carlos') return doer;
@@ -1330,14 +1364,50 @@ const offlineBrain = (() => {
   }
 
   const peakTarget = 0.89125;
-  const stingerArrangement = [
-    '15-second launch stinger · 96 BPM · D major · 4/4.',
-    'Chords: Dmaj7 → A/C♯ → Bm7 → Gmaj7 → Dmaj9 (hold the final chord across bars 5–6).',
-    'Instruments: warm nylon/charango-inspired pluck, soft Rhodes-style pad, rounded upright-style bass, gentle woodblock.',
-    'Bar 1 (0–2.5 s): Dmaj7, quiet two-note pluck pickup. Bar 2 (2.5–5 s): A/C♯, add a soft bass pulse.',
-    'Bar 3 (5–7.5 s): Bm7, echo the pluck motif. Bar 4 (7.5–10 s): Gmaj7, add a light woodblock on beats 2 and 4.',
-    'Bar 5 (10–12.5 s): Dmaj9, play the signature high note. Bar 6 (12.5–15 s): hold Dmaj9, let the pluck and pad resolve, and fade to silence.',
-  ].join('\n');
+  const stingerProfiles = {
+    acoustic: {bpm: 96, key: 'D major', chords: ['Dmaj7', 'A/C♯', 'Bm7', 'Gmaj7', 'Dmaj9'],
+      notes: [[50, 54, 57, 61], [49, 52, 57, 61], [47, 50, 54, 57], [43, 47, 50, 54], [50, 54, 57, 61, 64]],
+      instruments: 'warm nylon/charango-inspired pluck, soft Rhodes-style pad, upright bass, gentle woodblock', harmonic: 0.22, decay: 7},
+    upbeat: {bpm: 122, key: 'A major', chords: ['A', 'E', 'F♯m', 'D', 'Aadd9'],
+      notes: [[45, 52, 57, 61], [52, 56, 59, 64], [42, 49, 54, 57], [50, 54, 57, 62], [45, 52, 57, 59, 61]],
+      instruments: 'bright synth pluck, electric bass, crisp electronic percussion', harmonic: 0.55, decay: 11},
+    cinematic: {bpm: 82, key: 'A minor', chords: ['Am', 'Fmaj7', 'Dm', 'Em', 'Amadd9'],
+      notes: [[45, 52, 57, 60], [41, 48, 52, 57], [50, 53, 57, 62], [40, 47, 52, 55], [45, 52, 57, 59, 60]],
+      instruments: 'muted piano pluck, sustained string-like pad, low bass', harmonic: 0.08, decay: 4},
+    lofi: {bpm: 78, key: 'C major', chords: ['Cmaj7', 'Am7', 'Dm7', 'G7', 'Cmaj9'],
+      notes: [[48, 52, 55, 59], [45, 48, 52, 55], [50, 53, 57, 60], [43, 47, 53, 55], [48, 52, 55, 59, 62]],
+      instruments: 'soft electric keys, rounded bass, brushed percussion', harmonic: 0.14, decay: 6},
+  };
+
+  function stingerPlan(question, state) {
+    const text = fold(question).replace(/\bnot\s+\w+/g, '');
+    const style = /\b(?:lo[ -]?fi|chill|relaxed|jazzy)\b/.test(text) ? 'lofi'
+      : /\b(?:dark|cinematic|moody|dramatic|minor)\b/.test(text) ? 'cinematic'
+        : /\b(?:upbeat|energetic|dance|edm|pop|fast|rock)\b/.test(text) ? 'upbeat'
+          : /\b(?:warm|trustworthy|acoustic|nylon|gentle)\b/.test(text) ? 'acoustic' : undefined;
+    const prior = state.stingerPlan;
+    const profile = style || prior?.profile || 'acoustic';
+    const requestedBpm = Number(text.match(/\b(\d{2,3})\s*bpm\b/)?.[1]);
+    const bpm = requestedBpm >= 60 && requestedBpm <= 180 ? requestedBpm
+      : ((!style || style === prior?.profile) && prior?.bpm) || stingerProfiles[profile].bpm;
+    return state.stingerPlan = {profile, bpm, name: copyFacts(question).name || prior?.name};
+  }
+
+  const chordIndex = (bar, lastBar) => bar === lastBar ? 4 : bar % 4;
+
+  function stingerArrangement({profile, bpm, name}) {
+    const {key, chords, instruments} = stingerProfiles[profile];
+    const seconds = 4 * (60 / bpm), count = Math.ceil(15 / seconds);
+    const progression = Array.from({length: count}, (_, i) => chords[chordIndex(i, count - 1)]);
+    const bars = progression.map((chord, i) => {
+      const action = i === count - 1 ? 'land on the tonic and fade to silence'
+        : ['introduce the pluck motif', 'bring in the bass pulse', 'answer the motif an octave higher', 'build into the resolve'][i % 4];
+      return 'Bar ' + (i + 1) + ' (' + +(i * seconds).toFixed(2) + '–' + +Math.min(15, (i + 1) * seconds).toFixed(2) +
+        ' s): ' + chord + ', ' + action + '.';
+    });
+    return [(name ? name + ' — ' : '') + '15-second launch stinger · ' + bpm + ' BPM · ' + key + ' · 4/4.',
+      'Chords: ' + progression.join(' → ') + '.', 'Instruments: ' + instruments + '.', ...bars].join('\n');
+  }
 
   function audioIntent(question, state = {}) {
     const text = fold(question);
@@ -1345,7 +1415,7 @@ const offlineBrain = (() => {
       /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';
     if (/\b(?:stinger|jingle|15\s*(?:s|sec|second)s? audio)\b/.test(text) ||
       /\b(?:bpm|chords|arrangement)\b/.test(text) && /\b(?:produce|create|compose|exact daw)\b/.test(text) ||
-      state.stingerRequested && /\b(?:did not make|didn.t make|actually make|produce (?:it|the audio))\b/.test(text)) return 'stinger';
+      state.stingerRequested && /\b(?:did not make|didn.t make|actually make|produce (?:it|the audio)|make it|bpm)\b/.test(text)) return 'stinger';
   }
 
   function pcmWav(sampleRate, channels, count, sample, gain) {
@@ -1420,23 +1490,25 @@ const offlineBrain = (() => {
       peakBefore, peakAfter: peak, clippedBefore, clippedAfter: 0};
   }
 
-  function synthesizeStinger() {
+  function synthesizeStinger({profile, bpm} = {profile: 'acoustic', bpm: 96}) {
     const rate = 44100, length = 15 * rate;
-    const notes = [[50, 54, 57, 61], [49, 52, 57, 59], [47, 50, 54, 57], [43, 47, 50, 54], [50, 54, 57, 61, 64], [50, 54, 57, 61, 64]];
+    const {notes, harmonic, decay} = stingerProfiles[profile];
+    const beatLength = 60 / bpm, barLength = 4 * beatLength, lastBar = Math.ceil(15 / barLength) - 1;
     const chords = notes.map(chord => chord.map(note => 440 * 2 ** ((note - 69) / 12) * 2 * Math.PI));
     const samples = new Float32Array(length);
     let peak = 0;
     for (let i = 0; i < length; i++) {
-      const time = i / rate, bar = Math.floor(time / 2.5);
-      const local = time % 2.5, beat = Math.floor(local / 0.625), step = local % 0.625;
-      const chord = chords[bar], note = chord[1 + beat % (chord.length - 1)] * (bar === 4 ? 4 : 2);
-      const pluck = 0.27 * Math.min(1, step / 0.012) * Math.exp(-step * 7) *
-        (Math.sin(note * step) + 0.22 * Math.sin(2 * note * step));
-      const pad = 0.035 * Math.min(1, local / 0.15, (2.5 - local) / 0.17) *
+      const time = i / rate, bar = Math.floor(time / barLength);
+      const local = time % barLength, beat = Math.floor(local / beatLength), step = local % beatLength;
+      const chord = chords[chordIndex(bar, lastBar)], note = chord[1 + beat % (chord.length - 1)] * (bar === 2 ? 4 : 2);
+      const pluck = 0.27 * Math.min(1, step / 0.012) * Math.exp(-step * decay) *
+        (Math.sin(note * step) + harmonic * Math.sin(2 * note * step));
+      const pad = 0.035 * Math.min(1, local / 0.15, (barLength - local) / 0.17) *
         chord.reduce((sum, f) => sum + Math.sin(f * local), 0);
       const bass = bar && beat % 2 === 0 ? 0.18 * Math.sin(chord[0] * step / 2) *
         Math.min(1, step / 0.035) * Math.exp(-step * 4) : 0;
-      const wood = bar === 3 && beat % 2 === 1 ? 0.07 * Math.sin(8100 * step) * Math.exp(-step * 73) : 0;
+      const wood = profile !== 'cinematic' && (profile === 'upbeat' || bar >= 3) && beat % 2 === 1
+        ? 0.07 * Math.sin(8100 * step) * Math.exp(-step * 73) : 0;
       samples[i] = (pluck + pad + bass + wood) * Math.min(1, (15 - time) / 1.15);
       peak = Math.max(peak, Math.abs(samples[i]));
     }
@@ -1447,9 +1519,8 @@ const offlineBrain = (() => {
     const intent = audioIntent(question, state);
     if (intent === 'stinger') {
       state.stingerRequested = true;
-      const name = copyFacts(question).name || state.stingerBrand;
-      if (name) state.stingerBrand = name;
-      return {text: (name ? name + ' — ' : '') + stingerArrangement, audio: synthesizeStinger()};
+      const plan = stingerPlan(question, state);
+      return {text: stingerArrangement(plan), audio: synthesizeStinger(plan)};
     }
     if (intent !== 'repair') return;
     if (!lastWav) return {text: 'Attach a WAV in this chat and I’ll return a normalized copy. I don’t have a WAV to process yet.'};

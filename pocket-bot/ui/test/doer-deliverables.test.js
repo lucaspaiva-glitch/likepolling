@@ -21,7 +21,7 @@ test('Carlos writes finished copy around the CSV winner and clarifies nonsense w
   const ask = question => reply({persona: 'carlos', question, state});
   assert.match(ask('hi um i work at Machu Picchu Energy and our ceo hates our launch post. can you fix it?? we sell solar panels in peru but nobody cares'),
     /What happens when the lights go out in Peru\?.*\n\nAt Machu Picchu Energy/s);
-  assert.match(ask(copyPrompt), /What happens when the lights go out in Cusco\?.*\n\nAt Machu Picchu Energy/s);
+  assert.match(ask(copyPrompt), /A solar plan starts.*\n\nAt Machu Picchu Energy.*Cusco/s);
   state.lastCsv = lastCsv;
   assert.equal(lastCsv.rows.length, 2);
   assert.match(ask('Tomorrow’s 9am post using that CSV'), /CSV winner: Blackout in Cusco reel \(24 link clicks\).*solar.*Cusco/s);
@@ -29,6 +29,24 @@ test('Carlos writes finished copy around the CSV winner and clarifies nonsense w
   assert.equal(ask('blorplex zincathon??? solarpanel cusco 9am pineapple'),
     'I’m not sure what you want me to do with that. Do you want the 9am Cusco post, or something else?');
   assert.match(reply({persona: 'carlos', question: 'Write a LinkedIn post.'}), /What are we announcing/);
+});
+
+test('Carlos writes different launch, LinkedIn and challenge responses for a new brand', () => {
+  const state = {};
+  const ask = question => reply({persona: 'carlos', state, question});
+  const turns = [
+    'I work at Juniper Workshop. We sell ceramic kettles in Bristol. Can you fix our launch post?',
+    'Write the actual LinkedIn post.',
+    'Are you actually reading or just giving the same startup advice?',
+  ].map(ask);
+  assert.equal(new Set(turns).size, 3);
+  const repeated = Array.from({length: 3}, () => ask('Write the actual LinkedIn post.'));
+  assert.equal(new Set(repeated).size, 2);
+  for (const turn of turns) {
+    assert.match(turn, /Juniper Workshop/);
+    assert.match(turn, /ceramic kettles/);
+    assert.doesNotMatch(turn, /Machu Picchu|solar panels/);
+  }
 });
 
 test('Arnold computes and revises exact profit, fees, margin, CAC and break-even', () => {
@@ -110,6 +128,19 @@ test('Arnold distinguishes decimal commas from thousands separators', () => {
   assert.match(ask('Unit cost $410,50'), /COGS: \$6,978\.50/);
 });
 
+test('Arnold does not mistake a sale count on the next line for ad spend', () => {
+  const question = 'Unit cost $410, $3000 on ads\n17 units sold at $699, 2 refunds, fees 8%. Are we making money?';
+  assert.match(reply({persona: 'arnold', question}), /Ad spend: \$3,000\.00/);
+});
+
+test('Arnold uses the remembered CSV for implicit ad decisions but not new net revenue', () => {
+  const state = {lastCsv: csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD')};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Should I kill the ads or scale them tomorrow?'), /^YES.*SCALE.*ads\.csv/);
+  assert.match(ask('17 units at $699, fees 8%. What is net revenue?'), /^Net revenue: \$10,932\.36/);
+  assert.match(ask('17 units at $699, 101% fees. What is net revenue?'), /^FIX/);
+});
+
 function clippedFixture() {
   const buffer = new ArrayBuffer(52);
   const v = new DataView(buffer);
@@ -154,6 +185,19 @@ test('Alan saves the latest WAV bytes and returns a normalized copy without chan
   assert.match(audioDeliverable(question, {}).text, /don’t have a WAV/);
   assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
   assert.equal(await rememberWav({...file, name: 'cusco.mp3'}), undefined);
+});
+
+test('Alan changes the score and actual WAV for different moods and explicit tempos', async () => {
+  const state = {};
+  const first = audioDeliverable('Make an upbeat stinger for Juniper Workshop.', state);
+  const second = audioDeliverable('Make it dark and cinematic at 84 BPM.', state);
+  assert.match(first.text, /Juniper Workshop.*122 BPM · A major.*bright synth/s);
+  assert.match(second.text, /Juniper Workshop.*84 BPM · A minor.*muted piano/s);
+  assert.match(second.text, /Bar 6 .*15 s/);
+  assert.match(audioDeliverable('Make a chill lo-fi jingle.', {}).text, /78 BPM · C major/);
+  const a = Buffer.from(await first.audio.blob.arrayBuffer()), b = Buffer.from(await second.audio.blob.arrayBuffer());
+  assert.equal(a.length, b.length);
+  assert.notDeepEqual(a.subarray(44, 2048), b.subarray(44, 2048));
 });
 
 test('online chat forwards per-edition credentials, bounded history, CSV and WAV metadata; failures allow local fallback', async () => {

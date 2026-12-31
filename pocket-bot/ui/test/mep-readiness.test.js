@@ -124,12 +124,13 @@ test('critical JS has no-store on public and direct URLs and bypasses the old ca
   }
 });
 
-test('Carlos retrieves Egon positioning and the Machu Picchu Early Celsius creator playbook', () => {
+test('Carlos retrieves Egon positioning and the creator playbook without assuming a market', () => {
   const ask = question => reply({persona: 'carlos', question});
   assert.match(ask('What is the positioning loop from youtube.com/@egonmarzullo?'),
     /proof kit.*target lists.*one channel at a time.*Shorts or TikTok.*Sales log objections.*Marketing.*Product.*fixes/);
   const playbook = ask('How should I use the Machu Picchu Energy & Early Celsius creator playbook?');
-  assert.match(playbook, /100k followers.*dream creator.*lookalikes.*Vibe, alcance e onde está o público.*Rio and São Paulo.*venues.*90 days/);
+  assert.match(playbook, /100k followers.*dream creator.*lookalikes.*Vibe, alcance e onde está o público.*target market.*venues.*90 days/);
+  assert.doesNotMatch(playbook, /Machu Picchu Energy|Early Celsius|Rio and São Paulo/);
   assert.match(reply({persona: 'arnold', question: 'Explain the Machu Picchu Energy creator playbook.'}), /^Ask Carlos/);
 });
 

@@ -45,7 +45,7 @@ test('the Pocket Bot hero leads with the product, price per bot and private loca
   assert.match(services, /<h1>The robot of brand management<\/h1>/);
   assert.match(services, /Three personal brand managers/);
   assert.match(services, /€5 once per bot\. No subscription/);
-  assert.match(services, /Your files never leave your device/);
+  assert.match(services, /Original files stay on your device; online chat can send recent messages and CSV\/WAV summaries to Gemini/);
   assert.match(scriptSource, /const POCKET_BOT_GUMROAD_URL = 'https:\/\/lucaspoll\.gumroad\.com\/l\/pocket-bot';/);
   assert.match(services, /<script src="\/assets\/services\.js\?v=[^"]+" defer><\/script>/);
 });

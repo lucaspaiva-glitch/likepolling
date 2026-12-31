@@ -94,7 +94,7 @@ test('capabilities and the one-time value answer are specific to each edition', 
     const value = ask(bot, 'Is this worth €5 versus a free chatbot?');
     assert.match(role, roles[i]);
     assert.match(value, values[i]);
-    assert.match(value, /€5 one-time, no subscription.*offline on your device.*prompts and files stay there/);
+    assert.match(value, /€5 one-time, no subscription.*Local tools work offline.*Online chat can send messages and CSV\/WAV context to Gemini/);
   }
 });
 

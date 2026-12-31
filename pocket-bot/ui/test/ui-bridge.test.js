@@ -1396,7 +1396,7 @@ test('intake uses its own layout before aligning the first card with the stream 
 });
 
 test('locked v23 strings, 13 locales, and offline exclusions are preserved', () => {
-  assert(html.includes('100% local · your files stay on this device'));
+  assert(html.includes('File inspection runs in this browser'));
   assert(html.includes('€5 once · No subscription'));
   assert(!html.includes('€5 once · Offline · No subscription'));
   assert(html.includes('Export (.md)'));

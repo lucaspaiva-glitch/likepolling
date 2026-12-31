@@ -527,7 +527,7 @@ test('the PWA key field and activation work across browser platforms, including 
     const window = {
       document, navigator: {userAgent, platform, maxTouchPoints, standalone},
       pocketOffice: {renderEditionStamp() {}},
-      location: new URL('https://example.com/pocket-bot' + path + (path === '/ios' ? '?edition=alan' : '?bot=alan')),
+      location: new URL('https://example.com/pocket-bot' + path + (stalled ? '?edition=alan&bot=arnold' : path === '/ios' ? '?edition=alan' : '?bot=alan')),
       matchMedia: () => ({matches: false}),
       localStorage: {getItem: () => deviceId, setItem() {}},
       indexedDB: {open() {
@@ -565,7 +565,9 @@ test('the PWA key field and activation work across browser platforms, including 
     assert.equal(keyField.value ?? '', '');
     assert.equal(elements.get('licenseSubmit').disabled, false);
     assert.ok(!elements.get('pwaEdition').disabled);
-    assert.equal(elements.get('pwaBrand').hidden, false);
+    assert.notEqual(elements.get('pwaBrand')?.hidden, false);
+    assert.notEqual(elements.get('pwaEditionField')?.hidden, false);
+    assert.equal(elements.get('pwaEdition').value, 'alan');
     const note = elements.get('pwaLicenseNote');
     assert.match(note.textContent, /Gumroad receipt/);
     assert.equal(elements.get('pwaEditionLabel').textContent, 'Bot edition');

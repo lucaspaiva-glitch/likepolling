@@ -108,7 +108,7 @@ function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
       if (claim?.claimed === false) {
         return res.status(409).json({
           ok: false, error: 'device_limit', platform,
-          message: `This license key is already activated on another ${PLATFORMS.get(platform)} device. Each key includes 1 Windows, 1 Mac, 1 Android, and 1 iPhone slot.`,
+          message: `Already active on another ${PLATFORMS.get(platform)} device. Each key covers 1 Windows, 1 Mac, 1 Android, and 1 iPhone.`,
         });
       }
       if (claim?.claimed !== true || typeof claim.first_activated_at !== 'string' ||

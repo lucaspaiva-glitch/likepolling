@@ -222,8 +222,9 @@
       result = await response.json();
     } catch { return 'offline'; }
     if (!response.ok || result?.ok !== true || result.edition !== edition || result.platform !== platform) {
-      if (response.status === 403 && result?.error === 'wrong_edition' && typeof result.message === 'string') {
-        return {code: 'wrong_edition', message: result.message};
+      if ((response.status === 403 && result?.error === 'wrong_edition' ||
+           response.status === 409 && result?.error === 'device_limit') && typeof result.message === 'string') {
+        return {code: result.error, message: result.message};
       }
       if (response.status === 403 && result?.error === 'edition_unverified') return 'edition_unverified';
       const errors = {400: 'invalid', 403: 'refunded', 409: 'device_limit', 503: 'not_configured'};
@@ -294,7 +295,7 @@
     const store = createStore(window.indexedDB, () => window.localStorage);
     const element = id => document.getElementById(id);
     const initialUrl = new URL(window.location.href);
-    const rawRequestedEdition = initialUrl.searchParams.get('bot') ?? initialUrl.searchParams.get('edition');
+    const rawRequestedEdition = initialUrl.searchParams.get('edition') || initialUrl.searchParams.get('bot');
     const requestedEdition = canonicalEdition(rawRequestedEdition);
     const addingKey = initialUrl.searchParams.get('key-entry') === '1';
     let activeEdition;
@@ -349,12 +350,13 @@
         clearStaleServiceWorkers(window).then(() =>
           navigator.serviceWorker?.register?.(installWorker, {scope: '/pocket-bot/'})).catch(() => {});
         const {key: initialKey, cleanedUrl, hadKey} = extractInitialKey(initialUrl);
-        if (rawRequestedEdition !== requestedEdition) cleanedUrl.searchParams.set('bot', requestedEdition);
-        if (hadKey || rawRequestedEdition !== requestedEdition) {
+        const usesEditionAlias = cleanedUrl.searchParams.has('edition');
+        cleanedUrl.searchParams.delete('edition');
+        if (usesEditionAlias || rawRequestedEdition !== requestedEdition) cleanedUrl.searchParams.set('bot', requestedEdition);
+        if (hadKey || usesEditionAlias || rawRequestedEdition !== requestedEdition) {
           try { window.history?.replaceState?.(null, '', cleanedUrl.pathname + cleanedUrl.search + cleanedUrl.hash); } catch {}
         }
-        element('pwaBrand').hidden = false;
-        element('pwaEditionField').hidden = false;
+        element('pwaToolbar').hidden = false;
 
         const gate = element('licenseGate'), select = element('pwaEdition'), input = element('licenseKey');
         input.disabled = false;
@@ -372,6 +374,7 @@
         };
         const navigate = (edition, enterKey = false) => {
           const url = new URL(window.location.href);
+          url.searchParams.delete('edition');
           url.searchParams.set('bot', edition);
           if (enterKey) url.searchParams.set('key-entry', '1');
           else url.searchParams.delete('key-entry');

@@ -7,9 +7,9 @@ const env = { GEMINI_API_KEY: 'gemini-test', SUPABASE_URL: 'https://example.supa
 const body = { edition: 'carlos', message: 'Write the post using the CSV winner.', license_key: ' Test-Key ', device_id: 'device-test' };
 const attachment = { csv: { winner: 'Ad 17' } };
 
-async function send(handler, input = body, method = 'POST') {
+async function send(handler, input = body, method = 'POST', ip = '192.0.2.1') {
   const result = { headers: {} };
-  await handler({ method, body: input }, {
+  await handler({ method, body: input, socket: {remoteAddress: ip} }, {
     setHeader(name, value) { result.headers[name] = value; },
     status(code) { result.status = code; return this; },
     json(payload) { result.body = payload; },
@@ -22,6 +22,12 @@ test('authenticates the activated device and purchased edition before sending bo
   const handler = createHandler({ env, fetchImpl: async (url, options) => {
     const parsed = new URL(url);
     calls.push(parsed.host);
+    if (parsed.pathname.includes('/rpc/')) {
+      const quota = JSON.parse(options.body);
+      assert.deepEqual(quota, {p_scope: quota.p_scope, p_key_hash: hash(quota.p_scope === 'ip' ? '192.0.2.1' : 'test-key'),
+        p_limit: quota.p_scope === 'ip' ? 60 : 30, p_window_seconds: 600});
+      return Response.json(true);
+    }
     if (parsed.host === 'example.supabase.co') {
       assert.equal(parsed.pathname, '/rest/v1/pocket_bot_devices');
       assert.equal(parsed.searchParams.get('license_key_hash'), 'eq.' + hash('test-key'));
@@ -46,7 +52,8 @@ test('authenticates the activated device and purchased edition before sending bo
     history: [{role: 'user', text: 'Draft a launch'}, {role: 'bot', text: 'Got it.'}]}));
   assert.deepEqual(result, {headers: {'Cache-Control': 'no-store'}, status: 200,
     body: {ok: true, reply: 'Here is the finished post.', model: 'gemini-3.5-flash-lite'}});
-  assert.deepEqual(calls, ['example.supabase.co', 'api.gumroad.com', 'generativelanguage.googleapis.com', 'generativelanguage.googleapis.com']);
+  assert.deepEqual(calls, ['example.supabase.co', 'example.supabase.co', 'example.supabase.co', 'api.gumroad.com',
+    'generativelanguage.googleapis.com', 'generativelanguage.googleapis.com']);
 });
 
 test('rejects missing credentials, bad input and unavailable configuration without upstream requests', async () => {
@@ -68,7 +75,8 @@ test('no device, wrong edition, or refunded purchase cannot use Gemini', async (
     [[{edition: 'carlos'}], {variants: 'Carlos', refunded: true}],
   ]) {
     const handler = createHandler({env, fetchImpl: async url => {
-      const {host} = new URL(url);
+      const {host, pathname} = new URL(url);
+      if (pathname.includes('/rpc/')) return Response.json(true);
       if (host === 'example.supabase.co') return Response.json(rows);
       assert.equal(host, 'api.gumroad.com');
       assert.notEqual(rows.length, 0);
@@ -96,4 +104,35 @@ test('caps requests across casing variants of one license key and resets on a ne
   clock = 600_000;
   assert.equal((await send(handler)).body.error, 'assistant_unavailable');
   assert.equal(calls, 31);
+});
+
+test('shared quotas persist across handler instances and cap distinct keys from one IP', async () => {
+  const shared = new Map();
+  const fetchImpl = async (url, options) => {
+    const {host, pathname} = new URL(url);
+    if (pathname.includes('/rpc/')) {
+      const {p_scope, p_key_hash, p_limit} = JSON.parse(options.body);
+      const bucket = p_scope + ':' + p_key_hash;
+      const hits = (shared.get(bucket) || 0) + 1;
+      shared.set(bucket, hits);
+      return Response.json(hits <= p_limit);
+    }
+    if (host === 'example.supabase.co') return Response.json([{edition: 'carlos'}]);
+    if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Carlos'}});
+    return Response.json({candidates: [{content: {parts: [{text: 'Finished.'}]}}]});
+  };
+  const handler = () => createHandler({env: {...env, VERCEL: '1'}, fetchImpl});
+  for (let i = 0; i < 30; i++) assert.equal((await send(handler())).status, 200);
+  assert.equal((await send(handler(), body, 'POST', '192.0.2.2')).status, 429);
+  for (let i = 0; i < 30; i++) assert.equal((await send(handler(), {...body, license_key: 'key-' + i})).status, 200);
+  assert.equal((await send(handler(), {...body, license_key: 'fresh-key'})).status, 429);
+  assert.equal((await send(handler(), {...body, license_key: 'fresh-key'}, 'POST', '192.0.2.2')).status, 200);
+});
+
+test('production fails closed when shared quota is unavailable', async () => {
+  const handler = createHandler({env: {...env, VERCEL: '1'}, fetchImpl: async url => {
+    assert.match(url, /consume_pocket_bot_chat_quota$/);
+    return new Response(null, {status: 503});
+  }});
+  assert.deepEqual((await send(handler)).body, {ok: false, error: 'quota_unavailable'});
 });

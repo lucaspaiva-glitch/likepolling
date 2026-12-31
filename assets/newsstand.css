@@ -84,41 +84,8 @@
   .ns-visual { gap: 6px; padding: 10px 12px 8px; }
   .ns-action { gap: 6px; }
 }
-@media (max-width: 419px) {
-  }
 @media (max-width: 399px) {
   .ns-visual { padding-inline: 6px; }
 }
 
-.ns-vote { padding: 14px 18px 16px; border-top: 1px solid var(--pb-line); }
-.ns-vote-title { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: var(--pb-cream); }
-.ns-vote-options { display: grid; gap: 8px; }
-.ns-vote-options button {
-  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  min-height: 40px; padding: 8px 14px; border: 1px solid var(--pb-line); border-radius: 3px; cursor: pointer;
-  background: var(--pb-glass); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600;
-  overflow: hidden; text-align: left;
-}
-.ns-vote-options button b { font-size: 12px; color: var(--pb-cream); font-weight: 700; }
-.ns-vote-options button::before {
-  content: ""; position: absolute; inset: 0 auto 0 0; width: var(--share, 0%);
-  background: rgba(255, 42, 60, .22); border-right: 2px solid var(--pb-red); transition: width .4s ease;
-}
-.ns-vote-options button span, .ns-vote-options button b { position: relative; }
-.ns-vote-options button[aria-pressed="true"] { border-color: var(--pb-red); box-shadow: 0 0 8px -2px var(--pb-red); }
-.ns-vote-custom { display: flex; gap: 8px; margin-top: 10px; }
-.ns-vote-custom input {
-  flex: 1; min-width: 0; min-height: 38px; padding: 6px 12px; border: 1px solid var(--pb-line); border-radius: 3px;
-  background: var(--pb-glass); color: var(--ink); font: inherit; font-size: 13px;
-}
-.ns-vote-custom input::placeholder { color: var(--pb-gray); }
-.ns-vote-custom button {
-  flex: none; min-height: 38px; padding: 6px 16px; border: 1px solid var(--pb-red); border-radius: 3px; cursor: pointer;
-  background: transparent; color: var(--pb-red); font: inherit; font-size: 13px; font-weight: 700;
-}
-.ns-vote-custom button:hover { background: var(--pb-red); color: var(--pb-white); }
-.ns-vote-note { margin: 8px 0 0; font-size: 11.5px; line-height: 1.4; color: var(--pb-gray); }
 .figure-picker small { font-size: 9px; font-weight: 600; color: inherit; opacity: .75; }
-@media (min-width: 760px) {
-  .ns-vote-options { grid-template-columns: repeat(3, 1fr); }
-}

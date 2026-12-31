@@ -105,7 +105,7 @@ test('same-device reinstall keeps the original timestamp, another device gets a 
   assert.equal(denied.status, 409);
   assert.deepEqual(denied.body, {
     ok: false, error: 'device_limit', platform: 'windows',
-    message: 'This license key is already activated on another Windows device. Each key includes 1 Windows, 1 Mac, 1 Android, and 1 iPhone slot.',
+    message: 'Already active on another Windows device. Each key covers 1 Windows, 1 Mac, 1 Android, and 1 iPhone.',
   });
   for (const platform of ['macos', 'android', 'ios_pwa']) {
     const activation = await request(handler, { ...input, platform, device_id: 'device-b' });
