@@ -98,11 +98,11 @@ const pocketAnalytics = (() => {
       const col = (...labels) => headers.findIndex(label => labels.includes(label));
       const date = col('date', 'post date', 'publish date', 'publish time', 'video publish time', 'posted at');
       const platform = col('platform', 'format', 'content type');
-      const title = col('title', 'video title', 'post title', 'content');
+      const title = col('title', 'video title', 'post title', 'content', 'post', 'creative', 'campaign', 'ad', 'name');
       const currency = col('currency', 'currency code');
       return {fields, source, invalid: !rows || rows.slice(1).some(row => row.length !== ids.length),
         rows: (rows || []).slice(1).filter(row => row.length === ids.length && !/^(total|all posts|all videos)$/i.test(row[title] || row[0]))
-          .map(row => ({date: Date.parse(row[date]), platform: row[platform], values: Object.fromEntries(ids.flatMap((id, i) => {
+          .map(row => ({title: row[title]?.slice(0, 180), date: Date.parse(row[date]), platform: row[platform], values: Object.fromEntries(ids.flatMap((id, i) => {
             const entry = id && metric(id, row[i], row[currency]);
             return entry ? [entry] : [];
           }))}))};
@@ -313,7 +313,46 @@ const pocketAnalytics = (() => {
       ...notes, ...(missing.length ? ['Missing inputs: ' + missing.join('; ')] : []), decision + ' — ' + reason].join('\n');
   }
 
-  return {analyze, formatText};
+  function rememberCsv(item, summary) {
+    const parsed = csv(item.text, item.label);
+    if (!parsed || parsed.invalid || !parsed.rows.some(row => Object.keys(row.values).length)) return;
+    const rows = parsed.rows.map(({title, values}) => ({title, values}));
+    const metrics = {link: 'link clicks', sales: 'sales', clicks: 'clicks', hold: '3-second hold rate',
+      growth: 'net followers', shares: 'shares', saves: 'saves', views: 'views', reach: 'reach'};
+    const ranked = Object.keys(metrics).map(id => ({id, rows: rows.filter(row => row.title && row.values[id])}))
+      .find(group => group.rows.some(row => row.values[group.id].n > 0));
+    const best = ranked?.rows.reduce((a, b) => a.values[ranked.id].n >= b.values[ranked.id].n ? a : b);
+    return {name: item.label, summary, rows, winner: best ? {
+      title: best.title, count: best.values[ranked.id].n, metric: metrics[ranked.id],
+    } : undefined};
+  }
+
+  function adDecision({name, rows}) {
+    const gross = totals(rows, 'gross'), net = totals(rows, 'net'), spend = totals(rows, 'spend');
+    const fees = totals(rows, 'fees'), refund = totals(rows, 'refundValue'), refunds = totals(rows, 'refunds');
+    const cogs = totals(rows, 'cogs'), sales = totals(rows, 'sales');
+    const receipts = net || (gross && fees && (refund || refunds?.n === 0) &&
+      [fees, refund ?? gross].every(metric => metric.currency === gross.currency)
+      ? {n: gross.n - fees.n - (refund?.n || 0), currency: gross.currency} : undefined);
+    const sameCurrency = receipts && spend && cogs && receipts.currency === spend.currency && receipts.currency === cogs.currency;
+    if (sameCurrency) {
+      const profit = receipts.n - spend.n - cogs.n;
+      const decision = profit <= 0 ? 'KILL — pause the ads tomorrow.'
+        : profit < receipts.n * 0.1 ? 'FIX — hold the current budget tomorrow; do not scale.'
+          : 'SCALE — increase tomorrow’s budget by 10%, then recheck contribution.';
+      return (profit > 0 ? 'YES — profitable. ' : 'NO — not profitable. ') + decision + ' ' +
+        name + ' shows ' + cash(receipts.n, receipts.currency) + ' net revenue − ' +
+        cash(cogs.n, cogs.currency) + ' COGS − ' + cash(spend.n, spend.currency) + ' ad spend = ' +
+        cash(profit, receipts.currency) + ' profit after ads.';
+    }
+    const missing = [!receipts && 'net revenue after fees and refunds', !cogs && 'COGS', !spend && 'ad spend'].filter(Boolean);
+    return 'FIX — do not raise tomorrow’s ad budget. ' + name + ' shows ' +
+      [sales && fmt(sales.n) + ' sales', spend && cash(spend.n, spend.currency) + ' ad spend',
+        gross && cash(gross.n, gross.currency) + ' gross revenue'].filter(Boolean).join(', ').replace(/^$/, 'no comparable sales totals') +
+      '; ' + (missing.length ? 'it lacks ' + missing.join(', ') : 'the currencies do not match') + ', so it does not establish profit after ads.';
+  }
+
+  return {analyze, formatText, rememberCsv, adDecision};
 })();
 
 if (typeof window !== 'undefined') window.pocketAnalytics = pocketAnalytics;

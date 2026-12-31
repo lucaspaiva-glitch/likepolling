@@ -1,0 +1,395 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {join} = require('node:path');
+const vm = require('node:vm');
+const {reply, audioDeliverable, onlineReply} = require('../offline-brain.js');
+const {rememberCsv, analyze} = require('../analytics-intel.js');
+const {rememberWav} = require('../drop.js');
+
+const copyPrompt = 'Write the actual LinkedIn post for Machu Picchu Energy. We sell solar panels in Cusco.';
+const numbers = 'solar kits cost us 410 usd each, we spent 2300 usd ads, sold 17 units at 699 usd, had 2 refunds, fees maybe 8%';
+
+function csv(persona, label, text) {
+  const item = {label, text};
+  return rememberCsv(item, analyze({persona, items: [item]}));
+}
+
+test('Carlos writes finished copy around the CSV winner and clarifies nonsense without repeating it', () => {
+  const lastCsv = csv('carlos', 'creatives.csv', 'Post,Views,Link clicks\nBlackout in Cusco reel,350,24\nRoof test,900,3');
+  const state = {};
+  const ask = question => reply({persona: 'carlos', question, state});
+  assert.match(ask('hi um i work at Machu Picchu Energy and our ceo hates our launch post. can you fix it?? we sell solar panels in peru but nobody cares'),
+    /What happens when the lights go out in Peru\?.*\n\nAt Machu Picchu Energy/s);
+  assert.match(ask(copyPrompt), /A solar plan starts.*\n\nAt Machu Picchu Energy.*Cusco/s);
+  state.lastCsv = lastCsv;
+  assert.equal(lastCsv.rows.length, 2);
+  assert.match(ask('Tomorrow’s 9am post using that CSV'), /CSV winner: Blackout in Cusco reel \(24 link clicks\).*solar.*Cusco/s);
+  assert.match(ask('Are you actually reading or just giving the same startup advice?'), /Yes.*Machu Picchu Energy.*solar panels in Cusco.*Blackout in Cusco reel/s);
+  assert.equal(ask('blorplex zincathon??? solarpanel cusco 9am pineapple'),
+    'I’m not sure what you want me to do with that. Do you want the 9am Cusco post, or something else?');
+  assert.match(reply({persona: 'carlos', question: 'Write a LinkedIn post.'}), /What are we announcing/);
+});
+
+test('Carlos writes different launch, LinkedIn and challenge responses for a new brand', () => {
+  const state = {};
+  const ask = question => reply({persona: 'carlos', state, question});
+  const turns = [
+    'I work at Juniper Workshop. We sell ceramic kettles in Bristol. Can you fix our launch post?',
+    'Write the actual LinkedIn post.',
+    'Are you actually reading or just giving the same startup advice?',
+  ].map(ask);
+  assert.equal(new Set(turns).size, 3);
+  const repeated = Array.from({length: 3}, () => ask('Write the actual LinkedIn post.'));
+  assert.equal(new Set(repeated).size, 2);
+  for (const turn of turns) {
+    assert.match(turn, /Juniper Workshop/);
+    assert.match(turn, /ceramic kettles/);
+    assert.doesNotMatch(turn, /Machu Picchu|solar panels/);
+  }
+});
+
+test('Carlos remembers natural launch details and delivers three distinct LinkedIn drafts', () => {
+  const state = {};
+  const drafts = [
+    'hi i run BloomBox Flowers in Lisbon, write a linkedin post for our peony subscription launch',
+    'write the actual post again',
+    'write the actual post a third time',
+  ].map(question => reply({persona: 'carlos', question, state}));
+  assert.equal(new Set(drafts).size, 3);
+  for (const draft of drafts) {
+    for (const fact of [/BloomBox Flowers/, /peony subscription/i, /Lisbon/]) assert.match(draft, fact);
+  }
+  const unknown = {};
+  const clarifications = drafts.map(() => reply({persona: 'carlos', question: 'Write a LinkedIn post.', state: unknown}));
+  assert.notEqual(clarifications[0], clarifications[1]);
+  assert.notEqual(clarifications[1], clarifications[2]);
+});
+
+test('Carlos writes an Instagram launch post from either order of the brand and product brief', () => {
+  for (const question of [
+    'hey i own Velvet Roast Coffee in Porto, write an instagram launch post for our cold brew cans',
+    'write an instagram launch post for our cold brew cans, we are Velvet Roast Coffee in Porto',
+    "I'm with Velvet Roast Coffee in Porto. Write an Instagram post about our cold brew cans.",
+    'From Velvet Roast Coffee in Porto: write an Instagram caption launching cold brew cans.',
+  ]) {
+    const draft = reply({persona: 'carlos', question});
+    assert.match(draft, /At Velvet Roast Coffee, we are introducing cold brew cans in Porto/);
+  }
+});
+
+test('Arnold parses channel ad spend and shorthand sold counts in EUR and USD', () => {
+  for (const [question, sign] of [
+    ['selling tote bags at 32 eur each, unit cost 11 eur, spent 450 eur on tiktok ads, 48 sold, 3 refunds, 5% fees', '€'],
+    ['selling tote bags at 32 usd each, unit cost 11 usd, spent 450 usd on tiktok ads, 48 sold, 3 refunds, 5% fees', '$'],
+    ['selling tote bags at $32 each, unit cost $11, spent $450 on meta ads, 48 units sold, 3 refunds, 5% fees', '$'],
+  ]) {
+    const result = reply({persona: 'arnold', question});
+    assert.ok(result.startsWith('YES — you made ' + sign + '385.20'), result);
+    assert.ok(result.includes('Gross revenue: ' + sign + '1,536.00 (48 × ' + sign + '32.00)'), result);
+    assert.ok(result.includes('Ad spend: ' + sign + '450.00'), result);
+  }
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Unit cost 11 EUR, spent 450 EUR on TikTok ads'), /missing: units sold/);
+  assert.match(ask('48 sold, price 32 EUR, 3 refunds, 5% fees'), /^YES.*€385\.20/);
+  assert.match(ask('Actually spent $500 on Meta ads'), /different currencies/);
+});
+
+test('Arnold reads informal selling prices without confusing them with costs', () => {
+  const rest = ', cost 9 each, spent 800 usd ads, sold 61 units, 4 refunds, fees 6%';
+  for (const price of ['we sell candles at 24 usd', '$24 each', '@ 24', '24 usd per unit']) {
+    const verdict = reply({persona: 'arnold', question: price + rest});
+    assert.match(verdict, /^NO.*-\$68\.84[\s\S]*KILL/);
+    for (const figure of ['$1,464.00', '$96.00', '$87.84', '$1,280.16', '$549.00', '$800.00']) assert.ok(verdict.includes(figure), figure);
+  }
+  const euros = reply({persona: 'arnold', question: '24 eur per unit' + rest.replace(' usd', ' eur')});
+  assert.match(euros, /^NO.*-€68\.84/);
+  assert.match(reply({persona: 'arnold', question: '24 eur per unit' + rest}), /different currencies/);
+  assert.match(reply({persona: 'arnold', question: rest.replace('cost 9 each', 'cost $9 each')}), /missing: selling price/);
+});
+
+test('Arnold computes and revises exact profit, fees, margin, CAC and break-even', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  const result = ask(numbers);
+  assert.match(result, /^YES.*\$264\.36/);
+  for (const figure of ['$11,883.00', '$1,398.00', '$950.64', '$9,534.36', '$6,970.00', '$2,300.00',
+    '2.22%', '2.77%', '$153.33', '$135.29', '$233.08', '10 net units', 'FIX']) assert.ok(result.includes(figure), figure);
+  assert.match(ask('Actually fees are 12%'), /^NO.*-\$210\.96.*KILL/s);
+  assert.match(ask('8%'), /^YES.*\$264\.36/);
+  assert.match(ask('refunds are 19'), /refunds cannot exceed units sold/);
+  assert.match(reply({persona: 'arnold', question: '410 cost per kit, 2300 ad spend, 17 units at 699 USD, 2 refunds, 8%'}), /^YES.*\$264\.36/);
+  assert.match(reply({persona: 'arnold', question: '410 cost per kit, 2300 ad spend'}), /missing: units sold/);
+});
+
+test('Arnold uses the remembered CSV and does not scale when costs are missing', () => {
+  const question = 'So do we kill the ads or scale them? Give me one exact decision for tomorrow, using that CSV.';
+  const ask = lastCsv => reply({persona: 'arnold', question, state: {lastCsv}});
+  assert.match(ask(csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,600,400,USD')), /^NO.*KILL.*ads\.csv.*\$900\.00.*\$600\.00.*\$400\.00.*-\$100\.00/);
+  assert.match(ask(csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD')), /^YES.*SCALE.*10%/);
+  assert.match(ask(csv('arnold', 'ads.csv', 'Sales,Ad spend,Currency\n15,400,USD')), /^FIX.*15 sales.*\$400\.00.*COGS/);
+  assert.equal(csv('arnold', 'bad.csv', 'Sales,Ad spend\n3'), undefined);
+});
+
+test('Arnold uses the amount beside the ad label rather than a prior dollar figure', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', state, question});
+  assert.match(ask('Unit cost $410, ad spend $2300'), /missing: units sold/);
+  assert.match(ask('Sold 17 units at $699, 2 refunds, fees 8%'), /^YES.*\$264\.36/);
+  assert.match(ask('Ad budget: $2,600'), /Ad spend: \$2,600\.00/);
+  assert.match(ask('2300 USD ads'), /Ad spend: \$2,300\.00/);
+});
+
+test('Arnold prefers replacement figures over remembered CSV rows', () => {
+  const lastCsv = csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD');
+  const state = {lastCsv};
+  const ask = question => reply({persona: 'arnold', state, question});
+  assert.match(ask('Using that CSV, should I scale with a new ad budget of $3000?'), /missing: cost per unit/);
+  assert.match(ask(numbers), /^YES.*\$264\.36/);
+  assert.match(ask('Using that CSV, should I scale with a new ad budget of $3000?'), /^NO.*-\$435\.64/);
+  assert.match(ask('Using that CSV, what is the ad decision at a new price of $600?'), /Gross revenue: \$10,200\.00/);
+  assert.match(ask('Should I scale using that CSV?'), /^YES.*SCALE.*ads\.csv/);
+});
+
+test('Arnold rejects non-USD and mixed currencies without changing the calculation', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', state, question});
+  assert.match(ask(numbers), /^YES.*\$264\.36/);
+  for (const spend of ['2300 EUR', 'PEN 2300', '2300 CAD', '€2300', 'R$2300', 'S/2300']) {
+    assert.match(ask('Ad budget: ' + spend), /different currencies.*one currency/);
+  }
+  assert.match(ask('Ad budget: US$2300'), /^YES.*\$264\.36/);
+  assert.match(reply({persona: 'arnold', question: numbers.replace('2300 usd', '2300 EUR')}), /different currencies/);
+});
+
+test('Arnold keeps period-specific inputs apart across turns', () => {
+  for (const [period, otherPeriod] of [['January', 'February'], ['Q1 2026', 'Q2 2026'], ['January 2026', 'January 2027']]) {
+    const state = {};
+    const ask = question => reply({persona: 'arnold', state, question});
+    assert.match(ask('For ' + period + ': ' + numbers), /^YES.*\$264\.36/);
+    assert.match(ask('For ' + otherPeriod + ', ad spend $3000'), /different reporting periods/);
+    assert.match(ask('For ' + period + ', ad spend $2300'), /^YES.*\$264\.36/);
+    assert.match(ask('For ' + otherPeriod + ': ' + numbers), /^YES.*\$264\.36/);
+  }
+  const state = {};
+  const ask = question => reply({persona: 'arnold', state, question});
+  assert.match(ask('For February: ' + numbers), /^YES.*\$264\.36/);
+  assert.match(ask('March ad spend $3000'), /different reporting periods/);
+});
+
+test('Arnold distinguishes decimal commas from thousands separators', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', state, question});
+  assert.match(ask(numbers), /^YES.*\$264\.36/);
+  assert.match(ask('fees 8,5%'), /Fees: \$1,010\.06 \(8\.5% of gross\)/);
+  assert.match(ask('8,5%'), /Fees: \$1,010\.06 \(8\.5% of gross\)/);
+  assert.match(ask('Ad spend $1,398'), /Ad spend: \$1,398\.00/);
+  assert.match(ask('Unit cost $410,50'), /COGS: \$6,978\.50/);
+});
+
+test('Arnold does not mistake a sale count on the next line for ad spend', () => {
+  const question = 'Unit cost $410, $3000 on ads\n17 units sold at $699, 2 refunds, fees 8%. Are we making money?';
+  assert.match(reply({persona: 'arnold', question}), /Ad spend: \$3,000\.00/);
+});
+
+test('Arnold handles labeled multiline budgets and rejects a non-USD ad budget in USD math', () => {
+  const ask = budget => reply({persona: 'arnold',
+    question: 'Unit cost $410, ad spend:\n' + budget + ', 17 units at $699, 2 refunds, fees 8%. Are we making money?'});
+  assert.match(ask('$2300'), /Ad spend: \$2,300\.00/);
+  assert.match(ask('2300 EUR'), /different currencies/);
+});
+
+test('Arnold follows the most recent manual or CSV ad calculation unless the CSV is named', () => {
+  const upload = () => csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD');
+  const state = {lastCsv: upload()};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Unit cost $410, ad spend $6000, 17 units at $699, 2 refunds, fees 8%. Are we making money?'), /^NO/);
+  assert.match(ask('Should I pause the ads tomorrow?'), /^NO[\s\S]*KILL/);
+  assert.match(ask('Should I scale ads using that CSV?'), /^YES.*SCALE/);
+  state.lastCsv = upload();
+  state.arnoldDecisionSource = 'csv';
+  assert.match(ask('Should I pause the ads tomorrow?'), /^YES.*SCALE/);
+});
+
+test('Arnold uses the remembered CSV for implicit ad decisions but not new net revenue', () => {
+  const state = {lastCsv: csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD')};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Should I kill the ads or scale them tomorrow?'), /^YES.*SCALE.*ads\.csv/);
+  assert.match(ask('17 units at $699, fees 8%. What is net revenue?'), /^Net revenue: \$10,932\.36/);
+  assert.match(ask('17 units at $699, 101% fees. What is net revenue?'), /^FIX/);
+  assert.match(ask('17 units at $699, fees 8%, refunds $1,398. What is net revenue?'), /^Net revenue: \$9,534\.36/);
+  assert.match(ask('17 units at $699, fees -8%, -2 refunds. What is net revenue?'), /non-negative/);
+  assert.match(ask('January 17 units at $699, February refunds $1,398. What is net revenue?'), /different reporting periods/);
+});
+
+test('Carlos writes a LinkedIn post from the winning row even without a product or brand', () => {
+  const lastCsv = csv('carlos', 'results.csv', 'Post,Views,Link clicks\nRoof test,900,3');
+  const post = reply({persona: 'carlos', question: 'Write a LinkedIn post using the winner.', state: {lastCsv}});
+  assert.match(post, /Roof test/);
+  assert.doesNotMatch(post, /undefined/);
+});
+
+function clippedFixture() {
+  const buffer = new ArrayBuffer(52);
+  const v = new DataView(buffer);
+  for (const [offset, tag] of [[0, 'RIFF'], [8, 'WAVE'], [12, 'fmt '], [36, 'data']]) {
+    for (let i = 0; i < 4; i++) v.setUint8(offset + i, tag.charCodeAt(i));
+  }
+  for (const [offset, n] of [[4, 44], [16, 16], [24, 48000], [28, 96000], [40, 8]]) v.setUint32(offset, n, true);
+  for (const [offset, n] of [[20, 1], [22, 1], [32, 2], [34, 16], [44, 32767], [46, -32768], [48, 7000]]) v.setInt16(offset, n, true);
+  return buffer;
+}
+
+test('Alan changes mood and subject on a natural stinger follow-up', () => {
+  const state = {};
+  const first = audioDeliverable('Make an upbeat stinger for Juniper Workshop.', state);
+  const question = 'now a chill lofi one for BeastMode apparel';
+  const followup = audioDeliverable(question, state);
+  assert.equal(followup.audio.blob.type, 'audio/wav');
+  assert.match(followup.text, /^BeastMode apparel — .*C major/);
+  assert.match(followup.text, /soft electric keys/);
+  assert.notDeepEqual(followup.audio.buffer, first.audio.buffer);
+  assert.match(reply({persona: 'alan', question}), /^BeastMode apparel — .*C major/);
+  assert.match(reply({persona: 'alan', question: 'now cinematic', state}), /BeastMode apparel.*A minor/);
+  assert.equal(audioDeliverable('What is chill?', {}), undefined);
+});
+
+test('Alan produces a playable 15-second PCM stinger and remembers a creation challenge', async () => {
+  const state = {};
+  const request = 'Make a 15-second launch stinger for Machu Picchu Energy.';
+  assert.match(reply({persona: 'alan', question: request}), /(?:8[2-9]|9[0-2]) BPM · D major.*Dmaj7.*charango.*Bar 6/s);
+  const {text, audio} = audioDeliverable(request, state);
+  assert.match(text, /Machu Picchu Energy.*(?:8[2-9]|9[0-2]) BPM.*Bar 6/s);
+  assert.equal(audio.name, 'alan-launch-stinger-15s.wav');
+  assert.equal(audio.blob.type, 'audio/wav');
+  const v = new DataView(await audio.blob.arrayBuffer());
+  assert.equal(v.getUint16(20, true), 1);
+  assert.equal(v.getUint32(24, true), 44100);
+  assert.equal(v.getUint16(34, true), 16);
+  assert.equal(v.getUint32(40, true), 15 * 44100 * 2);
+  assert.ok(Math.abs(20 * Math.log10(audio.peak) + 1) < 0.001);
+  assert.equal(audioDeliverable('You did not make anything.', state).audio.name, audio.name);
+});
+
+test('Alan saves the latest WAV bytes and returns a normalized copy without changing its original', async () => {
+  const original = clippedFixture();
+  const file = {name: 'cusco.WAV', size: original.byteLength, arrayBuffer: async () => original};
+  const wav = await rememberWav(file);
+  const question = 'ok fix the clipping and give me the corrected wav file back';
+  const {audio, text} = audioDeliverable(question, {}, wav);
+  assert.match(text, /Before: 0.00 dBFS · 2 full-scale samples. After: -1.00 dBFS · 0 full-scale samples/);
+  assert.equal(audio.name, 'cusco-fixed.wav');
+  const v = new DataView(await audio.blob.arrayBuffer());
+  assert.equal(v.getUint32(24, true), 48000);
+  assert.equal(v.getUint32(40, true), 8);
+  assert.ok(Math.abs(v.getInt16(46, true) / 32768 + 10 ** (-1 / 20)) < 0.00005);
+  assert.equal(new DataView(original).getInt16(46, true), -32768);
+  assert.match(audioDeliverable(question, {}).text, /don’t have a WAV/);
+  assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
+  assert.equal(await rememberWav({...file, name: 'cusco.mp3'}), undefined);
+});
+
+test('Alan changes the score and actual WAV for different moods and explicit tempos', async () => {
+  const state = {};
+  const first = audioDeliverable('Make an upbeat stinger for Juniper Workshop.', state);
+  const second = audioDeliverable('Make it dark and cinematic at 84 BPM.', state);
+  assert.match(first.text, /Juniper Workshop.*(?:11[89]|12[0-6]) BPM · A major.*bright synth/s);
+  assert.match(second.text, /Juniper Workshop.*84 BPM · A minor.*muted piano/s);
+  assert.match(second.text, /Bar 6 .*15 s/);
+  assert.match(audioDeliverable('Make a chill lo-fi jingle.', {}).text, /78 BPM · C major/);
+  const a = Buffer.from(await first.audio.blob.arrayBuffer()), b = Buffer.from(await second.audio.blob.arrayBuffer());
+  assert.equal(a.length, b.length);
+  assert.notDeepEqual(a.subarray(44, 2048), b.subarray(44, 2048));
+});
+
+test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the encoded output', async () => {
+  const frames = 44100, buffer = new ArrayBuffer(44 + frames * 2), view = new DataView(buffer);
+  new Uint8Array(buffer).set(new Uint8Array(clippedFixture(), 0, 44));
+  for (const [offset, n] of [[4, buffer.byteLength - 8], [24, 44100], [28, 88200], [40, frames * 2]]) {
+    view.setUint32(offset, n, true);
+  }
+  for (let i = 0; i < frames; i++) {
+    view.setInt16(44 + i * 2, Math.round(Math.max(-32768, Math.min(32767, 42000 * Math.sin(i * 2 * Math.PI * 440 / 44100)))), true);
+  }
+  const question = 'Master this WAV for Reels';
+  const {text, audio} = audioDeliverable(question, {}, {name: 'launch.wav', buffer});
+  assert.equal(audio.name, 'launch_AlanMaster_48k.wav');
+  assert.match(text, /Before: .* LUFS.*dBTP.*\nAfter: .* LUFS.*dBTP · 0 clipped samples/);
+  assert.match(text, /Warning: over 1% clipped/);
+  assert.ok(audio.before.clippedSamples > 0 && audio.before.clippingStarts.length === 5);
+  assert.ok(audio.after.truePeakDbtp <= -1.4);
+  assert.ok(Math.abs(audio.after.estimatedLufs + 14) < 0.05);
+  const pcm = new DataView(await audio.blob.arrayBuffer());
+  assert.equal(pcm.getUint32(24, true), 48000);
+  assert.equal(pcm.getUint16(34, true), 16);
+  assert.equal(pcm.getUint32(40, true), 96000);
+  assert.match(audioDeliverable(question, {}).text, /don’t have a WAV/);
+  assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
+});
+
+test('online chat forwards per-edition credentials, bounded history, CSV and WAV metadata; failures allow local fallback', async () => {
+  const pwa = {chatCredentials: async () => ({edition: 'carlos', license_key: 'test-key', device_id: 'test-device'})};
+  const state = {lastCsv: csv('carlos', 'creatives.csv', 'Title,Views\nBlackout in Cusco reel,24'),
+    wavMetadata: {name: 'test.wav', sampleRate: 44100}, lastWav: {buffer: clippedFixture()}};
+  const input = {pwa, navigator: {onLine: true}, question: copyPrompt, history: [{role: 'user', text: 'x'.repeat(2100)}], state};
+  const answer = await onlineReply({...input, fetchImpl: async (url, options) => {
+    assert.equal(url, '/api/v1/pocket-bot/chat');
+    const body = JSON.parse(options.body);
+    assert.equal(body.license_key, 'test-key');
+    assert.equal(body.device_id, 'test-device');
+    assert.equal(body.edition, 'carlos');
+    assert.equal(body.message, copyPrompt);
+    assert.equal(body.history[0].text.length, 2000);
+    assert.equal(body.context.csv.rows[0].title, 'Blackout in Cusco reel');
+    assert.equal(body.context.wav.sampleRate, 44100);
+    assert.doesNotMatch(options.body, /buffer|lastWav/);
+    return Response.json({ok: true, reply: 'Finished online copy'});
+  }});
+  assert.equal(answer, 'Finished online copy');
+  for (const status of [401, 503]) {
+    assert.equal(await onlineReply({...input, fetchImpl: async () => new Response(null, {status})}), undefined);
+  }
+  assert.equal(await onlineReply({...input, fetchImpl: async () => { throw Error('offline'); }}), undefined);
+  assert.equal(await onlineReply({...input, navigator: {onLine: false}, fetchImpl: assert.fail}), undefined);
+  assert.equal(await onlineReply({...input, pwa: {chatCredentials: async () => undefined}, fetchImpl: assert.fail}), undefined);
+});
+
+test('chat uses the proxy for Carlos, falls back on failure, and answers Arnold and Alan locally first', async () => {
+  const html = readFileSync(join(__dirname, '../index.html'), 'utf8');
+  const code = html.slice(html.indexOf('function answerBrandQuestion('), html.indexOf('const voiceSamples ='));
+  const draft = {items: [], name: '', thread: []};
+  const currentPartner = {id: 'carlos'};
+  const replies = [], requests = [];
+  let status = 200;
+  const sandbox = vm.createContext({
+    offlineBrain: require('../offline-brain.js'), currentPartner, curLang: 'en',
+    window: {pocketPwa: {chatCredentials: async () => ({edition: currentPartner.id, license_key: 'test', device_id: 'test'})}},
+    fetch: async (_url, options) => {
+      requests.push(JSON.parse(options.body));
+      return Response.json({ok: status === 200, reply: 'Finished online copy'}, {status});
+    },
+    getBrandDraft: () => draft,
+    readBrandContext: () => ({facts: {}, text: () => ''}),
+    addThreadMessage: (_goal, _role, text, _save, _analytics, audio) => replies.push({text, audio}),
+  });
+  vm.runInContext(code, sandbox);
+  const ask = async question => {
+    draft.thread.push({role: 'user', text: question});
+    await sandbox.answerBrandQuestion('personal', question);
+    return replies.at(-1);
+  };
+  assert.equal((await ask(copyPrompt)).text, 'Finished online copy');
+  status = 503;
+  assert.match((await ask('Write the LinkedIn post.')).text, /Machu Picchu Energy/);
+  assert.equal(requests[1].history[0].text, copyPrompt);
+  currentPartner.id = 'arnold';
+  sandbox.window.pocketYouTube = {extractYouTubeUrl: () => false, recallYouTubeMemory: assert.fail};
+  sandbox.pocketBridge = {available: false};
+  sandbox.partners = {};
+  assert.match((await ask(numbers)).text, /^YES.*\$264\.36/);
+  currentPartner.id = 'alan';
+  draft.brainState.alan = {lastWav: {name: 'cusco.wav', buffer: clippedFixture()}};
+  assert.equal((await ask('Fix the clipping and give me the corrected WAV.')).audio.name, 'cusco-fixed.wav');
+  assert.equal(requests.length, 2);
+});

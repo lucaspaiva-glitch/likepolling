@@ -723,21 +723,21 @@
   }
 </style>
 <script src="tauri-bridge.js"></script>
-<script src="pwa.js"></script>
+<script src="pwa.js?v=doers"></script>
 <script src="preview-editions.js"></script>
 <script src="room-packs.js"></script>
-<script src="partners.js"></script>
-<script src="analytics-intel.js?v=mep-readiness"></script>
-<script src="offline-brain.js?v=mep-readiness"></script>
-<script src="license.js?v=mep-readiness"></script>
-<script src="drop.js"></script>
+<script src="partners.js?v=edition-role"></script>
+<script src="analytics-intel.js?v=doers"></script>
+<script src="offline-brain.js?v=doers"></script>
+<script src="license.js?v=edition-binding"></script>
+<script src="drop.js?v=doers"></script>
 <script src="native.js"></script>
 <script src="updater.js"></script>
 <script src="issue-report.js"></script>
 <script src="youtube-learn.js"></script>
 <link rel="stylesheet" href="native.css?v=sleeve">
 <link rel="stylesheet" href="living-office.css?v=sleeve">
-<link rel="stylesheet" href="pwa.css?v=sleeve">
+<link rel="stylesheet" href="pwa.css?v=doers">
 <link rel="stylesheet" href="drop.css">
 <script src="living-office.js"></script>
 </head>
@@ -768,6 +768,20 @@
   </details>
 </div>
 
+<header id="pwaToolbar" hidden>
+  <nav role="group" aria-label="Bot switcher">
+    <button type="button" id="pwaBot-carlos">Carlos</button>
+    <button type="button" id="pwaBot-arnold">Arnold</button>
+    <button type="button" id="pwaBot-alan">Alan</button>
+  </nav>
+  <button type="button" id="pwaKeyButton">Switch / Add Key</button>
+  <button type="button" id="pwaInstallButton">Install App</button>
+</header>
+<dialog id="pwaInstallGuide" aria-labelledby="pwaInstallTitle">
+  <h2 id="pwaInstallTitle">Install Pocket Bot</h2>
+  <p id="pwaInstallSteps"></p>
+  <form method="dialog"><button type="submit">Close</button></form>
+</dialog>
 <main id="licenseGate" hidden>
   <form id="licenseForm" class="license-glass">
     <span class="pwa-brand" id="pwaBrand" hidden><svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#b0000e"/><polyline points="5,21 8,19 10.5,20.2 13.5,16.5 15.5,17.6 18.5,12.5 20.5,13.6 23,6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="6" r="1.9" fill="#fff"/></svg>Like Polling</span>
@@ -776,9 +790,10 @@
       <span class="worker-eyes" aria-hidden="true"><span></span><span></span></span>
     </span>
     <h1 id="licenseEditionTitle">Pocket Bot</h1>
+    <p id="pwaEditionRole" hidden></p>
     <span id="licenseEditionStamp" class="edition-stamp"></span>
     <p id="pwaLicenseNote" hidden></p>
-    <label id="pwaEditionField" hidden><span id="pwaEditionLabel"></span><select id="pwaEdition"></select></label>
+    <label id="pwaEditionField" hidden style="display:none"><span id="pwaEditionLabel"></span><select id="pwaEdition"></select></label>
     <label id="licenseLabel" for="licenseKey"></label>
     <input id="licenseKey" type="text" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="characters" required>
     <button id="licenseSubmit" type="submit" disabled></button>
@@ -790,8 +805,8 @@
   <div id="deviceFrame" class="device-frame desktop">
     <div class="os-bar" id="osBar">
       <div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
-      <span>Desktop · Offline simulation · Like Polling pilot snapshot</span>
-      <span>€5 once · Offline · No subscription</span>
+      <span>Pocket Bot</span>
+      <span>€5 once · No subscription</span>
     </div>
     <div class="phone-notch" id="phoneNotch" style="display:none;"></div>
 
@@ -958,6 +973,7 @@
               </div>
             </div>
             <p id="storageStatus" role="status"></p>
+            <p id="pwaChatNotice" class="meta-foot" hidden>Online chat can send your recent messages and CSV/WAV summaries to Gemini. Original files stay on this device.</p>
             <p id="pwaFileStatus" role="status" hidden></p>
             <p id="downloadStatus" role="status"></p>
           </div>
@@ -1457,7 +1473,7 @@ const initialActiveCreators = [
   { name: 'Camila Rocha', handle: '@camilarocha.fit', city: 'RJ', ig: '31,800', er: '2.95%' },
   { name: 'Diego Alves', handle: '@diegomoves', city: 'SP', ig: '19,420', er: '4.05%' },
   { name: 'Fernanda Lima', handle: '@ferlima.wellness', city: 'SP', ig: '47,900', er: '2.40%' },
-  { name: 'Lucas Mendes', handle: '@lucasmendes.wav', city: 'RJ', ig: '14,650', er: '3.80%' },
+  { name: 'Mateo Silva', handle: '@lucasmendes.wav', city: 'RJ', ig: '14,650', er: '3.80%' },
   { name: 'Marina Souza', handle: '@marinasouza.vlog', city: 'SP', ig: '62,300', er: '2.15%' }
 ];
 const initialArchivedCreators = [
@@ -1561,21 +1577,21 @@ const I18N = {
   ko:      { status: '원탭 시작 — 설정 불필요', pick: "어떤 프로젝트를 만들고 있나요?", sub: "직접 고른 이야기, 목소리, 자료로 브랜드북을 시작하세요.", g1: "기업 브랜드북", g1s: "계속 업데이트되는 브랜드북으로 디자인, 문구 검토, 제안 발표를 직접 준비하세요", g2: "아티스트", g2s: "활동 이력과 발매작, 창작 방향을 기록하세요", g3: "YouTube 채널", g3s: "콘텐츠, 말투, 시청자층을 기록하세요", g4: '파일 정리 및 정돈', g4s: '미리보기 · 디스크 검증 + 원클릭 실행 취소', goals: '목표', ask: '질문', ph: '또는 직접 질문하세요...' },
   ja:      { status: 'ワンタップ開始 — 設定不要', pick: "作りたいものを選んでください", sub: "自分で選んだ歩み、表現スタイル、背景をもとにブランドブックを作り始めましょう。", g1: "企業向けブランドブック", g1s: "更新できるブランドブックで、デザイン、コピー確認、提案資料を内製化しましょう", g2: "アーティスト", g2s: "活動の歩み、リリース、創作の方向性を記録する", g3: "YouTube チャンネル", g3s: "コンテンツ、語り口、視聴者層を記録する", g4: 'ファイルの整理と片付け', g4s: 'ドライラン確認 · ディスク検証 + ワンクリック元に戻す', goals: '目標', ask: '送信', ph: 'または直接質問...' }
 };
-const workspaceKeys = 'Link or message|Offline demo|My book|Sound on|Sound off|Start voice|Voice demo · Hold Mic|Throw everything in|100% local · your files stay on this device|Find related files|Choose files|Or drop files here|Try with sample files|Brand Manager|Here’s what I understood|What do you want to do first?|Test an idea|Check a design|Make a brief|Brief a creator|Explore a look|Check a draft|Share brand notes|Tidy my files|Read the book and evidence|Add files or notes|Close|Export (.md)|Working Draft|Ready to Brief|Sample Like Polling pulse · offline demo|Download started|Pocket Bot · Ready for your files|Sample book ready|Your book|Check evidence|Edit answers|Add notes from a file|Tell me with Mic|Next gate|Previous gate|Stop and review|Cancel listening|Review simulated transcript|Use transcript|Cancel transcript'.split('|');
+const workspaceKeys = 'Link or message|Offline demo|My book|Sound on|Sound off|Start voice|Voice demo · Hold Mic|Throw everything in|File inspection runs in this browser|Find related files|Choose files|Or drop files here|Try with sample files|Brand Manager|Here’s what I understood|What do you want to do first?|Test an idea|Check a design|Make a brief|Brief a creator|Explore a look|Check a draft|Share brand notes|Tidy my files|Read the book and evidence|Add files or notes|Close|Export (.md)|Working Draft|Ready to Brief|Sample Like Polling pulse · offline demo|Download started|Pocket Bot · Ready for your files|Sample book ready|Your book|Check evidence|Edit answers|Add notes from a file|Tell me with Mic|Next gate|Previous gate|Stop and review|Cancel listening|Review simulated transcript|Use transcript|Cancel transcript'.split('|');
 const workspaceStrings = {
   en: workspaceKeys.join('|'),
   'en-GB': workspaceKeys.join('|'),
-  pt: 'Link ou mensagem|Demo offline|Meu guia|Som ligado|Som desligado|Iniciar voz|Demo de voz · Segure o microfone|Jogue tudo aqui|100% local · seus arquivos ficam neste dispositivo|Buscar arquivos relacionados|Escolher arquivos|Ou solte os arquivos aqui|Testar com arquivos de exemplo|Gestor de marca|Foi isso que entendi|O que você quer fazer primeiro?|Testar uma ideia|Avaliar um design|Criar um briefing|Orientar um criador|Explorar um visual|Revisar um texto|Compartilhar notas|Organizar meus arquivos|Ler o guia e as fontes|Adicionar arquivos ou notas|Fechar|Exportar (.md)|Rascunho de trabalho|Pronto para compartilhar|Sinal de exemplo do Like Polling · demo offline|Download iniciado|Pocket Bot · Pronto para seus arquivos|Guia de exemplo pronto|Seu guia|Ver evidências|Editar respostas|Adicionar notas de um arquivo|Usar o microfone|Próxima etapa|Etapa anterior|Parar e revisar|Cancelar escuta|Revisar transcrição simulada|Usar transcrição|Cancelar transcrição',
-  'pt-PT': 'Ligação ou mensagem|Demonstração offline|O meu guia|Som ligado|Som desligado|Iniciar voz|Voz de teste · Prima o microfone|Coloque tudo aqui|100% local · os seus ficheiros ficam neste dispositivo|Procurar ficheiros relacionados|Escolher ficheiros|Ou largue os ficheiros aqui|Experimentar com ficheiros de exemplo|Gestor de marca|Foi isto que entendi|O que quer fazer primeiro?|Testar uma ideia|Avaliar um design|Criar um briefing|Orientar um criador|Explorar um visual|Rever um texto|Partilhar notas|Organizar os meus ficheiros|Ler o guia e as fontes|Adicionar ficheiros ou notas|Fechar|Exportar (.md)|Rascunho de trabalho|Pronto a partilhar|Sinal de exemplo do Like Polling · demonstração offline|Transferência iniciada|Pocket Bot · Pronto para os seus ficheiros|Guia de exemplo pronto|O seu guia|Ver evidências|Editar respostas|Adicionar notas de um ficheiro|Usar o microfone|Próxima etapa|Etapa anterior|Parar e rever|Cancelar escuta|Rever transcrição simulada|Usar transcrição|Cancelar transcrição',
-  es: 'Enlace o mensaje|Demo sin conexión|Mi guía|Sonido activado|Sonido desactivado|Iniciar voz|Demo de voz · Mantén pulsado el micro|Ponlo todo aquí|100 % local · tus archivos se quedan en este dispositivo|Buscar archivos relacionados|Elegir archivos|O suelta aquí los archivos|Probar con archivos de ejemplo|Gestor de marca|Esto es lo que entendí|¿Qué quieres hacer primero?|Probar una idea|Evaluar un diseño|Preparar un encargo|Guiar a un creador|Explorar un estilo|Revisar un borrador|Compartir notas|Ordenar mis archivos|Leer la guía y las fuentes|Añadir archivos o notas|Cerrar|Exportar (.md)|Borrador de trabajo|Listo para compartir|Señal de ejemplo de Like Polling · demo sin conexión|Descarga iniciada|Pocket Bot · Listo para recibir tus archivos|Guía de ejemplo lista|Tu guía|Ver pruebas|Editar respuestas|Añadir notas de un archivo|Usar el micrófono|Etapa siguiente|Etapa anterior|Parar y revisar|Cancelar escucha|Revisar transcripción simulada|Usar transcripción|Cancelar transcripción',
-  fr: 'Lien ou message|Démo hors ligne|Mon guide|Son activé|Son coupé|Démarrer la voix|Démo vocale · Maintenez le micro|Déposez tout ici|100 % local · vos fichiers restent sur cet appareil|Chercher les fichiers associés|Choisir des fichiers|Ou déposez vos fichiers ici|Essayer des fichiers d’exemple|Gestion de marque|Voici ce que j’ai compris|Que voulez-vous faire d’abord ?|Tester une idée|Évaluer un design|Créer un brief|Briefer un créateur|Explorer un style|Vérifier un texte|Partager des notes|Ranger mes fichiers|Lire le guide et les sources|Ajouter des fichiers ou notes|Fermer|Exporter (.md)|Brouillon de travail|Prêt à partager|Exemple de signal Like Polling · démo hors ligne|Téléchargement lancé|Pocket Bot · Prêt pour vos fichiers|Guide d’exemple prêt|Votre guide|Voir les preuves|Modifier les réponses|Ajouter des notes d’un fichier|Utiliser le micro|Étape suivante|Étape précédente|Arrêter et vérifier|Annuler l’écoute|Vérifier la transcription simulée|Utiliser la transcription|Annuler la transcription',
-  de: 'Link oder Nachricht|Offline-Demo|Mein Handbuch|Ton an|Ton aus|Sprache starten|Sprachdemo · Mikro gedrückt halten|Alles hier ablegen|100 % lokal · deine Dateien bleiben auf diesem Gerät|Passende Dateien finden|Dateien auswählen|Oder Dateien hier ablegen|Mit Beispieldateien testen|Markenmanager|Das habe ich verstanden|Was willst du zuerst tun?|Eine Idee testen|Ein Design prüfen|Briefing erstellen|Creator briefen|Einen Look erkunden|Entwurf prüfen|Notizen teilen|Dateien ordnen|Handbuch und Quellen lesen|Dateien oder Notizen hinzufügen|Schließen|Exportieren (.md)|Arbeitsentwurf|Bereit zum Briefing|Like-Polling-Beispielsignal · Offline-Demo|Download gestartet|Pocket Bot · Bereit für deine Dateien|Beispielhandbuch bereit|Dein Handbuch|Nachweise ansehen|Antworten ändern|Notizen aus Datei hinzufügen|Mikro verwenden|Nächste Stufe|Vorige Stufe|Anhalten und prüfen|Zuhören abbrechen|Beispieltranskript prüfen|Transkript verwenden|Transkript verwerfen',
-  ru: 'Ссылка или сообщение|Офлайн-демо|Мой брендбук|Звук включён|Звук выключен|Включить голос|Голосовое демо · Удерживайте микрофон|Добавьте всё сюда|100 % локально · файлы остаются на этом устройстве|Найти связанные файлы|Выбрать файлы|Или перетащите файлы сюда|Попробовать примеры|Менеджер бренда|Вот что я понял|С чего хотите начать?|Проверить идею|Оценить дизайн|Создать бриф|Подготовить бриф автору|Подобрать стиль|Проверить черновик|Поделиться заметками|Упорядочить файлы|Читать брендбук и источники|Добавить файлы или заметки|Закрыть|Скачать (.md)|Рабочий черновик|Бриф готов|Пример сигнала Like Polling · офлайн-демо|Скачивание началось|Pocket Bot · Готов принять ваши файлы|Брендбук-пример готов|Ваш брендбук|Посмотреть данные|Изменить ответы|Добавить заметки из файла|Использовать микрофон|Следующий этап|Предыдущий этап|Остановить и проверить|Отменить прослушивание|Проверить пробную расшифровку|Использовать расшифровку|Отменить расшифровку',
-  uk: 'Посилання або повідомлення|Офлайн-демо|Мій брендбук|Звук увімкнено|Звук вимкнено|Увімкнути голос|Голосове демо · Утримуйте мікрофон|Додайте все сюди|100 % локально · ваші файли залишаються на цьому пристрої|Знайти пов’язані файли|Вибрати файли|Або перетягніть файли сюди|Спробувати приклади|Менеджер бренду|Ось що я зрозумів|З чого хочете почати?|Перевірити ідею|Оцінити дизайн|Створити бриф|Підготувати бриф автору|Дослідити стиль|Перевірити чернетку|Поділитися нотатками|Упорядкувати файли|Читати брендбук і джерела|Додати файли чи нотатки|Закрити|Експорт (.md)|Робоча чернетка|Бриф готовий|Зразок сигналу Like Polling · офлайн-демо|Завантаження почалося|Pocket Bot · Готовий прийняти файли|Приклад брендбука готовий|Ваш брендбук|Переглянути дані|Редагувати відповіді|Додати нотатки з файлу|Використати мікрофон|Наступний етап|Попередній етап|Зупинити й перевірити|Скасувати прослуховування|Перевірити пробний запис|Використати текст запису|Скасувати текст запису',
-  zh: '链接或消息|离线演示|我的手册|开启声音|关闭声音|开始语音|语音演示 · 按住麦克风|把资料放这里|100% 本地处理 · 文件保留在此设备|查找相关文件|选择文件|或拖放文件到这里|用示例文件试用|品牌管理|这是我了解到的|你想先做什么？|测试创意|检查设计|制作简报|给创作者写简报|探索视觉风格|检查草稿|分享品牌笔记|整理文件|查看手册和依据|添加文件或笔记|关闭|导出 (.md)|工作草稿|简报就绪|Like Polling 信号示例 · 离线演示|下载已开始|Pocket Bot · 已就绪，可添加文件|示例手册就绪|你的手册|查看依据|编辑回答|从文件添加笔记|使用麦克风|下一阶段|上一阶段|停止并查看|取消收听|查看模拟转写|使用转写|取消转写',
-  hi: 'लिंक या संदेश|ऑफ़लाइन डेमो|मेरी गाइड|ध्वनि चालू|ध्वनि बंद|आवाज़ शुरू करें|आवाज़ का डेमो · माइक दबाए रखें|सब कुछ यहाँ डालें|100% स्थानीय · आपकी फ़ाइलें इसी डिवाइस पर रहती हैं|संबंधित फ़ाइलें खोजें|फ़ाइलें चुनें|या फ़ाइलें यहाँ छोड़ें|नमूना फ़ाइलों से आज़माएँ|ब्रैंड प्रबंधक|मैंने यह समझा|पहले क्या करना चाहेंगे?|आइडिया जाँचें|डिज़ाइन जाँचें|ब्रीफ़ बनाएँ|क्रिएटर को ब्रीफ़ दें|नया लुक देखें|मसौदा जाँचें|ब्रैंड नोट साझा करें|फ़ाइलें व्यवस्थित करें|गाइड और स्रोत पढ़ें|फ़ाइलें या नोट जोड़ें|बंद करें|निर्यात (.md)|कार्य मसौदा|ब्रीफ़ तैयार|Like Polling का नमूना संकेत · ऑफ़लाइन डेमो|डाउनलोड शुरू हुआ|Pocket Bot · आपकी फ़ाइलों के लिए तैयार|नमूना गाइड तैयार|आपकी गाइड|सबूत देखें|जवाब बदलें|फ़ाइल से नोट जोड़ें|माइक इस्तेमाल करें|अगला चरण|पिछला चरण|रोकें और जाँचें|सुनना रद्द करें|नमूना लिखित रिकॉर्ड देखें|लिखित रिकॉर्ड इस्तेमाल करें|लिखित रिकॉर्ड रद्द करें',
-  ko: '링크 또는 메시지|오프라인 데모|내 브랜드북|소리 켜짐|소리 꺼짐|음성 시작|음성 데모 · 마이크 길게 누르기|자료를 모두 넣어 보세요|100% 로컬 · 파일은 이 기기에만 남습니다|관련 파일 찾기|파일 선택|또는 여기에 파일 놓기|샘플 파일로 체험하기|브랜드 관리자|이렇게 이해했어요|무엇부터 할까요?|아이디어 테스트|디자인 확인|브리프 만들기|크리에이터 브리프|스타일 찾아보기|초안 확인|브랜드 노트 공유|파일 정리|브랜드북과 출처 읽기|파일 또는 노트 추가|닫기|내보내기 (.md)|작업 초안|브리프 준비 완료|Like Polling 샘플 신호 · 오프라인 데모|다운로드 시작|Pocket Bot · 파일을 받을 준비가 됐어요|샘플 브랜드북 준비 완료|내 브랜드북|근거 확인|답변 수정|파일에서 노트 추가|마이크 사용|다음 단계|이전 단계|중지하고 검토|듣기 취소|모의 음성 기록 검토|음성 기록 사용|음성 기록 취소',
-  ja: 'リンクやメッセージ|オフラインデモ|マイブランドブック|サウンドオン|サウンドオフ|音声入力を開始|音声デモ · マイクを長押し|資料をここにまとめる|100% ローカル · ファイルはこの端末に残ります|関連ファイルを探す|ファイルを選ぶ|またはここにドロップ|サンプルで試す|ブランド管理|このように理解しました|何から始めますか？|アイデアを試す|デザインを確認|ブリーフを作る|クリエイター向けブリーフ|スタイルを探す|下書きを確認|ブランドメモを共有|ファイルを整理|ブランドブックと出典を読む|ファイルやメモを追加|閉じる|書き出す (.md)|作業中の下書き|ブリーフ準備完了|Like Polling のサンプル情報 · オフラインデモ|ダウンロード開始|Pocket Bot · ファイルを追加できます|サンプル準備完了|ブランドブック|根拠を確認|回答を編集|ファイルからメモを追加|マイクを使う|次の段階|前の段階|停止して確認|音声入力を取り消す|デモ文字起こしを確認|文字起こしを使う|文字起こしを取り消す'
+  pt: 'Link ou mensagem|Demo offline|Meu guia|Som ligado|Som desligado|Iniciar voz|Demo de voz · Segure o microfone|Jogue tudo aqui|A análise de arquivos é feita neste navegador|Buscar arquivos relacionados|Escolher arquivos|Ou solte os arquivos aqui|Testar com arquivos de exemplo|Gestor de marca|Foi isso que entendi|O que você quer fazer primeiro?|Testar uma ideia|Avaliar um design|Criar um briefing|Orientar um criador|Explorar um visual|Revisar um texto|Compartilhar notas|Organizar meus arquivos|Ler o guia e as fontes|Adicionar arquivos ou notas|Fechar|Exportar (.md)|Rascunho de trabalho|Pronto para compartilhar|Sinal de exemplo do Like Polling · demo offline|Download iniciado|Pocket Bot · Pronto para seus arquivos|Guia de exemplo pronto|Seu guia|Ver evidências|Editar respostas|Adicionar notas de um arquivo|Usar o microfone|Próxima etapa|Etapa anterior|Parar e revisar|Cancelar escuta|Revisar transcrição simulada|Usar transcrição|Cancelar transcrição',
+  'pt-PT': 'Ligação ou mensagem|Demonstração offline|O meu guia|Som ligado|Som desligado|Iniciar voz|Voz de teste · Prima o microfone|Coloque tudo aqui|A análise de ficheiros é feita neste navegador|Procurar ficheiros relacionados|Escolher ficheiros|Ou largue os ficheiros aqui|Experimentar com ficheiros de exemplo|Gestor de marca|Foi isto que entendi|O que quer fazer primeiro?|Testar uma ideia|Avaliar um design|Criar um briefing|Orientar um criador|Explorar um visual|Rever um texto|Partilhar notas|Organizar os meus ficheiros|Ler o guia e as fontes|Adicionar ficheiros ou notas|Fechar|Exportar (.md)|Rascunho de trabalho|Pronto a partilhar|Sinal de exemplo do Like Polling · demonstração offline|Transferência iniciada|Pocket Bot · Pronto para os seus ficheiros|Guia de exemplo pronto|O seu guia|Ver evidências|Editar respostas|Adicionar notas de um ficheiro|Usar o microfone|Próxima etapa|Etapa anterior|Parar e rever|Cancelar escuta|Rever transcrição simulada|Usar transcrição|Cancelar transcrição',
+  es: 'Enlace o mensaje|Demo sin conexión|Mi guía|Sonido activado|Sonido desactivado|Iniciar voz|Demo de voz · Mantén pulsado el micro|Ponlo todo aquí|Los archivos se analizan en este navegador|Buscar archivos relacionados|Elegir archivos|O suelta aquí los archivos|Probar con archivos de ejemplo|Gestor de marca|Esto es lo que entendí|¿Qué quieres hacer primero?|Probar una idea|Evaluar un diseño|Preparar un encargo|Guiar a un creador|Explorar un estilo|Revisar un borrador|Compartir notas|Ordenar mis archivos|Leer la guía y las fuentes|Añadir archivos o notas|Cerrar|Exportar (.md)|Borrador de trabajo|Listo para compartir|Señal de ejemplo de Like Polling · demo sin conexión|Descarga iniciada|Pocket Bot · Listo para recibir tus archivos|Guía de ejemplo lista|Tu guía|Ver pruebas|Editar respuestas|Añadir notas de un archivo|Usar el micrófono|Etapa siguiente|Etapa anterior|Parar y revisar|Cancelar escucha|Revisar transcripción simulada|Usar transcripción|Cancelar transcripción',
+  fr: 'Lien ou message|Démo hors ligne|Mon guide|Son activé|Son coupé|Démarrer la voix|Démo vocale · Maintenez le micro|Déposez tout ici|Les fichiers sont analysés dans ce navigateur|Chercher les fichiers associés|Choisir des fichiers|Ou déposez vos fichiers ici|Essayer des fichiers d’exemple|Gestion de marque|Voici ce que j’ai compris|Que voulez-vous faire d’abord ?|Tester une idée|Évaluer un design|Créer un brief|Briefer un créateur|Explorer un style|Vérifier un texte|Partager des notes|Ranger mes fichiers|Lire le guide et les sources|Ajouter des fichiers ou notes|Fermer|Exporter (.md)|Brouillon de travail|Prêt à partager|Exemple de signal Like Polling · démo hors ligne|Téléchargement lancé|Pocket Bot · Prêt pour vos fichiers|Guide d’exemple prêt|Votre guide|Voir les preuves|Modifier les réponses|Ajouter des notes d’un fichier|Utiliser le micro|Étape suivante|Étape précédente|Arrêter et vérifier|Annuler l’écoute|Vérifier la transcription simulée|Utiliser la transcription|Annuler la transcription',
+  de: 'Link oder Nachricht|Offline-Demo|Mein Handbuch|Ton an|Ton aus|Sprache starten|Sprachdemo · Mikro gedrückt halten|Alles hier ablegen|Dateien werden in diesem Browser geprüft|Passende Dateien finden|Dateien auswählen|Oder Dateien hier ablegen|Mit Beispieldateien testen|Markenmanager|Das habe ich verstanden|Was willst du zuerst tun?|Eine Idee testen|Ein Design prüfen|Briefing erstellen|Creator briefen|Einen Look erkunden|Entwurf prüfen|Notizen teilen|Dateien ordnen|Handbuch und Quellen lesen|Dateien oder Notizen hinzufügen|Schließen|Exportieren (.md)|Arbeitsentwurf|Bereit zum Briefing|Like-Polling-Beispielsignal · Offline-Demo|Download gestartet|Pocket Bot · Bereit für deine Dateien|Beispielhandbuch bereit|Dein Handbuch|Nachweise ansehen|Antworten ändern|Notizen aus Datei hinzufügen|Mikro verwenden|Nächste Stufe|Vorige Stufe|Anhalten und prüfen|Zuhören abbrechen|Beispieltranskript prüfen|Transkript verwenden|Transkript verwerfen',
+  ru: 'Ссылка или сообщение|Офлайн-демо|Мой брендбук|Звук включён|Звук выключен|Включить голос|Голосовое демо · Удерживайте микрофон|Добавьте всё сюда|Файлы анализируются в этом браузере|Найти связанные файлы|Выбрать файлы|Или перетащите файлы сюда|Попробовать примеры|Менеджер бренда|Вот что я понял|С чего хотите начать?|Проверить идею|Оценить дизайн|Создать бриф|Подготовить бриф автору|Подобрать стиль|Проверить черновик|Поделиться заметками|Упорядочить файлы|Читать брендбук и источники|Добавить файлы или заметки|Закрыть|Скачать (.md)|Рабочий черновик|Бриф готов|Пример сигнала Like Polling · офлайн-демо|Скачивание началось|Pocket Bot · Готов принять ваши файлы|Брендбук-пример готов|Ваш брендбук|Посмотреть данные|Изменить ответы|Добавить заметки из файла|Использовать микрофон|Следующий этап|Предыдущий этап|Остановить и проверить|Отменить прослушивание|Проверить пробную расшифровку|Использовать расшифровку|Отменить расшифровку',
+  uk: 'Посилання або повідомлення|Офлайн-демо|Мій брендбук|Звук увімкнено|Звук вимкнено|Увімкнути голос|Голосове демо · Утримуйте мікрофон|Додайте все сюди|Файли аналізуються в цьому браузері|Знайти пов’язані файли|Вибрати файли|Або перетягніть файли сюди|Спробувати приклади|Менеджер бренду|Ось що я зрозумів|З чого хочете почати?|Перевірити ідею|Оцінити дизайн|Створити бриф|Підготувати бриф автору|Дослідити стиль|Перевірити чернетку|Поділитися нотатками|Упорядкувати файли|Читати брендбук і джерела|Додати файли чи нотатки|Закрити|Експорт (.md)|Робоча чернетка|Бриф готовий|Зразок сигналу Like Polling · офлайн-демо|Завантаження почалося|Pocket Bot · Готовий прийняти файли|Приклад брендбука готовий|Ваш брендбук|Переглянути дані|Редагувати відповіді|Додати нотатки з файлу|Використати мікрофон|Наступний етап|Попередній етап|Зупинити й перевірити|Скасувати прослуховування|Перевірити пробний запис|Використати текст запису|Скасувати текст запису',
+  zh: '链接或消息|离线演示|我的手册|开启声音|关闭声音|开始语音|语音演示 · 按住麦克风|把资料放这里|文件在此浏览器中分析|查找相关文件|选择文件|或拖放文件到这里|用示例文件试用|品牌管理|这是我了解到的|你想先做什么？|测试创意|检查设计|制作简报|给创作者写简报|探索视觉风格|检查草稿|分享品牌笔记|整理文件|查看手册和依据|添加文件或笔记|关闭|导出 (.md)|工作草稿|简报就绪|Like Polling 信号示例 · 离线演示|下载已开始|Pocket Bot · 已就绪，可添加文件|示例手册就绪|你的手册|查看依据|编辑回答|从文件添加笔记|使用麦克风|下一阶段|上一阶段|停止并查看|取消收听|查看模拟转写|使用转写|取消转写',
+  hi: 'लिंक या संदेश|ऑफ़लाइन डेमो|मेरी गाइड|ध्वनि चालू|ध्वनि बंद|आवाज़ शुरू करें|आवाज़ का डेमो · माइक दबाए रखें|सब कुछ यहाँ डालें|फ़ाइलों का विश्लेषण इसी ब्राउज़र में होता है|संबंधित फ़ाइलें खोजें|फ़ाइलें चुनें|या फ़ाइलें यहाँ छोड़ें|नमूना फ़ाइलों से आज़माएँ|ब्रैंड प्रबंधक|मैंने यह समझा|पहले क्या करना चाहेंगे?|आइडिया जाँचें|डिज़ाइन जाँचें|ब्रीफ़ बनाएँ|क्रिएटर को ब्रीफ़ दें|नया लुक देखें|मसौदा जाँचें|ब्रैंड नोट साझा करें|फ़ाइलें व्यवस्थित करें|गाइड और स्रोत पढ़ें|फ़ाइलें या नोट जोड़ें|बंद करें|निर्यात (.md)|कार्य मसौदा|ब्रीफ़ तैयार|Like Polling का नमूना संकेत · ऑफ़लाइन डेमो|डाउनलोड शुरू हुआ|Pocket Bot · आपकी फ़ाइलों के लिए तैयार|नमूना गाइड तैयार|आपकी गाइड|सबूत देखें|जवाब बदलें|फ़ाइल से नोट जोड़ें|माइक इस्तेमाल करें|अगला चरण|पिछला चरण|रोकें और जाँचें|सुनना रद्द करें|नमूना लिखित रिकॉर्ड देखें|लिखित रिकॉर्ड इस्तेमाल करें|लिखित रिकॉर्ड रद्द करें',
+  ko: '링크 또는 메시지|오프라인 데모|내 브랜드북|소리 켜짐|소리 꺼짐|음성 시작|음성 데모 · 마이크 길게 누르기|자료를 모두 넣어 보세요|파일은 이 브라우저에서 분석됩니다|관련 파일 찾기|파일 선택|또는 여기에 파일 놓기|샘플 파일로 체험하기|브랜드 관리자|이렇게 이해했어요|무엇부터 할까요?|아이디어 테스트|디자인 확인|브리프 만들기|크리에이터 브리프|스타일 찾아보기|초안 확인|브랜드 노트 공유|파일 정리|브랜드북과 출처 읽기|파일 또는 노트 추가|닫기|내보내기 (.md)|작업 초안|브리프 준비 완료|Like Polling 샘플 신호 · 오프라인 데모|다운로드 시작|Pocket Bot · 파일을 받을 준비가 됐어요|샘플 브랜드북 준비 완료|내 브랜드북|근거 확인|답변 수정|파일에서 노트 추가|마이크 사용|다음 단계|이전 단계|중지하고 검토|듣기 취소|모의 음성 기록 검토|음성 기록 사용|음성 기록 취소',
+  ja: 'リンクやメッセージ|オフラインデモ|マイブランドブック|サウンドオン|サウンドオフ|音声入力を開始|音声デモ · マイクを長押し|資料をここにまとめる|ファイルはこのブラウザーで解析されます|関連ファイルを探す|ファイルを選ぶ|またはここにドロップ|サンプルで試す|ブランド管理|このように理解しました|何から始めますか？|アイデアを試す|デザインを確認|ブリーフを作る|クリエイター向けブリーフ|スタイルを探す|下書きを確認|ブランドメモを共有|ファイルを整理|ブランドブックと出典を読む|ファイルやメモを追加|閉じる|書き出す (.md)|作業中の下書き|ブリーフ準備完了|Like Polling のサンプル情報 · オフラインデモ|ダウンロード開始|Pocket Bot · ファイルを追加できます|サンプル準備完了|ブランドブック|根拠を確認|回答を編集|ファイルからメモを追加|マイクを使う|次の段階|前の段階|停止して確認|音声入力を取り消す|デモ文字起こしを確認|文字起こしを使う|文字起こしを取り消す'
 };
 const workspaceLocales = Object.fromEntries(Object.entries(workspaceStrings).map(([code, row]) =>
   [code, Object.fromEntries(row.split('|').map((value, i) => [workspaceKeys[i], value]))]));
@@ -2010,7 +2026,8 @@ function persistPersonal() {
     const books = Object.fromEntries(Object.entries(brandDrafts).filter(([goal, draft]) =>
       personalBook(goal) && (draft.built || draft.items.length || draft.thread?.length)));
     const sound = pocketBridge.available || globalThis.window?.pocketPwa ? {muted, volume: cueVolume} : undefined;
-    const serialized = JSON.stringify({books, activeBook, sound}, (key, value) => key === 'pending' ? undefined : value);
+    const serialized = JSON.stringify({books, activeBook, sound}, (key, value) =>
+      ['pending', 'pendingWav', 'lastWav', 'lastCsv'].includes(key) ? undefined : value);
     if (pocketBridge.available) {
       const nativeBooks = Object.fromEntries(Object.keys(books).map(goal => [goal, nativeBook(goal)]));
       nativeSave = nativeSave.then(() => pocketBridge.brand_book_save({workspace: JSON.parse(serialized), books: nativeBooks}))
@@ -2089,7 +2106,7 @@ function openBrandBuilder(goal, more = false, preview = false) {
   setOrbState('', 'Pocket Bot · Ready for your files');
   const workspace = showBrandWorkspace(goal, `
     <h2>${more ? 'Drop more files' : 'Throw everything in'}</h2>
-    ${more ? '' : '<p class="meta-foot">100% local · your files stay on this device</p>'}
+    ${more ? '' : '<p class="meta-foot">File inspection runs in this browser</p>'}
     ${more ? '' : `<div data-folder-demo>
       <button class="act-btn primary" type="button" onclick="folderDemo(this, 'open')">Find related files</button>
       <p class="meta-foot">${pocketBridge.available ? 'Only the folder you choose is read.' : 'Simulated permission · no folders scanned.'}</p>
@@ -2221,13 +2238,13 @@ function openBrandEditor(goal) {
     <label class="brand-field">Business OKR (optional)
       <input name="okr" type="text" placeholder="e.g. +25% qualified demos in Q2" value="${escapeHtml(context.okr)}" oninput="getBrandDraft('${goal}').okr = this.value">
     </label>
-    <p class="meta-foot">${pocketBridge.available ? 'The Brand Book, notes and excerpts are encrypted on this device. The original files are not copied.' : 'Nothing is sent. This browser saves notes, extracted excerpts and file names in local storage. Original PDFs are not retained. Use Reset to clear saved books.'}</p>
+    <p class="meta-foot">${pocketBridge.available ? 'The Brand Book, notes and excerpts are encrypted on this device. The original files are not copied.' : 'This browser saves notes, extracted excerpts and file names locally. Online chat can send context to Gemini. Original PDFs are not retained. Use Reset to clear saved books.'}</p>
     <details class="brand-brief">
       <summary onclick="playCue('tap')">Like Polling pulse</summary>
       <label class="brand-field">Paste a current observation (optional)
         <textarea name="pulse" rows="2" placeholder="Date, market, and what you observed in Like Polling" oninput="getBrandDraft('${goal}').pulse = this.value">${escapeHtml(draft.pulse || '')}</textarea>
       </label>
-      <p class="meta-foot">Like Polling is Pocket Bot’s market intelligence. This offline demo uses only the observation you paste, not a live feed.</p>
+      <p class="meta-foot">This view uses the observation you paste, not a live feed.</p>
     </details>
     <details class="brand-templates">
       <summary onclick="playCue('tap')">Quick-add context</summary>
@@ -2323,11 +2340,23 @@ async function receiveEditionFiles(files, goal) {
     const filesToInspect = files.filter(file => /\.(wav|mp3|flac)$/i.test(file.name));
     if (filesToInspect.length) {
       const draft = getBrandDraft(goal);
+      const state = (draft.brainState ??= {}).alan ??= {};
+      const wav = filesToInspect.findLast(file => /\.wav$/i.test(file.name));
+      let pending;
+      if (wav) {
+        state.lastWav = undefined;
+        state.wavMetadata = undefined;
+        pending = window.pocketDrop.rememberWav(wav).then(result => {
+          if (state.pendingWav === pending) state.lastWav = result;
+        });
+        state.pendingWav = pending;
+      }
       storeBrandFiles(draft, filesToInspect);
-      await Promise.all(draft.items.map(item => item.pending));
+      await Promise.all([state.pendingWav, ...draft.items.map(item => item.pending)]);
       window.pocketPwa.saveFiles(filesToInspect).catch(() => {});
       for (const file of filesToInspect) {
         const item = draft.items.findLast(item => item.signature === pdfSignature(file));
+        if (file === wav && state.pendingWav === pending) state.wavMetadata = {name: file.name, ...item?.audio};
         addThreadMessage(goal, 'user', file.name);
         addThreadMessage(goal, 'bot', offlineBrain.reply({persona: 'alan', question: 'Inspect this audio file.', items: item ? [item] : []}));
       }
@@ -2349,13 +2378,19 @@ async function receiveAnalyticsFiles(files, goal, offerOther = true) {
     let analytics;
     const reply = offlineBrain.reply({persona, question: '', items: [item],
       onAnalytics: readout => { analytics = readout; }});
-    if (analytics) return {file, analytics, ledger, reply};
+    if (analytics) return {file, analytics, ledger, reply, lastCsv: offlineBrain.rememberCsv(item, analytics)};
     return ledger
       ? {file, ledger, reply: offlineBrain.reply({persona, question: 'Reconcile this ledger.', items: [item]})}
       : file;
   }));
   const analyzed = remaining.filter(result => result.analytics || result.ledger);
   for (const result of analyzed) {
+    if (result.lastCsv) {
+      const draft = getBrandDraft(goal);
+      const state = (draft.brainState ??= {})[persona] ??= {};
+      state.lastCsv = result.lastCsv;
+      state.arnoldDecisionSource = 'csv';
+    }
     if (result.ledger) {
       const draft = getBrandDraft(goal);
       const signature = pdfSignature(result.file);
@@ -4201,7 +4236,7 @@ function renderAnalyticsCard({title, source, metrics, notes, missing, decision, 
     '<p class="analytics-decision"><strong>' + escape(decision) + '</strong> ' + escape(reason) + '</p></section>';
 }
 
-function addThreadMessage(goal, role, text, save = true, analytics) {
+function addThreadMessage(goal, role, text, save = true, analytics, audio) {
   if (save && role === 'user') globalThis.window?.pocketChat?.flushReplies();
   if (save && personalBook(goal)) {
     const draft = getBrandDraft(goal);
@@ -4234,7 +4269,22 @@ function addThreadMessage(goal, role, text, save = true, analytics) {
   message.dataset.latestMessage = '';
   if (save) message.dataset.chatArriving = '';
   if (save && role === 'bot') {
-    if (!analytics) globalThis.window?.pocketChat?.reveal(message, text);
+    if (!analytics && !audio) globalThis.window?.pocketChat?.reveal(message, text);
+    if (audio) {
+      const url = URL.createObjectURL(audio.blob);
+      const player = document.createElement('audio');
+      player.controls = true;
+      player.preload = 'metadata';
+      player.src = url;
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = audio.name;
+      download.textContent = 'Download ' + audio.name;
+      const attachment = document.createElement('div');
+      attachment.className = 'chat-wav';
+      attachment.append(player, download);
+      message.append(attachment);
+    }
     document.getElementById('chatCard').dataset.view = 'chat';
     if (analytics) message.scrollIntoView({block: 'nearest', behavior: 'instant'});
     else stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
@@ -4258,17 +4308,38 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
     const value = draft.briefInputs?.[key] || (!facts[field] && context.text(key));
     if (value) facts[field] = value;
   }
-  let analytics;
-  const produce = () => offlineBrain.reply({persona, question: original, items: draft.items,
+  let analytics, audio;
+  const history = (draft.thread || []).slice(0, -1).slice(-12);
+  const input = {persona, question: original, items: draft.items, history,
     onAnalytics: readout => { analytics = readout; },
-    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang});
-  const show = answer => addThreadMessage(goal, 'bot', answer, true, analytics);
-  const youtube = globalThis.window?.pocketYouTube;
-  if (!analyticsFirst && youtube && !pocketBridge.available && !youtube.extractYouTubeUrl(original)) {
-    const withMemory = async () => (await youtube.recallYouTubeMemory(original, partners)) || produce();
-    return window.pocketChat ? window.pocketChat.reply(withMemory, show) : withMemory().then(show);
-  }
-  return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : show(produce());
+    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang};
+  const produce = async () => {
+    if (persona === 'alan' && offlineBrain.audioDeliverable) {
+      await state.pendingWav;
+      const deliverable = offlineBrain.audioDeliverable(original, state, state.lastWav);
+      if (deliverable) {
+        audio = deliverable.audio;
+        return deliverable.text;
+      }
+    }
+    const local = offlineBrain.localDoer?.(input);
+    if (local && persona === 'arnold') return local;
+    const youtube = globalThis.window?.pocketYouTube;
+    if (!analyticsFirst && youtube && !pocketBridge.available && !youtube.extractYouTubeUrl(original)) {
+      const recalled = await youtube.recallYouTubeMemory(original, partners);
+      if (recalled) return recalled;
+    }
+    if (!analyticsFirst && !offlineBrain.isIdentityQuestion?.(original)) {
+      const online = await offlineBrain.onlineReply?.({
+        pwa: globalThis.window?.pocketPwa, navigator: globalThis.navigator, fetchImpl: globalThis.fetch,
+        edition: persona, question: original, history, state, facts,
+      });
+      if (online) return online;
+    }
+    return local || offlineBrain.reply({...input, skipDoer: true});
+  };
+  const show = answer => addThreadMessage(goal, 'bot', answer, true, analytics, audio);
+  return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
 }
 
 const voiceSamples = {

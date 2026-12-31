@@ -2,13 +2,13 @@ const licenseLabels = ['label', 'activate', 'invalid', 'device_limit', 'refunded
 const licenseLocales = {
   en: [
     'Gumroad license key', 'Activate', 'This key is invalid. Paste it from your Gumroad receipt.',
-    'This key is already activated on another device of this type. Each key covers one Windows PC, one Mac, one Android device and one iPhone.', 'This purchase was refunded or its payment was disputed.',
+    'Already active on another device. Each key covers 1 Windows, 1 Mac, 1 Android, and 1 iPhone.', 'This purchase was refunded or its payment was disputed.',
     'Could not reach Gumroad. Check your connection and try again.', 'Secure storage is unavailable on this device.',
     'Activation is not set up in this version of Pocket Bot.', 'Activation is already in progress.'
   ],
   'en-GB': [
     'Gumroad licence key', 'Activate', 'This key is invalid. Paste it from your Gumroad receipt.',
-    'This key is already activated on another device of this type. Each key covers one Windows PC, one Mac, one Android device and one iPhone.', 'This purchase was refunded or its payment was disputed.',
+    'Already active on another device. Each key covers 1 Windows, 1 Mac, 1 Android, and 1 iPhone.', 'This purchase was refunded or its payment was disputed.',
     'Could not reach Gumroad. Check your connection and try again.', 'Secure storage is unavailable on this device.',
     'Activation is not set up in this version of Pocket Bot.', 'Activation is already in progress.'
   ],
@@ -81,8 +81,8 @@ const licenseLocales = {
 };
 
 const pwaLicenseLocales = {
-  "en": ["Bot edition","Activate online with the key from your Gumroad receipt, then work offline. Your files stay on this device."],
-  "en-GB": ["Bot edition","Activate online with the key from your Gumroad receipt, then work offline. Your files stay on this device."],
+  "en": ["Bot edition","Use the key from your Gumroad receipt."],
+  "en-GB": ["Bot edition","Use the key from your Gumroad receipt."],
   "pt": ["Edição do robô","Ative com a chave do seu recibo do Gumroad e depois trabalhe offline. Seus arquivos ficam neste dispositivo."],
   "pt-PT": ["Edição do robô","Ative com a chave do recibo do Gumroad e depois trabalhe offline. Os seus ficheiros ficam neste dispositivo."],
   "es": ["Edición del robot","Activa con la clave de tu recibo de Gumroad y después trabaja sin conexión. Tus archivos se quedan en este dispositivo."],
@@ -97,12 +97,18 @@ const pwaLicenseLocales = {
 };
 
 let licenseError = '';
+let licenseErrorMessage = '';
 
 function localizeLicenseGate() {
   const strings = licenseLocales[curLang] ?? licenseLocales.en;
   document.getElementById('licenseLabel').textContent = strings[0];
   document.getElementById('licenseSubmit').textContent = strings[1];
-  document.getElementById('licenseError').textContent = strings[licenseLabels.indexOf(licenseError)] ?? '';
+  const errorMessages = {
+    wrong_edition: 'This key belongs to a different Pocket Bot edition.',
+    edition_unverified: 'We couldn’t identify this key’s edition. Check the edition on your Gumroad receipt.',
+  };
+  document.getElementById('licenseError').textContent =
+    licenseErrorMessage || (strings[licenseLabels.indexOf(licenseError)] ?? errorMessages[licenseError] ?? '');
   if (globalThis.window?.pocketPwa) {
     const [edition, activate] = pwaLicenseLocales[curLang] ?? pwaLicenseLocales.en;
     document.getElementById('pwaLicenseNote').textContent = activate;

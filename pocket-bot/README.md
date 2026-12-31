@@ -28,7 +28,7 @@ Open `/pocket-bot/app` (or `/pocket-bot/ios`), choose your bot, and activate wit
 
 The app caches its hardware room, sound kit, and offline reply engine. The activation receipt, conversation, and selected files stay in the app's IndexedDB; files are not uploaded. The receipt also has a localStorage fallback. No ongoing license check is required. Clearing browser or Home Screen data, removing the app, or browser storage eviction can remove the receipt and device identity. Safari and the Home Screen app may use separate storage, so activate in the place you plan to use.
 
-Apply `supabase/migrations/20261227010000_pocket_bot_serials.sql` before deploying the updated activation endpoint. The existing endpoint can use the migrated claim function; the new endpoint requires a serial in its result. To check the migration against an empty local activation database, apply both Pocket Bot migrations and run `psql -v ON_ERROR_STOP=1 -f supabase/tests/pocket_bot_serials.sql`.
+Apply the Pocket Bot device, serial, and edition-binding migrations in timestamp order before deploying the updated activation endpoint. To check activation and historical-claim reconciliation against an empty local activation database, apply those three migrations and run `psql -v ON_ERROR_STOP=1 -f supabase/tests/pocket_bot_serials.sql`.
 
 ## Rust core
 

@@ -90,7 +90,7 @@ test('all Pocket Bot locales provide complete issue-report copy; the shell cache
     }
   }
   assert.match(html, /<div class="settings-panel">[\s\S]+<form id="issueReportForm"[^>]+ hidden>/);
-  assert.match(read('pocket-bot-sw.js'), /caches\.delete/);
+  assert.match(read('pocket-bot/ui/sw.js'), /'issue-report\.js'/);
 });
 
 test('web and native issue reports use explicit submission and coarse metadata only', async () => {

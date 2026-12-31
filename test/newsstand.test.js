@@ -11,7 +11,7 @@ const bots = ['carlos', 'arnold', 'alan'];
 
 test('homepage has one unified Pocket Bot Shop card with safe fallbacks and no forms or checkout overlay', () => {
   assert.equal(count(/class="pb-strip" href="\/services" data-pb-buy="top"/g), 0);
-  assert.equal(count(/class="ns-cta" id="ns-cta" href="\/services" data-pb-buy="newsstand">Get Pocket Bot · €5</g), 1);
+  assert.match(homepage, /id="ns-cta" href="https:.*data-pb-buy="newsstand">Buy Pocket Bot · €5 once/);
   assert.equal(count(/>Pocket Bot Shop</g), 1);
   assert.equal(count(/<section class="ns"/g), 1);
   const head = homepage.slice(homepage.indexOf('<div class="lp-head">'), homepage.indexOf('id="news-front"'));
@@ -21,11 +21,13 @@ test('homepage has one unified Pocket Bot Shop card with safe fallbacks and no f
   assert.ok(head.indexOf('id="newsstand"') > head.indexOf('</header>'));
   assert.ok(card.includes('class="ns-action"'));
   assert.doesNotMatch(card, /ns-ticker|share-bars|ns-sound|ns-tap|Tap to hear/);
-  assert.doesNotMatch(head.replace(/<input[^>]*id="ns-vote-input"[^>]*>/, ''), /<form|<input|<iframe|wikipedia|Launching on Gumroad/i);
+  assert.doesNotMatch(head, /<form|<input|<iframe|ns-vote|Vote on the next Pocket Bot|wikipedia|Launching on Gumroad/i);
   assert.doesNotMatch(homepage, /gumroad\.com\/js|gumroad\.js/);
   assert.ok(homepage.indexOf('/assets/services.js') < homepage.indexOf('/assets/newsstand.js'));
   assert.match(homepage, /<script src="\/assets\/services\.js\?v=[^"]+" defer><\/script>/);
-  assert.match(card, /href="\/services">Explore Pocket Bot<\/a>/);
+  assert.equal((card.match(/data-pb-buy=/g) || []).length, 1);
+  assert.match(card, /online chat can send recent messages and CSV\/WAV summaries to Gemini/);
+  assert.doesNotMatch(card, /100% local|never leave|Explore Pocket Bot/);
   assert.doesNotMatch(card, /Windows PC installer|Instant VAT receipt|Live · Pocket Bot/);
   assert.match(homepage, /<script src="\/assets\/i18n\.js\?v=[^"]+"><\/script>/);
   assert.match(homepage, /<script src="\/assets\/newsstand\.js\?v=[^"]+" defer><\/script>/);
@@ -51,7 +53,7 @@ test('Newsstand has all three figures instead of the old orbs', () => {
   assert.match(homepage, /href="\/assets\/bot-figures\.css(?:\?v=[^"]+)?"/);
   const tap = homepage.match(/class="ns-figures"[\s\S]*?<\/div>/)[0];
   const picker = homepage.match(/class="figure-picker"[\s\S]*?<\/div>/)[0];
-  assert.match(picker, /<small>Sound Engineer<\/small>/);
+  assert.match(picker, /WAV fixes, mixing, mastering/);
   for (const bot of bots) {
     assert.ok(tap.includes(`class="featured" data-figure="${bot}"${bot === 'carlos' ? '' : ' hidden'}>`));
     assert.ok(tap.includes(`/figures/${bot}-body.webp`));
@@ -91,7 +93,11 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
   const pills = personas.map((persona) => element({ dataset: { persona } }));
   const flows = personas.map((flow) => element({ dataset: { flow }, hidden: flow !== 'youtubers' }));
   const figures = figureNames.map((figure) => element({ dataset: { figure }, hidden: figure !== 'carlos' }));
-  const picks = [...bots, 'invalid'].map((figurePick) => element({ dataset: { figurePick } }));
+  const picks = [...bots, 'invalid'].map((figurePick) => {
+    const pick = element({ dataset: { figurePick } });
+    pick.setAttribute('aria-pressed', String(figurePick === 'carlos'));
+    return pick;
+  });
   const peeks = [element(), element()];
   const timers = new Set();
   const played = [];
@@ -154,21 +160,25 @@ test('picking a character updates the active figure', async () => {
   assert.equal(page.figures[2].hidden, false);
 });
 
-test('persona pills swap the preview line and default to YouTubers', async () => {
-  assert.match(homepage, /data-flow="youtubers">Feed it your videos or whole channel — it learns your niche/);
-  assert.match(homepage, /data-persona="youtubers" aria-pressed="true"/);
-  assert.match(homepage, /data-flow="artists" hidden>Feed it your videos or whole channel — it learns your sound/);
-  assert.match(homepage, /data-flow="brands" hidden>Feed it your videos or whole channel — it learns your market/);
-  const page = await run();
-  await page.click(page.pills[1]);
-  assert.deepEqual(page.flows.map((f) => f.hidden), [true, false, true]);
-  assert.deepEqual(page.pills.map((p) => p.getAttribute('aria-pressed')), ['false', 'true', 'false']);
+test('the shop has a short description for each bot and no duplicate persona pitch', () => {
+  const card = homepage.slice(homepage.indexOf('<section class="ns"'), homepage.indexOf('</section>', homepage.indexOf('<section class="ns"')));
+  assert.equal((card.match(/<h[1-6][ >]/g) || []).length, 1);
+  assert.doesNotMatch(card, /data-flow=|data-persona=|ns-vote/);
+  for (const description of ['Hooks, copy, creative briefs', 'Margins, runway, CSV math', 'WAV fixes, mixing, mastering']) {
+    assert.ok(homepage.includes('<small>' + description + '</small>'));
+  }
 });
 
 test('a configured Gumroad URL becomes a direct link on the shop CTA', async () => {
   const url = 'https://lucaspoll.gumroad.com/l/example';
   const page = await run({ url });
-  assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand`);
+  assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand&variant=Carlos%20%E2%80%94%20Marketing`);
+  await page.click(page.picks[1]);
+  assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand&variant=Arnold%20%E2%80%94%20Pocket%20CFO`);
+  await page.click(page.picks[2]);
+  assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand&variant=Alan%20%E2%80%94%20Music%20%26%20Sound`);
+  await page.click(page.picks[3]);
+  assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand&variant=Alan%20%E2%80%94%20Music%20%26%20Sound`);
 });
 
 test('the media slot stays hidden until there is a clip', () => {

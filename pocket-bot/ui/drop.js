@@ -500,6 +500,11 @@
     await capture;
   }
 
+  async function rememberWav(file) {
+    if (!/\.wav$/i.test(file.name) || file.size > 64 * 1024 * 1024) return;
+    try { return {name: file.name, buffer: await file.arrayBuffer()}; } catch {}
+  }
+
   function dictate() {
     const input = document.getElementById('chatInput');
     input.focus();
@@ -546,7 +551,7 @@
     if (desktop && localStorage.getItem(WATCH_KEY)) startWatching();
   }
 
-  const api = {extractBrand, applyMemory, remember, offerPaths, offerFiles, dictate, start, restore, localize, webOffers, webRun};
+  const api = {extractBrand, applyMemory, remember, offerPaths, offerFiles, dictate, start, restore, localize, webOffers, webRun, rememberWav};
   if (typeof window !== 'undefined') window.pocketDrop = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();
