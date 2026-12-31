@@ -1,0 +1,320 @@
+const pocketAnalytics = (() => {
+  const groups = {
+    link: 'link clicks|bio clicks|link in bio clicks|website clicks|external link taps',
+    profile: 'profile visits|profile views', hold: '3-second hold rate|3s hold rate|3s hold',
+    shorts: 'viewed vs swiped away|stayed to watch|chose to view',
+    ctr: 'thumbnail ctr|impressions click-through rate',
+    depth: 'average percentage viewed|average % viewed|avg % viewed',
+    completionRate: 'completion rate|watched full video', watch: 'average watch duration|average watch time|avg watch|average view duration',
+    saves: 'saves|saved|favorites', shares: 'shares', reach: 'reach|accounts reached', views: 'views|video views',
+    gained: 'followers gained|subscribers gained|new followers', lost: 'followers lost|subscribers lost|unfollows|lost',
+    growth: 'net followers|net subscribers|net follower growth',
+    clicks: 'clicks|checkout clicks|product clicks', sales: 'sales|orders|units sold|purchases',
+    signups: 'signups|sign ups|registrations', conversion: 'conversion rate|checkout conversion rate',
+    gross: 'gross revenue|revenue|gross sales', net: 'net revenue|net sales', fees: 'fees|gumroad fees|processing fees',
+    cogs: 'cogs|cost of goods sold', refundValue: 'refund amount|refund value|refunded revenue',
+    spend: 'ad spend|promo spend|advertising spend', refunds: 'refunds|refund count|refunded orders', refundRate: 'refund rate',
+    fixed: 'fixed cost|fixed costs', unit: 'unit margin|unit contribution|contribution per unit',
+    cac: 'cac|customer acquisition cost', margin: 'margin|net margin', grossMargin: 'gross margin',
+    breakEven: 'break even|break even units',
+    completions: 'completions|full track completions|full track plays', plays: 'plays|track plays|streams',
+    skips: 'skips|track skips', skipRate: 'skip rate', listeners: 'listeners|unique listeners', saveRate: 'save rate',
+    vanity: 'likes|impressions|followers|follower count|subscribers|subscriber count'
+  };
+  const clean = s => s.toLowerCase().replace(/[._–—-]/g, ' ').replace(/[()]/g, '').replace(/\s+/g, ' ').trim();
+  const aliases = new Map(Object.entries(groups).flatMap(([id, names]) => names.split('|').map(name => [clean(name), id])));
+  const field = label => aliases.get(clean(label).replace(/ %$/, ''));
+  const tags = [...aliases.keys()].sort((a, b) => b.length - a.length).map(s => s.replace(/ /g, '[ ._-]+')).join('|');
+  const digitsPattern = /-?(?:\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)/.source;
+  const currencyPattern = /US\$|R\$|[$€£]|USD|EUR|BRL|GBP/.source;
+  const amount = '(?:' + currencyPattern + ')?[ \\t]*' + digitsPattern
+    + /(?:%|[ \t]*s\b|[ \t]*(?:USD|EUR|BRL|GBP)\b)?/.source;
+  const months = /jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?/.source;
+  const year = '(?:19|20)\\d{2}';
+  const namedPeriod = '(?:' + months + '|q[1-4])\\b\\.?(?:[ \\t]+' + year + '\\b)?';
+  const periodPrefix = '(?:\\b(' + namedPeriod + '|(?:in|for)[ \\t]+' + year + '\\b|' + year
+    + '(?=[ \\t]*:))([ \\t]*:[ \\t\\r\\n]*|[ \\t]+))?';
+  const periodSuffix = '(?:[ \\t]+(?:for|in)[ \\t]+(' + namedPeriod + '|' + year + '\\b))?';
+  const pairs = new RegExp(periodPrefix + '\\b(' + tags + ')(?![\\w-])[ \\t]*[:=]?[ \\t]*(' + amount + ')(?![\\w:]|[.,]\\d)' + periodSuffix
+    + '|' + periodPrefix + '(?<![\\w.])(' + amount + ')[ \\t]+(' + tags + ')(?![\\w-])' + periodSuffix, 'gi');
+  const normalizedPeriod = label => label.toLowerCase().replace(/^(?:in|for)\s+|\./g, '').replace(/[ \t]+/g, ' ')
+    .replace(new RegExp('^(' + months + ')\\b'), month => month.slice(0, 3));
+  const rates = ['hold', 'shorts', 'ctr', 'depth', 'completionRate', 'conversion', 'refundRate', 'margin', 'grossMargin', 'skipRate', 'saveRate'];
+  const currencies = {'$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL'};
+  const money = ['gross', 'net', 'fees', 'cogs', 'refundValue', 'spend', 'fixed', 'unit', 'cac'];
+  const amountValue = new RegExp('^(' + currencyPattern + ')?\\s*(' + digitsPattern + ')\\s*(%|s|USD|EUR|BRL|GBP)?$', 'i');
+
+  function metric(id, raw, currency = '') {
+    if (id === 'watch' && /^\d+(?::[0-5]\d){1,2}$/.test(raw)) return [id, {n: raw.split(':').reduce((n, part) => n * 60 + Number(part), 0)}];
+    const match = raw.match(amountValue);
+    if (!match) return;
+    const [, prefix, digits, suffix] = match;
+    const decimalComma = digits.lastIndexOf(',') > digits.lastIndexOf('.')
+      && !/^-?\d{1,3}(?:,\d{3})+$/.test(digits);
+    const n = Number(decimalComma ? digits.replaceAll('.', '').replace(',', '.') : digits.replaceAll(',', ''));
+    const suffixCode = suffix === '%' || suffix?.toLowerCase() === 's' ? '' : suffix;
+    if (id === 'sales' && (prefix || suffixCode)) id = 'gross';
+    const codes = [currency, prefix, suffixCode]
+      .filter(Boolean).map(code => currencies[code.toUpperCase()] || code.toUpperCase());
+    if (!Number.isFinite(n) || n < 0 && !['net', 'unit', 'growth', 'margin', 'grossMargin'].includes(id)
+      || suffix === '%' && !rates.includes(id) || suffix?.toLowerCase() === 's' && id !== 'watch'
+      || rates.includes(id) && n > 100 && id !== 'depth'
+      || (!money.includes(id) && (prefix || suffixCode))
+      || money.includes(id) && (new Set(codes).size > 1 || codes[0] && !/^[A-Z]{3}$/.test(codes[0]))) return;
+    return [id, {n, currency: money.includes(id) ? codes[0] || '' : ''}];
+  }
+
+  function parseRows(text, delimiter) {
+    const rows = [];
+    let row = [], cell = '', quoted = false, closed = false;
+    const push = () => { row.push(cell.trim()); cell = ''; closed = false; };
+    const end = () => { push(); if (row.some(Boolean)) rows.push(row); row = []; };
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
+      if (quoted) {
+        if (char === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (char === '"') { quoted = false; closed = true; }
+        else cell += char;
+      } else if (char === delimiter) push();
+      else if (char === '\r' || char === '\n') end();
+      else if (closed) { if (char !== ' ') return; }
+      else if (char === '"' && !cell.trim()) { cell = ''; quoted = true; }
+      else if (char === '"') return;
+      else cell += char;
+    }
+    if (!quoted) { end(); return rows; }
+  }
+
+  function csv(text, source = '') {
+    const body = text.replace(/^\uFEFF/, '').trim();
+    const first = body.split(/\r?\n/, 1)[0];
+    for (const delimiter of [',', ';', '\t']) {
+      if (!first.includes(delimiter)) continue;
+      const rows = parseRows(body, delimiter);
+      const headers = (rows?.[0] || first.split(delimiter)).map(label => clean(label.replace(/^"|"$/g, '')));
+      const ids = headers.map(field);
+      const fields = new Set(ids.filter(Boolean));
+      if (!fields.size) continue;
+      const col = (...labels) => headers.findIndex(label => labels.includes(label));
+      const date = col('date', 'post date', 'publish date', 'publish time', 'video publish time', 'posted at');
+      const platform = col('platform', 'format', 'content type');
+      const title = col('title', 'video title', 'post title', 'content');
+      const currency = col('currency', 'currency code');
+      return {fields, source, invalid: !rows || rows.slice(1).some(row => row.length !== ids.length),
+        rows: (rows || []).slice(1).filter(row => row.length === ids.length && !/^(total|all posts|all videos)$/i.test(row[title] || row[0]))
+          .map(row => ({date: Date.parse(row[date]), platform: row[platform], values: Object.fromEntries(ids.flatMap((id, i) => {
+            const entry = id && metric(id, row[i], row[currency]);
+            return entry ? [entry] : [];
+          }))}))};
+    }
+  }
+
+  const finance = ['clicks', 'sales', 'signups', 'conversion', 'gross', 'net', 'fees', 'cogs', 'refundValue', 'spend', 'refunds',
+    'refundRate', 'fixed', 'unit', 'cac', 'margin', 'grossMargin', 'breakEven'];
+  const financeSource = /\b(gumroad|checkout|sales export|analytics)\b/i;
+  function pasted(question, persona) {
+    const fields = new Set(), values = {};
+    let headerPeriod;
+    for (const [, leftPeriod, leftSeparator, label, after, afterPeriod, rightPeriod, rightSeparator, before, otherLabel, beforePeriod] of question.matchAll(pairs)) {
+      const id = field(label || otherLabel);
+      fields.add(id);
+      const prefix = leftPeriod || rightPeriod;
+      if ((leftSeparator || rightSeparator)?.includes(':')) headerPeriod = prefix;
+      const entry = metric(id, after || before);
+      if (entry) {
+        const [key, parsed] = entry;
+        const periods = [prefix, afterPeriod || beforePeriod].filter(Boolean);
+        if (!periods.length && headerPeriod) periods.push(headerPeriod);
+        values[key] = {...parsed, periods: periods.map(normalizedPeriod)};
+      }
+    }
+    if (!fields.size || persona === 'arnold' && !financeSource.test(question)
+      && [...fields].every(id => ['sales', 'gross', 'net', 'fees', 'cogs', 'refundValue', 'refunds', 'margin', 'grossMargin'].includes(id))) return;
+    return {fields, source: question, rows: [{values}]};
+  }
+
+  const titles = {carlos: 'Creative & distribution', arnold: 'Conversion & money', alan: 'Listener signals'};
+  const names = {carlos: 'Carlos', arnold: 'Arnold', alan: 'Alan'};
+  const has = (fields, ids) => ids.some(id => fields.has(id));
+  const social = /\b(instagram|ig insights|reels?|tiktok|youtube|shorts|long.form)\b/i;
+  const music = /\b(spotify|apple music|music|listener|audio release)\b/i;
+  const fmt = n => n?.toLocaleString('en-US', {maximumFractionDigits: 2});
+  const pct = n => n == null ? undefined : fmt(n) + '%';
+  const rate = (n, d) => n != null && d > 0 ? n / d * 100 : undefined;
+  const cash = (n, code) => n == null ? undefined : code ? new Intl.NumberFormat('en-US', {style: 'currency', currency: code}).format(n) : fmt(n);
+
+  function card(persona, source) {
+    return {persona, source, title: titles[persona], metrics: [], missing: [], notes: [],
+      decision: 'FIX NEXT', reason: 'Add the missing ranked inputs before making a call.'};
+  }
+
+  function add(r, rank, label, ...parts) {
+    const details = [];
+    for (const [value, name, missing] of parts) {
+      if (value != null) details.push(name ? name + ': ' + value : value);
+      else if (missing) r.missing.push(missing);
+    }
+    if (details.length) r.metrics.push({rank, label, value: details.join(' · ')});
+  }
+
+  const verdict = (r, decision, reason) => Object.assign(r, {decision, reason});
+  function platform(source, values) {
+    if (/\bshorts\b/i.test(source) || values.shorts) return 'YouTube Shorts';
+    if (/\b(youtube|long.form)\b/i.test(source) || values.ctr) return 'YouTube Long-form';
+    if (/\btiktok\b/i.test(source)) return 'TikTok Studio';
+    if (/\b(instagram|ig insights|reels?)\b/i.test(source)) return 'Instagram Insights';
+    return 'Content analytics';
+  }
+
+  const growth = v => v.growth?.n ?? (v.gained && v.lost ? v.gained.n - v.lost.n : undefined);
+  function creator(rows, source) {
+    const dated = rows.length > 1 && rows.every(row => Number.isFinite(row.date));
+    const ordered = dated ? [...rows].sort((a, b) => b.date - a.date) : rows;
+    const current = ordered[0] || {values: {}};
+    const v = id => current.values[id]?.n;
+    const channel = platform(current.platform || source, current.values);
+    const r = card('carlos', channel);
+    const [hook, label] = channel === 'YouTube Shorts' ? ['shorts', 'Viewed vs. swiped away %']
+      : channel === 'YouTube Long-form' ? ['ctr', 'Thumbnail CTR %'] : ['hold', '3-second hold rate %'];
+    const link = v('link'), visits = v('profile'), reach = v('reach') ?? v('views');
+    const saves = v('saves'), shares = v('shares'), net = growth(current.values);
+    const comparison = ordered.filter(row => platform(row.platform || source, row.values) === channel)
+      .slice(0, 11).map(row => growth(row.values)).filter(n => n != null);
+    const rank = net != null && comparison.length > 1 ? 1 + comparison.filter(n => n > net).length : undefined;
+    add(r, 1, 'Outcome · handoff to Arnold', [fmt(link), 'Link clicks', 'link/bio clicks'],
+      [fmt(visits), 'Profile visits', 'profile visits'], [pct(rate(link, visits)), 'Click rate', visits === 0 ? 'nonzero profile visits' : '']);
+    r.notes.push('Sales, signups and money belong with Arnold.');
+    add(r, 2, 'Hook / stop-scroll', [pct(v(hook)), label, label]);
+    add(r, 3, 'Retention / depth', [pct(v('depth') ?? v('completionRate')), v('depth') != null ? 'Average viewed' : 'Completion rate', 'average % viewed or completion rate'],
+      [v('watch') == null ? undefined : fmt(v('watch')) + ' s', 'Average watch', 'average watch duration']);
+    add(r, 4, 'High-intent engagement', [pct(saves != null && shares != null ? rate(saves + shares, reach) : undefined), 'Saves + shares per ' + (v('reach') != null ? 'reach' : 'view')],
+      [fmt(saves), 'Saves', 'saves'], [fmt(shares), 'Shares', 'shares'], [null, '', reach > 0 ? '' : 'nonzero reach or views']);
+    add(r, 5, 'Net growth', [fmt(net), 'Net followers / subscribers', 'net followers/subscribers or both gained and lost counts'],
+      [rank == null ? undefined : '#' + rank + ' of ' + comparison.length, 'Net growth rank', 'comparable net growth for prior posts']);
+    if (rank != null) r.notes.push('Compared with up to 10 prior posts, ' + (dated ? 'newest first.' : 'in export order.'));
+    if (link === 0 && visits > 0) return verdict(r, 'FIX NEXT', 'Test a different bio call to action: ' + fmt(visits) + ' profile visits yielded zero link clicks.');
+    if (v(hook) === 0) return verdict(r, 'FIX NEXT', 'Replace the opening or thumbnail first: the supplied hook rate was 0%.');
+    if (link > 0) return verdict(r, 'KEEP', 'Keep this call to action as the control: it drove ' + fmt(link) + ' clicks.');
+    if (rank === 1 && net > 0) return verdict(r, 'KEEP', 'Keep this creative as the control: it ranks first for net growth in the supplied comparison.');
+    if (!r.missing.length) return verdict(r, 'FIX NEXT', 'Test a different call to action: the supplied post produced no link clicks.');
+    return r;
+  }
+
+  function totals(rows, id) {
+    const entries = rows.map(row => row.values[id]);
+    if (!entries.length || entries.some(entry => !entry) || new Set(entries.map(entry => entry.currency)).size > 1) return;
+    if (entries.length > 1 && [...rates, 'fixed', 'unit', 'cac', 'breakEven', 'listeners'].includes(id)) return;
+    const n = entries.reduce((sum, entry) => sum + entry.n, 0);
+    if (Number.isFinite(n)) return {n, currency: entries[0].currency, periods: entries.flatMap(entry => entry.periods || [])};
+  }
+
+  function checkout(rows) {
+    const r = card('arnold', 'Sales & checkout');
+    const values = Object.fromEntries(finance.concat('views').map(id => [id, totals(rows, id)]));
+    const n = id => values[id]?.n, code = id => values[id]?.currency;
+    const same = (...ids) => ids.every(id => values[id]) && new Set(ids.map(code)).size === 1;
+    const mismatches = new Set();
+    const samePeriod = (...ids) => {
+      const periods = ids.flatMap(id => values[id]?.periods || []);
+      const labels = new Set(periods.map(period => period.split(' ')[0]));
+      const years = new Set(periods.map(period => period.match(/\b\d{4}$/)?.[0]).filter(Boolean));
+      if (labels.size <= 1 && years.size <= 1) return true;
+      periods.forEach(period => mismatches.add(period));
+      return false;
+    };
+    const gross = n('gross'), sales = n('sales'), refunds = n('refunds'), cogs = n('cogs');
+    const netKeys = refunds === 0 && n('refundValue') == null ? ['gross', 'fees'] : ['gross', 'fees', 'refundValue'];
+    const netPeriods = refunds === 0 && n('refundValue') == null ? [...netKeys, 'refunds'] : netKeys;
+    const net = n('net') ?? (same(...netKeys) && samePeriod(...netPeriods) ? gross - n('fees') - (n('refundValue') ?? 0) : undefined);
+    const netCode = code('net') ?? code('gross');
+    const conversions = sales != null ? 'sales' : 'signups';
+    const traffic = values.clicks ? 'clicks' : 'views';
+    const conversion = n('conversion') ?? (samePeriod(conversions, traffic) ? rate(n(conversions), n(traffic)) : undefined);
+    const grossMargin = n('grossMargin') ?? (same('gross', 'cogs') && samePeriod('gross', 'cogs') ? rate(gross - cogs, gross) : undefined);
+    const netMargin = n('margin') ?? (net != null && same('gross', 'cogs') && netCode === code('gross')
+      && samePeriod('gross', 'cogs', ...(values.net ? ['net'] : netPeriods)) ? rate(net - cogs, gross) : undefined);
+    const cac = n('cac') ?? (sales > 0 && values.spend && samePeriod('sales', 'spend') ? n('spend') / sales : undefined);
+    const refundRate = n('refundRate') ?? (samePeriod('refunds', 'sales') ? rate(refunds, sales) : undefined);
+    const costs = ['fixed', 'spend'].filter(id => values[id]);
+    const comparableCosts = costs.length && values.unit && samePeriod('unit', ...costs);
+    const breakEven = n('breakEven') ?? (comparableCosts && n('unit') > 0 && same('unit', ...costs)
+      ? Math.ceil(costs.reduce((sum, id) => sum + n(id), 0) / n('unit')) : undefined);
+    add(r, 1, 'Conversion & revenue', [pct(conversion), sales == null && n('signups') != null ? 'Signup conversion' : 'Conversion', 'sales or signups and nonzero checkout clicks or views'],
+      [cash(gross, code('gross')), 'Gross', 'gross revenue'], [cash(net, netCode), 'Net', 'net revenue or gross revenue, fees and refund amount (or zero refunds)']);
+    add(r, 2, 'Margin', [pct(grossMargin), 'Gross after COGS', 'gross revenue and COGS in the same currency'],
+      [pct(netMargin), 'Net after COGS', 'net revenue, gross revenue and COGS in the same currency']);
+    add(r, 3, 'CAC', [cash(cac, code('cac') ?? code('spend')), 'Spend per sale', 'ad/promo spend and nonzero sales']);
+    add(r, 4, 'Refund rate', [pct(refundRate), 'Refunds per sale', 'refund count and nonzero sales']);
+    add(r, 5, 'Break-even', [fmt(breakEven), 'Units', 'fixed/ad costs and positive unit contribution in the same currency']);
+    if (new Set(rows.flatMap(row => Object.values(row.values).map(entry => entry.currency)).filter(Boolean)).size > 1) r.notes.push('Mixed currencies are not combined.');
+    if (mismatches.size) {
+      r.notes.push('Reporting period mismatch: ' + [...mismatches].join(', ') + '; cross-period calculations were left out.');
+      return verdict(r, 'FIX NEXT', 'Provide figures for the same reporting period before comparing them.');
+    }
+    if (n('unit') <= 0 && comparableCosts) return verdict(r, 'CUT', 'Pause spending on this offer: the supplied unit contribution cannot cover its costs.');
+    if (conversion === 0) return verdict(r, 'FIX NEXT', 'Review the checkout before adding traffic: the supplied conversion rate is 0%.');
+    if (netMargin != null && netMargin <= 0) return verdict(r, 'FIX NEXT', 'Review costs before adding spend: the measured net margin is ' + pct(netMargin) + '.');
+    if (netMargin > 0 && conversion > 0) return verdict(r, 'KEEP', 'Keep this checkout as the control: it converted at ' + pct(conversion) + ' with a positive measured margin.');
+    return r;
+  }
+
+  function listener(rows) {
+    const r = card('alan', 'Music release');
+    const n = id => totals(rows, id)?.n;
+    const plays = n('plays'), listeners = n('listeners');
+    const completion = n('completionRate') ?? rate(n('completions'), plays);
+    const skip = n('skipRate') ?? rate(n('skips'), plays);
+    const save = n('saveRate') ?? rate(n('saves'), listeners || plays);
+    add(r, 1, 'Completion rate', [pct(completion), '', 'full-track completions and nonzero plays']);
+    add(r, 2, 'Skip rate', [pct(skip), 'Lower is better', 'skips and nonzero plays']);
+    add(r, 3, 'Save rate', [pct(save), n('saveRate') != null ? '' : listeners > 0 ? 'Saves per listener' : 'Saves per play', 'saves and nonzero listeners or plays']);
+    if (completion === 0 && skip === 100) return verdict(r, 'CUT', 'Retire this edit from the next test: every measured play was skipped and none completed.');
+    if (completion != null && skip > completion) return verdict(r, 'FIX NEXT', 'Test a different opening: skips outnumbered full-track completions.');
+    if (skip != null && completion > skip) return verdict(r, 'KEEP', 'Keep this edit as the control: more plays completed than skipped.');
+    if (!r.missing.length) return verdict(r, 'FIX NEXT', 'Test a different opening: the supplied completion rate did not exceed the skip rate.');
+    return r;
+  }
+
+  function analyze({persona, question = '', items = []}) {
+    if (!Object.hasOwn(titles, persona)) return null;
+    const query = !question.trim() || /\b(analytics|csv|readout|analy[sz]e (?:this|the|my)|listener signals)\b/i.test(question);
+    const data = csv(question) || pasted(question, persona) || (query && items.filter(item => !item.sample && /\.csv$/i.test(item.label || item.name))
+      .map(item => csv(item.text || '', item.label || item.name)).filter(Boolean).at(-1));
+    if (!data) return null;
+    const {fields, rows} = data;
+    const source = [data.source, ...rows.map(row => row.platform)].join(' ');
+    const isMusic = music.test(source) || has(fields, ['completions', 'plays', 'skips', 'skipRate', 'listeners', 'saveRate']);
+    const isFinance = has(fields, finance);
+    const isSocial = social.test(source) || has(fields, ['link', 'profile', 'hold', 'shorts', 'ctr', 'depth', 'watch', 'shares', 'reach', 'gained', 'lost', 'growth'])
+      || !isMusic && (has(fields, ['saves', 'completionRate']) || fields.has('views') && !isFinance);
+    const domains = {carlos: isSocial, arnold: isFinance, alan: isMusic};
+    const vanityOnly = [...fields].every(id => id === 'vanity');
+    if (!domains[persona] && !vanityOnly) {
+      const targets = Object.keys(domains).filter(id => domains[id]);
+      if (targets.length) return verdict(card(persona, 'Edition handoff'), 'FIX NEXT',
+        'Send these inputs to ' + targets.map(id => names[id] + ' for ' + titles[id].toLowerCase()).join(' and ') + '.');
+    }
+    const usable = !data.invalid && rows.some(row => Object.keys(row.values).length);
+    const input = usable ? rows : [];
+    const r = persona === 'carlos' ? creator(input, source) : persona === 'arnold' ? checkout(input) : listener(input);
+    if (vanityOnly) {
+      r.notes.push('Vanity-only input: raw likes, impressions and follower totals are not ranked evidence.');
+      return verdict(r, 'FIX NEXT', 'Provide ranked inputs before changing anything based on vanity totals.');
+    }
+    if (!usable) {
+      r.notes.push('No usable numeric data or malformed CSV rows; no results were calculated.');
+      return verdict(r, 'FIX NEXT', 'Provide complete numeric rows before making a decision.');
+    }
+    return r;
+  }
+
+  function formatText({title, source, metrics, missing, notes, decision, reason}) {
+    return [title + ' · ' + source, ...metrics.map(({rank, label, value}) => '#' + rank + ' ' + label + ': ' + value),
+      ...notes, ...(missing.length ? ['Missing inputs: ' + missing.join('; ')] : []), decision + ' — ' + reason].join('\n');
+  }
+
+  return {analyze, formatText};
+})();
+
+if (typeof window !== 'undefined') window.pocketAnalytics = pocketAnalytics;
+if (typeof module !== 'undefined') module.exports = pocketAnalytics;

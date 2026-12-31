@@ -334,7 +334,7 @@ test('a follow-up during the typing pause keeps the live and reopened Brand Book
 });
 
 test('the composer and chat bubbles use content-based direction and logical text alignment', () => {
-  assert.match(read('index.html').toString(), /<input id="chatInput"[^>]+dir="auto"/);
+  assert.match(read('index.html').toString(), /<textarea id="chatInput"[^>]+dir="auto"/);
   assert.match(read('living-office.css').toString(), /\.chat-stream \.thread-text, #chatInput \{ text-align: start; \}/);
 });
 

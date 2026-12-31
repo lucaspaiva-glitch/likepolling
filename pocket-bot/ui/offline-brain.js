@@ -1,4 +1,5 @@
 const offlineBrain = (() => {
+  const analytics = typeof module !== 'undefined' ? require('./analytics-intel.js') : globalThis.window?.pocketAnalytics;
   const aliases = {
     name: ['brand', 'brand name', 'product', 'product name', 'project name', 'company name', 'name', 'project'],
     type: ['project type', 'product category', 'category', 'industry'],
@@ -840,7 +841,7 @@ const offlineBrain = (() => {
         : (regional?.domain ?? voice[id].domain[lang]);
   }
 
-  function reply({persona, question, items, context = {}, state = {}, locale}) {
+  function reply({persona, question, items, context = {}, state = {}, locale, onAnalytics}) {
     const requested = {lucas: 'carlos', walt: 'arnold'}[persona] || persona;
     const id = Object.hasOwn(voice, requested) ? requested : 'carlos';
     const text = fold(question);
@@ -848,6 +849,11 @@ const offlineBrain = (() => {
     const {lang} = buyer;
     const direct = buyerReply(id, question, text, buyer, state);
     if (direct) return direct;
+    const readout = analytics?.analyze({persona: id, question, items});
+    if (readout) {
+      onAnalytics?.(readout);
+      return analytics.formatText(readout);
+    }
     const prior = state.turns?.at(-1);
     const followup = /^(?:and\b|what (?:if|about)\b|why\b|instead\b|but\b|no[,! ]|actually\b|make (?:it|that)\b|same\b|rerun\b)/i.test(question);
     const localizedIntent = lang && id === 'arnold' && (

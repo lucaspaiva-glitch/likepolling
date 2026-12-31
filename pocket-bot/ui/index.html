@@ -336,6 +336,33 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
   .msg.bot.thread-text { white-space: pre-line; }
+  .chat-stream .msg.bot.analytics-message,
+  html[data-edition] .office-room .chat-stream .msg.bot.analytics-message {
+    width: 100%; max-width: 100%; white-space: normal; text-wrap: wrap;
+    border-top: 3px solid #c81e1e; padding: 7px 9px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: .78rem; line-height: 1.28;
+  }
+  html[data-edition] .chat-card[data-view=chat] .office-room .chat-stream:has(> .analytics-message[data-latest-message]) {
+    inset-inline: 12px;
+    inset-block: min(11%, 48px) min(9%, 40px);
+    padding-block: 4px;
+  }
+  .analytics-card h3 { margin: 0; font-size: .93rem; }
+  .analytics-card p { margin: 5px 0 0; }
+  .analytics-card dl { margin: 7px 0; }
+  .analytics-row { border-top: 1px solid var(--line); padding: 3px 0; }
+  .analytics-row dt { font-weight: 800; }
+  .analytics-row dd { margin: 1px 0 0; }
+  .analytics-decision { border-top: 1px solid var(--line); padding-top: 6px; }
+  .analytics-decision strong {
+    display: inline-block; padding: 2px 5px; margin-right: 5px;
+    background: #c81e1e; color: #f4f0e8; font-weight: 900;
+  }
+  @media (min-width: 900px) {
+    .analytics-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 6px; }
+    .analytics-row dd { margin: 0; }
+  }
   .msg.user {
     align-self: flex-end;
     background: var(--neutral-soft);
@@ -526,7 +553,7 @@
 
   .chat-composer { padding: 8px 11px; background: var(--glass-surface); border-top: 1px solid var(--line); }
   .chat-input-row { display: flex; gap: 6px; }
-  .chat-input-row input {
+  .chat-input-row textarea {
     flex: 1;
     min-width: 0;
     border: 1px solid var(--line);
@@ -537,6 +564,9 @@
     font-weight: 600;
     padding: 8px 12px;
     border-radius: 13px;
+    resize: none;
+    field-sizing: content;
+    max-height: 6em;
   }
   .send-btn, #micBtn {
     border: 1px solid var(--neutral-border);
@@ -653,7 +683,7 @@
   body:not(:has(.tester-menu[open])) .stage { overflow: hidden; }
   .sim-controls { background: var(--glass-surface); }
   @media (pointer: coarse) {
-    button, select, .tester-menu > summary, .chat-input-row input { min-height: 44px; }
+    button, select, .tester-menu > summary, .chat-input-row textarea { min-height: 44px; }
     .chat-card :is(button,select,input,textarea,.source-picker) { min-width: 44px; min-height: 44px; }
     .chat-card summary { min-height: 44px; align-content: center; }
   }
@@ -679,7 +709,7 @@
     .chat-controls { flex-wrap: wrap; }
     .chat-controls { gap: 3px; }
     .chat-controls .icon-btn { padding-inline: 6px; }
-    .chat-card .chat-input-row input { font-size: 16px; padding-inline: 5px; }
+    .chat-card .chat-input-row textarea { font-size: 16px; padding-inline: 5px; }
     .chat-input-row { gap: 3px; }
     body:has(.tester-menu[open]) { height: 100dvh; min-height: 0; overflow: hidden; }
     body:has(.tester-menu[open]) .stage { min-height: 0; overflow: auto; }
@@ -697,6 +727,7 @@
 <script src="preview-editions.js"></script>
 <script src="room-packs.js"></script>
 <script src="partners.js"></script>
+<script src="analytics-intel.js"></script>
 <script src="offline-brain.js"></script>
 <script src="license.js"></script>
 <script src="drop.js"></script>
@@ -912,7 +943,7 @@
             <div class="chat-input-row">
               <div class="composer-well">
                 <svg class="composer-link" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="m10 13 4-4m-6.5 2.5 4.8-5a4 4 0 0 1 5.7 5.6l-2.9 3m1.4-2.6-4.8 5a4 4 0 0 1-5.7-5.6l2.9-3"/></svg>
-                <input id="chatInput" type="text" dir="auto" aria-label="Message or link" placeholder="Link or message" onkeydown="if(event.key==='Enter') sendInput()" />
+                <textarea id="chatInput" rows="1" dir="auto" aria-label="Message or link" placeholder="Link or message" onkeydown="if(event.key==='Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendInput(); }"></textarea>
                 <button id="micBtn" type="button" aria-pressed="false" aria-describedby="voiceStatus" aria-keyshortcuts="Control+Space" title="Hold to talk · Double-tap to lock · Ctrl+Space">Mic</button>
               </div>
               <button class="send-btn" onclick="sendInput()">Ask</button>
@@ -1498,7 +1529,7 @@ function resetSim(initial = false, nativeState = null) {
     const el = document.getElementById('f-' + f); if (el) el.className = 'folder-chip';
     const c = document.getElementById('c-' + f); if (c) c.textContent = 'waiting';
   });
-  for (const {role, text} of brandDrafts[activeBook]?.thread || []) addThreadMessage(activeBook, role, text, false);
+  for (const {role, text, analytics} of brandDrafts[activeBook]?.thread || []) addThreadMessage(activeBook, role, text, false, analytics);
   window.pocketDrop?.restore();
   showHome();
   runPreflightVisual();
@@ -1913,7 +1944,7 @@ function switchBook(goal) {
   const stream = document.getElementById('chatStream');
   stream.replaceChildren();
   window.pocketOffice?.setThinking('chat', false);
-  for (const {role, text} of brandDrafts[goal].thread || []) addThreadMessage(goal, role, text, false);
+  for (const {role, text, analytics} of brandDrafts[goal].thread || []) addThreadMessage(goal, role, text, false, analytics);
   persistPersonal();
   showHome(goal);
   window.pocketDrop?.restore();
@@ -2252,6 +2283,10 @@ function receiveChatDrop(event) {
   event.preventDefault();
   let workspace = card.querySelector('.brand-workspace');
   const bookOpen = workspace?.hasAttribute('data-editor') || workspace?.hasAttribute('data-born') && card.dataset.view !== 'chat';
+  if (files.length && !links.length && !bookOpen && window.pocketPwa &&
+    Array.from(files).some(file => /\.csv$/i.test(file.name))) {
+    return receiveAnalyticsFiles(Array.from(files), activeBook);
+  }
   if (files.length && !links.length && !bookOpen) return window.pocketDrop.offerFiles(files);
   if (workspace && card.dataset.view === 'chat') card.dataset.view = workspace.hasAttribute('data-born') ? 'intake' : 'workspace';
   if (workspace?.hasAttribute('data-editor')) {
@@ -2270,6 +2305,27 @@ function receiveChatDrop(event) {
     workspace = card.querySelector('[data-born]');
   }
   finishBorn(workspace, files, links);
+}
+
+async function receiveAnalyticsFiles(files, goal) {
+  const persona = currentPartner?.id || 'carlos';
+  const remaining = await Promise.all(files.map(async file => {
+    if (!/\.csv$/i.test(file.name) || file.size > 2 * 1024 * 1024) return file;
+    let text;
+    try { text = await file.text(); } catch { return file; }
+    let analytics;
+    const reply = offlineBrain.reply({persona, question: '', items: [{label: file.name, text}],
+      onAnalytics: readout => { analytics = readout; }});
+    return analytics ? {file, analytics, reply} : file;
+  }));
+  const analyzed = remaining.filter(result => result.analytics);
+  for (const result of analyzed) {
+    addThreadMessage(goal, 'user', result.file.name);
+    addThreadMessage(goal, 'bot', result.reply, true, result.analytics);
+  }
+  if (analyzed.length) window.pocketPwa.saveFiles(analyzed.map(result => result.file)).catch(() => {});
+  const other = remaining.filter(result => !result.analytics);
+  if (other.length) return window.pocketDrop.offerFiles(other);
 }
 
 const dropChatCard = document.getElementById('chatCard');
@@ -4025,6 +4081,9 @@ function dispatchChatInput(text) {
   const workspace = inChat ? null : document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
+  if (inChat && globalThis.window?.pocketAnalytics && window.pocketAnalytics.analyze({persona: currentPartner?.id || 'carlos', question: text})) {
+    return answerBrandQuestion(goal, low, text, true);
+  }
   const reviewingCopy = workspace?.dataset.task === 'copy' && workspace.hasAttribute('data-book');
   if (!reviewingCopy && isOrganizeIntent(text)) return openOrganize(goal);
   if (workspace?.hasAttribute('data-born') && offlineBrain.isIdentityQuestion(text)) {
@@ -4084,11 +4143,21 @@ function isOrganizeIntent(text) {
     || /^[¿¡]?(?:(?:por favor|podes|pode|puedes|podrias)\s*,?\s+)?(?:arrum(?:a|e|ar)|organi(?:za|ze|zar|ce)|orden(?:a|e|ar))\s+(?:(?:os|los)\s+)?(?:(?:meus|mis)\s+)?(?:ficheiros|arquivos|archivos)(?:\s*,?\s+por favor)?[.!?]*$/.test(prompt);
 }
 
-function addThreadMessage(goal, role, text, save = true) {
+function renderAnalyticsCard({title, source, metrics, notes, missing, decision, reason}) {
+  const escape = escapeHtml;
+  const rows = metrics.map(({rank, label, value}) =>
+    '<div class="analytics-row"><dt>#' + escape(String(rank)) + ' ' + escape(label) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
+  return '<section class="analytics-card" aria-label="Analytics readout"><h3>' + escape(title) + '</h3><p>' + escape(source) + '</p>' +
+    (rows ? '<dl>' + rows + '</dl>' : '') + notes.map(note => '<p>' + escape(note) + '</p>').join('') +
+    (missing.length ? '<p><strong>Missing inputs:</strong> ' + escape(missing.join('; ')) + '</p>' : '') +
+    '<p class="analytics-decision"><strong>' + escape(decision) + '</strong> ' + escape(reason) + '</p></section>';
+}
+
+function addThreadMessage(goal, role, text, save = true, analytics) {
   if (save && role === 'user') globalThis.window?.pocketChat?.flushReplies();
   if (save && personalBook(goal)) {
     const draft = getBrandDraft(goal);
-    (draft.thread ??= []).push({role, text});
+    (draft.thread ??= []).push(analytics ? {role, text, analytics} : {role, text});
     persistPersonal();
   }
   const stream = document.getElementById('chatStream');
@@ -4107,24 +4176,26 @@ function addThreadMessage(goal, role, text, save = true) {
   const previous = stream.querySelector('[data-latest-message]');
   if (previous) {
     delete previous.dataset.latestMessage;
-    if (role === 'bot' && previous.classList.contains('user')) previous.dataset.currentQuestion = '';
+    if (role === 'bot' && !analytics && previous.classList.contains('user')) previous.dataset.currentQuestion = '';
     else history.append(previous);
   }
-  const message = addMsg(role, escapeHtml(text), role === 'bot');
+  const message = addMsg(role, analytics ? renderAnalyticsCard(analytics) : escapeHtml(text), role === 'bot');
   message.classList.add('thread-text');
+  if (analytics) message.classList.add('analytics-message');
   message.dir = 'auto';
   message.dataset.latestMessage = '';
   if (save) message.dataset.chatArriving = '';
   if (save && role === 'bot') {
-    globalThis.window?.pocketChat?.reveal(message, text);
+    if (!analytics) globalThis.window?.pocketChat?.reveal(message, text);
     document.getElementById('chatCard').dataset.view = 'chat';
-    stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
+    if (analytics) message.scrollIntoView({block: 'nearest', behavior: 'instant'});
+    else stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
     playOfficeCue('reply', roomSound?.reply, {text});
     speakPartnerReply(text);
   }
 }
 
-function answerBrandQuestion(goal, question, original = question) {
+function answerBrandQuestion(goal, question, original = question, analyticsFirst = false) {
   const draft = getBrandDraft(goal);
   const context = readBrandContext(goal);
   const persona = currentPartner?.id || 'carlos';
@@ -4139,11 +4210,13 @@ function answerBrandQuestion(goal, question, original = question) {
     const value = draft.briefInputs?.[key] || (!facts[field] && context.text(key));
     if (value) facts[field] = value;
   }
+  let analytics;
   const produce = () => offlineBrain.reply({persona, question: original, items: draft.items,
+    onAnalytics: readout => { analytics = readout; },
     context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang});
-  const show = answer => addThreadMessage(goal, 'bot', answer);
+  const show = answer => addThreadMessage(goal, 'bot', answer, true, analytics);
   const youtube = globalThis.window?.pocketYouTube;
-  if (youtube && !pocketBridge.available && !youtube.extractYouTubeUrl(original)) {
+  if (!analyticsFirst && youtube && !pocketBridge.available && !youtube.extractYouTubeUrl(original)) {
     const withMemory = async () => (await youtube.recallYouTubeMemory(original, partners)) || produce();
     return window.pocketChat ? window.pocketChat.reply(withMemory, show) : withMemory().then(show);
   }

@@ -1,0 +1,167 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {analyze, formatText} = require('../analytics-intel.js');
+const {reply} = require('../offline-brain.js');
+
+const ask = (persona, question, items) => analyze({persona, question, items});
+const metric = (result, rank) => result.metrics.find(row => row.rank === rank)?.value;
+
+test('Carlos ranks Instagram outcome, hook, depth, intent and net growth from pasted numbers', () => {
+  const result = ask('carlos', 'Instagram Reel: link clicks 42, profile visits 310, 3s hold 68%, avg % viewed 74%, avg watch 18s, saves 95, shares 60, reach 4200, followers gained 38, lost 5');
+  assert.equal(result.source, 'Instagram Insights');
+  assert.deepEqual(result.metrics.map(row => row.rank), [1, 2, 3, 4, 5]);
+  assert.match(metric(result, 1), /13\.55%/);
+  assert.match(metric(result, 2), /68%/);
+  assert.match(metric(result, 3), /74%.*18 s/);
+  assert.match(metric(result, 4), /3\.69%/);
+  assert.match(metric(result, 5), /33/);
+  assert.match(formatText(result), /money belong with Arnold/);
+  assert.match(formatText(result), /^KEEP — /m);
+});
+
+test('Carlos detects TikTok, Shorts and long-form; ranks the latest CSV post against up to 10 prior posts', () => {
+  for (const [platform, heading, hook, expected] of [
+    ['TikTok', 'TikTok Studio', '3-second hold rate', '64%'],
+    ['YouTube Shorts', 'YouTube Shorts', 'Viewed vs. swiped away (%)', '64%'],
+    ['YouTube Long-form', 'YouTube Long-form', 'Impressions click-through rate (%)', '6%']
+  ]) {
+    const rows = Array.from({length: 12}, (_, i) => [
+      '2026-12-' + String(i + 1).padStart(2, '0'), platform,
+      '"Post, with ""quotes"""', expected, i === 0 || i === 11 ? 20 : 10, 2, '0:00:18'
+    ].join(','));
+    const csv = ['Date,Platform,Title,' + hook + ',Followers gained,Followers lost,Average view duration', ...rows].join('\r\n');
+    for (const result of [ask('carlos', csv), ask('carlos', 'Analyze this CSV', [{label: 'posts.csv', text: csv}])]) {
+      assert.equal(result.source, heading);
+      assert.ok(metric(result, 2).endsWith(expected));
+      assert.match(metric(result, 3), /18 s/);
+      assert.match(metric(result, 5), /18.*#1 of 11/);
+    }
+  }
+  assert.match(metric(ask('carlos', 'TikTok Studio: 3-second hold rate = 73%, completion rate 26%'), 2), /73%/);
+  assert.match(metric(ask('carlos', 'YouTube Shorts: viewed vs. swiped away: 67%'), 2), /67%/);
+  assert.match(metric(ask('carlos', 'YouTube Long-form: thumbnail CTR: 4%'), 2), /4%/);
+});
+
+test('Arnold ranks Gumroad conversion, revenue, margin, CAC, refunds and break-even', () => {
+  const csv = 'Clicks,Sales,Gross Revenue,Fees,COGS,Ad spend,Refunds,Refund amount,Currency\n300,15,75,9,18,24,1,5,USD\n200,10,50,6,12,16,1,5,USD';
+  const pasted = 'Gumroad: 500 clicks, 25 sales, $125 revenue, $15 fees, COGS $30, $40 ad spend, 2 refunds, refund amount $10, unit margin $4';
+  for (const result of [ask('arnold', pasted), ask('arnold', '', [{label: 'gumroad.csv', text: csv}])]) {
+    assert.match(metric(result, 1), /5%.*\$125\.00.*\$100\.00/);
+    assert.match(metric(result, 2), /76%.*56%/);
+    assert.match(metric(result, 3), /\$1\.60/);
+    assert.match(metric(result, 4), /8%/);
+    assert.equal(result.decision, 'KEEP');
+  }
+  assert.match(metric(ask('arnold', pasted), 5), /Units: 10/);
+  assert.match(metric(ask('arnold', 'Checkout: 200 clicks, 10 signups'), 1), /Signup conversion: 5%/);
+  assert.equal(ask('arnold', 'Gumroad: ad spend $40, unit margin $0').decision, 'CUT');
+});
+
+test('Alan only ranks measured listener signals, from pasted stats or CSV', () => {
+  for (const result of [
+    ask('alan', 'Spotify release: plays 2000, full-track completions 1260, skips 360, listeners 1500, saves 225'),
+    ask('alan', 'plays,completions,skips,listeners,saves\n2000,1260,360,1500,225')
+  ]) {
+    assert.deepEqual(result.metrics.map(row => row.rank), [1, 2, 3]);
+    assert.match(metric(result, 1), /63%/);
+    assert.match(metric(result, 2), /18%/);
+    assert.match(metric(result, 3), /15%/);
+    assert.equal(result.decision, 'KEEP');
+  }
+  assert.equal(ask('alan', 'plays 20, skips 20, completions 0').decision, 'CUT');
+});
+
+test('Arnold preserves decimal commas in pasted and CSV checkout amounts', () => {
+  const brl = ask('arnold', 'Gumroad: revenue R$ 1.500,00, fees R$ 12,50, refunds 0');
+  assert.match(metric(brl, 1), /R\$1,500\.00.*R\$1,487\.50/);
+  const euro = ask('arnold', 'Checkout: €12,50 revenue; €1,25 fees; refunds 0');
+  assert.match(metric(euro, 1), /€12\.50.*€11\.25/);
+  const csv = ask('arnold', 'revenue;fees;refunds;currency\n1.500,00;12,50;0;EUR');
+  assert.match(metric(csv, 1), /€1,500\.00.*€1,487\.50/);
+  assert.match(metric(ask('arnold', 'Checkout: revenue $1,500.25'), 1), /\$1,500\.25/);
+});
+
+test('Arnold treats currency-bearing sales as revenue and plain sales as order count', () => {
+  for (const input of ['Checkout: 500 clicks, sales $250', 'Checkout: 500 clicks, 250 USD sales',
+    'Clicks,Sales\n500,$250']) {
+    const result = ask('arnold', input);
+    assert.equal(metric(result, 1), 'Gross: $250.00');
+    assert.match(formatText(result), /Missing inputs: sales or signups/);
+  }
+  const result = ask('arnold', 'Checkout: 500 clicks, sales $250, 25 orders, $40 ad spend');
+  assert.match(metric(result, 1), /Conversion: 5%.*Gross: \$250\.00/);
+  assert.match(metric(result, 3), /\$1\.60/);
+  assert.match(metric(ask('arnold', 'Clicks,Sales,Revenue,Currency\n500,25,250,USD'), 1), /Conversion: 5%/);
+});
+
+test('Arnold refuses cross-period checkout calculations but keeps same-period results', () => {
+  const mixed = ask('arnold', 'November clicks 500, December sales 25, Q4 2025 ad spend $40, 2 refunds in November, Q1 2026 unit margin $4, December revenue $125, November fees $15, December COGS $30');
+  assert.equal(metric(mixed, 1), 'Gross: $125.00');
+  assert.equal(metric(mixed, 2), 'Gross after COGS: 76%');
+  for (const rank of [3, 4, 5]) assert.equal(metric(mixed, rank), undefined);
+  assert.match(formatText(mixed), /Reporting period mismatch: .*dec.*nov.*q4 2025.*q1 2026/);
+  assert.equal(mixed.decision, 'FIX NEXT');
+
+  const same = ask('arnold', 'Dec 2025 clicks 500, 25 sales in December 2025, Q4 ad spend $40, Q4 unit margin $4, December refunds 2');
+  assert.match(metric(same, 1), /Conversion: 5%/);
+  assert.equal(metric(same, 3), undefined);
+  assert.match(metric(same, 4), /8%/);
+  assert.match(metric(same, 5), /Units: 10/);
+  const years = ask('arnold', '2025: clicks 500, 2026: sales 25');
+  assert.equal(metric(years, 1), undefined);
+  assert.match(formatText(years), /Reporting period mismatch: .*2026.*2025/);
+});
+
+test('Four-digit metric counts are not bare reporting years', () => {
+  const audio = ask('alan', '2000 plays 100 skips, 1260 completions');
+  assert.match(metric(audio, 1), /63%/);
+  assert.match(metric(audio, 2), /5%/);
+  const checkout = ask('arnold', '2025 views 25 sales');
+  assert.match(metric(checkout, 1), /Conversion: 1\.23%/);
+  assert.doesNotMatch(formatText(checkout), /Reporting period mismatch/);
+});
+
+test('Checkout captures punctuated period headers and dotted month abbreviations', () => {
+  const headers = ask('arnold', 'November: clicks 500, ad spend $40; December: sales 25, 2 refunds');
+  assert.equal(metric(headers, 1), undefined);
+  assert.equal(metric(headers, 3), undefined);
+  assert.match(metric(headers, 4), /8%/);
+  assert.match(formatText(headers), /Reporting period mismatch: .*dec.*nov/);
+
+  const dotted = ask('arnold', 'Sept. 2025 clicks 500, 25 sales in September 2026');
+  assert.equal(metric(dotted, 1), undefined);
+  assert.match(formatText(dotted), /Reporting period mismatch: .*sep 2026.*sep 2025/);
+  const same = ask('arnold', 'Sept. 2025: clicks 500, 25 sales in September 2025');
+  assert.match(metric(same, 1), /Conversion: 5%/);
+  const explicitYears = ask('arnold', '500 clicks in 2025, in 2026 sales 25');
+  assert.equal(metric(explicitYears, 1), undefined);
+  assert.match(formatText(explicitYears), /Reporting period mismatch: .*2026.*2025/);
+});
+
+test('missing, vanity-only, malformed and unrelated inputs do not produce fabricated metrics', () => {
+  const vanity = ask('carlos', 'Instagram: likes 300, impressions 10000, followers 900');
+  assert.equal(vanity.metrics.length, 0);
+  assert.match(formatText(vanity), /Vanity-only.*\nMissing inputs: .*link\/bio clicks.*average watch duration/);
+  const finance = ask('arnold', 'Gumroad: 500 clicks, 25 sales, $125 revenue, $15 fees, $40 ad spend, 2 refunds');
+  assert.doesNotMatch(metric(finance, 1), /Net/);
+  assert.match(formatText(finance), /Missing inputs: .*refund amount.*positive unit contribution/);
+  assert.match(formatText(ask('alan', 'plays 0, skips 0')), /Missing inputs: .*nonzero plays/);
+  assert.match(formatText(ask('alan', 'plays,skips\n"broken')), /malformed CSV/);
+  assert.equal(ask('carlos', 'Hello'), null);
+  assert.equal(ask('arnold', '', [{label: 'ledger.csv', text: 'type,amount\nrevenue,500'}]), null);
+});
+
+test('edition handoffs report no foreign metrics; plain-text brain replies use the same readout', () => {
+  for (const [persona, text, target] of [
+    ['carlos', 'Gumroad: 25 sales, $125 revenue', 'Arnold'],
+    ['arnold', 'TikTok: 3s hold 80%, saves 12', 'Carlos'],
+    ['arnold', 'music: plays 30, skips 17', 'Alan'],
+    ['alan', 'Instagram: link clicks 22', 'Carlos'],
+    ['alan', 'Gumroad: 15 sales', 'Arnold']
+  ]) {
+    const result = ask(persona, text);
+    assert.deepEqual(result.metrics, []);
+    assert.match(formatText(result), new RegExp('FIX NEXT — Send these inputs to ' + target));
+    assert.equal(reply({persona, question: text}), formatText(result));
+  }
+});
