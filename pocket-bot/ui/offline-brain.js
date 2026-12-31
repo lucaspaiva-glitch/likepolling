@@ -1362,7 +1362,10 @@ const offlineBrain = (() => {
     const sold = unformat(question.match(/\b(?:vender|vendo|vendas? de|comercializar|sell(?:ing)?)\s+([^,.!?\n]{2,60}?)(?=\s+(?:no|na|em|com|para|por|in|with|for)\b|[,.!?\n]|$)/i)?.[1]);
     const mine = unformat(question.match(/\b(?:meu|minha|mi|my)\s+([^,.!?\n]{2,60}?)(?=\s+(?:no|na|em|com|para|en|with|plus|in|for)\b|[,.!?\n]|$)/i)?.[1]
       ?.replace(/^(?:loja de|tienda de)\s+/i, ''));
-    const product = solar || launch || described || appositive || ran || sold || mine || (brief && brief !== forBrand ? brief : undefined);
+    const correctedProduct = (question.match(/\b(?:product|produto|offer|oferta)\s+(?:is|é|e)\s+(?:now\s+|agora\s+)?([^,.!?\n]{2,60}?)(?=[,.!?\n]|$)/i)?.[1]
+      || question.match(/\b(?:change|update|correct|muda|mude|corrige|corrija|atualiza)\s+(?:the\s+|o\s+|a\s+)?(?:product|produto|offer|oferta)\s*(?:to|para)\s+([^,.!?\n]{2,60}?)(?=[,.!?\n]|$)/i)?.[1])
+      ?.replace(/\s+(?:now|agora)$/i, '');
+    const product = solar || correctedProduct || launch || described || appositive || ran || sold || mine || (brief && brief !== forBrand ? brief : undefined);
     const moneyToken = '(?:(?:R\\$|US\\$|\\$|€|£)\\s*[\\d.,]+|[\\d.,]+\\s*(?:€|£|R\\$|reais|euros?|d[oó]lares))(?:\\s*(?:\\/\\s*(?:month|mo|mês|mes)|per month|por mês|por mes|\\/mo))?';
     const stripKeyword = value => value?.replace(/^(?:budget|orçamento|orcamento|cap|test(?:ing)? budget|teto)\s*(?:of|de)?\s*/i, '')
       .replace(/\s*(?:(?:test(?:ing)?\s+)?budget|orçamento|orcamento|cap)$/i, '');
@@ -1378,9 +1381,10 @@ const offlineBrain = (() => {
       question.slice(Math.max(0, (priceMatch?.index || 0) - 30), (priceMatch?.index || 0) + (priceMatch?.[0]?.length || 0) + 20));
     const unitPrice = priceMatch && !budgetNear
       ? priceMatch[0].trim().replace(/[,.\s]+$/, '') : undefined;
-    const audience = product && question.match(new RegExp(product.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+for\\s+(?!another client\\b)([^,.!?\\n]{3,40}?)(?=[,.!?\\n]|$)', 'i'))?.[1]
+    const audience = product && question.match(new RegExp(product.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+for\\s+(?!another client\\b|a new client\\b)([^,.!?\\n]{3,40}?)(?=[,.!?\\n]|$)', 'i'))?.[1]
       || question.match(/\b(?:for|para)\s+((?:remote|night[- ]shift|young|busy|first[- ]time|local|freelance|indie|solo|small|gamers?|students?|nurses?|workers?|creators?)[^,.!?\n]{0,37}?)(?=[,.!?\n]|$)/i)?.[1];
     let finalProduct = product, finalCity = location ? location[0].toUpperCase() + location.slice(1) : undefined;
+    if (/^(?:another|different|a new)\s+(?:client|account)$/i.test(finalProduct || '')) finalProduct = undefined;
     if (!finalCity && finalProduct) {
       const split = finalProduct.match(/^([\p{Lu}][\p{L}’'-]{2,})\s+(\p{Ll}[^\n]*)$/u);
       if (split) { finalCity = split[1]; finalProduct = split[2]; }
@@ -1439,7 +1443,7 @@ const offlineBrain = (() => {
     const copyish = copyIntent.test(question) || copyChallenge.test(question);
     const currentFacts = Object.fromEntries(Object.entries(copyFacts(question)).filter(([, value]) => value));
     const moneyOnly = /^\s*(?:(?:R\$|US\$|\$|€|£)\s*[\d.,]+|[\d.,]+\s*(?:€|£|R\$|reais|euros?|d[oó]lares|dollars?))(?:\s*\/\s*[\p{L}]+)?\s*[.!?]?$/iu.test(question);
-    const correctionLanguage = /\b(?:price|pre[çc]o|pricing|budget|or[çc]amento|correct\w*|actually|instead|na verdade|corrig\w*|atualiz\w*|mud\w*|change\w*|now|agora)\b/i.test(question);
+    const correctionLanguage = /\b(?:price|pre[çc]o|pricing|budget|or[çc]amento|correct\w*|actually|instead|na verdade|corrig\w*|atualiz\w*|mud\w*|change\w*)\b/i.test(question);
     const moneyCorrection = (currentFacts.price || currentFacts.budget)
       && !currentFacts.product && !currentFacts.name && !currentFacts.city && !currentFacts.audience && moneyOnly;
     const factCorrection = state.copyFacts && Object.keys(currentFacts).length && (correctionLanguage || moneyCorrection);
@@ -1453,7 +1457,7 @@ const offlineBrain = (() => {
     const baseFacts = {...docFacts, ...context.facts, ...(context.name && {name: context.name})};
     const rememberedFacts = state.copyFacts || {};
     const facts = {...baseFacts, ...rememberedFacts};
-    if (!Object.keys(rememberedFacts).length) {
+    if (!Object.hasOwn(state, 'copyFacts')) {
       for (const input of history.filter(turn => turn.role === 'user').map(turn => turn.text)) {
         Object.assign(facts, Object.fromEntries(Object.entries(copyFacts(input)).filter(([, value]) => value)));
       }
@@ -1476,7 +1480,7 @@ const offlineBrain = (() => {
     const firstNamedBrief = currentFacts.name && !facts.name && (facts.product || facts.price || facts.budget || facts.audience)
       && copyish && !explicitIdentity && !referencesBrief;
     const productMarketShift = differentFact('product') && currentFacts.city && !sameFact('city') && !sameFact('name');
-    const anotherClient = /\bfor\s+(?:another|different|new)\s+(?:client|account)\b|\bpara\s+(?:outro|outra|novo|nova)\s+(?:cliente|conta)\b/i.test(question);
+    const anotherClient = /\bfor\s+(?:another|different|(?:a\s+)?new)\s+(?:client|account)\b|\bpara\s+(?:outro|outra|(?:um|uma)\s+nov[oa])\s+(?:cliente|conta)\b/i.test(question);
     const moneyBackedShift = moneyShift && !sameFact('name')
       && ((currentFacts.product && !sameFact('product')) || (currentFacts.city && !sameFact('city')));
     const newBusiness = differentFact('name') || firstNamedBrief || anotherClient || moneyBackedShift || productMarketShift;
@@ -1524,7 +1528,7 @@ const offlineBrain = (() => {
       state.copyWritten = true;
       if (language.lang === 1 || language.lang === 3 || language.language?.startsWith?.('pt')) {
         const moneyText = /R\$|reais\b|€|euros?\b/i.test(question) ? question : [facts.price, facts.budget, question].join(' ');
-        const br = /\bbrasil\b/i.test(question) && !/€|euros?\b/i.test(question)
+        const br = (/\bbrasil\b/i.test(question) || /^brasil$/i.test(facts.city || '')) && !/€|euros?\b/i.test(question)
           || /R\$|reais\b/i.test(moneyText) && !/€/.test(moneyText);
         const centavo = br ? 'um real' : /€|euros?\b/i.test(moneyText) ? 'um euro' : 'um dólar';
         const lines = br ? [

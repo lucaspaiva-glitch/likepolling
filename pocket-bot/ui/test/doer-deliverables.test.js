@@ -710,6 +710,10 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   const unchanged = appQuestionAsk('reescreve o plano');
   assert.match(unchanged, /R\$80/);
   assert.doesNotMatch(unchanged, /€5/);
+  appQuestionAsk('Agora tenho 20 clientes');
+  const afterCustomerCount = appQuestionAsk('reescreve o plano');
+  assert.match(afterCustomerCount, /camisetas/);
+  assert.doesNotMatch(afterCustomerCount, /20 clientes/);
 
   const clientState = {};
   const clientHistory = [];
@@ -723,6 +727,20 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   const otherClient = clientAsk('write a post for dried flower wreaths for another client');
   assert.match(otherClient, /dried flower wreaths/);
   assert.doesNotMatch(otherClient, /BloomBox Flowers|peony subscription|another client/);
+
+  const emptySwitchState = {};
+  const emptySwitchHistory = [];
+  const emptySwitchAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: emptySwitchState, history: emptySwitchHistory, question});
+    emptySwitchHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  emptySwitchAsk('I run BloomBox Flowers in Lisbon');
+  emptySwitchAsk('write a linkedin post for our peony subscription launch');
+  emptySwitchAsk('write a post for a new client');
+  const emptyRewrite = emptySwitchAsk('write the post');
+  assert.match(emptyRewrite, /What(?:’|')s the one thing|What are we announcing/);
+  assert.doesNotMatch(emptyRewrite, /BloomBox Flowers|peony subscription/);
 
   const welcomeState = {};
   const welcomeHistory = [];
