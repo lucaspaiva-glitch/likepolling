@@ -93,7 +93,16 @@ const pocketAnalytics = (() => {
       const rows = parseRows(body, delimiter);
       const headers = (rows?.[0] || first.split(delimiter)).map(label => clean(label.replace(/^"|"$/g, '')));
       const ids = headers.map(field);
-      const fields = new Set(ids.filter(Boolean));
+      let fields = new Set(ids.filter(Boolean));
+      if (!fields.size && headers.length === 2 && /^(metric|field|kpi|item|key|name)$/.test(headers[0]) && /^(value|amount|number|total|figure)$/.test(headers[1])) {
+        const kvRows = (rows || []).slice(1).filter(row => row.length === 2 && field(row[0]));
+        if (kvRows.length) {
+          fields = new Set(kvRows.map(row => field(row[0])));
+          return {fields, source, invalid: false,
+            rows: [{title: undefined, date: NaN, platform: undefined,
+              values: Object.fromEntries(kvRows.flatMap(row => [metric(field(row[0]), row[1])].filter(Boolean)))}]};
+        }
+      }
       if (!fields.size) continue;
       const col = (...labels) => headers.findIndex(label => labels.includes(label));
       const date = col('date', 'post date', 'publish date', 'publish time', 'video publish time', 'posted at');

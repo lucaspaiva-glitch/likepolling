@@ -165,3 +165,16 @@ test('edition handoffs report no foreign metrics; plain-text brain replies use t
     assert.equal(reply({persona, question: text}), formatText(result));
   }
 });
+
+test('two-column key-value CSVs map rows into CFO metrics', () => {
+  const text = 'metric,value\nrevenue,1200\ncogs,400\nad_spend,300\nunits,50\nrefunds,2';
+  const result = ask('arnold', 'analyze this csv', [{label: 'export.csv', text}]);
+  assert.ok(result, 'key-value CSV parses');
+  const flat = formatText(result);
+  assert.match(flat, /Gross: 1,200/);
+  assert.match(flat, /66\.67%/);
+  for (const header of ['field,value', 'kpi,value']) {
+    const alt = ask('arnold', 'analyze this csv', [{label: 'export.csv', text: text.replace('metric,value', header)}]);
+    assert.ok(alt, header + ' parses');
+  }
+});

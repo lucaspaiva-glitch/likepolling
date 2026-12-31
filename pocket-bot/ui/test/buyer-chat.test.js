@@ -244,3 +244,11 @@ test('grouped prices keep their magnitude and currencies never mix silently', ()
   assert.match(ask('arnold', 'unit economics', items('charging 18 eur for handmade mugs. unit cost is $9 per mug')),
     /in one currency/);
 });
+
+test('format nouns never extract as the product and appositives describe it (Chrono Crate repro)', () => {
+  const answer = ask('carlos', 'write a launch linkedin post for Chrono Crate, a €29/month mystery snack box for remote workers. punchy, not cringe, 80 words max, include hook and CTA');
+  assert.doesNotMatch(answer, /linkedin post\./);
+  assert.doesNotMatch(answer, /introducing linkedin post/i);
+  assert.match(answer, /Chrono Crate/);
+  assert.match(answer, /mystery snack box/);
+});

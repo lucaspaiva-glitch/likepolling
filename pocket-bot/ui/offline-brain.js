@@ -1191,11 +1191,16 @@ const offlineBrain = (() => {
     const explicitBrand = question.match(new RegExp(/\b(?:[Ww]ork at|[Rr]un|[Oo]wn|[Ff]ounded|[Ww]e are|[Ii]['’]m with|[Ff]rom|[Cc]alled|[Nn]amed)\s+/.source + brand, 'u'))?.[1];
     const forBrand = question.match(new RegExp(/\b[Ff]or\s+/.source + brand, 'u'))?.[1];
     const subject = explicitBrand || forBrand;
+    const formatNoun = /^(?:linkedin|instagram|tiktok|youtube|twitter)?\s*(?:launch\s+)?(?:posts?|captions?|tweets?|threads?|emails?|scripts?|reels?|videos?|headlines?|hooks?)$/i;
+    const unformat = value => value && formatNoun.test(value.trim()) ? undefined : value;
     const solar = question.match(/\bsolar\s*(?:panels?|kits?|installations?)\b/i)?.[0];
-    const launch = question.match(/\b(?:for (?:our |the )?|launching (?:our |the )?|our )([^,.!?\n]{2,75}?)\s+(?:launch|release|rollout)\b/i)?.[1];
+    const launch = unformat(question.match(/\b(?:for (?:our |the )?|launching (?:our |the )?|our )([^,.!?\n]{2,75}?)\s+(?:launch|release|rollout)\b/i)?.[1]);
     const described = question.match(/\b(?:(?:we|i) (?:sell|make|build)|our product is)\s+([^,.!?\n]{2,75}?)(?=\s+(?:in|for|at)\b|[,.!?\n]|$)/i)?.[1];
-    const brief = copyIntent.test(question) && question.match(/\b(?:post\s+(?:about|for)|launch(?:ing)?(?!\s+post\b)|for)\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from)\b|[,.!?\n]|$)/i)?.[1];
-    const product = solar || launch || described || (brief && brief !== forBrand ? brief : undefined);
+    const brief = unformat(copyIntent.test(question) && question.match(/\b(?:post\s+(?:about|for)|launch(?:ing)?(?!\s+post\b)|for)\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from)\b|[,.!?\n]|$)/i)?.[1]);
+    const appositive = forBrand && question.match(new RegExp('\\bfor\\s+' + forBrand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      + '\\s*,\\s*(?:an?|the)\\s+([^,.!?\\n]{3,75}?)(?=\\s+for\\s|[,.!?\\n]|$)', 'i'))?.[1]
+      ?.replace(/^(?:[€$£][\d.,]+(?:\/[\p{L}]+)?[\p{L}\d’'/+-]*\s+)+/iu, '');
+    const product = solar || launch || described || appositive || (brief && brief !== forBrand ? brief : undefined);
     const location = (product || subject) && question.match(/\bin\s+((?!our\b|the\b|a\b|an\b)[\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,;:.!?\n]|\s|$)/u)?.[1];
     return {name: subject && !/^(?:LinkedIn|Instagram|YouTube)$/i.test(subject) ? subject : undefined,
       city: location ? location[0].toUpperCase() + location.slice(1) : undefined,

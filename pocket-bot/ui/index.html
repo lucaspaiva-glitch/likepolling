@@ -4199,7 +4199,8 @@ function dispatchChatInput(text) {
   const youtubeLink = !activeBookTask && youtube?.extractLink ? youtube.extractLink(text) : null;
   if (!activeBookTask && (youtubeLink || youtube?.extractYouTubeUrl(text))) {
     const produce = async () => {
-      if ((youtubeLink?.question || '').length > 3) {
+      const pastedUrl = /(?:https?:\/\/)?(?:youtube\.com|youtu\.be)\//i.test(text);
+      if (!pastedUrl && (youtubeLink?.question || '').length > 3) {
         const recalled = await youtube.recallYouTubeMemory(text, partners).catch(() => null);
         if (recalled) return recalled;
       }

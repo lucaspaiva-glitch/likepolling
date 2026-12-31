@@ -77,6 +77,12 @@ test('all web entry routes serve the shared workspace with no-cache headers and 
     assert.ok(routeHeaders.some(header => header.key === 'Cache-Control' && header.value === 'no-cache, no-store, must-revalidate'), source);
   }
   assert.ok(headers.some(route => route.headers.some(header => header.key === 'X-Robots-Tag' && header.value === 'noindex, nofollow')));
+  const csp = headers.find(route => route.source === '/pocket-bot/:entry(app|ios|go)').headers
+    .find(header => header.key === 'Content-Security-Policy').value;
+  assert.match(csp, /script-src[^;]*https:\/\/static\.cloudflareinsights\.com/, 'CSP allows the Cloudflare beacon script');
+  assert.match(csp, /connect-src[^;]*https:\/\/cloudflareinsights\.com/, 'CSP allows the Cloudflare beacon beacon endpoint');
+  assert.match(read('pocket-bot/ui/pwa.js'), /updateViaCache: 'none'/, 'worker registers with updateViaCache none');
+  assert.match(read('pocket-bot/ui/pwa.js'), /pocket-bot-sw\.js/, 'stale pre-upgrade workers are unregistered');
   assert.match(ui, /id="licenseKey" type="text"[^>]*autocapitalize="characters"/);
   assert.match(ui, /id="pwaLicenseNote" hidden/);
   assert.match(ui, /id="pwaEditionRole" hidden/);
