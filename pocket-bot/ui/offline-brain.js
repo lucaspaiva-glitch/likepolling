@@ -913,6 +913,11 @@ const offlineBrain = (() => {
         arnold: 'Because ad spend is a cost until paid orders prove payback. The next decision is whether the test earns more budget.',
         alan: 'Because I cannot judge spend without Arnold’s numbers; I can only fix the sound hook if that is the weak part.'
       },
+      whyNeedPrior: {
+        carlos: 'Because there is no earlier draft or result to revise yet. Send it first.',
+        arnold: 'Because there is no earlier number or answer to revise yet. Send it first.',
+        alan: 'Because there is no earlier mix note or answer to revise yet. Send it first.'
+      },
       redo: {
         carlos: 'Tighter pass:',
         arnold: 'Tighter decision:',
@@ -949,6 +954,11 @@ const offlineBrain = (() => {
         carlos: 'Porque gastar antes da prova é barulho: um anúncio primeiro precisa converter um comprador claro antes de escalar.',
         arnold: 'Porque gasto com anúncio é custo até vendas pagas provarem retorno. A próxima decisão é se o teste merece mais verba.',
         alan: 'Porque eu não julgo verba sem os números de Arnold; só consigo corrigir o gancho de som se ele for a parte fraca.'
+      },
+      whyNeedPrior: {
+        carlos: 'Porque ainda não existe texto ou resultado anterior para refazer. Manda primeiro.',
+        arnold: 'Porque ainda não existe número ou resposta anterior para refazer. Manda primeiro.',
+        alan: 'Porque ainda não existe nota de mix ou resposta anterior para refazer. Manda primeiro.'
       },
       redo: {
         carlos: 'Versão mais curta:',
@@ -987,6 +997,11 @@ const offlineBrain = (() => {
         arnold: 'Porque gasto com anúncios é custo até vendas pagas provarem retorno. A próxima decisão é se o teste merece mais orçamento.',
         alan: 'Porque não julgo orçamento sem os números do Arnold; só consigo corrigir o gancho de som se ele for a parte fraca.'
       },
+      whyNeedPrior: {
+        carlos: 'Porque ainda não existe texto ou resultado anterior para refazer. Envia primeiro.',
+        arnold: 'Porque ainda não existe número ou resposta anterior para refazer. Envia primeiro.',
+        alan: 'Porque ainda não existe nota de mistura ou resposta anterior para refazer. Envia primeiro.'
+      },
       redo: {
         carlos: 'Versão mais curta:',
         arnold: 'Decisão mais curta:',
@@ -1024,6 +1039,11 @@ const offlineBrain = (() => {
         arnold: 'Porque el gasto en anuncios es coste hasta que las ventas pagadas demuestran retorno. La siguiente decisión es si la prueba merece más presupuesto.',
         alan: 'Porque no puedo juzgar el gasto sin los números de Arnold; solo puedo corregir el gancho de sonido si esa es la parte débil.'
       },
+      whyNeedPrior: {
+        carlos: 'Porque todavía no hay texto o resultado anterior que rehacer. Mándalo primero.',
+        arnold: 'Porque todavía no hay número o respuesta anterior que rehacer. Mándalo primero.',
+        alan: 'Porque todavía no hay nota de mezcla o respuesta anterior que rehacer. Mándala primero.'
+      },
       redo: {
         carlos: 'Versión más corta:',
         arnold: 'Decisión más corta:',
@@ -1044,9 +1064,13 @@ const offlineBrain = (() => {
 
   function conversationReply(id, question, text, {lang}, state) {
     const exactLanguage = /^\s*(?:oi+|olá+|ola+|valeu|obrigad[oa]|brigad[oa]|e ai|e aí)\s*[.!?]*\s*$/i.test(question)
-      || /\bmeus\s+an[uú]ncios?\s+(?:estao|estão|tão|tao)\s+queimando\b/i.test(question) ? 'pt'
+      || /\bmeus\s+an[uú]ncios?\s+(?:estao|estão|tão|tao)\s+queimando\b/i.test(question)
+      || /^\s*por\s+qu[eê]\s*[?؟!]*\s*$/i.test(question) ? 'pt'
       : /^\s*(?:hola|gracias|mil gracias)\s*[.!¡?]*\s*$/i.test(question)
-        || /\bmis\s+anuncios?\s+(?:estan|están)\s+quemando\b/i.test(question) ? 'es' : null;
+        || /\bmis\s+anuncios?\s+(?:estan|están)\s+quemando\b/i.test(question)
+        || /^\s*¿+\s*por\s+que\s*[?؟!¡]*\s*$/i.test(question)
+        || /^\s*por\s+qué\s*[?؟!¡]*\s*$/i.test(question) ? 'es'
+        : /^\s*why\s*[?؟!]*\s*$/i.test(question) ? 'en' : null;
     const key = (exactLanguage === 'pt' && lang === 3 ? 'pt-PT' : exactLanguage) || (lang === 3 ? 'pt-PT' : lang === 1 ? 'pt' : lang === 2 ? 'es' : 'en');
     const lines = conversationalLines[key];
     const laneNext = lang === 3 ? portugalVoice[id].next : lang ? voice[id].next[lang - 1] : '';
@@ -1062,7 +1086,7 @@ const offlineBrain = (() => {
       const content = parts.length > 1 && parts[0].length <= 45 && !/[.!?:]$/.test(parts[0]) ? parts.slice(1) : parts;
       return content.join(' ').split(/(?<=[.!?])\s+/).slice(0, 2).join(' ').slice(0, 260);
     };
-    const contextKey = prior?.replyKey || key;
+    const contextKey = exactLanguage ? key : prior?.replyKey || key;
     const contextLines = conversationalLines[contextKey] || lines;
     const whyFollowup = /^\s*[¿¡]*\s*(?:why|por que|por qué|porque|porqué)\s*[?؟!¡]*\s*$/i.test(question);
     const veryShort = /^\s*(?:hey+|hi+|hello|yo|oi+|ola+|olá+|hola)\s*[.!¡?]*\s*$/i.test(question);
@@ -1071,6 +1095,7 @@ const offlineBrain = (() => {
     if (grateful) return remember(lines.thanks[id], 'social', {replyKey: key});
     if (prior?.intent === 'social' && whyFollowup) return remember(contextLines.why[id], 'social', {replyKey: contextKey});
     if (prior?.intent === 'advice' && whyFollowup) return remember(contextLines.whyAds[id], 'social', {replyKey: contextKey});
+    if (prior?.intent === 'clarification' && whyFollowup) return remember(contextLines.whyNeedPrior[id], 'clarification', {replyKey: contextKey});
     const pushback = /^\s*(?:(?:no[,!]?\s+)?(?:shorter|too long|try again|again)|(?:that|this) sucks(?:[,!]?\s+try again)?|terrible|awful|nope|wrong)\s*[.!]*\s*$/i.test(question)
       || /^\s*(?:(?:(?:não|nao)[,!]?\s+)?(?:mais curt[oa]|tenta de novo|tente de novo|refaz|refaça)|(?:ruim|péssimo|pessimo))\s*[.!]*\s*$/i.test(question)
       || /^\s*(?:(?:no[,!]?\s+)?(?:más corto|mas corto|intenta de nuevo|inténtalo de nuevo)|(?:mala|fatal|eso no sirve))\s*[.!]*\s*$/i.test(question);
@@ -1078,7 +1103,8 @@ const offlineBrain = (() => {
       const memory = prior ? {inputs: prior.inputs, changes: prior.changes, replyKey: prior.replyKey || key} : {replyKey: key};
       const intent = prior?.intent || 'social';
       if (/shorter|mais curt|mas cort|más cort/i.test(question) && prior?.body) return remember(compact(prior.body), intent, memory);
-      return remember(prior?.body ? contextLines.redo[id] + '\n\n' + compact(prior.body) : lines.needPrior[id], intent, memory);
+      if (!prior?.body) return remember(lines.needPrior[id], 'clarification', {replyKey: key});
+      return remember(contextLines.redo[id] + '\n\n' + compact(prior.body), intent, memory);
     }
     if (/\b(?:my\s+)?ads?\s+(?:are\s+)?burning cash\b|\b(?:meus\s+)?an[uú]ncios?\s+(?:estao|estão|tão|tao)\s+queimando\s+(?:dinheiro|caixa)\b|\b(?:mis\s+)?anuncios?\s+(?:estan|están)\s+quemando\s+(?:dinero|efectivo)\b/i.test(question)) {
       return remember(lines.ads[id], 'advice', {replyKey: key});
@@ -1933,7 +1959,7 @@ const offlineBrain = (() => {
       onAnalytics?.(readout);
       return analytics.formatText(readout);
     }
-    const prior = [...(state.turns || [])].reverse().find(turn => !['social', 'pushback', 'advice'].includes(turn.intent));
+    const prior = [...(state.turns || [])].reverse().find(turn => !['social', 'pushback', 'advice', 'clarification'].includes(turn.intent));
     const followup = /^(?:and\b|what (?:if|about)\b|why\b|instead\b|but\b|no[,! ]|actually\b|make (?:it|that)\b|same\b|rerun\b)/i.test(question);
     const localizedIntent = lang && id === 'arnold' && (
       /\b(?:runway|months left|autonomia de caixa|autonomia de caja|folego de caixa)\b/.test(text) ? 'runway'

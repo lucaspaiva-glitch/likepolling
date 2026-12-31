@@ -99,6 +99,22 @@ test('shortening ad advice preserves its context for a why follow-up', () => {
   assert.match(output, /ad spend is a cost until paid orders prove payback/);
 });
 
+test('an explicitly Spanish why follow-up overrides the prior advice language', () => {
+  const state = {turns: []};
+  ask('arnold', 'my ads are burning cash', state);
+  const output = cleanConversation(ask('arnold', 'por qué?', state));
+  assert.match(output, /gasto en anuncios es coste/);
+  assert.doesNotMatch(output, /ad spend is a cost/);
+});
+
+test('why after a missing-prior clarification explains the missing answer instead of a greeting', () => {
+  const state = {turns: []};
+  ask('carlos', 'no, shorter', state);
+  const output = cleanConversation(ask('carlos', 'why?', state));
+  assert.match(output, /no earlier draft or result to revise/);
+  assert.doesNotMatch(output, /blank greeting/);
+});
+
 test('a hypothetical burn cut does not overwrite the actual burn for later runway', () => {
   const state = {turns: []};
   ask('arnold', 'Runway: monthly revenue $1000, monthly COGS $400, monthly operating burn $700, cash $1200.', state);
