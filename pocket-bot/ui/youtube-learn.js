@@ -129,7 +129,7 @@
       } catch {}
     } else try {
       const response = await fetchImpl(endpoint, {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({url: link.url}), signal: AbortSignal.timeout(10000)});
+        body: JSON.stringify({url: link.url}), signal: AbortSignal.timeout(22000)});
       if (response.status === 400) return 'That link doesn’t look like a supported YouTube video, playlist or channel.';
       if (response.ok) data = await response.json();
     } catch {}
