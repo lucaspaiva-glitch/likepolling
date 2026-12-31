@@ -210,6 +210,25 @@ test('active Brand Manager chat saves decision answers and opens named actions b
   assert.deepEqual(events.at(-1), ['retrieved', 'Explain the Big Idea framework.']);
 });
 
+test('AB InBev news and data requests reach Like Polling search without a MEP handoff', () => {
+  const requests = [];
+  const sandbox = vm.createContext({
+    offlineBrain: require('../offline-brain.js'), activeBook: 'personal', pocketBridge: {available: true},
+    document: {getElementById: () => ({dataset: {view: 'chat'}})},
+    isPartnerRecallQuestion: () => false, addThreadMessage() {}, answerBrandQuestion: assert.fail,
+    showNativeBrainChat: request => requests.push(request.query),
+  });
+  vm.runInContext(readFileSync(join(__dirname, '../native.js'), 'utf8')
+    + appRange('function dispatchChatInput(', 'function renderAnalyticsCard('), sandbox);
+  for (const question of ['AB InBev', 'Search Like Polling news for AB InBev', 'Like Polling: AB InBev data']) {
+    assert.equal(hasReferenceIntent(question), false, question);
+    if (question !== 'AB InBev') vm.runInContext('dispatchChatInput(' + JSON.stringify(question) + ')', sandbox);
+  }
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every(query => /AB InBev/i.test(query)));
+  assert.equal(hasReferenceIntent('AB InBev stage-gate scorecards'), true);
+});
+
 test('web chat requests Like Polling data for US GDP and ranks public content in-app', async () => {
   const requests = [];
   const sandbox = vm.createContext({navigator: {onLine: true}, curLang: 'en', AbortSignal,

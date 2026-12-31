@@ -983,7 +983,7 @@ const offlineBrain = (() => {
   }
 
   const normalizeMep = text => text.replace(/[-‐‑‒–—/]/g, ' ').replace(/\s+/g, ' ');
-  const mepProgram = /\b(?:mep|marketing excellence program(?:me)?|ab inbev|abi)\b/;
+  const mepProgram = /\b(?:mep|marketing excellence program(?:me)?|(?:ab inbev|abi)\s+(?:templates?|stage gates?|scorecards?))\b/;
 
   function renderMepTemplate(key) {
     const template = mepTemplates.find(([templateId]) => templateId === key);
