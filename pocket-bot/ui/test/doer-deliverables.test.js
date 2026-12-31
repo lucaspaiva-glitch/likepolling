@@ -444,3 +444,53 @@ test('small-budget MEP and stage-gate asks return filled tiny reversible tests, 
   assert.match(brief, /€200/);
   assert.doesNotMatch(brief, /conjoint|focus group/i);
 });
+
+test('review-fix regressions: BRL thousands, mixed spelled currencies, campaign posts, budgets, templates, ES plans, decimal prices', () => {
+  // R$1.500 thousands: loss correctly reported, never a profit
+  const brl = reply({persona: 'arnold', items: [],
+    question: 'unit cost R$12, selling price R$35, ad spend R$1.500, sold 50 units, 2 refunds, fee 10%'});
+  assert.match(brl, /^NO/);
+  assert.match(brl, /595,00/);
+
+  // spelled-out reais + euros are genuinely mixed currencies -> rejected, never combined
+  const mixed = reply({persona: 'arnold', items: [],
+    question: 'cost 12 reais, price 35 euros, ads 600 reais, sold 50 units, 2 refunds, fee 10%'});
+  assert.match(mixed, /different currencies/);
+
+  // linkedin post for a campaign returns the post, not a 7-day plan
+  const post = reply({persona: 'carlos', items: [],
+    question: 'write a linkedin post for my spring sale campaign for Velvet Roast Coffee cold brew cans'});
+  assert.doesNotMatch(post, /One-week launch plan/);
+  assert.match(post, /Velvet Roast Coffee/);
+
+  // budget extraction: cost mentioned first never becomes the cap; 200€ suffix works
+  const budget = reply({persona: 'carlos', items: [],
+    question: 'my candles cost $4 each, launch plan with a $300 budget'});
+  assert.match(budget, /\$300 cap/);
+  assert.doesNotMatch(budget, /\$4 cap/);
+  const suffix = reply({persona: 'carlos', items: [],
+    question: 'launch plan for my Lisbon cafe with 200€ budget'});
+  assert.match(suffix, /200€/);
+
+  // small-business VBB + creative brief keeps both
+  const both = reply({persona: 'carlos', items: [],
+    question: 'small cafe, €200 budget — give me VBB and the creative brief'});
+  assert.match(both, /Values-Based Brand Positioning/);
+  assert.match(both, /Creative brief, filled/);
+
+  // spanish launch plans localized
+  const es = reply({persona: 'carlos', items: [],
+    question: 'Tengo una tienda pequeña en Madrid con 300€ para lanzar. Escribe un plan de lanzamiento de 7 días.'});
+  assert.match(es, /Plan de lanzamiento de 7 días/);
+
+  // decimal prices never truncate appositive product extraction
+  const decimal = reply({persona: 'carlos', items: [],
+    question: 'write a launch post for Chrono Crate, a €29.99/month mystery snack box for remote workers'});
+  assert.match(decimal, /mystery snack box/);
+  assert.doesNotMatch(decimal, /introducing €29/);
+
+  // post-about topics that name formats stay topics
+  const topic = reply({persona: 'carlos', items: [],
+    question: 'Write a LinkedIn post about Instagram Reels'});
+  assert.match(topic, /Instagram Reels/);
+});
