@@ -1442,17 +1442,28 @@ const offlineBrain = (() => {
     const language = buyerLanguage(text, locale);
     const copyish = copyIntent.test(question) || copyChallenge.test(question);
     const currentFacts = Object.fromEntries(Object.entries(copyFacts(question)).filter(([, value]) => value));
-    const moneyOnly = /^\s*(?:(?:R\$|US\$|\$|€|£)\s*[\d.,]+|[\d.,]+\s*(?:€|£|R\$|reais|euros?|d[oó]lares|dollars?))(?:\s*\/\s*[\p{L}]+)?\s*[.!?]?$/iu.test(question);
-    const correctionLanguage = /\b(?:price|pre[çc]o|pricing|budget|or[çc]amento|correct\w*|actually|instead|na verdade|corrig\w*|atualiz\w*|mud\w*|change\w*)\b/i.test(question);
+    const lastBot = [...history].reverse().find(turn => turn.role === 'bot' || turn.role === 'assistant')?.text || '';
+    const answeringTopic = /What are we announcing|What(?:’|')s the one thing/.test(lastBot)
+      && !copyish && question.trim().length <= 100 && !/[?？]/.test(question);
+    if (answeringTopic && !currentFacts.product) {
+      const place = question.trim().match(/\b(?:in|em)\s+([\p{Lu}][\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]+){0,2})(?=[,.!?\n]|$)/u);
+      if (place) currentFacts.city ||= place[1];
+      currentFacts.product = (place ? question.trim().slice(0, place.index) : question.trim()).replace(/[,.!\s]+$/g, '');
+    }
+    const moneyOnly = /^\s*(?:(?:agora|now|na verdade|actually)\s+)?(?:(?:R\$|US\$|\$|€|£)\s*[\d.,]+|[\d.,]+\s*(?:€|£|R\$|reais|euros?|d[oó]lares|dollars?))(?:\s*\/\s*[\p{L}]+)?\s*[.!?]?$/iu.test(question);
+    const correctionLanguage = /\b(?:price|pre[çc]o|pricing|budget|or[çc]amento|correct\w*|actually|instead|na verdade|corrig\w*|atualiz\w*|mud\w*|change\w*)\b/i.test(question)
+      || /^(?:agora|now)\s+(?:vendo|vender|selling|sell)\b/i.test(question);
     const moneyCorrection = (currentFacts.price || currentFacts.budget)
       && !currentFacts.product && !currentFacts.name && !currentFacts.city && !currentFacts.audience && moneyOnly;
-    const factCorrection = state.copyFacts && Object.keys(currentFacts).length && (correctionLanguage || moneyCorrection);
-    if (!copyish && !factCorrection && (language.lang || buyerReply(persona, question, text, language, state))) return;
+    const briefStatement = !/[?？]/.test(question) && (currentFacts.name
+      || /\b(?:i|we)\s+(?:run|own|sell|make|build)\b|\bour product is\b|\b(?:my|meu|minha)\s+\p{L}/iu.test(question));
+    const factCorrection = Object.keys(currentFacts).length && (correctionLanguage || moneyCorrection || briefStatement || answeringTopic);
     if (/\?{3,}/.test(question) && !/\b(?:could|please|can you|write|draft|make|should|how|what|why|where)\b/.test(text)) {
       const remembered = state.copyFacts;
       return remembered?.city ? 'I’m not sure what you want me to do with that. Do you want the 9am ' + remembered.city + ' post, or something else?'
         : 'I’m not sure what you want me to do with that. What would you like me to write or decide?';
     }
+    if (!copyish && !factCorrection) return;
     const docFacts = sources(items?.filter(item => !item.sample)).facts;
     const baseFacts = {...docFacts, ...context.facts, ...(context.name && {name: context.name})};
     const rememberedFacts = state.copyFacts || {};
@@ -1480,7 +1491,7 @@ const offlineBrain = (() => {
     const firstNamedBrief = currentFacts.name && !facts.name && (facts.product || facts.price || facts.budget || facts.audience)
       && copyish && !explicitIdentity && !referencesBrief;
     const productMarketShift = differentFact('product') && currentFacts.city && !sameFact('city') && !sameFact('name');
-    const anotherClient = /\bfor\s+(?:another|different|(?:a\s+)?new)\s+(?:client|account)\b|\bpara\s+(?:outro|outra|(?:um|uma)\s+nov[oa])\s+(?:cliente|conta)\b/i.test(question);
+    const anotherClient = /\b(?:another|different|(?:a\s+)?new)\s+(?:client|account)\b|\b(?:outro|outra|(?:um|uma)\s+nov[oa])\s+(?:cliente|conta)\b/i.test(question);
     const moneyBackedShift = moneyShift && !sameFact('name')
       && ((currentFacts.product && !sameFact('product')) || (currentFacts.city && !sameFact('city')));
     const newBusiness = differentFact('name') || firstNamedBrief || anotherClient || moneyBackedShift || productMarketShift;

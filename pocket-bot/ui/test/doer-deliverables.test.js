@@ -694,9 +694,10 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   correctionAsk('quero um plano de marketing para vender camisetas no Brasil, preço R$80');
   correctionAsk('R$95');
   correctionAsk('Corrige para R$97');
+  correctionAsk('Agora R$98');
   const corrected = correctionAsk('reescreve o plano');
-  assert.match(corrected, /R\$97/);
-  assert.doesNotMatch(corrected, /R\$80|R\$95/);
+  assert.match(corrected, /R\$98/);
+  assert.doesNotMatch(corrected, /R\$80|R\$95|R\$97/);
 
   const appQuestionState = {};
   const appQuestionHistory = [];
@@ -741,6 +742,19 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   const emptyRewrite = emptySwitchAsk('write the post');
   assert.match(emptyRewrite, /What(?:’|')s the one thing|What are we announcing/);
   assert.doesNotMatch(emptyRewrite, /BloomBox Flowers|peony subscription/);
+
+  const clarificationState = {};
+  const clarificationHistory = [];
+  const clarificationAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: clarificationState, history: clarificationHistory, question, locale: 'pt'});
+    clarificationHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  clarificationAsk('write the post');
+  clarificationAsk('café artesanal em Lisboa');
+  const clarified = clarificationAsk('write the post');
+  assert.match(clarified, /café artesanal/);
+  assert.match(clarified, /Lisboa/);
 
   const welcomeState = {};
   const welcomeHistory = [];
