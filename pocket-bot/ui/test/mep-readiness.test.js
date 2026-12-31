@@ -56,7 +56,7 @@ test('Machu Picchu Exam 10/10 — Arnold margin and break-even CSV; Alan inspect
   assert.match(result, /#2 Margin: Gross after COGS: 76%.*Net after COGS: 56%/);
   assert.match(result, /#5 Break-even: Units: 10/);
 
-  const wav = readFileSync(join(__dirname, '../../crates/pocket-bot-voice/tests/fixtures/jfk.wav'));
+  const wav = readFileSync(join(__dirname, 'fixtures/jfk.wav'));
   const decode = t.mock.fn(async bytes => {
     const buffer = Buffer.from(bytes);
     const chunk = buffer.indexOf('data');
