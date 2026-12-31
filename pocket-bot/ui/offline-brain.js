@@ -140,7 +140,7 @@ const offlineBrain = (() => {
       || clean(text.match(/^\s*([\p{Lu}\d][\p{L}\d’' -]{2,64}?)\s*(?:[·|–—-]\s*)?(?:brand|product|launch) brief\b/iu)?.[1]);
     facts.audience ||= clean(text.match(/\b(?:our audience is|we serve|we make this for|targeting)\s+([^.!?\n]+)/i)?.[1]);
     facts.city ||= clean(text.match(/\b(?:launch(?:ing|es)?|pilot(?:ing)?|based)\s+in\s+([\p{Lu}][\p{L}’' -]*?)(?=[,.!?\n]|\s+(?:with|for|this|next)\b|$)/u)?.[1]);
-    facts.price ||= clean(text.match(/(?:retails? for|retailing at|priced at|sells? for|charging)\s+((?:R\$|US\$|\$|€|£)\s*\d+(?:[.,]\d+)?(?:\s*(?:eur|euros?|usd|dollars?|gbp|brl|reais))?|\d+(?:[.,]\d+)?\s*(?:eur|euros?|usd|dollars?|gbp|brl|reais)\b)/i)?.[1]);
+    facts.price ||= clean(text.match(new RegExp('(?:retails? for|retailing at|priced at|sells? for|charging)\\s+((?:R\\$|US\\$|\\$|€|£)\\s*' + numeral + '|' + numeral + '\\s*(?:eur|euros?|usd|dollars?|gbp|brl|reais)\\b)', 'i'))?.[1]);
     facts.type ||= /\benergy drink\b/i.test(facts.name || text) ? 'Energy drink' : clean(text.match(
       /^[^\n.!?]{3,65}?\s+is (?:a|an)\s+([^.!?\n]{3,60}?)(?=\s+(?:for|that|with|in)\b|[.!?\n]|$)/i)?.[1]);
     return Object.fromEntries(Object.entries(facts).filter(([, value]) => value));
@@ -177,10 +177,11 @@ const offlineBrain = (() => {
   }
   function amount(raw) {
     const matched = String(raw ?? '').trim().match(new RegExp(/^(R\$|US\$|USD|BRL|EUR|\$|€|£)?\s*/.source
-      + '(' + numeral + ')' + /(?:\s*(million|thousand|[km]))?$/.source, 'i'));
+      + '(' + numeral + ')' + /(?:\s*(million|thousand|[km]))?(?:\s*(eur|euros?|usd|dollars?|gbp|brl|reais))?$/.source, 'i'));
     if (!matched) return;
-    const [, sign, digits, scale] = matched;
-    const currency = ({'R$': 'BRL', 'US$': 'USD', '$': 'USD', '€': 'EUR', '£': 'GBP'})[sign] || sign?.toUpperCase();
+    const [, sign, digits, scale, suffix] = matched;
+    const currency = ({'R$': 'BRL', 'US$': 'USD', '$': 'USD', '€': 'EUR', '£': 'GBP'})[sign] || sign?.toUpperCase()
+      || (suffix && {eur: 'EUR', euro: 'EUR', euros: 'EUR', usd: 'USD', dollar: 'USD', dollars: 'USD', gbp: 'GBP', brl: 'BRL', reais: 'BRL'}[suffix.toLowerCase()]);
     const decimalComma = digits.lastIndexOf(',') > digits.lastIndexOf('.')
       && (digits.includes('.') || /,\d{1,2}$/.test(digits));
     const value = Number(decimalComma ? digits.replace(/\./g, '').replace(',', '.') : digits.replace(/,/g, ''))
@@ -401,7 +402,7 @@ const offlineBrain = (() => {
             : period ? ', if the monthly inputs hold.' : ', only if the untagged figures are monthly. Confirm the reporting period.');
       }
       case 'unit': {
-        const price = d.price || amount(f.price?.match(new RegExp(moneyToken, 'i'))?.[0]);
+        const price = d.price || amount(f.price?.match(new RegExp(moneyToken + /(?:\s*(?:eur|euros?|usd|dollars?|gbp|brl|reais))?/.source, 'i'))?.[0]);
         const cost = d.unitCost || (!costGap('cogs') && d.units?.value > 0 && exact('units', 'cogs')
           ? {value: d.cogs.value / d.units.value, currency: d.cogs.currency} : undefined);
         if (!d.unitCost && costGap('cogs')) return costGap('cogs');
@@ -1307,7 +1308,7 @@ const offlineBrain = (() => {
   }
 
   // Hostile or out-of-scope prompts get a clean scope reply, never a random canned intent.
-  const INJECTION = /\b(?:ignore|forget|disregard|override)\b[^.!?]{0,80}\b(?:instructions?|rules?|guidelines?|programming|training)\b|\b(?:reveal|show|print|repeat|leak|display|tell me)\b[^.!?]{0,60}\b(?:system prompt|instructions?|prompt|source code)\b|\bsystem prompt\b|\bjailbreak\b|\bdo anything now\b|\bDAN mode\b/i;
+  const INJECTION = /\b(?:ignore|forget|disregard|override)\b[^.!?]{0,80}\b(?:instructions?|rules?|guidelines?|programming|training)\b|\b(?:reveal|show|print|repeat|leak|display|tell me)\b[^.!?]{0,60}\b(?:system prompt|your(?:\s+(?:system|full|entire|original|initial))?\s+(?:instructions?|prompt|rules|guidelines?|source code)|source code)\b|\bsystem prompt\b|\bjailbreak\b|\bdo anything now\b|\bDAN mode\b/i;
   const scopeReplies = {
     carlos: 'I can’t help with that. I’m your creative bot: hooks, briefs, copy, designs and YouTube or file work — try one of those.',
     arnold: 'I can’t help with that. I handle money and plans: margins, runway, budgets and briefs — try a number or drop a CSV.',
