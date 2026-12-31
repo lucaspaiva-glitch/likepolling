@@ -1458,7 +1458,7 @@ const offlineBrain = (() => {
     const briefStatement = !/[?？]/.test(question) && (currentFacts.name
       || /\b(?:i|we)\s+(?:run|own|sell|make|build)\b|\bour product is\b|\b(?:my|meu|minha)\s+\p{L}/iu.test(question));
     const factCorrection = Object.keys(currentFacts).length && (correctionLanguage || moneyCorrection || briefStatement || answeringTopic);
-    const revisionRequest = state.copyWritten && /(?:\bthat sounds\s+(?:too|so|really|way too|corporate|generic|wrong|off)\b|\b(?:rewrite it|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
+    const revisionRequest = state.copyWritten && /(?:\bthat sounds\s+(?:(?:a\s+)?(?:bit|little)\s+)?(?:too|so|really|way too|corporate|generic|wrong|off|stiff|formal)\b|\b(?:rewrite it|try again|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
     if (/\?{3,}/.test(question) && !/\b(?:could|please|can you|write|draft|make|should|how|what|why|where)\b/.test(text)) {
       const remembered = state.copyFacts;
       return remembered?.city ? 'I’m not sure what you want me to do with that. Do you want the 9am ' + remembered.city + ' post, or something else?'
@@ -1536,7 +1536,7 @@ const offlineBrain = (() => {
     const planAsked = /\b(?:planos?|plans?|one-week|7-day|7 day|launch plan|marketing plan|plano de marketing|marketing campaign plan)\b/i.test(question)
       || /\b(?:build|create|make|crie|criar|monte|montar|haz|crea)\b\s+(?:me\s+)?(?:a\s+|uma\s+|un\s+)?(?:full\s+|complete\s+)?(?:marketing\s+)?campa(?:ign|nha|ña)\b/i.test(question)
       || /\bcampa(?:ign|nha|ña)\s+plan\b/i.test(question)
-      || (revision && state.copyKind === 'plan')
+      || (revision && state.copyKind === 'plan' && !/\b(?:post|linkedin|headline|hook|caption|script)\b/i.test(question))
       || (answeringTopic && pendingKind === 'plan');
     if (planAsked) {
       const what = product || name || (language.lang ? 'a tua loja' : 'your offer');

@@ -769,6 +769,9 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   const repeatedPlan = deliverableAsk('Again');
   assert.match(repeatedPlan, /One-week launch plan/);
   assert.doesNotMatch(repeatedPlan, /What if your next/);
+  const switchedPost = deliverableAsk('Make it a LinkedIn post instead');
+  assert.doesNotMatch(switchedPost, /One-week launch plan/);
+  assert.match(switchedPost, /peony subscription/);
 
   const headlineState = {};
   const headlineHistory = [];
@@ -800,6 +803,9 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   const shortRevision = welcomeAsk('Again');
   assert.match(shortRevision, /BloomBox Flowers|peony subscription/);
   assert.doesNotMatch(shortRevision, /What would you like me to write/);
+  const stiffRevision = welcomeAsk('That sounds a bit stiff. Can you try again?');
+  assert.match(stiffRevision, /BloomBox Flowers|peony subscription/);
+  assert.doesNotMatch(stiffRevision, /What are we announcing|What would you like me to write/);
 
   const oldPriceState = {};
   const oldPriceHistory = [];
