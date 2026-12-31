@@ -226,6 +226,15 @@ const offlineBrain = (() => {
   const number = value => Number(value.toFixed(2)).toLocaleString('en-US', {maximumFractionDigits: 2});
   const money = (value, currency) => currency ? new Intl.NumberFormat('en-US', {style: 'currency', currency}).format(value) : number(value);
   const financeLabel = key => Object.keys(financeKeys).find(name => new RegExp('^(?:' + financeKeys[name] + ')$').test(key));
+  const ledgerFields = ['revenue', 'cogs', 'burn', 'units', 'cash'];
+
+  function isLedgerCsv(item) {
+    return sources([item]).documents[0].records.some(row => {
+      const type = financeLabel(label(row.type || row.category || ''));
+      return (ledgerFields.includes(type) && (Object.hasOwn(row, 'amount') || Object.hasOwn(row, 'total')))
+        || Object.keys(row).some(key => ledgerFields.includes(financeLabel(key)));
+    });
+  }
 
   function ledger(docs) {
     const totals = {}, notes = [], unreadableCosts = {};
@@ -238,7 +247,7 @@ const offlineBrain = (() => {
       let skipped = doc.invalidRows;
       for (const row of doc.records) {
         const mapped = Object.entries(row).map(([key, value]) => [financeLabel(key), amount(value)]);
-        const columns = mapped.filter(([key, value]) => value && ['revenue', 'cogs', 'burn', 'units', 'cash'].includes(key));
+        const columns = mapped.filter(([key, value]) => value && ledgerFields.includes(key));
         const rowType = financeLabel(label(row.type || row.category || ''));
         const entry = amount(row.amount || row.total);
         const missing = new Set(mapped.filter(([key, value]) => !value && Object.hasOwn(incomplete, key)).map(([key]) => key));
@@ -1217,7 +1226,7 @@ const offlineBrain = (() => {
     ].filter(Boolean).join(' · ');
   }
 
-  return {sources, reply, brandManagerCue, isIdentityQuestion, hasReferenceIntent, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
+  return {sources, reply, brandManagerCue, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
 })();
 
 if (typeof module !== 'undefined') module.exports = offlineBrain;

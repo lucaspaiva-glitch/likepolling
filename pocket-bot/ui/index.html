@@ -2344,18 +2344,29 @@ async function receiveAnalyticsFiles(files, goal, offerOther = true) {
     if (!/\.csv$/i.test(file.name) || file.size > 2 * 1024 * 1024) return file;
     let text;
     try { text = await file.text(); } catch { return file; }
+    const item = {label: file.name, text};
     let analytics;
-    const reply = offlineBrain.reply({persona, question: '', items: [{label: file.name, text}],
+    const reply = offlineBrain.reply({persona, question: '', items: [item],
       onAnalytics: readout => { analytics = readout; }});
-    return analytics ? {file, analytics, reply} : file;
+    if (analytics) return {file, analytics, reply};
+    return !offerOther && offlineBrain.isLedgerCsv(item)
+      ? {file, ledger: item, reply: offlineBrain.reply({persona, question: 'Reconcile this ledger.', items: [item]})}
+      : file;
   }));
-  const analyzed = remaining.filter(result => result.analytics);
+  const analyzed = remaining.filter(result => result.analytics || result.ledger);
   for (const result of analyzed) {
+    if (result.ledger) {
+      const draft = getBrandDraft(goal);
+      const signature = pdfSignature(result.file);
+      if (!draft.items.some(item => item.signature === signature)) {
+        draft.items.push({...result.ledger, id: ++nextContextId, kind: 'file', section: 'identity', signature, fileStatus: 'Text added'});
+      }
+    }
     addThreadMessage(goal, 'user', result.file.name);
     addThreadMessage(goal, 'bot', result.reply, true, result.analytics);
   }
   if (analyzed.length) window.pocketPwa.saveFiles(analyzed.map(result => result.file)).catch(() => {});
-  const other = remaining.filter(result => !result.analytics);
+  const other = remaining.filter(result => !result.analytics && !result.ledger);
   if (other.length) return offerOther ? window.pocketDrop.offerFiles(other)
     : addThreadMessage(goal, 'bot', 'No usable analytics in: ' + other.map(file => file.name).join(', ') + '. Attach a CSV with recognized metrics.');
 }

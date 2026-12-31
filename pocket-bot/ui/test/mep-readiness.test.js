@@ -167,6 +167,29 @@ test('web Brand Manager entry is Carlos-only while native behavior is unchanged'
   assert.equal(vm.runInContext('canUseBrandManager()', sandbox), true);
 });
 
+test('Arnold upload keeps transaction ledgers available for follow-up as well as checkout CSVs', async () => {
+  const draft = {items: []}, messages = [], saved = [];
+  const sandbox = vm.createContext({
+    currentPartner: {id: 'arnold'}, offlineBrain: require('../offline-brain.js'), nextContextId: 0,
+    getBrandDraft: () => draft, pdfSignature: file => file.name,
+    window: {pocketPwa: {saveFiles: async files => saved.push(...files.map(file => file.name))}},
+    addThreadMessage: (_goal, role, answer, _save, analytics) => messages.push({role, answer, analytics}),
+    files: [
+      {name: 'ledger.csv', size: 100, text: async () => 'type,amount,currency\nrevenue,500,USD\ncogs,200,USD'},
+      {name: 'checkout.csv', size: 100, text: async () => 'clicks,sales,gross revenue,currency\n100,5,25,USD'},
+      {name: 'unrelated.csv', size: 100, text: async () => 'color,name\nred,example'},
+    ],
+  });
+  vm.runInContext(appRange('async function receiveEditionFiles(', 'const dropChatCard'), sandbox);
+  await vm.runInContext("receiveEditionFiles(files, 'personal')", sandbox);
+  assert.deepEqual(draft.items.map(item => item.label), ['ledger.csv']);
+  assert.match(messages[1].answer, /ledger\.csv: revenue \$500\.00; cogs \$200\.00/);
+  assert.ok(messages[3].analytics);
+  assert.match(messages[4].answer, /No usable analytics in: unrelated\.csv/);
+  assert.deepEqual(saved, ['ledger.csv', 'checkout.csv']);
+  assert.match(reply({persona: 'arnold', question: 'What is the gross margin?', items: draft.items}), /60%/);
+});
+
 test('web chat requests Like Polling data for US GDP and ranks public content in-app', async () => {
   const requests = [];
   const sandbox = vm.createContext({navigator: {onLine: true}, curLang: 'en', AbortSignal,
