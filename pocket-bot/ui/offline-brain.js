@@ -1458,12 +1458,13 @@ const offlineBrain = (() => {
     const briefStatement = !/[?？]/.test(question) && (currentFacts.name
       || /\b(?:i|we)\s+(?:run|own|sell|make|build)\b|\bour product is\b|\b(?:my|meu|minha)\s+\p{L}/iu.test(question));
     const factCorrection = Object.keys(currentFacts).length && (correctionLanguage || moneyCorrection || briefStatement || answeringTopic);
+    const revisionRequest = state.copyWritten && /(?:\b(?:that sounds|rewrite it|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
     if (/\?{3,}/.test(question) && !/\b(?:could|please|can you|write|draft|make|should|how|what|why|where)\b/.test(text)) {
       const remembered = state.copyFacts;
       return remembered?.city ? 'I’m not sure what you want me to do with that. Do you want the 9am ' + remembered.city + ' post, or something else?'
         : 'I’m not sure what you want me to do with that. What would you like me to write or decide?';
     }
-    if (!copyish && !factCorrection) return;
+    if (!copyish && !factCorrection && !revisionRequest) return;
     const docFacts = sources(items?.filter(item => !item.sample)).facts;
     const baseFacts = {...docFacts, ...context.facts, ...(context.name && {name: context.name})};
     const rememberedFacts = state.copyFacts || {};
@@ -1491,7 +1492,7 @@ const offlineBrain = (() => {
     const firstNamedBrief = currentFacts.name && !facts.name && (facts.product || facts.price || facts.budget || facts.audience)
       && copyish && !explicitIdentity && !referencesBrief;
     const productMarketShift = differentFact('product') && currentFacts.city && !sameFact('city') && !sameFact('name');
-    const anotherClient = /\b(?:another|different|(?:a\s+)?new)\s+(?:client|account)\b|\b(?:outro|outra|(?:um|uma)\s+nov[oa])\s+(?:cliente|conta)\b/i.test(question);
+    const anotherClient = /\bfor\s+(?:another|different|(?:a\s+)?new)\s+(?:client|account)\b|\bpara\s+(?:outro|outra|(?:um|uma)\s+nov[oa])\s+(?:cliente|conta)\b/i.test(question);
     const moneyBackedShift = moneyShift && !sameFact('name')
       && ((currentFacts.product && !sameFact('product')) || (currentFacts.city && !sameFact('city')));
     const newBusiness = differentFact('name') || firstNamedBrief || anotherClient || moneyBackedShift || productMarketShift;
@@ -1515,8 +1516,8 @@ const offlineBrain = (() => {
     Object.assign(facts, currentFacts);
     for (const [key, value] of Object.entries(facts)) if (!value) delete facts[key];
     state.copyFacts = facts;
-    const revision = state.copyWritten && /(?:\b(?:that sounds|rewrite it|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
-    if (!copyIntent.test(question) && !copyChallenge.test(question) && !revision) return;
+    const revision = revisionRequest;
+    if (!copyIntent.test(question) && !copyChallenge.test(question) && !revision && !answeringTopic) return;
     if (!facts.product && facts.type) facts.product = facts.type;
     const {name, city, product, audience} = facts;
     const winner = state.lastCsv?.winner;

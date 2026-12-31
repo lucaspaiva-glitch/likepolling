@@ -751,7 +751,9 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
     return answer;
   };
   clarificationAsk('write the post');
-  clarificationAsk('café artesanal em Lisboa');
+  const immediateClarified = clarificationAsk('café artesanal em Lisboa');
+  assert.match(immediateClarified, /café artesanal/);
+  assert.match(immediateClarified, /Lisboa/);
   const clarified = clarificationAsk('write the post');
   assert.match(clarified, /café artesanal/);
   assert.match(clarified, /Lisboa/);
@@ -768,6 +770,12 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   const welcome = welcomeAsk('write a LinkedIn post welcoming a new customer');
   assert.match(welcome, /BloomBox Flowers|peony subscription/);
   assert.doesNotMatch(welcome, /What are we announcing/);
+  const clientWelcome = welcomeAsk('write a post welcoming a new client');
+  assert.match(clientWelcome, /BloomBox Flowers|peony subscription/);
+  assert.doesNotMatch(clientWelcome, /What are we announcing/);
+  const shortRevision = welcomeAsk('Again');
+  assert.match(shortRevision, /BloomBox Flowers|peony subscription/);
+  assert.doesNotMatch(shortRevision, /What would you like me to write/);
 
   const oldPriceState = {};
   const oldPriceHistory = [];
