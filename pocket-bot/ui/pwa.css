@@ -4,26 +4,54 @@
 .pocket-web-app .composer-well { padding-inline-start: clamp(12px, 1.5vw, 20px); }
 .pocket-web-app #pwaFileStatus { padding: 4px 8px; font: 13px/1.35 system-ui, sans-serif; }
 .pocket-web-app .license-glass {
+  --registration: linear-gradient(var(--red), var(--red));
   gap: 10px;
   border: 1px solid var(--line);
-  border-top-color: var(--red);
+  border-top: 2px solid var(--red);
   border-radius: 4px;
   background:
-    linear-gradient(var(--red), var(--red)) left 9px top 9px / 12px 1px no-repeat,
-    linear-gradient(var(--red), var(--red)) left 9px top 9px / 1px 12px no-repeat,
-    linear-gradient(var(--red), var(--red)) right 9px bottom 9px / 12px 1px no-repeat,
-    linear-gradient(var(--red), var(--red)) right 9px bottom 9px / 1px 12px no-repeat,
-    rgb(251 249 245 / 76%);
+    var(--registration) left 9px top 9px / 12px 1px no-repeat,
+    var(--registration) left 9px top 9px / 1px 12px no-repeat,
+    var(--registration) right 9px top 9px / 12px 1px no-repeat,
+    var(--registration) right 9px top 9px / 1px 12px no-repeat,
+    var(--registration) left 9px bottom 9px / 12px 1px no-repeat,
+    var(--registration) left 9px bottom 9px / 1px 12px no-repeat,
+    var(--registration) right 9px bottom 9px / 12px 1px no-repeat,
+    var(--registration) right 9px bottom 9px / 1px 12px no-repeat,
+    linear-gradient(150deg, rgb(248 245 239 / 88%), rgb(244 240 232 / 78%));
+  box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5px var(--line),
+    4px 5px 0 -1px var(--paper), 4px 5px var(--line), 0 18px 30px -16px #14121040;
 }
-.pocket-web-app .pwa-brand { display: flex; align-items: center; justify-self: center; gap: 7px; }
+.pocket-web-app .pwa-brand {
+  display: flex; align-items: center; gap: 7px; padding-block-end: 10px;
+  border-block-end: 1px solid var(--line); box-shadow: inset 0 -2px var(--paper), inset 0 -3px var(--line);
+}
+.pocket-web-app .pwa-brand::after {
+  content: ""; width: 26px; height: 8px; margin-inline-start: auto;
+  background: repeating-linear-gradient(90deg, var(--red) 0 1px, transparent 1px 4px);
+}
+.pocket-web-app .license-glass .worker-figure {
+  outline: 1px solid var(--line); outline-offset: 4px;
+  background: radial-gradient(ellipse, var(--paper-light), #e8ded280);
+}
+.pocket-web-app .license-glass .edition-stamp {
+  justify-self: stretch; padding: 6px 8px;
+  background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 5px) right 7px center / 29px 7px no-repeat,
+    linear-gradient(90deg, var(--paper-light), var(--paper));
+}
 .pocket-web-app :is(.pwa-brand, .license-glass h1) { font-family: var(--font); font-weight: 800; }
-.pocket-web-app #licenseSubmit:not(:disabled) { background: var(--red); border-color: var(--red); color: #fff; }
+.pocket-web-app :is(#licenseKey, #licenseSubmit) { border-radius: 3px; font-family: var(--font); }
+.pocket-web-app #licenseKey { box-shadow: inset 0 1px 3px #1412101a; }
+.pocket-web-app #licenseSubmit:not(:disabled) {
+  background: var(--red); border-color: var(--red); color: #fff;
+  box-shadow: inset 0 0 0 2px var(--red), inset 0 0 0 3px #ffffff55, 1px 2px 0 var(--line);
+}
 .pocket-web-app #pwaEditionField { display: grid; gap: 4px; }
 .pocket-web-app #pwaEditionField select {
   width: 100%;
   min-height: 44px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 3px;
   background: var(--surface);
   padding: 5px 10px;
   color: inherit;
