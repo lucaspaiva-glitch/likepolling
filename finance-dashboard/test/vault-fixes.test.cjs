@@ -34,9 +34,9 @@ test("Vault fixes keep real loans in net worth, classify sales, omit missing vis
   assert.equal(totals.assets - totals.liabilities + totals.estimatedTaxes, 1200);
 
   const { likePollingSummary } = await import(new URL("lib/like-polling.ts", dashboard));
-  const sale = (id, payee, raw_data) => ({
+  const sale = (id, payee, gumroad) => ({
     id, account_id: "gumroad", date: "2026-12-20", payee, amount: 5,
-    category: "Like Polling revenue", type: "income", raw_data,
+    category: "Like Polling revenue", type: "income", gumroad,
   });
   const summary = likePollingSummary([
     sale("report", "Gumroad · Extended Artist Report", { product: "Extended Artist Report" }),

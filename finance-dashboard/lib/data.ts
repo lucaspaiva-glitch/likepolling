@@ -191,7 +191,7 @@ function emptyData(configured: boolean, error: string | null): DashboardData {
   };
 }
 
-type LoadedTransaction = Transaction & { external_id: string | null; pending_id: string | null; channel: string | null; descriptor: string | null; locked: boolean | null; authorized_at: string | null; posted_at: string | null };
+type LoadedTransaction = Transaction & { external_id: string | null; gumroad_product: string | null; gumroad_variants: unknown; gumroad_variants_and_quantity: string | null; pending_id: string | null; channel: string | null; descriptor: string | null; locked: boolean | null; authorized_at: string | null; posted_at: string | null };
 
 // Plaid sometimes posts a charge under a new pending id, leaving the old pending row behind.
 // Drop a pending row when a posted one on the same account, same amount, 1 day before to 7 days after exists.
@@ -219,7 +219,7 @@ async function loadTransactions(since: string): Promise<LoadedTransaction[]> {
     const { data, error } = await db
       .from("transactions")
       .select(
-        "id, account_id, date, payee, amount, category, type, external_id, raw_data, pending:raw_data->pending, pending_id:raw_data->>pending_transaction_id, channel:raw_data->>payment_channel, descriptor:raw_data->>name, locked:raw_data->category_locked, authorized_at:raw_data->>authorized_datetime, posted_at:raw_data->>datetime",
+        "id, account_id, date, payee, amount, category, type, external_id, gumroad_product:raw_data->>product, gumroad_variants:raw_data->variants, gumroad_variants_and_quantity:raw_data->>variants_and_quantity, pending:raw_data->pending, pending_id:raw_data->>pending_transaction_id, channel:raw_data->>payment_channel, descriptor:raw_data->>name, locked:raw_data->category_locked, authorized_at:raw_data->>authorized_datetime, posted_at:raw_data->>datetime",
       )
       .gte("date", since)
       .order("date", { ascending: false })
@@ -371,7 +371,7 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
     // Totals copied from a brokerage statement for the period before the CSV history (external_id "stmt:...").
     statementIds = new Set(txs.filter((t) => t.external_id?.startsWith("stmt:")).map((t) => t.id));
     transactions = txs.map((lt) => {
-      const t: Transaction = { id: lt.id, account_id: lt.account_id, date: lt.date, payee: lt.payee, amount: lt.amount, category: lt.category, type: lt.type, pending: lt.pending, raw_data: lt.raw_data };
+      const t: Transaction = { id: lt.id, account_id: lt.account_id, date: lt.date, payee: lt.payee, amount: lt.amount, category: lt.category, type: lt.type, pending: lt.pending, gumroad: { product: lt.gumroad_product, variants: lt.gumroad_variants, variants_and_quantity: lt.gumroad_variants_and_quantity } };
       const vendor = likePollingVendor(lt.payee, lt.descriptor);
       if (vendor) likePollingVendors.set(t.id, vendor);
       if (lt.locked === true) return t;

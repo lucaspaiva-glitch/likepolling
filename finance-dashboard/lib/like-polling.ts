@@ -194,7 +194,7 @@ export function likePollingMonthView(
     const m = t.date.slice(0, 7);
     if (m === month) {
       revenue += t.amount;
-      if (t.amount > 0 && /^gumroad · /i.test(t.payee ?? "")) countGumroadSale(units, t.payee, t.raw_data);
+      if (t.amount > 0 && /^gumroad · /i.test(t.payee ?? "")) countGumroadSale(units, t.payee, t.gumroad);
     } else if (m === prev) {
       hasPrev = true;
       prevRevenue += t.amount;
@@ -249,7 +249,7 @@ export function likePollingSummary(
   const units = emptyLikePollingSaleUnits();
   for (const t of txs.filter((t) => t.category === LIKE_POLLING_REVENUE_CATEGORY)) {
     revenue += t.amount;
-    if (t.amount > 0 && /^gumroad · /i.test(t.payee ?? "")) countGumroadSale(units, t.payee, t.raw_data);
+    if (t.amount > 0 && /^gumroad · /i.test(t.payee ?? "")) countGumroadSale(units, t.payee, t.gumroad);
     monthOf(t.date.slice(0, 7)).revenue += t.amount;
   }
   const list = Array.from(vendors, ([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total);

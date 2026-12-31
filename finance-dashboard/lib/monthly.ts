@@ -290,7 +290,7 @@ export function buildMonthlySummaries(params: {
       b.lpRevenue += t.amount;
       if (t.amount > 0 && /^gumroad · /i.test(t.payee ?? "")) {
         const units = emptyLikePollingSaleUnits();
-        countGumroadSale(units, t.payee, t.raw_data);
+        countGumroadSale(units, t.payee, t.gumroad);
         b.reportsSold += units.reports;
         b.adsSold += units.ads;
         for (const edition of Object.keys(units.pocketBots) as Array<keyof LikePollingSaleUnits["pocketBots"]>) {
