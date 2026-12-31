@@ -1348,19 +1348,37 @@ const offlineBrain = (() => {
   }
 
   function inspectSamples(audio, bitDepth) {
-    let peak = 0, power = 0, fullScale = 0;
+    const rate = audio.sampleRate;
+    let peak = 0, power = 0, fullScale = 0, truePeakValue = 0, clippedSamples = 0, dcOffset = 0, harshnessPower = 0;
+    const clippingStarts = [];
     const clip = [8, 16, 24].includes(bitDepth) ? 1 - 2 ** (1 - bitDepth) : 1;
     for (let i = 0; i < audio.numberOfChannels; i++) {
-      for (const x of audio.getChannelData(i)) {
+      const samples = audio.getChannelData(i);
+      const upper = rate > 12000 && lowPass(rate, 6000), lower = rate > 12000 && lowPass(rate, 2500);
+      let sum = 0;
+      for (const x of samples) {
         const level = Math.abs(x);
         if (x <= -1 || x >= clip) fullScale++;
         peak = Math.max(level, peak);
         power += x * x;
+        sum += x;
+        if (upper) harshnessPower += (upper(x) - lower(x)) ** 2;
       }
+      dcOffset = Math.max(dcOffset, samples.length ? Math.abs(sum / samples.length) : 0);
+      truePeakValue = Math.max(truePeakValue, truePeak(samples));
+      clipRuns(samples, (start, end) => {
+        clippedSamples += end - start;
+        if (!rate) return;
+        clippingStarts.push(start / rate);
+        clippingStarts.sort((a, b) => a - b);
+        if (clippingStarts.length > 5) clippingStarts.pop();
+      });
     }
-    const db = value => value > 0 ? 10 * Math.log10(value) : null;
-    return {peakDbfs: db(peak * peak), rmsDbfs: db(power / (audio.length * audio.numberOfChannels)), fullScale,
-      estimatedLufs: estimateLoudness(audio)};
+    const rms = Math.sqrt(power / (audio.length * audio.numberOfChannels));
+    return {peakDbfs: db(peak), rmsDbfs: db(rms), fullScale, estimatedLufs: estimateLoudness(audio),
+      truePeakDbtp: db(truePeakValue), clippedSamples, clippingStarts, crestDb: rms ? db(peak) - db(rms) : null,
+      dcOffset, harshnessRatio: power && rate > 12000 ? harshnessPower / power : null,
+      ...(rate && audio.numberOfChannels === 2 ? correlations(audio.getChannelData(0), audio.getChannelData(1), rate) : {})};
   }
 
   const peakTarget = 0.89125;
@@ -1377,20 +1395,36 @@ const offlineBrain = (() => {
     lofi: {bpm: 78, key: 'C major', chords: ['Cmaj7', 'Am7', 'Dm7', 'G7', 'Cmaj9'],
       notes: [[48, 52, 55, 59], [45, 48, 52, 55], [50, 53, 57, 60], [43, 47, 53, 55], [48, 52, 55, 59, 62]],
       instruments: 'soft electric keys, rounded bass, brushed percussion', harmonic: 0.14, decay: 6},
+    trap: {bpm: 141, key: 'F minor', chords: ['Fm9', 'D♭maj7', 'E♭6', 'Fm9', 'Fm9'],
+      notes: [[41,48,51,55,56], [49,53,56,60], [51,55,58,60], [41,48,51,55,56], [41,48,51,55,56]],
+      instruments: 'sine sub, dark pad, short rim clicks', harmonic: 0.35, decay: 5},
+    tech: {bpm: 115, key: 'C lydian', chords: ['Cmaj7', 'D', 'Em7', 'D', 'Cmaj7'],
+      notes: [[48,52,55,59], [50,54,57], [52,55,59,62], [50,54,57], [48,52,55,59]],
+      instruments: 'glass-like FM bell, dry woodblock', harmonic: 0.5, decay: 9},
+    hype: {bpm: 145, key: 'D harmonic minor', chords: ['Dm', 'B♭', 'A7', 'Dm', 'Dm'],
+      notes: [[38,50,53,57], [46,53,58,62], [45,52,55,61], [38,50,53,57], [38,50,53,57]],
+      instruments: 'driven sub bass, bright stabs, tight percussion', harmonic: 0.72, decay: 12},
   };
 
   function stingerPlan(question, state) {
     const text = fold(question).replace(/\bnot\s+\w+/g, '');
-    const style = /\b(?:lo[ -]?fi|chill|relaxed|jazzy)\b/.test(text) ? 'lofi'
+    const style = /\b(?:hype|gym|aggressive|drill)\b/.test(text) ? 'hype'
+      : /\b(?:trap|luxury|night)\b/.test(text) ? 'trap'
+      : /\b(?:tech|minimal|hardware|clean)\b/.test(text) ? 'tech'
+      : /\b(?:lo[ -]?fi|chill|relaxed|jazzy)\b/.test(text) ? 'lofi'
       : /\b(?:dark|cinematic|moody|dramatic|minor)\b/.test(text) ? 'cinematic'
         : /\b(?:upbeat|energetic|dance|edm|pop|fast|rock)\b/.test(text) ? 'upbeat'
           : /\b(?:warm|trustworthy|acoustic|nylon|gentle)\b/.test(text) ? 'acoustic' : undefined;
     const prior = state.stingerPlan;
     const profile = style || prior?.profile || 'acoustic';
     const requestedBpm = Number(text.match(/\b(\d{2,3})\s*bpm\b/)?.[1]);
+    const name = copyFacts(question).name || prior?.name;
+    const range = {trap: [138, 145], upbeat: [118, 126], tech: [110, 120], hype: [140, 150], lofi: [82, 92], acoustic: [82, 92]}[profile];
+    const seed = name ? Array.from(fold(name)).reduce((h, c) => (Math.imul(h, 31) + c.codePointAt(0)) >>> 0, 0) : 0;
+    const brandedBpm = name && range ? range[0] + seed % (range[1] - range[0] + 1) : stingerProfiles[profile].bpm;
     const bpm = requestedBpm >= 60 && requestedBpm <= 180 ? requestedBpm
-      : ((!style || style === prior?.profile) && prior?.bpm) || stingerProfiles[profile].bpm;
-    return state.stingerPlan = {profile, bpm, name: copyFacts(question).name || prior?.name};
+      : ((!style || style === prior?.profile) && name === prior?.name && prior?.bpm) || brandedBpm;
+    return state.stingerPlan = {profile, bpm, name, seed};
   }
 
   const chordIndex = (bar, lastBar) => bar === lastBar ? 4 : bar % 4;
@@ -1411,6 +1445,7 @@ const offlineBrain = (() => {
 
   function audioIntent(question, state = {}) {
     const text = fold(question);
+    if (/\b(?:master|mastering)\b/.test(text) && /\b(?:wav|audio|track|mix|lufs|48\s*k)\b/.test(text)) return 'repair';
     if (/\b(?:de clip|declip|normali[sz]\w*|clipping|corrected wav|fixed wav)\b/.test(text) &&
       /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';
     if (/\b(?:stinger|jingle|15\s*(?:s|sec|second)s? audio)\b/.test(text) ||
@@ -1418,7 +1453,7 @@ const offlineBrain = (() => {
       state.stingerRequested && /\b(?:did not make|didn.t make|actually make|produce (?:it|the audio)|make it|bpm)\b/.test(text)) return 'stinger';
   }
 
-  function pcmWav(sampleRate, channels, count, sample, gain) {
+  function pcmWav(sampleRate, channels, count, sample, gain, dither = false) {
     const buffer = new ArrayBuffer(44 + count * 2);
     const view = new DataView(buffer);
     view.setUint32(0, 0x52494646);
@@ -1436,11 +1471,12 @@ const offlineBrain = (() => {
     view.setUint32(40, count * 2, true);
     let peak = 0;
     for (let i = 0; i < count; i++) {
-      const value = Math.round(sample(i) * gain * 32768);
+      const noise = dither ? Math.random() - Math.random() : 0;
+      const value = Math.max(-32768, Math.min(32767, Math.round(sample(i) * gain * 32768 + noise)));
       view.setInt16(44 + i * 2, value, true);
       peak = Math.max(peak, Math.abs(value) / 32768);
     }
-    return {blob: new Blob([buffer], {type: 'audio/wav'}), peak};
+    return {blob: new Blob([buffer], {type: 'audio/wav'}), peak, buffer};
   }
 
   function wavSamples(buffer) {
@@ -1490,7 +1526,119 @@ const offlineBrain = (() => {
       peakBefore, peakAfter: peak, clippedBefore, clippedAfter: 0};
   }
 
-  function synthesizeStinger({profile, bpm} = {profile: 'acoustic', bpm: 96}) {
+  const clipThreshold = 0.999;
+  const db = value => value > 0 ? 20 * Math.log10(value) : null;
+  const truePeakPhases = [0.25, 0.5, 0.75].map(phase => {
+    const weights = Array.from({length: 16}, (_, i) => {
+      const x = phase - (i - 7);
+      return Math.sin(Math.PI * x) / (Math.PI * x) * (0.5 + 0.5 * Math.cos(Math.PI * x / 8));
+    });
+    const sum = weights.reduce((a, b) => a + b);
+    return weights.map(weight => weight / sum);
+  });
+
+  function audioView(channels, sampleRate) {
+    return {sampleRate, length: channels[0].length, numberOfChannels: channels.length, getChannelData: i => channels[i]};
+  }
+
+  function clipRuns(samples, visit) {
+    for (let i = 0; i < samples.length;) {
+      const start = i;
+      while (i < samples.length && Math.abs(samples[i]) >= clipThreshold) i++;
+      if (i - start >= 3) visit(start, i);
+      if (i === start) i++;
+    }
+  }
+
+  function truePeak(samples) {
+    let peak = 0;
+    for (let i = -8; i < samples.length + 7; i++) {
+      peak = Math.max(peak, Math.abs(samples[i] || 0));
+      for (const weights of truePeakPhases) {
+        let interpolated = 0;
+        for (let j = 0; j < weights.length; j++) interpolated += weights[j] * (samples[i + j - 7] || 0);
+        peak = Math.max(peak, Math.abs(interpolated));
+      }
+    }
+    return peak;
+  }
+
+  function lowPass(rate, frequency) {
+    const a = 1 - Math.exp(-2 * Math.PI * frequency / rate);
+    let y = 0;
+    return x => y += a * (x - y);
+  }
+
+  function correlations(left, right, rate) {
+    const lpf = lowPass(rate, 120), rpf = lowPass(rate, 120);
+    let ll = 0, rr = 0, lr = 0, sl = 0, sr = 0, cross = 0;
+    for (let i = 0; i < left.length; i++) {
+      const a = left[i], b = right[i], x = lpf(a), y = rpf(b);
+      ll += a * a; rr += b * b; lr += a * b;
+      sl += x * x; sr += y * y; cross += x * y;
+    }
+    return {stereoCorrelation: ll && rr ? lr / Math.sqrt(ll * rr) : null,
+      subCorrelation: sl && sr ? cross / Math.sqrt(sl * sr) : null};
+  }
+
+  function masterWav({buffer, name}, question) {
+    const {sample, count, channels, rate} = wavSamples(buffer);
+    const frames = count / channels, outputRate = 48000;
+    if (channels > 2 || rate < 8000 || frames / rate > 120) throw Error('Unsupported mastering input.');
+    const input = Array.from({length: channels}, (_, c) => Float32Array.from({length: frames}, (_, i) => {
+      const value = sample(i * channels + c);
+      if (!Number.isFinite(value)) throw Error('Invalid WAV sample.');
+      return value;
+    }));
+    const before = inspectSamples(audioView(input, rate));
+    const output = input.map(source => {
+      const restored = source.slice();
+      clipRuns(source, (start, end) => {
+        if (start < 2 || end + 1 >= frames) return;
+        const a = source[start - 1], b = source[end], span = end - start + 1;
+        const m0 = Math.max(-2, Math.min(2, (a - source[start - 2]) * span));
+        const m1 = Math.max(-2, Math.min(2, (source[end + 1] - b) * span));
+        for (let i = start; i < end; i++) {
+          const t = (i - start + 1) / span, t2 = t * t, t3 = t2 * t;
+          restored[i] = (2 * t3 - 3 * t2 + 1) * a + (t3 - 2 * t2 + t) * m0 +
+            (-2 * t3 + 3 * t2) * b + (t3 - t2) * m1;
+        }
+      });
+      const dc = lowPass(rate, 10), antiAlias = rate > outputRate ? lowPass(rate, 18000) : null;
+      const preGain = 10 ** (-3 / 20);
+      for (let i = 0; i < frames; i++) {
+        const value = (restored[i] - dc(restored[i])) * preGain;
+        restored[i] = antiAlias ? antiAlias(value) : value;
+      }
+      return Float32Array.from({length: Math.round(frames * outputRate / rate)}, (_, i) => {
+        const ix = i * rate / outputRate, lo = Math.min(frames - 1, Math.floor(ix));
+        return restored[lo] + (ix - lo) * (restored[Math.min(lo + 1, frames - 1)] - restored[lo]);
+      });
+    });
+    if (channels === 2 && correlations(...output, outputRate).subCorrelation < 0.85) {
+      const low = lowPass(outputRate, 120);
+      for (let i = 0; i < output[0].length; i++) {
+        const side = low((output[0][i] - output[1][i]) / 2);
+        output[0][i] -= side;
+        output[1][i] += side;
+      }
+    }
+    const targetLufs = /\b(?:club|loud)\b/i.test(question) ? -9 : -14;
+    const ceiling = /\b(?:tiktok|reels)\b/i.test(question) ? -1.4 : -1;
+    const lufs = estimateLoudness(audioView(output, outputRate));
+    const peak = Math.max(...output.map(truePeak));
+    const gain = Math.min(lufs == null ? 1 : 10 ** ((targetLufs - lufs) / 20),
+      peak ? 10 ** ((ceiling - 0.01) / 20) / peak : 1);
+    const encoded = pcmWav(outputRate, channels, output[0].length * channels,
+      i => output[i % channels][Math.floor(i / channels)], gain, peak > 0);
+    const pcm = wavSamples(encoded.buffer);
+    const after = inspectSamples(audioView(output.map((track, c) =>
+      Float32Array.from(track, (_, i) => pcm.sample(i * channels + c))), outputRate), 16);
+    return {blob: encoded.blob, name: name.replace(/\.wav$/i, '') + '_AlanMaster_48k.wav', before, after,
+      targetLufs, ceiling, severe: before.clippedSamples / count > 0.01};
+  }
+
+  function synthesizeStinger({profile, bpm, seed = 0} = {profile: 'acoustic', bpm: 96}) {
     const rate = 44100, length = 15 * rate;
     const {notes, harmonic, decay} = stingerProfiles[profile];
     const beatLength = 60 / bpm, barLength = 4 * beatLength, lastBar = Math.ceil(15 / barLength) - 1;
@@ -1500,16 +1648,18 @@ const offlineBrain = (() => {
     for (let i = 0; i < length; i++) {
       const time = i / rate, bar = Math.floor(time / barLength);
       const local = time % barLength, beat = Math.floor(local / beatLength), step = local % beatLength;
-      const chord = chords[chordIndex(bar, lastBar)], note = chord[1 + beat % (chord.length - 1)] * (bar === 2 ? 4 : 2);
+      const chord = chords[chordIndex(bar, lastBar)], note = chord[1 + (beat + seed % 7) % (chord.length - 1)] * (bar === 2 ? 4 : 2);
+      const wave = profile === 'tech' ? Math.sin(note * step + 1.3 * Math.sin(note * step * 2))
+        : Math.sin(note * step) + harmonic * Math.sin(2 * note * step);
       const pluck = 0.27 * Math.min(1, step / 0.012) * Math.exp(-step * decay) *
-        (Math.sin(note * step) + harmonic * Math.sin(2 * note * step));
+        wave;
       const pad = 0.035 * Math.min(1, local / 0.15, (barLength - local) / 0.17) *
         chord.reduce((sum, f) => sum + Math.sin(f * local), 0);
       const bass = bar && beat % 2 === 0 ? 0.18 * Math.sin(chord[0] * step / 2) *
         Math.min(1, step / 0.035) * Math.exp(-step * 4) : 0;
       const wood = profile !== 'cinematic' && (profile === 'upbeat' || bar >= 3) && beat % 2 === 1
         ? 0.07 * Math.sin(8100 * step) * Math.exp(-step * 73) : 0;
-      samples[i] = (pluck + pad + bass + wood) * Math.min(1, (15 - time) / 1.15);
+      samples[i] = (pluck + pad + bass + wood) * Math.min(1, time / 0.01, (15 - time) / 0.05);
       peak = Math.max(peak, Math.abs(samples[i]));
     }
     return {...pcmWav(rate, 1, length, i => samples[i], peakTarget / peak), name: 'alan-launch-stinger-15s.wav'};
@@ -1525,6 +1675,18 @@ const offlineBrain = (() => {
     if (intent !== 'repair') return;
     if (!lastWav) return {text: 'Attach a WAV in this chat and I’ll return a normalized copy. I don’t have a WAV to process yet.'};
     try {
+      if (/\b(?:master\w*|lufs|true.peak|club|loud|streaming|tiktok|reels|48\s*k(?:hz)?)\b/i.test(question)) {
+        const audio = masterWav(lastWav, question);
+        const meter = ({estimatedLufs, truePeakDbtp, clippedSamples}) => [
+          estimatedLufs == null ? 'integrated LUFS unavailable' : estimatedLufs.toFixed(2) + ' LUFS',
+          truePeakDbtp == null ? 'silent true peak' : truePeakDbtp.toFixed(2) + ' dBTP',
+          clippedSamples + ' clipped samples'
+        ].join(' · ');
+        return {audio, text: 'Before: ' + meter(audio.before) + '\nAfter: ' + meter(audio.after) +
+          '\n48 kHz · 16-bit PCM. Targets: ' + audio.targetLufs + ' LUFS, ceiling ' + audio.ceiling +
+          ' dBTP. When they conflict, the peak ceiling takes priority.' +
+          (audio.severe ? '\nWarning: over 1% clipped; some detail cannot be recovered. Use the original recording if available.' : '')};
+      }
       const audio = repairWav(lastWav);
       const db = peak => peak ? (20 * Math.log10(peak)).toFixed(2) + ' dBFS' : 'silence';
       return {audio, text: 'Before: ' + db(audio.peakBefore) + ' · ' + audio.clippedBefore + ' full-scale samples. After: ' +
@@ -1619,6 +1781,17 @@ const offlineBrain = (() => {
       info.fullScale != null && info.fullScale + ' full-scale samples' + (info.fullScale ? ' (possible clipping)' : ''),
       info.estimatedLufs != null ? number(info.estimatedLufs) + ' LUFS estimated integrated'
         : info.rmsDbfs != null && number(info.rmsDbfs) + ' dBFS unweighted RMS (integrated LUFS unavailable)',
+      info.truePeakDbtp != null && info.truePeakDbtp.toFixed(2) + ' dBTP (4× estimate)',
+      info.clippedSamples != null && info.clippedSamples + ' samples in clipped runs' + (info.clippingStarts?.length
+        ? ' at ' + info.clippingStarts.map(time => {
+          const tenths = Math.round(time * 10);
+          return String(Math.floor(tenths / 600)).padStart(2, '0') + ':' + ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
+        }).join(', ') : ''),
+      info.crestDb != null && info.crestDb.toFixed(1) + ' dB crest' + (info.crestDb < 6 || info.crestDb > 16 ? ' (outside 6–16 dB)' : ''),
+      info.dcOffset != null && 'DC offset ' + info.dcOffset.toFixed(4) + (info.dcOffset > 0.002 ? ' (high)' : ''),
+      info.stereoCorrelation != null && 'stereo correlation ' + info.stereoCorrelation.toFixed(2) + (info.stereoCorrelation < 0.2 ? ' (low)' : ''),
+      info.subCorrelation != null && 'sub correlation ' + info.subCorrelation.toFixed(2) + (info.subCorrelation < 0.85 ? ' (low)' : ''),
+      info.harshnessRatio != null && '2.5–6 kHz energy estimate ' + (100 * info.harshnessRatio).toFixed(1) + '%',
       info.resampled && 'levels measured after decoding at 48 kHz',
       info.measurementUnavailable && 'sample measurements unavailable'
     ].filter(Boolean).join(' · ');

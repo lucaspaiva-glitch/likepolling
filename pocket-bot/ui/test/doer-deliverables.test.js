@@ -155,9 +155,9 @@ function clippedFixture() {
 test('Alan produces a playable 15-second PCM stinger and remembers a creation challenge', async () => {
   const state = {};
   const request = 'Make a 15-second launch stinger for Machu Picchu Energy.';
-  assert.match(reply({persona: 'alan', question: request}), /96 BPM · D major.*Dmaj7.*charango.*Bar 6/s);
+  assert.match(reply({persona: 'alan', question: request}), /(?:8[2-9]|9[0-2]) BPM · D major.*Dmaj7.*charango.*Bar 6/s);
   const {text, audio} = audioDeliverable(request, state);
-  assert.match(text, /Machu Picchu Energy.*96 BPM.*Bar 6/s);
+  assert.match(text, /Machu Picchu Energy.*(?:8[2-9]|9[0-2]) BPM.*Bar 6/s);
   assert.equal(audio.name, 'alan-launch-stinger-15s.wav');
   assert.equal(audio.blob.type, 'audio/wav');
   const v = new DataView(await audio.blob.arrayBuffer());
@@ -191,13 +191,38 @@ test('Alan changes the score and actual WAV for different moods and explicit tem
   const state = {};
   const first = audioDeliverable('Make an upbeat stinger for Juniper Workshop.', state);
   const second = audioDeliverable('Make it dark and cinematic at 84 BPM.', state);
-  assert.match(first.text, /Juniper Workshop.*122 BPM · A major.*bright synth/s);
+  assert.match(first.text, /Juniper Workshop.*(?:11[89]|12[0-6]) BPM · A major.*bright synth/s);
   assert.match(second.text, /Juniper Workshop.*84 BPM · A minor.*muted piano/s);
   assert.match(second.text, /Bar 6 .*15 s/);
   assert.match(audioDeliverable('Make a chill lo-fi jingle.', {}).text, /78 BPM · C major/);
   const a = Buffer.from(await first.audio.blob.arrayBuffer()), b = Buffer.from(await second.audio.blob.arrayBuffer());
   assert.equal(a.length, b.length);
   assert.notDeepEqual(a.subarray(44, 2048), b.subarray(44, 2048));
+});
+
+test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the encoded output', async () => {
+  const frames = 44100, buffer = new ArrayBuffer(44 + frames * 2), view = new DataView(buffer);
+  new Uint8Array(buffer).set(new Uint8Array(clippedFixture(), 0, 44));
+  for (const [offset, n] of [[4, buffer.byteLength - 8], [24, 44100], [28, 88200], [40, frames * 2]]) {
+    view.setUint32(offset, n, true);
+  }
+  for (let i = 0; i < frames; i++) {
+    view.setInt16(44 + i * 2, Math.round(Math.max(-32768, Math.min(32767, 42000 * Math.sin(i * 2 * Math.PI * 440 / 44100)))), true);
+  }
+  const question = 'Master this WAV for Reels';
+  const {text, audio} = audioDeliverable(question, {}, {name: 'launch.wav', buffer});
+  assert.equal(audio.name, 'launch_AlanMaster_48k.wav');
+  assert.match(text, /Before: .* LUFS.*dBTP.*\nAfter: .* LUFS.*dBTP · 0 clipped samples/);
+  assert.match(text, /Warning: over 1% clipped/);
+  assert.ok(audio.before.clippedSamples > 0 && audio.before.clippingStarts.length === 5);
+  assert.ok(audio.after.truePeakDbtp <= -1.4);
+  assert.ok(Math.abs(audio.after.estimatedLufs + 14) < 0.05);
+  const pcm = new DataView(await audio.blob.arrayBuffer());
+  assert.equal(pcm.getUint32(24, true), 48000);
+  assert.equal(pcm.getUint16(34, true), 16);
+  assert.equal(pcm.getUint32(40, true), 96000);
+  assert.match(audioDeliverable(question, {}).text, /don’t have a WAV/);
+  assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
 });
 
 test('online chat forwards per-edition credentials, bounded history, CSV and WAV metadata; failures allow local fallback', async () => {
