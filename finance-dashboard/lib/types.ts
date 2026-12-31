@@ -20,6 +20,11 @@ export interface Transaction {
   category: string | null;
   type: string | null;
   pending?: boolean;
+  gumroad?: {
+    product?: string | null;
+    variants?: unknown;
+    variants_and_quantity?: string | null;
+  };
 }
 
 export interface ImportRow {

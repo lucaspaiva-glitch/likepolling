@@ -35,6 +35,7 @@ export interface PocketBotReconciliation {
   error: string | null;
   month: string;
   activeKeys: number | null;
+  multiEditionKeys: number | null;
   licenseRows: number | null;
   serialCopies: number | null;
   serialDelta: number | null;
@@ -46,7 +47,9 @@ export interface PocketBotReconciliation {
   monthGrossSales: number;
   monthFees: number;
   monthNetPayout: number;
-  activationDelta: number | null;
+  unactivatedSaleKeys: number | null;
+  unsoldActivationRows: number | null;
+  saleKeysWithoutHash: number;
   breakEvenMin: number;
   breakEvenMax: number;
   breakEvenProgress: number;
@@ -74,6 +77,14 @@ function productName(row: PocketBotGumroadRow): string {
   return (row.payee ?? "").replace(/^gumroad\s*·\s*/i, "");
 }
 
+function saleLicenseKeyHash(row: PocketBotGumroadRow): string | null {
+  const hash = raw(row).license_key_hash;
+  return typeof hash === "string" && hash ? hash : null;
+}
+
+const LEGACY_EDITIONS: Record<string, string> = { lucas: "carlos", walt: "arnold" };
+const canonicalEdition = (edition: string) => LEGACY_EDITIONS[edition] ?? edition;
+
 export function summarizePocketBot(
   gumroadRows: PocketBotGumroadRow[],
   licenses: PocketBotLicenseRow[] | null,
@@ -96,8 +107,26 @@ export function summarizePocketBot(
   const monthSaleRows = inMonth(saleRows);
   const monthFeeRows = inMonth(feeRows);
 
-  const activeKeys = licenses ? new Set(licenses.map((row) => row.license_key_hash)).size : null;
+  const activeKeys = licenses ? new Set(licenses.map((row) => `${row.license_key_hash}\0${canonicalEdition(row.edition)}`)).size : null;
+  const editionsByHash = new Map<string, Set<string>>();
+  for (const row of licenses ?? []) {
+    const editions = editionsByHash.get(row.license_key_hash) ?? new Set<string>();
+    editions.add(canonicalEdition(row.edition));
+    editionsByHash.set(row.license_key_hash, editions);
+  }
+  const multiEditionKeys = licenses
+    ? Array.from(editionsByHash.values()).filter((editions) => editions.size > 1).length
+    : null;
   const licenseRows = licenses?.length ?? null;
+  const saleHashes = saleRows.map(saleLicenseKeyHash);
+  const soldHashes = new Set(saleHashes.filter((hash): hash is string => !!hash));
+  const saleKeysWithoutHash = saleHashes.filter((hash) => !hash).length;
+  const activatedSaleKeys = licenses === null
+    ? null
+    : Array.from(soldHashes).filter((hash) => editionsByHash.has(hash)).length;
+  const unactivatedSaleKeys = activatedSaleKeys === null ? null : soldHashes.size - activatedSaleKeys;
+  const matchedActivationRows = activatedSaleKeys ?? 0;
+  const unsoldActivationRows = activeKeys === null || saleKeysWithoutHash > 0 ? null : activeKeys - matchedActivationRows;
   const serialCopies = counters ? counters.reduce((total, row) => total + row.last_copy_number, 0) : null;
   const sales = saleRows.length;
   const grossSales = r2(sum(saleRows));
@@ -108,6 +137,7 @@ export function summarizePocketBot(
   return {
     month,
     activeKeys,
+    multiEditionKeys,
     licenseRows,
     serialCopies,
     serialDelta: serialCopies === null || licenseRows === null ? null : serialCopies - licenseRows,
@@ -119,7 +149,9 @@ export function summarizePocketBot(
     monthGrossSales,
     monthFees,
     monthNetPayout: r2(monthGrossSales - monthFees),
-    activationDelta: activeKeys === null ? null : sales - activeKeys,
+    unactivatedSaleKeys,
+    unsoldActivationRows,
+    saleKeysWithoutHash,
     breakEvenMin: POCKET_BOT_BREAK_EVEN_MIN,
     breakEvenMax: POCKET_BOT_BREAK_EVEN_MAX,
     breakEvenProgress: Math.min(100, Math.round((monthSaleRows.length / POCKET_BOT_BREAK_EVEN_MAX) * 100)),

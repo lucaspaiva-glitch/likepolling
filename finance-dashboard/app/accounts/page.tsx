@@ -43,28 +43,31 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function reconciliationLine(data: PocketBotReconciliation) {
   if (data.activeKeys === null) return "License data is unavailable; Gumroad sales cannot be matched to active buyer keys.";
-  if (data.error) return "Pocket Bot sales data is incomplete; these counts are not reliable yet.";
+  const multiEdition = data.multiEditionKeys
+    ? ` · Multi-edition anomaly: ${data.multiEditionKeys} license ${data.multiEditionKeys === 1 ? "key unlocks" : "keys unlock"} multiple editions`
+    : "";
+  if (data.error) return `Pocket Bot sales data is incomplete; these counts are not reliable yet${multiEdition}`;
   if (data.sales === 0 && data.activeKeys === 0 && data.serialDelta === 0) return "No Pocket Bot sales or activations yet · serial counters match";
-  const activation = data.activationDelta === 0
-    ? "Sales and active keys match"
-    : data.activationDelta! > 0
-      ? `${plural(data.activationDelta!, "sale")} not activated yet`
-      : `${plural(-data.activationDelta!, "active key")} without a matching Gumroad sale`;
-  if (data.serialDelta === null) return `${activation} · serial counters unavailable`;
+  const activationParts: string[] = [];
+  if ((data.unactivatedSaleKeys ?? 0) > 0) activationParts.push(`${plural(data.unactivatedSaleKeys!, "sold key")} not activated yet`);
+  if ((data.unsoldActivationRows ?? 0) > 0) activationParts.push(`${plural(data.unsoldActivationRows!, "active edition row")} without a matching Gumroad sale key`);
+  if (data.saleKeysWithoutHash > 0) activationParts.push(`${plural(data.saleKeysWithoutHash, "Gumroad sale")} missing synced license key data`);
+  const activation = activationParts.length ? activationParts.join(" · ") : "Sales and active keys match";
+  if (data.serialDelta === null) return `${activation} · serial counters unavailable${multiEdition}`;
   const serials = data.serialDelta === 0
     ? "serial counters match"
     : data.serialDelta > 0
       ? `${plural(data.serialDelta, "serial number")} missing a license row`
       : `${plural(-data.serialDelta, "license row")} missing a serial number`;
-  return `${activation} · ${serials}`;
+  return `${activation} · ${serials}${multiEdition}`;
 }
 
 function PocketBotCard({ data }: { data: PocketBotReconciliation }) {
   const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" })
     .format(new Date(`${data.month}-02T00:00:00Z`));
-  const keys = data.activeKeys === null ? "licenses unavailable" : plural(data.activeKeys, "active buyer key");
+  const keys = data.activeKeys === null ? "licenses unavailable" : plural(data.activeKeys, "active edition activation");
   const noActivity = data.sales === 0 && data.activeKeys === 0 && data.serialDelta === 0;
-  const reconciled = !data.error && !noActivity && data.activationDelta === 0 && data.serialDelta === 0;
+  const reconciled = !data.error && !noActivity && data.unactivatedSaleKeys === 0 && data.unsoldActivationRows === 0 && data.saleKeysWithoutHash === 0 && data.serialDelta === 0 && !data.multiEditionKeys;
   const status = data.error ? "Check" : noActivity ? "No sales yet" : reconciled ? "Reconciled" : "Check";
   return (
     <section aria-labelledby="pocket-bot-check" className="mb-6 rounded-xl border border-emerald-100 bg-white px-4 py-4">

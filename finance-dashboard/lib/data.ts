@@ -3,7 +3,7 @@ import { getServerSupabase, isSupabaseConfigured } from "@/lib/db/server";
 import { isLiability, MERRILL_SWEEP, refineCategory } from "@/lib/categorize";
 import { internalTransferIds } from "@/lib/transfers";
 import { vacationIds } from "@/lib/vacation";
-import { CANCELED, LIKE_POLLING_CATEGORY, LIKE_POLLING_REVENUE_CATEGORY, likePollingRevenueSource, likePollingSummary, likePollingVendor, type LikePollingSummary } from "@/lib/like-polling";
+import { CANCELED, LIKE_POLLING_CATEGORY, LIKE_POLLING_REVENUE_CATEGORY, emptyLikePollingSaleUnits, likePollingRevenueSource, likePollingSummary, likePollingVendor, type LikePollingSummary } from "@/lib/like-polling";
 import { evaluateCfoFlags, fraudReviewKey, type CfoFlagReport, type FlagTransaction } from "@/lib/cfo-flags";
 import { loadFraudReviews } from "@/lib/fraud-reviews";
 import { BR_FOREIGN_INVESTMENT_RATE, TAX_ACCOUNT_EXTERNAL_ID, irpfFilingYear } from "@/lib/br-tax";
@@ -167,7 +167,7 @@ function emptyData(configured: boolean, error: string | null): DashboardData {
       revenue: 0,
       months: [],
       plan: { basis: "", vendors: [], months: [] },
-      units: { reports: 0, ads: 0 },
+      units: emptyLikePollingSaleUnits(),
       cash: null,
       monthView: {
         month: cur,
@@ -179,7 +179,7 @@ function emptyData(configured: boolean, error: string | null): DashboardData {
         prevCosts: null,
         prevRevenue: null,
         prevProfit: null,
-        units: { reports: 0, ads: 0 },
+        units: emptyLikePollingSaleUnits(),
         vendors: [],
         daily: [],
       },
@@ -191,7 +191,7 @@ function emptyData(configured: boolean, error: string | null): DashboardData {
   };
 }
 
-type LoadedTransaction = Transaction & { external_id: string | null; pending_id: string | null; channel: string | null; descriptor: string | null; locked: boolean | null; authorized_at: string | null; posted_at: string | null };
+type LoadedTransaction = Transaction & { external_id: string | null; gumroad_product: string | null; gumroad_variants: unknown; gumroad_variants_and_quantity: string | null; pending_id: string | null; channel: string | null; descriptor: string | null; locked: boolean | null; authorized_at: string | null; posted_at: string | null };
 
 // Plaid sometimes posts a charge under a new pending id, leaving the old pending row behind.
 // Drop a pending row when a posted one on the same account, same amount, 1 day before to 7 days after exists.
@@ -219,7 +219,7 @@ async function loadTransactions(since: string): Promise<LoadedTransaction[]> {
     const { data, error } = await db
       .from("transactions")
       .select(
-        "id, account_id, date, payee, amount, category, type, external_id, pending:raw_data->pending, pending_id:raw_data->>pending_transaction_id, channel:raw_data->>payment_channel, descriptor:raw_data->>name, locked:raw_data->category_locked, authorized_at:raw_data->>authorized_datetime, posted_at:raw_data->>datetime",
+        "id, account_id, date, payee, amount, category, type, external_id, gumroad_product:raw_data->>product, gumroad_variants:raw_data->variants, gumroad_variants_and_quantity:raw_data->>variants_and_quantity, pending:raw_data->pending, pending_id:raw_data->>pending_transaction_id, channel:raw_data->>payment_channel, descriptor:raw_data->>name, locked:raw_data->category_locked, authorized_at:raw_data->>authorized_datetime, posted_at:raw_data->>datetime",
       )
       .gte("date", since)
       .order("date", { ascending: false })
@@ -275,6 +275,53 @@ function flowOf(t: Transaction, accountType: Map<string, string>, internal: Set<
   return { income: 0, burn: -t.amount };
 }
 
+export interface AccountBalanceTotals {
+  assets: number;
+  liabilities: number;
+  checking: number;
+  cardOwed: number;
+  estimatedTaxes: number;
+  portfolio: number;
+  buckets: Map<string, number>;
+  businessCash: number;
+  hasBusinessCash: boolean;
+}
+
+export function summarizeAccountBalances(accounts: Account[], businessIds: Set<string>): AccountBalanceTotals {
+  const totals: AccountBalanceTotals = {
+    assets: 0,
+    liabilities: 0,
+    checking: 0,
+    cardOwed: 0,
+    estimatedTaxes: 0,
+    portfolio: 0,
+    buckets: new Map<string, number>(),
+    businessCash: 0,
+    hasBusinessCash: false,
+  };
+  for (const a of accounts) {
+    if (businessIds.has(a.id)) {
+      if (/paypal/i.test(`${a.institution ?? ""} ${a.name}`)) {
+        totals.businessCash += a.balance;
+        totals.hasBusinessCash = true;
+      }
+      continue;
+    }
+    if (isLiability(a.type) || a.balance < 0) {
+      totals.liabilities += Math.abs(a.balance);
+      if (a.external_id === TAX_ACCOUNT_EXTERNAL_ID) totals.estimatedTaxes += Math.abs(a.balance);
+      else if (a.type === "credit") totals.cardOwed += Math.abs(a.balance);
+      continue;
+    }
+    totals.assets += a.balance;
+    if (a.type === "cash") totals.checking += a.balance;
+    if (a.type === "investment") totals.portfolio += a.balance;
+    const bucket = a.type === "investment" ? "Investments" : a.type === "cash" ? "Cash" : "Other";
+    totals.buckets.set(bucket, (totals.buckets.get(bucket) ?? 0) + a.balance);
+  }
+  return totals;
+}
+
 export async function getDashboardData(requestedMonth?: string | null): Promise<DashboardData> {
   if (!isSupabaseConfigured()) return emptyData(false, null);
 
@@ -324,7 +371,7 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
     // Totals copied from a brokerage statement for the period before the CSV history (external_id "stmt:...").
     statementIds = new Set(txs.filter((t) => t.external_id?.startsWith("stmt:")).map((t) => t.id));
     transactions = txs.map((lt) => {
-      const t: Transaction = { id: lt.id, account_id: lt.account_id, date: lt.date, payee: lt.payee, amount: lt.amount, category: lt.category, type: lt.type, pending: lt.pending };
+      const t: Transaction = { id: lt.id, account_id: lt.account_id, date: lt.date, payee: lt.payee, amount: lt.amount, category: lt.category, type: lt.type, pending: lt.pending, gumroad: { product: lt.gumroad_product, variants: lt.gumroad_variants, variants_and_quantity: lt.gumroad_variants_and_quantity } };
       const vendor = likePollingVendor(lt.payee, lt.descriptor);
       if (vendor) likePollingVendors.set(t.id, vendor);
       if (lt.locked === true) return t;
@@ -390,35 +437,10 @@ export async function getDashboardData(requestedMonth?: string | null): Promise<
       : a,
   );
 
-  let assets = 0;
-  let liabilities = 0;
-  let checking = 0;
-  let cardOwed = 0;
-  let estimatedTaxes = 0;
-  let portfolio = 0;
-  const buckets = new Map<string, number>();
-  let businessCash = 0;
-  let hasBusinessCash = false;
-  for (const a of accounts) {
-    if (businessIds.has(a.id)) {
-      if (/paypal/i.test(`${a.institution ?? ""} ${a.name}`)) {
-        businessCash += a.balance;
-        hasBusinessCash = true;
-      }
-      continue;
-    }
-    if (isLiability(a.type) || a.balance < 0) {
-      liabilities += Math.abs(a.balance);
-      if (a.type === "credit") cardOwed += Math.abs(a.balance);
-      else estimatedTaxes += Math.abs(a.balance);
-      continue;
-    }
-    assets += a.balance;
-    if (a.type === "cash") checking += a.balance;
-    if (a.type === "investment") portfolio += a.balance;
-    const bucket = a.type === "investment" ? "Investments" : a.type === "cash" ? "Cash" : "Other";
-    buckets.set(bucket, (buckets.get(bucket) ?? 0) + a.balance);
-  }
+  const balanceTotals = summarizeAccountBalances(accounts, businessIds);
+  const { assets, checking, estimatedTaxes, portfolio, businessCash, hasBusinessCash } = balanceTotals;
+  let { liabilities, cardOwed } = balanceTotals;
+  const buckets = balanceTotals.buckets;
   const allocation = Array.from(buckets, ([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 
   // Card: amount owed comes from the bank; spending is everything charged since the last payment.
