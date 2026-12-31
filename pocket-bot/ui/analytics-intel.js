@@ -9,7 +9,7 @@ const pocketAnalytics = (() => {
     saves: 'saves|saved|favorites', shares: 'shares', reach: 'reach|accounts reached', views: 'views|video views',
     gained: 'followers gained|subscribers gained|new followers', lost: 'followers lost|subscribers lost|unfollows|lost',
     growth: 'net followers|net subscribers|net follower growth',
-    clicks: 'clicks|checkout clicks|product clicks', sales: 'sales|orders|units sold|purchases',
+    clicks: 'clicks|checkout clicks|product clicks', sales: 'sales|orders|units sold|units|purchases',
     signups: 'signups|sign ups|registrations', conversion: 'conversion rate|checkout conversion rate',
     gross: 'gross revenue|revenue|gross sales', net: 'net revenue|net sales', fees: 'fees|gumroad fees|processing fees',
     cogs: 'cogs|cost of goods sold', refundValue: 'refund amount|refund value|refunded revenue',
