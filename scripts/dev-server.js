@@ -61,7 +61,7 @@ http.createServer(async (req, res) => {
     return res.end();
   }
   const pocketBotApp = pocketBotRoutes.has(url.pathname);
-  const page = pocketBotApp ? 'pocket-bot/ui/index.html' : { '/': 'index.html', '/index.html': 'index.html', '/privacy': 'privacy.html', '/extension': 'extension.html', '/services': 'services.html', '/support': 'support.html', '/support.html': 'support.html', '/report': 'report.html', '/terms': 'terms.html' }[url.pathname];
+  const page = pocketBotApp ? 'pocket-bot/ui/index.html' : { '/': 'index.html', '/index.html': 'index.html', '/privacy': 'privacy.html', '/extension': 'extension.html', '/services': 'services.html', '/support': 'support.html', '/support.html': 'support.html', '/terms': 'terms.html' }[url.pathname];
   if (page) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     if (pocketBotApp) for (const { key, value } of pocketBotHeaders) res.setHeader(key, value);

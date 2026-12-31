@@ -42,10 +42,12 @@ function loadI18n(lang, textNodes = []) {
 }
 
 test('the Pocket Bot hero leads with the product, price per bot and private local work', () => {
-  assert.match(services, /<h1>The robot of brand management<\/h1>/);
-  assert.match(services, /Three personal brand managers/);
-  assert.match(services, /€5 once per bot\. No subscription/);
-  assert.match(services, /Original files stay on your device; online chat can send recent messages and CSV\/WAV summaries to Gemini/);
+  assert.match(services, /<h1>Like Polling’s live brain, inside your bot<\/h1>/);
+  assert.match(services, /€5 once\. No subscription/);
+  assert.match(services, /Original files stay on your device\./);
+  assert.match(services, /Offline tools run locally\./);
+  assert.match(services, /Public YouTube links are fetched on lookup; optional online chat uses Gemini\./);
+  assert.doesNotMatch(services, /robot of brand management|100% local/i);
   assert.match(scriptSource, /const POCKET_BOT_GUMROAD_URL = 'https:\/\/lucaspoll\.gumroad\.com\/l\/pocket-bot';/);
   assert.match(services, /<script src="\/assets\/services\.js\?v=[^"]+" defer><\/script>/);
 });
@@ -54,13 +56,14 @@ test('the Pocket Bot hero leads with the product, price per bot and private loca
 test('the three editions, local workflows, studio and device setup are distinct', () => {
   assert.deepEqual([...services.matchAll(/<li data-bot="([^"]+)"/g)].map(([, id]) => id),
     ['carlos', 'arnold', 'alan']);
-  for (const label of ['Approve and run in one click', 'Undo in one click', 'Originals stay untouched',
-    'remembers your brand between sessions', 'without breaking your rules', 'Excel sheets, PowerPoint slides, Word docs and PNGs',
-    'images and thumbnails', 'financial statements', 'device’s dictation', 'Copy a reply',
-    'UCS labels', 'loudness check, hook clips, cover art and a DistroKid sheet', 'any recording software',
-    'Windows (.exe), macOS (.dmg), Android (.apk)', 'Use an installer for the full file workflow',
-    'US English, European Portuguese, Brazilian Portuguese and Spanish from Spain']) {
+  for (const label of ['remembers your brand between sessions', 'finished PDF, sheet, slide deck or PNG',
+    'Hooks, copy, creative briefs', 'Margins, runway, CSV math', 'WAV fixes, mixing, mastering',
+    'Paste any YouTube video or channel', 'answers from what it learned',
+    'Connect once to activate with your Gumroad key, then work offline']) {
     assert.ok(services.includes(label), label);
+  }
+  for (const retired of ['Windows (.exe)', 'macOS (.dmg)', 'Android (.apk)', 'Use an installer']) {
+    assert.ok(!services.includes(retired), retired + ' should be gone');
   }
   assert.match(services, /href="\/pocket-bot\/ios"/);
 });

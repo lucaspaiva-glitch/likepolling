@@ -215,3 +215,14 @@ test('prompt-injection attempts get a clean scope refusal, never canned noise', 
 test('ordinary questions still route to their normal intents', () => {
   assert.doesNotMatch(ask('carlos', 'write a hook for my channel'), /^I can’t help with that\./);
 });
+
+test('selling-price phrasing like “charging 18 eur” extracts the price as a fact', () => {
+  const {sources} = require('../offline-brain.js');
+  for (const [text, price] of [
+    ['charging 18 eur for handmade mugs', '18 eur'],
+    ['priced at $25 each', '$25'],
+    ['retailing at €9.99 in Lisbon', '€9.99'],
+  ]) {
+    assert.equal(sources([{name: 'notes.txt', text}]).facts.price, price, text);
+  }
+});

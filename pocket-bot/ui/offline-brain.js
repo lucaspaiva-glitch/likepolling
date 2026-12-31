@@ -140,7 +140,7 @@ const offlineBrain = (() => {
       || clean(text.match(/^\s*([\p{Lu}\d][\p{L}\d’' -]{2,64}?)\s*(?:[·|–—-]\s*)?(?:brand|product|launch) brief\b/iu)?.[1]);
     facts.audience ||= clean(text.match(/\b(?:our audience is|we serve|we make this for|targeting)\s+([^.!?\n]+)/i)?.[1]);
     facts.city ||= clean(text.match(/\b(?:launch(?:ing|es)?|pilot(?:ing)?|based)\s+in\s+([\p{Lu}][\p{L}’' -]*?)(?=[,.!?\n]|\s+(?:with|for|this|next)\b|$)/u)?.[1]);
-    facts.price ||= clean(text.match(/(?:retails? for|priced at|sells? for)\s+((?:R\$|US\$|\$|€|£)\s*\d+(?:[.,]\d+)?)/i)?.[1]);
+    facts.price ||= clean(text.match(/(?:retails? for|retailing at|priced at|sells? for|charging)\s+((?:R\$|US\$|\$|€|£)\s*\d+(?:[.,]\d+)?(?:\s*(?:eur|euros?|usd|dollars?|gbp|brl|reais))?|\d+(?:[.,]\d+)?\s*(?:eur|euros?|usd|dollars?|gbp|brl|reais)\b)/i)?.[1]);
     facts.type ||= /\benergy drink\b/i.test(facts.name || text) ? 'Energy drink' : clean(text.match(
       /^[^\n.!?]{3,65}?\s+is (?:a|an)\s+([^.!?\n]{3,60}?)(?=\s+(?:for|that|with|in)\b|[.!?\n]|$)/i)?.[1]);
     return Object.fromEntries(Object.entries(facts).filter(([, value]) => value));
