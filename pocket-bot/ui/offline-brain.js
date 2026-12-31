@@ -1085,9 +1085,11 @@ const offlineBrain = (() => {
     const inputs = {
       cost: read(...costPatterns),
       ads: read('\\b' + adLabel + '\\b[^\\S\\r\\n]*(?:(?:is|was|to|of)\\b[^\\S\\r\\n]*)?(?:[:=]\\s*|[^\\S\\r\\n]*)' + adMoney,
+        '\\bspent[^\\S\\r\\n]+' + adMoney + '[^\\S\\r\\n]+on[^\\S\\r\\n]+[^,;.!?\r\n]*?\\bads\\b',
         adMoney + '[^\\S\\r\\n]+(?:on )?' + adLabel + '\\b'),
       units: read('\\b(?:sold|sales)\\s+' + numeric + '\\s*(?:units?|kits?)\\b',
-        numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b', '\\bunits sold\\s*[:=]?\\s*' + numeric),
+        numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b', '\\bunits sold\\s*[:=]?\\s*' + numeric,
+        '(?<![\\w.,-])' + numeric + '[^\\S\\r\\n]+sold\\b'),
       price: read('\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
         '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
         '\\bsell(?:ing)?\\s+[^,;.!?\r\n]+?\\s+at\\s+' + money, '@\\s*' + money) ?? readFrom(withoutCost,
@@ -1114,10 +1116,10 @@ const offlineBrain = (() => {
     if (!active && !state.lastCsv && parsed.cost == null && parsed.units == null && analytics?.analyze({persona: 'arnold', question})) return;
     const standaloneNet = netOnly && parsed.units != null && parsed.price != null;
     const complete = Object.keys(inputs).every(key => parsed[key] != null);
-    const priorCurrency = state.unitEconomicsCurrency || 'USD';
-    const currencyCode = [...currencies][0] || (complete || standaloneNet ? 'USD' : priorCurrency);
+    const priorCurrency = state.unitEconomicsCurrency;
+    const currencyCode = [...currencies][0] || (!(complete || standaloneNet) && priorCurrency) || 'USD';
     if (currencies.size > 1 || !['USD', 'EUR'].includes(currencyCode) ||
-        !(complete || standaloneNet) && currencyCode !== priorCurrency) {
+        priorCurrency && !(complete || standaloneNet) && currencyCode !== priorCurrency) {
       if (!active && !state.lastCsv && Object.keys(parsed).length === 1 && parsed.cost != null) return;
       return 'FIX — I can’t combine different currencies. Restate all figures in one currency (USD or EUR).';
     }
@@ -1184,11 +1186,16 @@ const offlineBrain = (() => {
   const copyChallenge = /\b(?:actually reading|same startup advice|canned|didn.t write|did not write|not what i asked)\b/i;
 
   function copyFacts(question) {
-    const subject = question.match(/\b(?:[Ww]ork at|[Rr]un|[Oo]wn|[Ff]ounded|[Ff]or|[Cc]alled|[Nn]amed)\s+([\p{Lu}][\p{L}\d’'-]*(?:\s+(?:[\p{Lu}][\p{L}\d’'-]*|del|de|da|do)){0,5})(?=\s|[,.!?—–:]|$)/u)?.[1];
+    const brand = /([\p{Lu}][\p{L}\d’'-]*(?:\s+(?:[\p{Lu}][\p{L}\d’'-]*|del|de|da|do)){0,5})(?=\s|[,.!?—–:]|$)/u.source;
+    const explicitBrand = question.match(new RegExp(/\b(?:[Ww]ork at|[Rr]un|[Oo]wn|[Ff]ounded|[Ww]e are|[Ii]['’]m with|[Ff]rom|[Cc]alled|[Nn]amed)\s+/.source + brand, 'u'))?.[1];
+    const forBrand = question.match(new RegExp(/\b[Ff]or\s+/.source + brand, 'u'))?.[1];
+    const subject = explicitBrand || forBrand;
     const solar = question.match(/\bsolar\s*(?:panels?|kits?|installations?)\b/i)?.[0];
     const launch = question.match(/\b(?:for (?:our |the )?|launching (?:our |the )?|our )([^,.!?\n]{2,75}?)\s+(?:launch|release|rollout)\b/i)?.[1];
-    const product = solar || launch || question.match(/\b(?:(?:we|i) (?:sell|make|build)|our product is)\s+([^,.!?\n]{2,75}?)(?=\s+(?:in|for|at)\b|[,.!?\n]|$)/i)?.[1];
-    const location = (product || subject) && question.match(/\bin\s+((?!our\b|the\b|a\b|an\b)[\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,.!?\n]|\s|$)/u)?.[1];
+    const described = question.match(/\b(?:(?:we|i) (?:sell|make|build)|our product is)\s+([^,.!?\n]{2,75}?)(?=\s+(?:in|for|at)\b|[,.!?\n]|$)/i)?.[1];
+    const brief = copyIntent.test(question) && question.match(/\b(?:post\s+(?:about|for)|launch(?:ing)?(?!\s+post\b)|for)\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from)\b|[,.!?\n]|$)/i)?.[1];
+    const product = solar || launch || described || (brief && brief !== forBrand ? brief : undefined);
+    const location = (product || subject) && question.match(/\bin\s+((?!our\b|the\b|a\b|an\b)[\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,;:.!?\n]|\s|$)/u)?.[1];
     return {name: subject && !/^(?:LinkedIn|Instagram|YouTube)$/i.test(subject) ? subject : undefined,
       city: location ? location[0].toUpperCase() + location.slice(1) : undefined,
       product: product?.replace(/^solarpanels?/i, 'solar panels')};

@@ -66,6 +66,36 @@ test('Carlos remembers natural launch details and delivers three distinct Linked
   assert.notEqual(clarifications[1], clarifications[2]);
 });
 
+test('Carlos writes an Instagram launch post from either order of the brand and product brief', () => {
+  for (const question of [
+    'hey i own Velvet Roast Coffee in Porto, write an instagram launch post for our cold brew cans',
+    'write an instagram launch post for our cold brew cans, we are Velvet Roast Coffee in Porto',
+    "I'm with Velvet Roast Coffee in Porto. Write an Instagram post about our cold brew cans.",
+    'From Velvet Roast Coffee in Porto: write an Instagram caption launching cold brew cans.',
+  ]) {
+    const draft = reply({persona: 'carlos', question});
+    assert.match(draft, /At Velvet Roast Coffee, we are introducing cold brew cans in Porto/);
+  }
+});
+
+test('Arnold parses channel ad spend and shorthand sold counts in EUR and USD', () => {
+  for (const [question, sign] of [
+    ['selling tote bags at 32 eur each, unit cost 11 eur, spent 450 eur on tiktok ads, 48 sold, 3 refunds, 5% fees', '€'],
+    ['selling tote bags at 32 usd each, unit cost 11 usd, spent 450 usd on tiktok ads, 48 sold, 3 refunds, 5% fees', '$'],
+    ['selling tote bags at $32 each, unit cost $11, spent $450 on meta ads, 48 units sold, 3 refunds, 5% fees', '$'],
+  ]) {
+    const result = reply({persona: 'arnold', question});
+    assert.ok(result.startsWith('YES — you made ' + sign + '385.20'), result);
+    assert.ok(result.includes('Gross revenue: ' + sign + '1,536.00 (48 × ' + sign + '32.00)'), result);
+    assert.ok(result.includes('Ad spend: ' + sign + '450.00'), result);
+  }
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Unit cost 11 EUR, spent 450 EUR on TikTok ads'), /missing: units sold/);
+  assert.match(ask('48 sold, price 32 EUR, 3 refunds, 5% fees'), /^YES.*€385\.20/);
+  assert.match(ask('Actually spent $500 on Meta ads'), /different currencies/);
+});
+
 test('Arnold reads informal selling prices without confusing them with costs', () => {
   const rest = ', cost 9 each, spent 800 usd ads, sold 61 units, 4 refunds, fees 6%';
   for (const price of ['we sell candles at 24 usd', '$24 each', '@ 24', '24 usd per unit']) {
