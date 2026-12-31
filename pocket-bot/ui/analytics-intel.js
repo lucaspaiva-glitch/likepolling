@@ -9,7 +9,7 @@ const pocketAnalytics = (() => {
     saves: 'saves|saved|favorites', shares: 'shares', reach: 'reach|accounts reached', views: 'views|video views',
     gained: 'followers gained|subscribers gained|new followers', lost: 'followers lost|subscribers lost|unfollows|lost',
     growth: 'net followers|net subscribers|net follower growth',
-    clicks: 'clicks|checkout clicks|product clicks', sales: 'sales|orders|units sold|purchases',
+    clicks: 'clicks|checkout clicks|product clicks', sales: 'sales|orders|units sold|units|purchases',
     signups: 'signups|sign ups|registrations', conversion: 'conversion rate|checkout conversion rate',
     gross: 'gross revenue|revenue|gross sales', net: 'net revenue|net sales', fees: 'fees|gumroad fees|processing fees',
     cogs: 'cogs|cost of goods sold', refundValue: 'refund amount|refund value|refunded revenue',
@@ -57,11 +57,11 @@ const pocketAnalytics = (() => {
     const codes = [currency, prefix, suffixCode]
       .filter(Boolean).map(code => currencies[code.toUpperCase()] || code.toUpperCase());
     if (!Number.isFinite(n) || n < 0 && !['net', 'unit', 'growth', 'margin', 'grossMargin'].includes(id)
-      || suffix === '%' && !rates.includes(id) || suffix?.toLowerCase() === 's' && id !== 'watch'
+      || suffix === '%' && !rates.includes(id) && id !== 'fees' || suffix?.toLowerCase() === 's' && id !== 'watch'
       || rates.includes(id) && n > 100 && id !== 'depth'
       || (!money.includes(id) && (prefix || suffixCode))
       || money.includes(id) && (new Set(codes).size > 1 || codes[0] && !/^[A-Z]{3}$/.test(codes[0]))) return;
-    return [id, {n, currency: money.includes(id) ? codes[0] || '' : ''}];
+    return [id, {n, currency: money.includes(id) ? codes[0] || '' : '', percent: suffix === '%' && id === 'fees' || undefined}];
   }
 
   function parseRows(text, delimiter) {
@@ -93,7 +93,16 @@ const pocketAnalytics = (() => {
       const rows = parseRows(body, delimiter);
       const headers = (rows?.[0] || first.split(delimiter)).map(label => clean(label.replace(/^"|"$/g, '')));
       const ids = headers.map(field);
-      const fields = new Set(ids.filter(Boolean));
+      let fields = new Set(ids.filter(Boolean));
+      if (!fields.size && headers.length === 2 && /^(metric|field|kpi|item|key|name)$/.test(headers[0]) && /^(value|amount|number|total|figure)$/.test(headers[1])) {
+        const kvRows = (rows || []).slice(1).filter(row => row.length === 2 && field(row[0]));
+        if (kvRows.length) {
+          fields = new Set(kvRows.map(row => field(row[0])));
+          return {fields, source, invalid: false,
+            rows: [{title: undefined, date: NaN, platform: undefined,
+              values: Object.fromEntries(kvRows.flatMap(row => [metric(field(row[0]), row[1])].filter(Boolean)))}]};
+        }
+      }
       if (!fields.size) continue;
       const col = (...labels) => headers.findIndex(label => labels.includes(label));
       const date = col('date', 'post date', 'publish date', 'publish time', 'video publish time', 'posted at');
@@ -205,7 +214,7 @@ const pocketAnalytics = (() => {
     if (!entries.length || entries.some(entry => !entry) || new Set(entries.map(entry => entry.currency)).size > 1) return;
     if (entries.length > 1 && [...rates, 'fixed', 'unit', 'cac', 'breakEven', 'listeners'].includes(id)) return;
     const n = entries.reduce((sum, entry) => sum + entry.n, 0);
-    if (Number.isFinite(n)) return {n, currency: entries[0].currency, periods: entries.flatMap(entry => entry.periods || [])};
+    if (Number.isFinite(n)) return {n, currency: entries[0].currency, periods: entries.flatMap(entry => entry.periods || []), percent: entries.every(entry => entry.percent) || undefined};
   }
 
   function checkout(rows) {
@@ -223,6 +232,16 @@ const pocketAnalytics = (() => {
       return false;
     };
     const gross = n('gross'), sales = n('sales'), refunds = n('refunds'), cogs = n('cogs');
+    const compatible = (...ids) => {
+      const labels = ids.flatMap(id => (values[id]?.periods || []).map(period => period.split(' ')[0]));
+      const years = new Set(ids.flatMap(id => values[id]?.periods || []).map(period => period.match(/\b\d{4}$/)?.[0]).filter(Boolean));
+      return new Set(labels).size <= 1 && years.size <= 1;
+    };
+    const unitPrice = gross != null && sales > 0 && compatible('gross', 'sales') ? gross / sales : undefined;
+    if (values.fees?.percent && gross != null) values.fees = {n: gross * n('fees') / 100, currency: code('gross'), periods: values.fees.periods};
+    if (n('refundValue') == null && refunds > 0 && unitPrice != null && compatible('refunds', 'sales')) {
+      values.refundValue = {n: refunds * unitPrice, currency: code('gross'), periods: values.refunds?.periods || []};
+    }
     const netKeys = refunds === 0 && n('refundValue') == null ? ['gross', 'fees'] : ['gross', 'fees', 'refundValue'];
     const netPeriods = refunds === 0 && n('refundValue') == null ? [...netKeys, 'refunds'] : netKeys;
     const net = n('net') ?? (same(...netKeys) && samePeriod(...netPeriods) ? gross - n('fees') - (n('refundValue') ?? 0) : undefined);
@@ -250,6 +269,17 @@ const pocketAnalytics = (() => {
     if (mismatches.size) {
       r.notes.push('Reporting period mismatch: ' + [...mismatches].join(', ') + '; cross-period calculations were left out.');
       return verdict(r, 'FIX NEXT', 'Provide figures for the same reporting period before comparing them.');
+    }
+    if (net != null && cogs != null && n('spend') != null && sales > 0 && compatible('gross', 'cogs', 'spend', 'sales')) {
+      const profit = net - cogs - n('spend');
+      const kept = sales - (refunds || 0);
+      const contribution = sales > 0 ? (net - cogs) / sales : 0;
+      const breakEvenUnits = contribution > 0 ? Math.ceil(n('spend') / contribution) : undefined;
+      const money = amount => cash(amount, code('gross'));
+      r.profit = 'Net profit after ads: ' + money(profit) + ' (' + pct(rate(profit, gross)) + ' of gross). CAC: ' + money(n('spend') / Math.max(kept, 1)) + ' per net sale.'
+        + (breakEvenUnits != null ? ' Break-even: ' + breakEvenUnits + ' net units at ' + money(unitPrice) + ' each.' : ' Break-even is not reachable at this contribution margin.');
+      if (profit > 0) return verdict(r, 'KEEP', 'Net profit after ads was ' + money(profit) + '; keep this checkout as the control and raise spend only after margin holds.');
+      return verdict(r, 'CUT', 'Net profit after ads was ' + money(profit) + '; pause spending on this offer until costs or refunds come down.');
     }
     if (n('unit') <= 0 && comparableCosts) return verdict(r, 'CUT', 'Pause spending on this offer: the supplied unit contribution cannot cover its costs.');
     if (conversion === 0) return verdict(r, 'FIX NEXT', 'Review the checkout before adding traffic: the supplied conversion rate is 0%.');
@@ -308,9 +338,9 @@ const pocketAnalytics = (() => {
     return r;
   }
 
-  function formatText({title, source, metrics, missing, notes, decision, reason}) {
+  function formatText({title, source, metrics, missing, notes, decision, reason, profit}) {
     return [title + ' · ' + source, ...metrics.map(({rank, label, value}) => '#' + rank + ' ' + label + ': ' + value),
-      ...notes, ...(missing.length ? ['Missing inputs: ' + missing.join('; ')] : []), decision + ' — ' + reason].join('\n');
+      ...(profit ? [profit] : []), ...notes, ...(missing.length && !profit ? ['Missing inputs: ' + missing.join('; ')] : []), decision + ' — ' + reason].join('\n');
   }
 
   function rememberCsv(item, summary) {

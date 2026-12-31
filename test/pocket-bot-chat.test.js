@@ -42,6 +42,8 @@ test('authenticates the activated device and purchased edition before sending bo
     assert.doesNotMatch(options.body, /Test-Key|device-test|service-test/);
     const payload = JSON.parse(options.body);
     assert.match(payload.systemInstruction.parts[0].text, /Carlos.*AB InBev/);
+    assert.match(payload.systemInstruction.parts[0].text, /customer is paramount/);
+    assert.match(payload.systemInstruction.parts[0].text, /never hand them homework, excuses, or walls of text/);
     assert.deepEqual(payload.contents.slice(0, 2).map(turn => turn.role), ['user', 'model']);
     assert.match(payload.contents[2].parts[0].text, /Ad 17/);
     assert.equal(payload.contents[2].parts[1].text, body.message);

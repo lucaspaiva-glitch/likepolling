@@ -143,8 +143,8 @@ test('missing, vanity-only, malformed and unrelated inputs do not produce fabric
   assert.equal(vanity.metrics.length, 0);
   assert.match(formatText(vanity), /Vanity-only.*\nMissing inputs: .*link\/bio clicks.*average watch duration/);
   const finance = ask('arnold', 'Gumroad: 500 clicks, 25 sales, $125 revenue, $15 fees, $40 ad spend, 2 refunds');
-  assert.doesNotMatch(metric(finance, 1), /Net/);
-  assert.match(formatText(finance), /Missing inputs: .*refund amount.*positive unit contribution/);
+  assert.doesNotMatch(formatText(finance), /refund amount/);
+  assert.match(formatText(finance), /Missing inputs: .*positive unit contribution/);
   assert.match(formatText(ask('alan', 'plays 0, skips 0')), /Missing inputs: .*nonzero plays/);
   assert.match(formatText(ask('alan', 'plays,skips\n"broken')), /malformed CSV/);
   assert.equal(ask('carlos', 'Hello'), null);
@@ -163,5 +163,18 @@ test('edition handoffs report no foreign metrics; plain-text brain replies use t
     assert.deepEqual(result.metrics, []);
     assert.match(formatText(result), new RegExp('FIX NEXT — Send these inputs to ' + target));
     assert.equal(reply({persona, question: text}), formatText(result));
+  }
+});
+
+test('two-column key-value CSVs map rows into CFO metrics', () => {
+  const text = 'metric,value\nrevenue,1200\ncogs,400\nad_spend,300\nunits,50\nrefunds,2';
+  const result = ask('arnold', 'analyze this csv', [{label: 'export.csv', text}]);
+  assert.ok(result, 'key-value CSV parses');
+  const flat = formatText(result);
+  assert.match(flat, /Gross: 1,200/);
+  assert.match(flat, /66\.67%/);
+  for (const header of ['field,value', 'kpi,value']) {
+    const alt = ask('arnold', 'analyze this csv', [{label: 'export.csv', text: text.replace('metric,value', header)}]);
+    assert.ok(alt, header + ' parses');
   }
 });

@@ -12,7 +12,7 @@ const bots = ['carlos', 'arnold', 'alan'];
 test('homepage has one unified Pocket Bot Shop card with safe fallbacks and no forms or checkout overlay', () => {
   assert.equal(count(/class="pb-strip" href="\/services" data-pb-buy="top"/g), 0);
   assert.match(homepage, /id="ns-cta" href="https:.*data-pb-buy="newsstand">Buy Pocket Bot · €5 once/);
-  assert.equal(count(/>Pocket Bot Shop</g), 1);
+  assert.equal(count(/>The live-trend brain in a €5 bot</g), 1);
   assert.equal(count(/<section class="ns"/g), 1);
   const head = homepage.slice(homepage.indexOf('<div class="lp-head">'), homepage.indexOf('id="news-front"'));
   const card = head.slice(head.indexOf('<section class="ns"'), head.indexOf('</section>'));
@@ -26,7 +26,7 @@ test('homepage has one unified Pocket Bot Shop card with safe fallbacks and no f
   assert.ok(homepage.indexOf('/assets/services.js') < homepage.indexOf('/assets/newsstand.js'));
   assert.match(homepage, /<script src="\/assets\/services\.js\?v=[^"]+" defer><\/script>/);
   assert.equal((card.match(/data-pb-buy=/g) || []).length, 1);
-  assert.match(card, /online chat can send recent messages and CSV\/WAV summaries to Gemini/);
+  assert.match(card, /Original files stay on your device\. Offline tools run locally\. Public YouTube links are fetched on lookup; optional online chat uses Gemini\./);
   assert.doesNotMatch(card, /100% local|never leave|Explore Pocket Bot/);
   assert.doesNotMatch(card, /Windows PC installer|Instant VAT receipt|Live · Pocket Bot/);
   assert.match(homepage, /<script src="\/assets\/i18n\.js\?v=[^"]+"><\/script>/);
@@ -193,6 +193,10 @@ test('every new homepage string is translated in all languages', () => {
     'Get Pocket Bot',
     'Get Pocket Bot · €5',
     'Pocket Bot Shop',
+    'The live-trend brain in a €5 bot',
+    'Like Polling scans YouTube, news and markets. Your bot uses it.',
+    'Teach it any YouTube video or channel.',
+    'This live data is the brain.',
     'Live · Pocket Bot',
     'Offline brand manager',
     'Drop your files. Get clear brand decisions in seconds.',
@@ -228,9 +232,11 @@ test('every new homepage string is translated in all languages', () => {
 });
 
 
-test('Pocket Bot Shop translations include European Portuguese', () => {
+test('the brain headline is translated in every language', () => {
   const dictionary = read('assets/i18n.js');
-  assert.match(dictionary, /"Pocket Bot Shop": "Loja Pocket Bot"/);
+  const row = dictionary.split('\n').find((line) => line.trimStart().startsWith('"The live-trend brain in a €5 bot": ['));
+  assert.ok(row);
+  assert.equal(JSON.parse(row.trim().slice(JSON.stringify('The live-trend brain in a €5 bot').length + 2, -1)).filter(Boolean).length, 10);
   assert.doesNotMatch(dictionary, /"Newsstand":/);
 });
 

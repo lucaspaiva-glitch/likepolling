@@ -24,12 +24,14 @@ function setup({ observer = true, hash = '' } = {}) {
     observe(node) { seen.push(node); }
     disconnect() { disconnected = true; }
   }
+  const timers = [];
   runInNewContext(source, {
     document, location, IntersectionObserver, window: observer ? { IntersectionObserver } : {},
     addEventListener: (event, fn) => events.set(event, fn),
     removeEventListener: (event) => events.delete(event),
+    setTimeout: (fn) => timers.push(fn),
   });
-  return { scripts, seen, notify, location, events, target, get disconnected() { return disconnected; } };
+  return { scripts, seen, notify, location, events, target, timers, get disconnected() { return disconnected; } };
 }
 
 test('only loads a widget once its anchor approaches the viewport', () => {
@@ -50,6 +52,10 @@ test('handles direct anchors, hash changes, missing observers and a script load 
     const rig = setup(options);
     assert.equal(rig.scripts.length, 1);
     rig.scripts[0].onerror();
+    assert.ok(!rig.target.classList.has('lp-widget-unavailable'), 'first failure retries instead of giving up');
+    rig.timers.shift()();
+    assert.equal(rig.scripts.length, 2, 'the retry loads the script again');
+    rig.scripts[1].onerror();
     assert.ok(rig.target.classList.has('lp-widget-unavailable'));
   }
   const rig = setup();

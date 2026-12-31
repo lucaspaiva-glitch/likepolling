@@ -525,6 +525,15 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
 .lp-pol-list i { font-style: normal; font-size: 12px; color: rgba(255,190,195,.85); }
 .lp-pol-note { margin: 8px 0 0; font-size: 11px; line-height: 1.4; color: rgba(255,190,195,.75); }
   </style>
+  <style>
+.ns-brain-lines { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted, #6b6b6b); }
+.ns-connector { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 700 10.5px/1 'Chakra Petch', Inter, sans-serif; letter-spacing: .08em; }
+.ns-connector-live { color: #b0000e; }
+.ns-connector-arrow { color: #b0000e; animation: ns-flow 1.6s ease-in-out infinite; }
+.ns-connector-bot { color: inherit; }
+@keyframes ns-flow { 0%, 100% { transform: translateX(0); opacity: .55; } 50% { transform: translateX(4px); opacity: 1; } }
+.lp-brain-label { margin: 18px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted, #6b6b6b); }
+  </style>
   <link rel="alternate" type="text/markdown" href="/llms.txt" title="Like Polling data for AI">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Dataset", "name": "Like Polling: what the world watches on YouTube", "description": "Estimated live YouTube viewers, YouTube Trending videos and YouTube Music top 10s, top news headlines (World News) for 14 countries, refreshed hourly. Live viewer figures are modelled estimates.", "url": "https://www.likepolling.com/data", "isAccessibleForFree": true, "creator": {"@type": "Organization", "name": "Like Polling", "url": "https://www.likepolling.com/"}, "keywords": ["YouTube", "trending", "music", "news", "countries"], "distribution": [{"@type": "DataDownload", "encodingFormat": "text/markdown", "contentUrl": "https://www.likepolling.com/llms-full.txt"}, {"@type": "DataDownload", "encodingFormat": "text/html", "contentUrl": "https://www.likepolling.com/data"}, {"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": "https://www.likepolling.com/api/v1/worldwide"}]}</script>
 <link rel="stylesheet" href="/assets/newsstand.css?v=sleeve">
@@ -544,7 +553,8 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
     </header>
     <section class="ns" id="newsstand" aria-labelledby="ns-title">
       <div class="ns-head" id="ns-head">
-        <h2 class="ns-title" id="ns-title">Pocket Bot Shop</h2>
+        <h2 class="ns-title" id="ns-title">The live-trend brain in a €5 bot</h2>
+        <p class="ns-brain-lines">Like Polling scans YouTube, news and markets. Your bot uses it.<br>Teach it any YouTube video or channel.</p>
       </div>
       <div class="ns-show">
         <div class="ns-visual">
@@ -588,13 +598,15 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
           </div>
         </div>
         <div class="ns-action">
+          <p class="ns-connector" aria-hidden="true"><span class="ns-connector-live">LIVE BRAIN</span><span class="ns-connector-arrow">⟶</span><span class="ns-connector-bot">POCKET BOT</span></p>
           <a class="ns-cta" id="ns-cta" href="https://lucaspoll.gumroad.com/l/pocket-bot?utm_source=lp_newsstand" data-pb-buy="newsstand">Buy Pocket Bot · €5 once</a>
-          <p class="ns-cue">Original files stay on your device; online chat can send recent messages and CSV/WAV summaries to Gemini.</p>
+          <p class="ns-cue">Original files stay on your device. Offline tools run locally. Public YouTube links are fetched on lookup; optional online chat uses Gemini.</p>
         </div>
       </div>
     </section>
     </div>
     <section class="nw nw-front" id="news-front" aria-label="World News: top news headlines in each country"></section>
+    <p class="lp-brain-label">This live data is the brain.</p>
     <div class="tm-tabs" id="tm-tabs" role="tablist" aria-label="Charts"><button type="button" role="tab" aria-selected="false" data-tm="trending">Trending</button><button type="button" role="tab" aria-selected="true" data-tm="music">Music</button></div>
     <section class="ytt" id="yt-trending" aria-label="YouTube Trending: most popular videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
     <section class="ymu" id="yt-music" aria-label="YouTube Music: most popular music videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>

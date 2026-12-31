@@ -69,7 +69,7 @@ test('versioned route reads watch metadata, uses safe caption tracks, and return
   });
   const handler = createHandler({env: {}, fetch: async (url, opts) => {
     calls.push(url);
-    assert.equal(opts.redirect, 'error');
+    assert.equal(opts.redirect, 'manual');
     if (url === videoUrl) return new Response(html);
     if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
     if (url === origin + '/api/timedtext?lang=en&fmt=json3') return Response.json({events: [{segs: [{utf8: 'Plan the depth first.'}]}]});
@@ -192,4 +192,80 @@ test('reads visible and accessible subscriber counts only from the requested cha
     const header = {pageHeaderRenderer: {content: {pageHeaderViewModel: {metadata}}}};
     assert.equal(parseChannelPage(channelPage({header, contents})).subscriberText, expected);
   }
+});
+
+test('legacy /c/ channel links follow redirects that stay on youtube.com only', async () => {
+  const {parseYouTubeUrl} = require('../lib/pocket-bot-youtube.js');
+  assert.deepEqual(parseYouTubeUrl('https://www.youtube.com/c/MrBeast6000'),
+    {kind: 'channel', url: 'https://www.youtube.com/c/MrBeast6000'});
+  const requests = [];
+  const handler = createHandler({env: {}, fetch: async url => {
+    requests.push(url);
+    if (url === 'https://www.youtube.com/c/MrBeast6000') {
+      return new Response('', {status: 301, headers: {location: 'https://www.youtube.com/@MrBeast6000'}});
+    }
+    if (url === 'https://www.youtube.com/@MrBeast6000') {
+      return new Response('<html>ytInitialData = {"metadata":{"channelMetadataRenderer":{"title":"MrBeast","externalId":"UCX6OQ3DkcsbYNE6H8uQQuVA"}}};</html>');
+    }
+    if (url.includes('feeds/videos.xml')) {
+      return new Response('<feed><title>MrBeast</title></feed>');
+    }
+    return new Response('', {status: 404});
+  }});
+  const {code, body} = await send(handler, 'GET', 'https://www.youtube.com/c/MrBeast6000');
+  assert.equal(code, 200);
+  assert.equal(body.name, 'MrBeast');
+  assert.ok(requests.includes('https://www.youtube.com/@MrBeast6000'));
+});
+
+test('redirects to non-YouTube hosts are never followed', async () => {
+  const handler = createHandler({env: {}, fetch: async url => {
+    if (url === 'https://www.youtube.com/c/MrBeast6000') {
+      return new Response('', {status: 301, headers: {location: 'https://evil.test/phish'}});
+    }
+    return new Response('', {status: 404});
+  }});
+  const {code} = await send(handler, 'GET', 'https://www.youtube.com/c/MrBeast6000');
+  assert.equal(code, 502);
+});
+
+test('blocked captions are surfaced instead of silent metadata-only reads', async () => {
+  const html = page({
+    videoDetails: {title: 'A video', channelId, author: 'Creator', shortDescription: 'About things.'},
+    microformat: {playerMicroformatRenderer: {}},
+    captions: {playerCaptionsTracklistRenderer: {captionTracks: [{baseUrl: origin + '/api/timedtext?lang=en', languageCode: 'en'}]}},
+  });
+  const handler = createHandler({env: {}, fetch: async url => {
+    if (url === videoUrl) return new Response(html);
+    if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+    if (url.includes('timedtext')) return new Response('rate limited', {status: 429});
+    return new Response('', {status: 404});
+  }});
+  const {code, body} = await send(handler, 'GET', videoUrl);
+  assert.equal(code, 200);
+  assert.equal(body.transcriptExcerpt, '');
+  assert.equal(body.transcriptStatus, 'blocked');
+  assert.ok(body.takeaways.some(point => /would not release them|title, description and metadata only/i.test(point)),
+    'takeaways must say the read is metadata-only when captions fail');
+});
+
+test('playlist URLs parse and list their videos', async () => {
+  const {parseYouTubeUrl, parsePlaylistPage} = require('../lib/pocket-bot-youtube.js');
+  assert.deepEqual(parseYouTubeUrl('https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf'),
+    {kind: 'playlist', id: 'PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf', url: 'https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf'});
+  const initial = {metadata: {playlistMetadataRenderer: {title: 'My Mix'}},
+    contents: {a: [{b: {playlistVideoRenderer: {videoId, title: {runs: [{text: 'First video'}]}, shortBylineText: {runs: [{text: 'Creator'}]}}}}]}};
+  const parsed = parsePlaylistPage('<html>ytInitialData = ' + JSON.stringify(initial) + ';</html>');
+  assert.equal(parsed.title, 'My Mix');
+  assert.equal(parsed.videos.length, 1);
+  assert.equal(parsed.videos[0].title, 'First video');
+  const handler = createHandler({env: {}, fetch: async url => {
+    if (url.includes('/playlist?list=')) return new Response('<html>ytInitialData = ' + JSON.stringify(initial) + ';</html>');
+    return new Response('', {status: 404});
+  }});
+  const {code, body} = await send(handler, 'GET', 'https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf');
+  assert.equal(code, 200);
+  assert.equal(body.kind, 'playlist');
+  assert.equal(body.name, 'My Mix');
+  assert.equal(body.recentVideos.length, 1);
 });

@@ -40,8 +40,11 @@
     if (sw?.getRegistrations) {
       tasks.push(
         sw.getRegistrations()
-          .then(regs => Promise.all(regs.filter(reg => [reg.active, reg.waiting, reg.installing]
-            .some(worker => worker?.scriptURL.endsWith('/pocket-bot-sw.js'))).map(reg => reg.unregister().catch(() => false))))
+          .then(regs => Promise.all(regs.filter(reg => {
+            const workers = [reg.active, reg.waiting, reg.installing];
+            return workers.some(worker => worker?.scriptURL.endsWith('/pocket-bot-sw.js'))
+              || (reg.scope.includes('/pocket-bot') && !workers.some(Boolean));
+          }).map(reg => reg.unregister().catch(() => false))))
           .catch(() => {})
       );
     }
@@ -351,7 +354,7 @@
     return {
       async start(onReady) {
         clearStaleServiceWorkers(window).then(() =>
-          navigator.serviceWorker?.register?.(installWorker, {scope: '/pocket-bot/'})).catch(() => {});
+          navigator.serviceWorker?.register?.(installWorker, {scope: '/pocket-bot/', updateViaCache: 'none'})).catch(() => {});
         const {key: initialKey, cleanedUrl, hadKey} = extractInitialKey(initialUrl);
         const usesEditionAlias = cleanedUrl.searchParams.has('edition');
         cleanedUrl.searchParams.delete('edition');

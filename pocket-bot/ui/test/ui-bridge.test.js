@@ -932,7 +932,7 @@ test('US GDP presents localized live and offline data, and handles missing bundl
     assert.match(results.innerHTML, localized);
     const live = () => vm.runInContext("webPublicDataReply('US GDP', {domain: 'world_bank'})", sandbox);
     fetch = async url => {
-      assert.equal(url, '/api/report?about=United%20States');
+      assert.equal(url, '/api/v1/about?q=United%20States');
       return {ok: true, json: async () => ({key_stats: {kind: 'country', tiles: [tile]}})};
     };
     assert.match(await live(), new RegExp(takeaway + '.*' + metric + '.*Banco Mundial', 's'));
@@ -1482,14 +1482,14 @@ test('browser public-data questions use live figures or say so, never the person
   respond = () => ({ok: true, json: async () => ({key_stats: {kind: 'country', tiles}})});
   for (const question of ['US GDP', 'us gdp']) {
     const reply = await ask(question);
-    assert.equal(requests.at(-1), '/api/report?about=United%20States');
+    assert.equal(requests.at(-1), '/api/v1/about?q=United%20States');
     assert.match(reply, /economy was worth \$30\.77T in 2025\. Source: World Bank\./);
     assert.match(reply, /growth rate was 2\.2% in 2025/);
     assert.doesNotMatch(reply, /inflation|population|NY\.GDP/i);
   }
   assert.match(await ask('Inflation in the US'), /inflation was 2\.9% in 2024/);
   assert.match(await ask('What is the population of Brazil?'), /population was 341,784,857 people/);
-  assert.equal(requests.at(-1), '/api/report?about=Brazil');
+  assert.equal(requests.at(-1), '/api/v1/about?q=Brazil');
   assert.match(await ask('What is inflation?'), /^Name a country/);
 
   respond = () => ({ok: true, json: async () => ({items: [{title: 'Clip', channel_title: 'Maker'}]})});

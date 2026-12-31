@@ -3,10 +3,8 @@
 // Portuguese, and a tab price <em class="lp-price" data-eur="4">€4</em> becomes "≈R$49". Checkout stays in euros.
 // Rates: European Central Bank (frankfurter.dev); hryvnia from the National Bank of Ukraine. Euro languages see euros only.
 (function () {
-  const PAGES = { '/': 'home', '/index': 'home', '/services': 'services', '/report': 'report', '/ad': 'ad' };
-  const PRODUCTS = { udjsyu: 'country', ijixxs: 'artist', linzh: 'company', laijtn: 'ad',
-    'like-polling-report-pack': 'report-pack', 'like-polling-country-csv': 'country-csv',
-    'like-polling-brand-csv': 'brand-csv', 'like-polling-dataset-pack': 'dataset-pack' };
+  const PAGES = { '/': 'home', '/index': 'home', '/services': 'services' };
+  const PRODUCTS = { udjsyu: 'country', ijixxs: 'artist', linzh: 'company' };
   const CURRENCY = { en: 'USD', 'en-GB': 'GBP', pt: 'BRL', uk: 'UAH', ko: 'KRW', ja: 'JPY', zh: 'CNY', hi: 'INR' };
   let me = false; // the owner's own devices, opted out once with ?me=1 (undo with ?me=0)
   try {
@@ -118,8 +116,8 @@
       trending: '#yt-trending', education: '#edu', food: '#food', surf: '#surfing',
       politics: '#pol-pop', marketing: '#marketing', 'ai-builders': '#ai-builders',
       'creator-news': '#news-wire', search: '#lps', 'global-trending': '#tr-pop',
-      'music-share': '#music-share-panel', 'ad-share': '#ad-share-panel',
-      sponsor: '#ad-pop', extension: '#cp-pop',
+      'music-share': '#music-share-panel',
+extension: '#cp-pop',
     };
     const sections = Object.entries(READ).map(([key, selector]) => ({ key, el: document.querySelector(selector), since: null, ms: 0 })).filter((s) => s.el);
     const tick = (s, now) => { if (s.since !== null) s.ms += now - s.since; };
