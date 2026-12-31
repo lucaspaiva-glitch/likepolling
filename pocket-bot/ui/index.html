@@ -4700,7 +4700,7 @@ if (pwaSettingsBtn && headSettings) {
     event.stopPropagation();
     if (pwaMenu) pwaMenu.open = false;
     headSettings.open = true;
-    headSettings.querySelector('summary')?.focus?.();
+    headSettings.querySelector('.settings-panel :is(button, input, select, textarea, a[href]):not([disabled])')?.focus?.();
   });
 }
 window.addEventListener('online', syncOnlineStatus);
