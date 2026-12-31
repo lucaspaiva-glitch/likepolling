@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
-const {reply, audioDeliverable, onlineReply} = require('../offline-brain.js');
+const {reply, localDoer, audioDeliverable, onlineReply} = require('../offline-brain.js');
 const {rememberCsv, analyze, formatText} = require('../analytics-intel.js');
 const {rememberWav} = require('../drop.js');
 
@@ -667,6 +667,35 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   assert.match(firstProduct, /BloomBox Flowers/);
   assert.match(firstProduct, /Lisbon/);
   assert.match(firstProduct, /peony subscription/);
+  const secondProduct = brandAsk('write a post for our dried flower wreaths in Lisbon');
+  assert.match(secondProduct, /BloomBox Flowers/);
+  assert.match(secondProduct, /Lisbon/);
+  assert.match(secondProduct, /dried flower wreaths/);
+
+  const unnamedState = {};
+  const unnamedHistory = [];
+  const unnamedAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: unnamedState, history: unnamedHistory, question});
+    unnamedHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  unnamedAsk('need ad copy for my mobile dog grooming van in Austin, $180 test budget');
+  const namedBusiness = unnamedAsk('write a linkedin post for Chrono Crate');
+  assert.match(namedBusiness, /Chrono Crate/);
+  assert.doesNotMatch(namedBusiness, /mobile dog|Austin|\$180/);
+
+  const correctionState = {};
+  const correctionHistory = [];
+  const correctionAsk = question => {
+    const answer = localDoer({persona: 'carlos', items: [], state: correctionState, history: correctionHistory, question, context: {facts: {}}, locale: 'pt'});
+    correctionHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  correctionAsk('quero um plano de marketing para vender camisetas no Brasil, preço R$80');
+  correctionAsk('R$95');
+  const corrected = correctionAsk('reescreve o plano');
+  assert.match(corrected, /R\$95/);
+  assert.doesNotMatch(corrected, /R\$80/);
 
   const file = {label: 'export.csv', text: 'metric,value\nrevenue,700\ncogs,240\nad_spend,180\nunits,20\nrefunds,1\nfees,8%'};
   const dropped = analyze({persona: 'arnold', items: [file]});

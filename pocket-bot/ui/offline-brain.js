@@ -1436,7 +1436,8 @@ const offlineBrain = (() => {
     if (persona !== 'carlos') return;
     const language = buyerLanguage(text, locale);
     const copyish = copyIntent.test(question) || copyChallenge.test(question);
-    if (!copyish && (language.lang || buyerReply(persona, question, text, language, state))) return;
+    const currentFacts = Object.fromEntries(Object.entries(copyFacts(question)).filter(([, value]) => value));
+    if (!copyish && !Object.keys(currentFacts).length && (language.lang || buyerReply(persona, question, text, language, state))) return;
     if (/\?{3,}/.test(question) && !/\b(?:could|please|can you|write|draft|make|should|how|what|why|where)\b/.test(text)) {
       const remembered = state.copyFacts;
       return remembered?.city ? 'I’m not sure what you want me to do with that. Do you want the 9am ' + remembered.city + ' post, or something else?'
@@ -1451,14 +1452,26 @@ const offlineBrain = (() => {
         Object.assign(facts, Object.fromEntries(Object.entries(copyFacts(input)).filter(([, value]) => value)));
       }
     }
-    const currentFacts = Object.fromEntries(Object.entries(copyFacts(question)).filter(([, value]) => value));
     const factValue = value => String(value).toLowerCase();
     const sameFact = key => currentFacts[key] && facts[key] && factValue(currentFacts[key]) === factValue(facts[key]);
     const differentFact = key => currentFacts[key] && facts[key] && factValue(currentFacts[key]) !== factValue(facts[key]);
     const clearFact = key => {
       if (!Object.hasOwn(baseFacts, key) && !Object.hasOwn(currentFacts, key)) delete facts[key];
     };
-    const newBusiness = differentFact('name');
+    const moneyCurrency = value => /R\$|reais/i.test(value) ? 'BRL'
+      : /€|euros?/i.test(value) ? 'EUR'
+        : /£/.test(value) ? 'GBP'
+          : /\$|d[oó]lares|dollars?/i.test(value) ? 'USD' : undefined;
+    const moneyShift = [currentFacts.price, currentFacts.budget].filter(Boolean)
+      .some(current => [facts.price, facts.budget].filter(Boolean)
+        .some(remembered => moneyCurrency(current) && moneyCurrency(remembered) && moneyCurrency(current) !== moneyCurrency(remembered)));
+    const explicitIdentity = /\b(?:work at|run|own|founded|we are|i['’]m with|from|called|named|sou|tenho|eu tenho|tengo)\b/i.test(question);
+    const referencesBrief = /\b(?:our|my|this|that|same|it|nosso|nossa|meu|minha)\b/i.test(question);
+    const firstNamedBrief = currentFacts.name && !facts.name && (facts.product || facts.price || facts.budget || facts.audience)
+      && copyish && !explicitIdentity && !referencesBrief;
+    const productMarketShift = differentFact('product') && currentFacts.city && !sameFact('city');
+    const newBusiness = differentFact('name') || firstNamedBrief
+      || (moneyShift && (currentFacts.product || currentFacts.city)) || productMarketShift;
     const newProduct = differentFact('product');
     const newMarket = differentFact('city') && (currentFacts.product || currentFacts.name || currentFacts.budget);
     const newBudget = differentFact('budget') && (currentFacts.product || currentFacts.name || currentFacts.city
@@ -1466,13 +1479,7 @@ const offlineBrain = (() => {
     if (newBusiness) {
       for (const key of ['name', 'city', 'product', 'price', 'budget', 'audience']) clearFact(key);
     } else {
-      if (newProduct) {
-        for (const key of ['product', 'price', 'budget', 'audience']) clearFact(key);
-        if (!sameFact('name')) {
-          clearFact('name');
-          clearFact('city');
-        }
-      }
+      if (newProduct) for (const key of ['product', 'price', 'budget', 'audience']) clearFact(key);
       if (newMarket) {
         for (const key of ['city', 'price', 'budget', 'audience']) clearFact(key);
         if (!sameFact('product')) clearFact('product');
@@ -1483,6 +1490,7 @@ const offlineBrain = (() => {
       }
     }
     Object.assign(facts, currentFacts);
+    for (const [key, value] of Object.entries(facts)) if (!value) delete facts[key];
     state.copyFacts = facts;
     const revision = state.copyWritten && /(?:\b(?:that sounds|rewrite it|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
     if (!copyIntent.test(question) && !copyChallenge.test(question) && !revision) return;
