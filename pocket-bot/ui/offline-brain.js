@@ -1444,18 +1444,42 @@ const offlineBrain = (() => {
     }
     const docFacts = sources(items?.filter(item => !item.sample)).facts;
     const baseFacts = {...docFacts, ...context.facts, ...(context.name && {name: context.name})};
-    const facts = {...baseFacts, ...state.copyFacts};
-    for (const input of history.filter(turn => turn.role === 'user').map(turn => turn.text)) {
-      Object.assign(facts, Object.fromEntries(Object.entries(copyFacts(input)).filter(([, value]) => value)));
+    const rememberedFacts = state.copyFacts || {};
+    const facts = {...baseFacts, ...rememberedFacts};
+    if (!Object.keys(rememberedFacts).length) {
+      for (const input of history.filter(turn => turn.role === 'user').map(turn => turn.text)) {
+        Object.assign(facts, Object.fromEntries(Object.entries(copyFacts(input)).filter(([, value]) => value)));
+      }
     }
     const currentFacts = Object.fromEntries(Object.entries(copyFacts(question)).filter(([, value]) => value));
-    const sameFact = key => currentFacts[key] && facts[key]
-      && String(currentFacts[key]).toLowerCase() === String(facts[key]).toLowerCase();
-    const introducesBrief = currentFacts.product || currentFacts.name || currentFacts.city
-      || currentFacts.budget && /\b(?:new|another|different|separate|outro|outra|novo|nova)\b/i.test(question);
-    if (introducesBrief && !['product', 'name', 'city'].some(sameFact)) {
-      for (const key of ['name', 'city', 'product', 'price', 'budget', 'audience']) {
-        if (!Object.hasOwn(baseFacts, key) && !Object.hasOwn(currentFacts, key)) delete facts[key];
+    const factValue = value => String(value).toLowerCase();
+    const sameFact = key => currentFacts[key] && facts[key] && factValue(currentFacts[key]) === factValue(facts[key]);
+    const differentFact = key => currentFacts[key] && facts[key] && factValue(currentFacts[key]) !== factValue(facts[key]);
+    const clearFact = key => {
+      if (!Object.hasOwn(baseFacts, key) && !Object.hasOwn(currentFacts, key)) delete facts[key];
+    };
+    const newBusiness = differentFact('name');
+    const newProduct = differentFact('product');
+    const newMarket = differentFact('city') && (currentFacts.product || currentFacts.name || currentFacts.budget);
+    const newBudget = differentFact('budget') && (currentFacts.product || currentFacts.name || currentFacts.city
+      || /\b(?:new|another|different|separate|outro|outra|novo|nova)\b/i.test(question));
+    if (newBusiness) {
+      for (const key of ['name', 'city', 'product', 'price', 'budget', 'audience']) clearFact(key);
+    } else {
+      if (newProduct) {
+        for (const key of ['product', 'price', 'budget', 'audience']) clearFact(key);
+        if (!sameFact('name')) {
+          clearFact('name');
+          clearFact('city');
+        }
+      }
+      if (newMarket) {
+        for (const key of ['city', 'price', 'budget', 'audience']) clearFact(key);
+        if (!sameFact('product')) clearFact('product');
+      }
+      if (newBudget) {
+        clearFact('budget');
+        clearFact('price');
       }
     }
     Object.assign(facts, currentFacts);

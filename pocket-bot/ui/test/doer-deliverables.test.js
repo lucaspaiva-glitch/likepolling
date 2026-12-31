@@ -627,7 +627,12 @@ test('golden exam: Victor re-verification repros (round 2, generalized)', () => 
 
 test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictions', () => {
   const state = {};
-  const ask = question => reply({persona: 'carlos', items: [], state, question});
+  const history = [];
+  const ask = question => {
+    const answer = reply({persona: 'carlos', items: [], state, history, question});
+    history.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
   ask('write a launch linkedin post for Chrono Crate, a €29/month mystery snack box for remote workers. punchy, not cringe, 80 words max, include hook and CTA');
 
   const brazil = ask('quero um plano de marketing de 7 dias para vender camisetas no Brasil, orçamento R$1.500/mo');
@@ -638,11 +643,27 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   assert.doesNotMatch(brazil, /€29|Chrono Crate|mystery snack|remote workers/);
   assert.doesNotMatch(brazil, /escolhe UMA|escreve-a|diz-nos|achas|em Brasil/);
 
+  const revision = ask('write the actual post again');
+  assert.match(revision, /camisetas/);
+  assert.doesNotMatch(revision, /€29|Chrono Crate|mystery snack|remote workers/);
   const lisbon = ask('plano de marketing de 7 dias para meu café em Lisboa, orçamento €200');
   assert.match(lisbon, /café|cafe/);
   assert.match(lisbon, /Lisboa/);
   assert.match(lisbon, /€200/);
   assert.doesNotMatch(lisbon, /€29|R\$1\.500|camisetas|Chrono Crate/);
+
+  const brandState = {};
+  const brandHistory = [];
+  const brandAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: brandState, history: brandHistory, question});
+    brandHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  brandAsk('I work at BloomBox Flowers in Lisbon');
+  const firstProduct = brandAsk('write a linkedin post for our peony subscription launch');
+  assert.match(firstProduct, /BloomBox Flowers/);
+  assert.match(firstProduct, /Lisbon/);
+  assert.match(firstProduct, /peony subscription/);
 
   const file = {label: 'export.csv', text: 'metric,value\nrevenue,700\ncogs,240\nad_spend,180\nunits,20\nrefunds,1\nfees,8%'};
   const dropped = analyze({persona: 'arnold', items: [file]});
