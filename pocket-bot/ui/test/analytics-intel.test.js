@@ -143,8 +143,8 @@ test('missing, vanity-only, malformed and unrelated inputs do not produce fabric
   assert.equal(vanity.metrics.length, 0);
   assert.match(formatText(vanity), /Vanity-only.*\nMissing inputs: .*link\/bio clicks.*average watch duration/);
   const finance = ask('arnold', 'Gumroad: 500 clicks, 25 sales, $125 revenue, $15 fees, $40 ad spend, 2 refunds');
-  assert.doesNotMatch(metric(finance, 1), /Net/);
-  assert.match(formatText(finance), /Missing inputs: .*refund amount.*positive unit contribution/);
+  assert.doesNotMatch(formatText(finance), /refund amount/);
+  assert.match(formatText(finance), /Missing inputs: .*positive unit contribution/);
   assert.match(formatText(ask('alan', 'plays 0, skips 0')), /Missing inputs: .*nonzero plays/);
   assert.match(formatText(ask('alan', 'plays,skips\n"broken')), /malformed CSV/);
   assert.equal(ask('carlos', 'Hello'), null);

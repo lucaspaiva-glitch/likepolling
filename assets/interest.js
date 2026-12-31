@@ -3,10 +3,8 @@
 // Portuguese, and a tab price <em class="lp-price" data-eur="4">€4</em> becomes "≈R$49". Checkout stays in euros.
 // Rates: European Central Bank (frankfurter.dev); hryvnia from the National Bank of Ukraine. Euro languages see euros only.
 (function () {
-  const PAGES = { '/': 'home', '/index': 'home', '/services': 'services', '/report': 'report', '/ad': 'ad' };
-  const PRODUCTS = { udjsyu: 'country', ijixxs: 'artist', linzh: 'company', laijtn: 'ad',
-    'like-polling-report-pack': 'report-pack', 'like-polling-country-csv': 'country-csv',
-    'like-polling-brand-csv': 'brand-csv', 'like-polling-dataset-pack': 'dataset-pack' };
+  const PAGES = { '/': 'home', '/index': 'home', '/services': 'services' };
+  const PRODUCTS = { udjsyu: 'country', ijixxs: 'artist', linzh: 'company' };
   const CURRENCY = { en: 'USD', 'en-GB': 'GBP', pt: 'BRL', uk: 'UAH', ko: 'KRW', ja: 'JPY', zh: 'CNY', hi: 'INR' };
   let me = false; // the owner's own devices, opted out once with ?me=1 (undo with ?me=0)
   try {

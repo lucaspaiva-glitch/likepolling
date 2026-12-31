@@ -1009,6 +1009,8 @@ const offlineBrain = (() => {
 
   function smbScaleReply(id, brand, stages, facts, query) {
     const f = facts || {};
+    const digitsOf = v => (v || '').replace(/[^\d]/g, '');
+    if (f.price && f.budget && digitsOf(f.price) === digitsOf(f.budget)) f.price = undefined;
     const what = f.type || f.product || f.name || 'the offer';
     const who = f.audience || 'the exact buyers you already reach';
     const where = f.city || 'your home market';
@@ -1041,6 +1043,36 @@ const offlineBrain = (() => {
     return replies.join('\n\n');
   }
 
+  function smbScaleReplyPt(id, brand, stages, facts, query) {
+    const f = facts || {};
+    const digitsOf = v => (v || '').replace(/[^\d]/g, '');
+    if (f.price && f.budget && digitsOf(f.price) === digitsOf(f.budget)) f.price = undefined;
+    const what = f.type || f.product || f.name || 'a tua oferta';
+    const who = f.audience || 'os compradores que já alcanças';
+    const where = f.city || 'a tua zona';
+    const price = f.price ? ' a ' + f.price : '';
+    const budget = f.budget ? ' dentro dos ' + f.budget : ' dentro de um teto pequeno e reversível';
+    const briefPt = [
+      'Briefing criativo, preenchido para ' + what + ':',
+      '1. Problema de negócio — ganhar ' + who + ' em ' + where + ' sem gasto que não podes recuperar' + (f.budget ? ' (' + f.budget + ')' : '') + '.',
+      '2. Público — ' + who + '; escreve os cinco que consegues nomear e pergunta-lhes diretamente esta semana.',
+      '3. Insight — já resolvem este problema com uma gambiarra; pergunta o que usam hoje e o que os irrita.',
+      '4. Proposição — ' + what + ' é a forma mais simples de chegar ao resultado' + price + '.',
+      '5. Razões para acreditar — o que podes mostrar hoje: o produto, o teu antes/depois, as palavras dos primeiros compradores.',
+      '6. Resposta desejada — experimentar uma vez esta semana' + price + ' e contar a uma pessoa.',
+    ].join('\n');
+    const gatePt = {
+      SG1: 'SG1 como teste pequeno e reversível: pergunta a 5–10 compradores reais em ' + where + ' — mostra a oferta de ' + what + ' numa frase' + price + ' e conta quantos dizem que pagariam, não quantos elogiam. Passa = pelo menos metade pagaria.',
+      SG2: 'SG2 como teste pequeno e reversível: faz um lote de 10–30 unidades' + budget + ' e vende diretamente a ' + who + '. Passa = o lote esgota ou há pré-encomendas.',
+      SG3: 'SG3 como teste pequeno e reversível: teste de feed/prateleira de 5 segundos — mostra a embalagem ou o post de ' + what + ' ao lado de dois concorrentes a 5–10 compradores, cinco segundos cada, e pergunta qual lembram e porquê. Passa = escolhem e lembram o teu sem ajuda.',
+      SG4: 'SG4 como teste pequeno e reversível: piloto de 7 dias com teto' + budget + ' em ' + where + ' — acompanha tentativas pagas, recompras, custo de aquisição e margem por venda' + price + '. Passa = margem positiva e recompras dentro da semana.',
+    };
+    const out = [];
+    if (id === 'carlos') out.push(briefPt);
+    if (stages.length) out.push(stages.map(([gate]) => gatePt[gate] || gate).join('\n\n'));
+    return out.filter(Boolean).join('\n\n');
+  }
+
   function mepReply(id, text, facts) {
     const query = normalizeMep(text);
     const program = mepProgram.test(query);
@@ -1057,7 +1089,7 @@ const offlineBrain = (() => {
       || /\b(?:small|tiny|solo|indie|side.?hustle|one.?person|local|caf[eé]|loja|freelance|budget|bootstrapp)\b/i.test(text);
     let smbPrefix = '';
     if (!enterpriseScale && smallScale && id !== 'alan' && (brand.includes('creative_brief') || stages.length || (program && /\btemplates?\b/.test(query)))) {
-      const smb = smbScaleReply(id, brand, stages, facts, query);
+      const smb = replyLanguage(text) === 1 ? smbScaleReplyPt(id, brand, stages, facts, query) : smbScaleReply(id, brand, stages, facts, query);
       if (smb) {
         smbPrefix = smb;
         const briefIndex = brand.indexOf('creative_brief');
@@ -1131,7 +1163,7 @@ const offlineBrain = (() => {
       }
     };
     const read = (...patterns) => readFrom(text, ...patterns);
-    const adLabel = '(?:ads|ad spend|ad budget|an[úu]ncios?|gasto com an[úu]ncios?|publicidade)';
+    const adLabel = '(?:ads|ad spend|ad budget|an[úu]ncios?|anunsios?|gasto com an[úu]ncios?|gasto em an[úu]ncios?|publicidade)';
     const adMoney = money.replaceAll('\\s', '[^\\S\\r\\n]');
     const costPatterns = ['\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
       money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money,
@@ -1143,20 +1175,23 @@ const offlineBrain = (() => {
       cost: read(...costPatterns),
       ads: read('\\b' + adLabel + '\\b[^\\S\\r\\n]*(?:(?:is|was|to|of)\\b[^\\S\\r\\n]*)?(?:[:=]\\s*|[^\\S\\r\\n]*)' + adMoney,
         '\\bspent[^\\S\\r\\n]+' + adMoney + '[^\\S\\r\\n]+on[^\\S\\r\\n]+[^,;.!?\r\n]*?\\bads\\b',
-        adMoney + '[^\\S\\r\\n]+(?:on )?' + adLabel + '\\b'),
+        adMoney + '[^\\S\\r\\n]+(?:on )?' + adLabel + '\\b',
+        '\\bgastei[^\\S\\r\\n]+' + adMoney + '[^\\S\\r\\n]+(?:em|com|on)[^\\S\\r\\n]+[^,;.!?\\r\\n]*?(?:an[úu]ncios?|anunsios?|publicidade|ads)\\b'),
       units: read('\\b(?:sold|sales)\\s+' + numeric + '\\s*(?:units?|kits?)\\b',
         '(?<![\\w.,-])' + numeric + '\\s+(?:unidades?|vendidas?)\\b', '\\b(?:unidades?|vendas?)\\s*[:=]?\\s*' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)',
         numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b', '\\bunits sold\\s*[:=]?\\s*' + numeric,
-        '(?<![\\w.,-])' + numeric + '[^\\S\\r\\n]+sold\\b'),
+        '(?<![\\w.,-])' + numeric + '[^\\S\\r\\n]+sold\\b', '\\bvendi\\s+' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)'),
       price: read('\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
         '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
+        '\\b(?:charging|priced at|retailing at)\\s*' + money,
         '\\bpre[çc]o(?:\\s+de venda)?\\s*(?:[eé]|is|de|=|:)?\\s*' + money,
         '\\bsell(?:ing)?\\s+[^,;.!?\r\n]+?\\s+at\\s+' + money, '@\\s*' + money) ?? readFrom(withoutCost,
         '(?<![\\w.,-])' + money + '\\s+per unit\\b',
-        '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b'),
+        '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b', money + '\\s+cada\\b'),
       refunds: refundAmount != null ? undefined : read('(?<![\\d.,-])' + numeric + '\\s+refunds?\\b',
         '\\brefunds?\\s*(?:are|to|=|:)?\\s*' + numeric + '(?!\\s*%)',
-        '(?<![\\d.,-])' + numeric + '\\s+reembolsos?\\b', '\\breembolsos?\\s*[:=]?\\s*' + numeric + '(?!\\s*%)'),
+        '(?<![\\d.,-])' + numeric + '\\s+reembolsos?\\b', '\\breembolsos?\\s*[:=]?\\s*' + numeric + '(?!\\s*%)',
+        '(?<![\\d.,-])' + numeric + '\\s+devoluc(?:ao|oes)\\b', '\\bdevoluc(?:ao|oes)\\s*[:=]?\\s*' + numeric + '(?!\\s*%)'),
       fee: read('\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b',
         '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b'),
     };
@@ -1216,6 +1251,8 @@ const offlineBrain = (() => {
     const values = state.unitEconomics = {...(!reset && active), ...parsed};
     const missing = Object.keys(inputs).filter(key => values[key] == null);
     if (!active && !state.lastCsv && Object.keys(parsed).length <= 1 && state.hasExternalPriceContext) return;
+    if (missing.length && replyLanguage(text) === 1) return 'AJUSTE — ainda não dá para saber se dá lucro. Faltam: ' +
+      missing.map(key => ({cost: 'custo por unidade', ads: 'gasto com anúncios', units: 'unidades vendidas', price: 'preço de venda', refunds: 'número de devoluções (zero se não houve)', fee: 'percentual de taxas (zero se não houve)'})[key]).join(', ') + '.';
     if (missing.length) return 'FIX — I can’t tell whether this makes money yet. I’m missing: ' +
       missing.map(key => ({cost: 'cost per unit', ads: 'ad spend', units: 'units sold', price: 'selling price', refunds: 'refund count (zero if none)', fee: 'fee percentage (zero if none)'})[key]).join(', ') + '.';
     const {cost, ads, units, price, refunds, fee} = values;
@@ -1231,6 +1268,22 @@ const offlineBrain = (() => {
     const decision = profit <= 0 ? 'KILL — pause ads; this run did not make money.'
       : profit < gross * 0.1 ? 'FIX — hold the current ad budget; do not scale until refunds or acquisition costs fall.'
         : 'SCALE — increase the next ad budget by 10% and recheck margin before another increase.';
+    if (replyLanguage(text) === 1) {
+      const decisionPt = profit <= 0 ? 'PARE — pause os anúncios; esta rodada não deu lucro.'
+        : profit < gross * 0.1 ? 'AJUSTE — segure o orçamento atual; não escale até reembolsos ou custo de aquisição caírem.'
+          : 'ESCALE — aumente o próximo orçamento de anúncios em 10% e confira a margem antes de outro aumento.';
+      return [
+        profit > 0 ? 'SIM — você lucrou ' + dollar(profit) + ' depois dos anúncios.' : 'NÃO — o lucro líquido depois dos anúncios foi ' + dollar(profit) + '.',
+        'Receita bruta: ' + dollar(gross) + ' (' + units + ' × ' + dollar(cents(price)) + ').',
+        'Reembolsos: ' + dollar(refunded) + ' (' + refunds + ' · ' + pct(refunds, units) + '). Taxas: ' + dollar(fees) + ' (' + fee + '% do bruto).',
+        'Receita líquida: ' + dollar(net) + '. Custo dos produtos: ' + dollar(cogs) + '. Gasto com anúncios: ' + dollar(adSpend) + '. Lucro líquido: ' + dollar(profit) + '.',
+        'Margem líquida: ' + pct(profit, gross) + ' do bruto (' + pct(profit, net) + ' da receita líquida).',
+        'CAC: ' + (kept > 0 ? dollar(adSpend / kept) : 'n/a') + ' por venda líquida; ' + (units > 0 ? dollar(adSpend / units) : 'n/a') + ' por venda bruta.',
+        'Contribuição por unidade: ' + dollar(contribution) + '. Ponto de equilíbrio: ' + (breakEven == null ? 'fora de alcance com esta contribuição' :
+          breakEven + ' unidades líquidas (' + dollar(breakEven * cents(price)) + ' em vendas antes das taxas, sem novas devoluções)') + '.',
+        'O custo inclui unidades reembolsadas; cada venda conta como um cliente adquirido.', decisionPt,
+      ].join('\n');
+    }
     return [
       profit > 0 ? 'YES — you made ' + dollar(profit) + ' after ads.' : 'NO — net profit after ads was ' + dollar(profit) + '.',
       'Gross revenue: ' + dollar(gross) + ' (' + units + ' × ' + dollar(cents(price)) + ').',
@@ -1252,13 +1305,13 @@ const offlineBrain = (() => {
     const explicitBrand = question.match(new RegExp(/\b(?:[Ww]ork at|[Rr]un|[Oo]wn|[Ff]ounded|[Ww]e are|[Ii]['’]m with|[Ff]rom|[Cc]alled|[Nn]amed)\s+/.source + brand, 'u'))?.[1];
     const forBrand = question.match(new RegExp(/\b[Ff]or\s+/.source + brand, 'u'))?.[1];
     const subject = explicitBrand || forBrand;
-    const formatNoun = /^(?:linkedin|instagram|tiktok|youtube|twitter)?\s*(?:launch\s+)?(?:posts?|captions?|tweets?|threads?|emails?|scripts?|reels?|videos?|headlines?|hooks?)$/i;
+    const formatNoun = /^(?:linkedin|instagram|tiktok|youtube|twitter)?\s*(?:launch\s+|marketing\s+)?(?:posts?|captions?|tweets?|threads?|emails?|scripts?|reels?|videos?|headlines?|hooks?|plans?|planos?|ad copy|copy)$/i;
     const unformat = value => value && formatNoun.test(value.trim()) ? undefined : value;
     const solar = question.match(/\bsolar\s*(?:panels?|kits?|installations?)\b/i)?.[0];
     const launch = unformat(question.match(/\b(?:for (?:our |the )?|launching (?:our |the )?|our )([^,.!?\n]{2,75}?)\s+(?:launch|release|rollout)\b/i)?.[1]);
     const described = question.match(/\b(?:(?:we|i) (?:sell|make|build)|our product is)\s+([^,.!?\n]{2,75}?)(?=\s+(?:in|for|at)\b|[,.!?\n]|$)/i)?.[1];
-    const aboutTopic = copyIntent.test(question) && question.match(/\bpost\s+about\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from)\b|[,.!?\n]|$)/i)?.[1];
-    const brief = aboutTopic || unformat(copyIntent.test(question) && question.match(/\b(?:post\s+(?:about|for)|launch(?:ing)?(?!\s+post\b)|for)\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from)\b|[,.!?\n]|$)/i)?.[1]);
+    const aboutTopic = copyIntent.test(question) && question.match(/\bpost\s+about\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from|with|plus|com)\b|[,.!?\n]|$)/i)?.[1];
+    const brief = aboutTopic || unformat(copyIntent.test(question) && question.match(/\b(?:post\s+(?:about|for)|launch(?:ing)?(?!\s+post\b)|for)\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from|with|plus|com)\b|[,.!?\n]|$)/i)?.[1]);
     const appositive = forBrand && question.match(new RegExp('\\bfor\\s+' + forBrand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       + '\\s*,\\s*(?:an?|the)\\s+([^,!?\\n]{3,75}?)(?=\\s+for\\s|[,!?\\n]|\\.(?!\\d)|$)', 'i'))?.[1]
       ?.replace(/^(?:[€$£][\d.,]+(?:\/[\p{L}]+)?[\p{L}\d’'/+-]*\s+)+/iu, '');
@@ -1266,19 +1319,39 @@ const offlineBrain = (() => {
       ?.replace(/^(?:small|little|local|new|us|dtc|online|one-person|brazilian|portuguese|pequeña|pequena|pequeno|nueva|nova)\s+/i, '')
       .replace(/^(?:small|little|local|new|us|dtc|online|one-person)\s+/i, '');
     const ran = ranRaw && ranRaw.toLowerCase() !== (subject || '').toLowerCase() && !/^(?:a|an|the)?\s*(?:small|little|local|new)?\s*brand\b/i.test(ranRaw) ? ranRaw : undefined;
-    const product = solar || launch || described || appositive || ran || (brief && brief !== forBrand ? brief : undefined);
+    const sold = unformat(question.match(/\b(?:vender|vendo|vendas? de|comercializar|sell(?:ing)?)\s+([^,.!?\n]{2,60}?)(?=\s+(?:no|na|em|com|para|por|in|with|for)\b|[,.!?\n]|$)/i)?.[1]);
+    const mine = unformat(question.match(/\b(?:meu|minha|mi|my)\s+([^,.!?\n]{2,60}?)(?=\s+(?:no|na|em|com|para|en|with|plus|in|for)\b|[,.!?\n]|$)/i)?.[1]
+      ?.replace(/^(?:loja de|tienda de)\s+/i, ''));
+    const product = solar || launch || described || appositive || ran || sold || mine || (brief && brief !== forBrand ? brief : undefined);
     const moneyToken = '(?:(?:R\\$|US\\$|\\$|€|£)\\s*[\\d.,]+|[\\d.,]+\\s*(?:€|£|R\\$|reais|euros?|d[oó]lares))(?:\\s*(?:\\/\\s*(?:month|mo|mês|mes)|per month|por mês|por mes|\\/mo))?';
     const stripKeyword = value => value?.replace(/^(?:budget|orçamento|orcamento|cap|test(?:ing)? budget|teto)\s*(?:of|de)?\s*/i, '')
       .replace(/\s*(?:(?:test(?:ing)?\s+)?budget|orçamento|orcamento|cap)$/i, '');
-    const budget = stripKeyword(question.match(new RegExp('(?:budget|orçamento|orcamento|cap|test(?:ing)? budget|teto)\\s*(?:of|de)?\\s*' + moneyToken, 'i'))?.[0])
+    let budget = stripKeyword(question.match(new RegExp('(?:budget|orçamento|orcamento|cap|test(?:ing)? budget|teto)\\s*(?:of|de)?\\s*' + moneyToken, 'i'))?.[0])
       || stripKeyword(question.match(new RegExp(moneyToken + '\\s*(?:(?:test(?:ing)?\\s+)?budget|orçamento|orcamento|cap|per month|por mês|por mes)', 'i'))?.[0])
       || stripKeyword(question.match(new RegExp(moneyToken + '\\s*(?:para test(?:ar|e)|to test|for testing)', 'i'))?.[0])
       || question.match(new RegExp(moneyToken + '(?=\\s*(?:\\/\\s*(?:month|mo|mês|mes)|per month|por mês|por mes|\\/mo)\\b)', 'i'))?.[0];
-    const location = (product || subject) && question.match(/\b(?:in|em)\s+((?!our\b|the\b|a\b|an\b|uma\b|meu\b|minha\b)[\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,;:.!?\n]|\s|$)/u)?.[1];
+    const location = (product || subject) && question.match(/\b(?:in|em|no|na)\s+((?!our\b|the\b|a\b|an\b|uma\b|meu\b|minha\b)[\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,;:.!?\n]|\s|$)/u)?.[1];
+    const priceMatch = question.match(/(?:R\$|US\$|\$|€|£)\s*[\d.,]+(?:\s*\/\s*(?:month|mo|mês|mes|unit|unidade|kit))?(?![\d.,])/i)
+      || question.match(/[\d.,]+\s*(?:€|£|R\$|reais|euros?)(?:\s*\/\s*(?:month|mo|mês|mes))?(?![\d.,])/i);
+    const unitPrice = priceMatch && !/budget|orçamento|orcamento|cap|teto/i.test(question.slice(Math.max(0, (priceMatch.index || 0) - 30), priceMatch.index))
+      ? priceMatch[0].trim().replace(/[,.\s]+$/, '') : undefined;
+    const audience = product && question.match(new RegExp(product.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+for\\s+([^,.!?\\n]{3,40}?)(?=[,.!?\\n]|$)', 'i'))?.[1]
+      || question.match(/\b(?:for|para)\s+((?:remote|night[- ]shift|young|busy|first[- ]time|local|freelance|indie|solo|small|gamers?|students?|nurses?|workers?|creators?)[^,.!?\n]{0,37}?)(?=[,.!?\n]|$)/i)?.[1];
+    let finalProduct = product, finalCity = location ? location[0].toUpperCase() + location.slice(1) : undefined;
+    if (!finalCity && finalProduct) {
+      const split = finalProduct.match(/^([\p{Lu}][\p{L}’'-]{2,})\s+(\p{Ll}[^\n]*)$/u);
+      if (split) { finalCity = split[1]; finalProduct = split[2]; }
+    }
+    const priceKeyword = /pre[çc]o|price|pricing|charging|cost|venda/i.test(question);
+    const planContext = /plans?\b|planos?\b|lançamento|campaign|campanha/i.test(question);
+    const cleanMoney = value => value?.replace(/[,.\s]+$/, '');
+    budget = cleanMoney(budget);
     return {name: subject && !/^(?:LinkedIn|Instagram|YouTube)$/i.test(subject) ? subject : undefined,
-      city: location ? location[0].toUpperCase() + location.slice(1) : undefined,
-      budget,
-      product: product?.replace(/^solarpanels?/i, 'solar panels')};
+      city: finalCity,
+      price: priceKeyword || !planContext ? unitPrice : undefined,
+      budget: budget || (planContext && !priceKeyword ? unitPrice : undefined),
+      audience,
+      product: finalProduct?.replace(/^solarpanels?/i, 'solar panels')};
   }
 
   function localDoer({persona, question, items, context = {}, state = {}, history = [], locale}) {
@@ -1289,6 +1362,34 @@ const offlineBrain = (() => {
         state.hasExternalPriceContext = true;
       }
       return unitEconomics(question, state);
+    }
+    if (persona === 'alan') {
+      const ptAlan = replyLanguage(text) === 1;
+      if (/\b(?:plano|plan)\b/.test(text) && /\b(?:single|música|musica|faixa|ep\b|álbum|album)/.test(text)) {
+        const budgetM = question.match(/(?:R\$|US\$|\$|€|£)\s*[\d.,]+|[\d.,]+\s*(?:reais|euros?|R\$)/i)?.[0];
+        const cap = budgetM ? (ptAlan ? ' dentro dos ' + budgetM : ' inside the ' + budgetM + ' cap') : '';
+        if (ptAlan) return [
+          'Plano de lançamento do single' + cap + ':',
+          '1. Hoje — escolhe o melhor trecho de 15 segundos (o refrão ou o momento mais forte) e exporta em vertical. Esse é o clip principal.',
+          '2. Dia 2 — publica o clip na tua conta com a data de lançamento. Nada de imprensa nem agências.',
+          '3. Dia 3 — envia o clip a 10 pessoas que ouvem esse estilo e pergunta: "ouvirias até ao fim?" Conta os sims.',
+          '4. Dia 4 — publica um segundo trecho diferente e compara retenção e partilhas.',
+          '5. Dia 5 — pergunta a quem reagiu o que quase os fez passar; anota as frases exatas.',
+          '6. Dia 6 — lança o single com o trecho vencedor como clip principal.',
+          '7. Dia 7 — faz as contas com o Arnold: ouvintes novos, custo por ouvinte, partilhas' + cap + '.',
+        ].join('\n');
+        return [
+          'Single launch plan' + cap + ':',
+          '1. Today — pick the strongest 15-second section (the hook or drop) and cut it vertical. That is the lead clip.',
+          '2. Day 2 — post the clip on your own account with the release date. No press, no agencies.',
+          '3. Day 3 — send the clip to 10 people who listen to this style and ask: "would you play it through?" Count yeses.',
+          '4. Day 4 — post a second, different section and compare retention and shares.',
+          '5. Day 5 — ask everyone who reacted what nearly made them skip; write down their exact words.',
+          '6. Day 6 — release the single with the winning section as the lead clip.',
+          '7. Day 7 — do the math with Arnold: new listeners, cost per listener, shares' + cap + '.',
+        ].join('\n');
+      }
+      return;
     }
     if (persona !== 'carlos') return;
     const language = buyerLanguage(text, locale);
@@ -1331,7 +1432,7 @@ const offlineBrain = (() => {
         const tu = language.lang === 3;
         const lines = [
           'Plano de 7 dias para ' + what + cost + ':',
-          '1. Hoje — escolhe UMA oferta' + (facts.price ? ' a ' + facts.price : '') + ' e escreve-a numa frase. Pergunta a 5 compradores reais n' + (city ? 'a ' + city : 'a tua zona') + ' se pagariam; conta os sims, não os elogios.',
+          '1. Hoje — escolhe UMA oferta' + (facts.price ? ' a ' + facts.price : '') + ' e escreve-a numa frase. Pergunta a 5 compradores reais ' + (city ? 'em ' + city : 'na tua zona') + ' se pagariam; conta os sims, não os elogios.',
           '2. Dia 2 — publica o primeiro anúncio (abaixo) na tua conta e envia-o a 10 contactos que conheças. Nada de imprensa nem agências.',
           '3. Dia 3 — visita ou mensageia 5 locais/lojas onde os teus compradores já vão; oferece a oferta diretamente.',
           '4. Dia 4 — publica a prova: foto real do produto ou do primeiro comprador, com preço.',
@@ -1405,15 +1506,16 @@ const offlineBrain = (() => {
         : !product && !name ? team + ' are revisiting this because it earned ' + winner.count + ' ' + winner.metric +
           '. What would you like to see us cover next?'
         : challenged ? team + ' want to know what ' + (audience || 'you') + ' reach for today. Where would ' + (product || name) + ' need to do better?'
-          : team + ' are introducing ' + (product || name) + (audience ? ' for ' + audience : place) + '. What would you want to see before giving it a try?';
+          : team + ' are introducing ' + (product || name) + (facts.price ? ' at ' + facts.price : '') + (audience ? ' for ' + audience : place) + '. What would you want to see before giving it a try?';
+      const cta = !solar && (facts.price || audience) ? '\n\nTry it this week' + (facts.price ? ' — ' + facts.price + '.' : '.') + ' Tell us what you think.' : '';
       return challenge + evidence + (repeat && winner ? detail + '\n\n' + opening : opening + '\n\n' + detail) +
-        (solar ? '\n\n' + (challenged ? 'What would you keep running first?' : 'If you’re comparing solar options' + place + ', what’s first on your list?') : '');
+        (solar ? '\n\n' + (challenged ? 'What would you keep running first?' : 'If you’re comparing solar options' + place + ', what’s first on your list?') : cta);
     }
     const body = solar
       ? team + ' want to make solar easier to understand' + (audience ? ' for ' + audience : place) +
         '. Start with what you need to keep running. Then ask what your roof, a battery, and your daily energy use can realistically support.\n\n' +
         'If you’re weighing solar' + place + ', tell us what you’d want to keep on first when the grid goes down.'
-      : product ? team + ' are introducing ' + product + (audience ? ' for ' + audience : place) +
+      : product ? team + ' are introducing ' + product + (facts.price ? ' at ' + facts.price : '') + (audience ? ' for ' + audience : place) +
         '. We’d love to hear what you reach for today and what would make you switch.\n\nWhat’s the one thing you’d want to know before trying it?'
         : team + ' are sharing this because it struck a chord. What stood out to you, and what would you like us to cover next?';
     return challenge + evidence + (repeat && (!solar || winner) ? body + '\n\n' + hook : hook + '\n\n' + body);
