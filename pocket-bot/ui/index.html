@@ -2345,12 +2345,13 @@ async function receiveAnalyticsFiles(files, goal, offerOther = true) {
     let text;
     try { text = await file.text(); } catch { return file; }
     const item = {label: file.name, text};
+    const ledger = !offerOther && offlineBrain.isLedgerCsv(item) ? item : null;
     let analytics;
     const reply = offlineBrain.reply({persona, question: '', items: [item],
       onAnalytics: readout => { analytics = readout; }});
-    if (analytics) return {file, analytics, reply};
-    return !offerOther && offlineBrain.isLedgerCsv(item)
-      ? {file, ledger: item, reply: offlineBrain.reply({persona, question: 'Reconcile this ledger.', items: [item]})}
+    if (analytics) return {file, analytics, ledger, reply};
+    return ledger
+      ? {file, ledger, reply: offlineBrain.reply({persona, question: 'Reconcile this ledger.', items: [item]})}
       : file;
   }));
   const analyzed = remaining.filter(result => result.analytics || result.ledger);

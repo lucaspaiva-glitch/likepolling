@@ -188,6 +188,13 @@ test('Arnold upload keeps transaction ledgers available for follow-up as well as
   assert.match(messages[4].answer, /No usable analytics in: unrelated\.csv/);
   assert.deepEqual(saved, ['ledger.csv', 'checkout.csv']);
   assert.match(reply({persona: 'arnold', question: 'What is the gross margin?', items: draft.items}), /60%/);
+
+  draft.items.length = 0;
+  sandbox.files = [{name: 'wide-ledger.csv', size: 100, text: async () => 'revenue,cogs,currency\n1000,300,USD'}];
+  await vm.runInContext("receiveEditionFiles(files, 'personal')", sandbox);
+  assert.equal(draft.items[0]?.label, 'wide-ledger.csv');
+  assert.ok(messages.at(-1).analytics);
+  assert.match(reply({persona: 'arnold', question: 'What is the gross margin?', items: draft.items}), /70%/);
 });
 
 test('active Brand Manager chat saves decision answers and opens named actions before retrieving MEP', () => {

@@ -231,8 +231,10 @@ const offlineBrain = (() => {
   function isLedgerCsv(item) {
     return sources([item]).documents[0].records.some(row => {
       const type = financeLabel(label(row.type || row.category || ''));
+      const checkoutSales = Object.hasOwn(row, 'sales') && ['clicks', 'views', 'signups', 'orders', 'gross revenue', 'revenue']
+        .some(key => Object.hasOwn(row, key));
       return (ledgerFields.includes(type) && (Object.hasOwn(row, 'amount') || Object.hasOwn(row, 'total')))
-        || Object.keys(row).some(key => ledgerFields.includes(financeLabel(key)));
+        || (!checkoutSales && Object.keys(row).some(key => ledgerFields.includes(financeLabel(key))));
     });
   }
 
