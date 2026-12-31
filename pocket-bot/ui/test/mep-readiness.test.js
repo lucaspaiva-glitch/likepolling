@@ -216,10 +216,10 @@ test('AB InBev news and data requests reach Like Polling search without a MEP ha
     offlineBrain: require('../offline-brain.js'), activeBook: 'personal', pocketBridge: {available: true},
     document: {getElementById: () => ({dataset: {view: 'chat'}})},
     isPartnerRecallQuestion: () => false, addThreadMessage() {}, answerBrandQuestion: assert.fail,
-    showNativeBrainChat: request => requests.push(request.query),
   });
   vm.runInContext(readFileSync(join(__dirname, '../native.js'), 'utf8')
     + appRange('function dispatchChatInput(', 'function renderAnalyticsCard('), sandbox);
+  sandbox.showNativeBrainChat = request => requests.push(request.query);
   for (const question of ['AB InBev', 'Search Like Polling news for AB InBev', 'Like Polling: AB InBev data']) {
     assert.equal(hasReferenceIntent(question), false, question);
     if (question !== 'AB InBev') vm.runInContext('dispatchChatInput(' + JSON.stringify(question) + ')', sandbox);
