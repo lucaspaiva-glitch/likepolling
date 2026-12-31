@@ -393,3 +393,54 @@ test('chat uses the proxy for Carlos, falls back on failure, and answers Arnold 
   assert.equal((await ask('Fix the clipping and give me the corrected WAV.')).audio.name, 'cusco-fixed.wav');
   assert.equal(requests.length, 2);
 });
+
+test('Victor SMB scale-fit live repros (BR/PT/US Carlos, BRL Arnold, Alan R$300, small-budget MEP)', () => {
+  // BR Carlos: PT 7-day marketing plan, never an English film-editing answer
+  const br = reply({persona: 'carlos', items: [],
+    question: 'Sou uma loja indie no Brasil e tenho só R$1.500 por mês. Crie um plano de marketing de 7 dias para atrair meus primeiros clientes.'});
+  assert.match(br, /Plano de 7 dias/);
+  assert.match(br, /R\$1\.500/);
+  assert.doesNotMatch(br, /film|editing|montage/i);
+
+  // PT Carlos: Lisbon cafe plan in Portuguese
+  const pt = reply({persona: 'carlos', items: [],
+    question: 'Tenho um café de especialidade em Lisboa com 200€ para testar. Faz-me um plano de lançamento.'});
+  assert.match(pt, /Plano de 7 dias|Plano de lançamento/i);
+  assert.doesNotMatch(pt, /One-week launch plan/);
+
+  // US Carlos: one-week launch plan + actual first ad copy, lowercase product extracted
+  const us = reply({persona: 'carlos', items: [],
+    question: 'I run a small US DTC candle store with a $300 test budget. Write a one-week launch plan and the actual first ad copy.'});
+  assert.match(us, /One-week launch plan/);
+  assert.match(us, /candle store/i);
+  assert.match(us, /First ad copy:/);
+  assert.match(us, /\$300/);
+
+  // Alan: R$300 never triggers the 120–300 Hz masking answer
+  const alan = reply({persona: 'alan', items: [], question: 'R$300 budget for my single launch plan. What should I do?'});
+  assert.doesNotMatch(alan, /120–300 Hz/);
+});
+
+test('Arnold computes all-BRL unit economics in BRL without currency complaints', () => {
+  const state = {};
+  const out = reply({persona: 'arnold', state,
+    question: 'custo unitário R$12, preço de venda R$35, gasto com anúncios R$600, 50 unidades vendidas, 2 reembolsos, taxas 10%'});
+  assert.match(out, /^YES/);
+  assert.match(out, /R\$/);
+  assert.doesNotMatch(out, /different currencies/);
+});
+
+test('small-budget MEP and stage-gate asks return filled tiny reversible tests, not blank enterprise templates', () => {
+  const sg = reply({persona: 'arnold', items: [],
+    question: 'Sou uma loja indie no Brasil com R$1.500 por mês. Me dá os SG1–SG4 stage gates.'});
+  assert.match(sg, /5–10 real buyers|5-10 real buyers/);
+  assert.match(sg, /10–30 unit batch/);
+  assert.match(sg, /5-second feed\/shelf test/);
+  assert.match(sg, /7-day capped pilot/);
+  assert.match(sg, /R\$1\.500/);
+  const brief = reply({persona: 'carlos', items: [],
+    question: 'creative brief for my Lisbon cafe, budget €200'});
+  assert.match(brief, /Creative brief, filled/);
+  assert.match(brief, /€200/);
+  assert.doesNotMatch(brief, /conjoint|focus group/i);
+});
