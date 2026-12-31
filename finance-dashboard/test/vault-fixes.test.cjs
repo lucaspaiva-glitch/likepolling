@@ -72,4 +72,8 @@ test("Vault fixes keep real loans in net worth, classify sales, omit missing vis
   assert.equal(devin.use, "Runs Carlos, Arnold, Alan and Victor");
   assert.match(devin.note, /Victor is the read-only red-team critic/);
   assert.doesNotMatch(`${devin.use} ${devin.note}`, /Walt/);
+  const gumroad = masterKeyAccounts.find((row) => row.service === "Gumroad");
+  assert.doesNotMatch(gumroad.use, /ad spots/);
+  const signing = masterKeyAccounts.find((row) => row.service === "Pocket Bot release signing");
+  assert.match(signing.note, /currently web-app only/);
 });
