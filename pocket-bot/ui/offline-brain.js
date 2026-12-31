@@ -800,7 +800,7 @@ const offlineBrain = (() => {
     return {value, currencies, percent: Boolean(matched[4])};
   }
 
-  function salePeriods(text) {
+  function salePeriodParts(text) {
     const periods = [
       ['day', /\b(?:daily|per day|a day|diari[oa]s?|por dia)\b|\/day\b/],
       ['week', /\b(?:weekly|per week|a week|semana(?:l|is|les)|por semana)\b|\/(?:week|wk)\b/],
@@ -808,12 +808,16 @@ const offlineBrain = (() => {
       ['quarter', /\b(?:quarterly|per quarter|a quarter|trimestra(?:l|is|les)|por trimestre)\b/],
       ['year', /\b(?:annual(?:ly)?|yearly|per year|a year|anua(?:l|is|les)|por ano|ao ano|al ano)\b|\/(?:year|yr)\b/]
     ].filter(([, pattern]) => pattern.test(text)).map(([period]) => period);
-    const months = new Set([...text.matchAll(/\b(january|february|april|june|july|august|september|october|november|december|janeiro|fevereiro|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|enero|febrero|mayo|junio|julio|septiembre|octubre|noviembre|diciembre)\b|\b(?:in|for|em|en|de) (march|may|marco|marzo)\b|\b(march|may)(?= (?:\d{4}|sales|fees|costs|expenses|refunds|cogs)\b)/g)]
+    const months = new Set([...text.matchAll(/\b(january|february|april|june|july|august|september|october|november|december|janeiro|fevereiro|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|enero|febrero|mayo|junio|julio|septiembre|octubre|noviembre|diciembre)\b|\b(?:in|for|em|en|de) (march|may|marco|marzo)\b|\b(march|may)\b(?=\s*(?::|,\s*(?:ad|sales|fees|costs|expenses|refunds|cogs)\b)|\s+(?:\d{4}|ad|sales|fees|costs|expenses|refunds|cogs)\b)/g)]
       .map(match => match[1] || match[2] || match[3]));
     const quarters = new Set(text.match(/\bq[1-4]\b/g));
     if (months.size && !periods.includes('month')) periods.push('month');
     if (quarters.size && !periods.includes('quarter')) periods.push('quarter');
-    return periods.length > 1 || months.size > 1 || quarters.size > 1;
+    return {periods, months: [...months], quarters: [...quarters]};
+  }
+
+  function salePeriods(text) {
+    return Object.values(salePeriodParts(text)).some(parts => parts.length > 1);
   }
 
   function inlineSales(text, locale) {
@@ -1054,46 +1058,69 @@ const offlineBrain = (() => {
 
   function unitEconomics(question, state) {
     const text = fold(question);
-    const numeric = '(\\d[\\d,]*(?:\\.\\d+)?)';
-    const money = '(?:usd\\s*|\\$\\s*)?' + numeric + '(?:\\s+usd\\b)?';
+    const numeric = '(' + numeral + ')(?!\\d|[.,]\\d)';
+    const currency = /(?:\b(?:usd|eur|gbp|brl|pen|cad|aud|nzd|chf|jpy|cny|inr|mxn|ars|clp|cop|zar|sek|nok|dkk|pln|krw|sgd|hkd|aed)\b|r\$|us\$|s\/\.?|[€£¥₹₩₽$])/.source;
+    const money = '(' + currency + ')?\\s*' + numeric + '(?:\\s*(' + currency + ')(?!\\s*\\d))?';
+    const currencies = new Set();
     const read = (...patterns) => {
       for (const pattern of patterns) {
         const match = text.match(new RegExp(pattern));
-        if (match) return Number(match[1].replaceAll(',', ''));
+        if (!match) continue;
+        const [, prefix, digits, suffix] = match;
+        for (const sign of digits == null ? [] : [prefix, suffix].filter(Boolean)) {
+          currencies.add(saleSigns[sign] || sign.toUpperCase());
+        }
+        return amount(digits ?? prefix)?.value;
       }
     };
+    const adLabel = '(?:ads|ad spend|ad budget)';
     const inputs = {
       cost: read('\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
         money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money),
-      ads: read(money + '\\s+(?:on )?(?:ads|ad spend)\\b', '\\b(?:ad spend|ads)\\s*(?:is|to|=|:)?\\s*' + money),
+      ads: read('\\b' + adLabel + '\\b\\s*(?:(?:is|was|to|of)\\b\\s*)?[:=]?\\s*' + money,
+        money + '\\s+(?:on )?' + adLabel + '\\b'),
       units: read('\\b(?:sold|sales)\\s+' + numeric + '\\s*(?:units?|kits?)\\b',
-        numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b'),
+        numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b', '\\bunits sold\\s*[:=]?\\s*' + numeric),
       price: read('\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
-        '\\b(?:selling |unit )?price\\s*(?:is|to|=|:)?\\s*' + money),
-      refunds: read(numeric + '\\s+refunds?\\b', '\\brefunds?\\s*(?:are|to|=|:)?\\s*' + numeric + '(?![\\d.%])'),
+        '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money),
+      refunds: read(numeric + '\\s+refunds?\\b', '\\brefunds?\\s*(?:are|to|=|:)?\\s*' + numeric + '(?!\\s*%)'),
       fee: read('\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b'),
     };
-    const parsed = Object.fromEntries(Object.entries(inputs).filter(([, value]) => value !== undefined));
     const active = state.unitEconomics;
-    if (!('cost' in parsed || 'ads' in parsed || active && (Object.keys(parsed).length ||
-      /\b(?:profit\w*|margin|cac|break[ -]even|scale|kill)\b/.test(text) || /^\s*\d+(?:\.\d+)?\s*%/.test(text)))) return;
-    if (!active && parsed.cost == null && parsed.units == null && analytics?.analyze({persona: 'arnold', question})) return;
-    if (salePeriods(text) || /[€£]|\\b(?:eur|brl|gbp)\\b|r\\$/.test(text)) {
-      return 'FIX — I can’t combine different reporting periods or currencies. These unit economics require comparable USD figures.';
+    const csvDecision = state.lastCsv && /\b(?:csv|(?:that|the|this) (?:spreadsheet|export|file))\b/.test(text) &&
+      /\b(?:ads?|kill|scale|decision|tomorrow)\b/.test(text);
+    if (inputs.fee == null && (active || csvDecision || inputs.cost != null && inputs.ads != null)) inputs.fee =
+      read('^\\s*' + numeric + '\\s*%[?\\s]*$', '(?:^|[,;])\\s*' + numeric + '\\s*%(?:[.,;!?]|$)');
+    const parsed = Object.fromEntries(Object.entries(inputs).filter(([, value]) => value !== undefined));
+    const hasFigures = Object.keys(parsed).length > 0;
+    if (csvDecision && !hasFigures) return analytics.adDecision(state.lastCsv);
+    if (!(parsed.cost != null || parsed.ads != null || (active || state.lastCsv) && hasFigures ||
+      active && /\b(?:profit\w*|margin|cac|break[ -]even|scale|kill)\b/.test(text))) return;
+    if (!active && !state.lastCsv && parsed.cost == null && parsed.units == null && analytics?.analyze({persona: 'arnold', question})) return;
+    if ([...currencies].some(code => code !== 'USD')) {
+      if (!active && !state.lastCsv && Object.keys(parsed).length === 1 && parsed.cost != null) return;
+      return 'FIX — I can’t combine different currencies. Restate all figures in one currency (USD for this calculation).';
     }
-    if (Object.keys(parsed).length === 0 && !active) return;
-    const reset = active && Object.keys(inputs).every(key => active[key] != null) &&
+    const complete = Object.keys(inputs).every(key => parsed[key] != null);
+    const reset = active && (complete || Object.keys(inputs).every(key => active[key] != null) &&
       Object.hasOwn(parsed, 'units') && Object.hasOwn(parsed, 'price') &&
-      !/\b(?:same|instead|actually|what if|change|update)\b/.test(text);
-    if (parsed.fee == null && (active || parsed.cost != null && parsed.ads != null)) parsed.fee =
-      read('^' + numeric + '\\s*%[?\\s]*$', '(?:^|[,;])\\s*' + numeric + '\\s*%(?:[.,;!?]|$)');
-    if (parsed.fee == null) delete parsed.fee;
+      !/\b(?:same|instead|actually|what if|change|update)\b/.test(text));
+    const period = {...salePeriodParts(text), years: [...text.matchAll(
+      /\b(?:(?:fy|in|for|year)\s*|(?:q[1-4]|january|february|march|april|may|june|july|august|september|october|november|december)\s+)((?:19|20)\d{2})\b|\b((?:19|20)\d{2})\s+(?:ad spend|ad budget|sales)\b/g
+    )].map(match => match[1] || match[2])};
+    for (const key of Object.keys(period)) {
+      period[key] = [...new Set([...(complete ? [] : state.unitEconomicsPeriod?.[key] || []), ...period[key]])];
+    }
+    if (Object.values(period).some(parts => parts.length > 1)) {
+      return 'FIX — I can’t combine different reporting periods. Restate all figures for one period.';
+    }
+    state.unitEconomicsPeriod = period;
     const values = state.unitEconomics = {...(!reset && active), ...parsed};
     const missing = Object.keys(inputs).filter(key => values[key] == null);
     if (missing.length) return 'FIX — I can’t tell whether this makes money yet. I’m missing: ' +
       missing.map(key => ({cost: 'cost per unit', ads: 'ad spend', units: 'units sold', price: 'selling price', refunds: 'refund count (zero if none)', fee: 'fee percentage (zero if none)'})[key]).join(', ') + '.';
     const {cost, ads, units, price, refunds, fee} = values;
-    if (!Object.values(values).every(Number.isFinite) || !Number.isSafeInteger(units) ||
+    if (!Object.values(values).every(value => Number.isFinite(value) && value >= 0) || !Number.isSafeInteger(units) ||
         !Number.isSafeInteger(refunds) || refunds > units || fee > 100) return 'FIX — Check the inputs: refunds cannot exceed units sold, counts must be whole numbers, and fees must be 0–100%.';
     const cents = value => Math.round(value * 100);
     const dollar = value => (value / 100).toLocaleString('en-US', {style: 'currency', currency: 'USD'});
@@ -1135,12 +1162,7 @@ const offlineBrain = (() => {
 
   function localDoer({persona, question, items, context = {}, state = {}, history = [], locale}) {
     const text = fold(question);
-    if (persona === 'arnold') {
-      if (state.lastCsv && /\b(?:ads?|kill|scale|decision|tomorrow)\b/.test(text) && /\b(?:csv|ads?|scale|kill)\b/.test(text)) {
-        return analytics.adDecision(state.lastCsv);
-      }
-      return unitEconomics(question, state);
-    }
+    if (persona === 'arnold') return unitEconomics(question, state);
     if (persona !== 'carlos') return;
     const language = buyerLanguage(text, locale);
     if (language.lang || buyerReply(persona, question, text, language, state)) return;

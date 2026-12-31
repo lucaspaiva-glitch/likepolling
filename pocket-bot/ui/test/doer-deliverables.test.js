@@ -54,6 +54,62 @@ test('Arnold uses the remembered CSV and does not scale when costs are missing',
   assert.equal(csv('arnold', 'bad.csv', 'Sales,Ad spend\n3'), undefined);
 });
 
+test('Arnold uses the amount beside the ad label rather than a prior dollar figure', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', state, question});
+  assert.match(ask('Unit cost $410, ad spend $2300'), /missing: units sold/);
+  assert.match(ask('Sold 17 units at $699, 2 refunds, fees 8%'), /^YES.*\$264\.36/);
+  assert.match(ask('Ad budget: $2,600'), /Ad spend: \$2,600\.00/);
+  assert.match(ask('2300 USD ads'), /Ad spend: \$2,300\.00/);
+});
+
+test('Arnold prefers replacement figures over remembered CSV rows', () => {
+  const lastCsv = csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD');
+  const state = {lastCsv};
+  const ask = question => reply({persona: 'arnold', state, question});
+  assert.match(ask('Using that CSV, should I scale with a new ad budget of $3000?'), /missing: cost per unit/);
+  assert.match(ask(numbers), /^YES.*\$264\.36/);
+  assert.match(ask('Using that CSV, should I scale with a new ad budget of $3000?'), /^NO.*-\$435\.64/);
+  assert.match(ask('Using that CSV, what is the ad decision at a new price of $600?'), /Gross revenue: \$10,200\.00/);
+  assert.match(ask('Should I scale using that CSV?'), /^YES.*SCALE.*ads\.csv/);
+});
+
+test('Arnold rejects non-USD and mixed currencies without changing the calculation', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', state, question});
+  assert.match(ask(numbers), /^YES.*\$264\.36/);
+  for (const spend of ['2300 EUR', 'PEN 2300', '2300 CAD', '€2300', 'R$2300', 'S/2300']) {
+    assert.match(ask('Ad budget: ' + spend), /different currencies.*one currency/);
+  }
+  assert.match(ask('Ad budget: US$2300'), /^YES.*\$264\.36/);
+  assert.match(reply({persona: 'arnold', question: numbers.replace('2300 usd', '2300 EUR')}), /different currencies/);
+});
+
+test('Arnold keeps period-specific inputs apart across turns', () => {
+  for (const [period, otherPeriod] of [['January', 'February'], ['Q1 2026', 'Q2 2026'], ['January 2026', 'January 2027']]) {
+    const state = {};
+    const ask = question => reply({persona: 'arnold', state, question});
+    assert.match(ask('For ' + period + ': ' + numbers), /^YES.*\$264\.36/);
+    assert.match(ask('For ' + otherPeriod + ', ad spend $3000'), /different reporting periods/);
+    assert.match(ask('For ' + period + ', ad spend $2300'), /^YES.*\$264\.36/);
+    assert.match(ask('For ' + otherPeriod + ': ' + numbers), /^YES.*\$264\.36/);
+  }
+  const state = {};
+  const ask = question => reply({persona: 'arnold', state, question});
+  assert.match(ask('For February: ' + numbers), /^YES.*\$264\.36/);
+  assert.match(ask('March ad spend $3000'), /different reporting periods/);
+});
+
+test('Arnold distinguishes decimal commas from thousands separators', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', state, question});
+  assert.match(ask(numbers), /^YES.*\$264\.36/);
+  assert.match(ask('fees 8,5%'), /Fees: \$1,010\.06 \(8\.5% of gross\)/);
+  assert.match(ask('8,5%'), /Fees: \$1,010\.06 \(8\.5% of gross\)/);
+  assert.match(ask('Ad spend $1,398'), /Ad spend: \$1,398\.00/);
+  assert.match(ask('Unit cost $410,50'), /COGS: \$6,978\.50/);
+});
+
 function clippedFixture() {
   const buffer = new ArrayBuffer(52);
   const v = new DataView(buffer);
