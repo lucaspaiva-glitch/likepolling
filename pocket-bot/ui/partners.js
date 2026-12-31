@@ -101,7 +101,7 @@ function renderBrandManagerCue() {
   const cue = document.getElementById('roomBrandManager');
   if (!cue || typeof offlineBrain === 'undefined') return;
   cue.hidden = !currentPartner;
-  if (currentPartner) cue.textContent = offlineBrain.brandManagerCue(document.documentElement.lang);
+  if (currentPartner) cue.textContent = offlineBrain.editionRole(currentPartner.id);
 }
 
 function renderPocketRoom(card) {

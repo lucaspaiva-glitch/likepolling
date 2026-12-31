@@ -12,6 +12,7 @@ const report = require('../api/report');
 const visit = require('../api/visit');
 const complaint = require('../api/complaint');
 const pocketBotActivate = require('../api/pocket-bot-activate');
+const pocketBotChat = require('../api/pocket-bot-chat');
 const servicesData = require('../api/services-data');
 
 const root = path.join(__dirname, '..');
@@ -46,7 +47,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const v1Route = url.pathname.match(/^\/api\/v1\/(\w+|pocket-bot\/(?:issue-report|youtube))$/);
   if (v1Route) url.searchParams.set('route', v1Route[1]);
-  const api = v1Route ? v1 : { '/api/metrics': metrics, '/api/metrics/youtube-active': youtubeActive, '/api/share-bars': shareBars, '/api/llms': llms, '/api/search-count': searchCount, '/api/report': report, '/api/visit': visit, '/api/complaint': complaint, '/api/v1/pocket-bot/activate': pocketBotActivate, '/api/services-data': servicesData }[url.pathname];
+  const api = v1Route ? v1 : { '/api/metrics': metrics, '/api/metrics/youtube-active': youtubeActive, '/api/share-bars': shareBars, '/api/llms': llms, '/api/search-count': searchCount, '/api/report': report, '/api/visit': visit, '/api/complaint': complaint, '/api/v1/pocket-bot/activate': pocketBotActivate, '/api/v1/pocket-bot/chat': pocketBotChat, '/api/services-data': servicesData }[url.pathname];
   if (process.env.DEV_COUNTRY) req.headers['x-vercel-ip-country'] = process.env.DEV_COUNTRY; // try local prices, e.g. DEV_COUNTRY=BR
   if (api) {
     req.query = Object.fromEntries(url.searchParams);
@@ -79,8 +80,8 @@ http.createServer(async (req, res) => {
   if (stat && stat.isFile()) {
     if (path.extname(file) === '.mp3') return serveMp3(req, res, file, stat.size);
     res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
-    if (worker) {
-      res.setHeader('Cache-Control', 'no-cache');
+    if (worker || url.pathname === '/pocket-bot/sw.js') {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.setHeader('Service-Worker-Allowed', '/pocket-bot/');
     }
     return fs.createReadStream(file).pipe(res);

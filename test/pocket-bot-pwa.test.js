@@ -5,7 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const {
   activate, createStore, stableDeviceId, hasUnlock, unlockedEdition, workspaceForEdition, editions, manifestPath,
-  normalizePathname, isWebEntryPath, extractInitialKey, clearStaleServiceWorkers,
+  normalizePathname, isWebEntryPath, extractInitialKey, clearStaleServiceWorkers, installControl,
 } = require('../pocket-bot/ui/pwa');
 const { headers, redirects, rewrites } = require('../vercel.json');
 
@@ -51,6 +51,10 @@ test('all web entry routes serve the shared workspace with no-cache headers and 
   assert.ok(worker.some(header => header.key === 'Service-Worker-Allowed' && header.value === '/pocket-bot/'));
   assert.ok(worker.some(header => header.key === 'Content-Type' && header.value.startsWith('text/javascript')));
   assert.ok(worker.some(header => header.key === 'Cache-Control' && header.value === 'no-cache, no-store, must-revalidate'));
+  const installWorker = headers.find(route => route.source === '/pocket-bot/sw.js').headers;
+  assert.deepEqual(installWorker, worker.filter(header => header.key !== 'Content-Type'));
+  assert.match(read('pocket-bot/ui/sw.js'), /event\.respondWith\(fetch\(event\.request, \{ cache: 'no-store' \}\)\)/);
+  assert.doesNotMatch(read('pocket-bot/ui/sw.js'), /caches\./);
   for (const source of ['/pocket-bot/:entry(app|ios|go)', '/pocket-bot/pwa.js', '/pocket-bot/ui/pwa.js']) {
     const routeHeaders = headers.find(route => route.source === source).headers;
     assert.ok(routeHeaders.some(header => header.key === 'Cache-Control' && header.value === 'no-cache, no-store, must-revalidate'), source);
@@ -176,6 +180,7 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
     };
     const replaced = [];
     const requests = [];
+    const visited = [];
     const unregistered = [];
     const deletedCaches = [];
     const storage = new Map([['pocket-bot-pwa-device', deviceId]]);
@@ -191,7 +196,7 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
       },
       history: {replaceState: (_state, _title, url) => replaced.push(String(url))},
       pocketOffice: {renderEditionStamp() {}},
-      location: new URL(href),
+      location: Object.assign(new URL(href), {assign: url => visited.push(url)}),
       localStorage: {
         getItem: k => storage.get(k) ?? null,
         setItem: (k, v) => storage.set(k, v),
@@ -226,6 +231,10 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
       assert.equal(classes.has('pocket-locked'), false);
       assert.equal(elements.get('licenseGate').hidden, true);
       assert.equal(keyField.value, '');
+      elements.get('pwaBot-alan').onclick();
+      elements.get('pwaKeyButton').onclick();
+      assert.equal(new URL(visited[0]).searchParams.get('bot'), 'alan');
+      assert.equal(new URL(visited[1]).searchParams.get('key-entry'), '1');
     } else {
       assert.equal(unlockedCalls.length, 0);
       assert.equal(classes.has('pocket-locked'), true);
@@ -322,17 +331,65 @@ test('successful activation persists only an edition receipt, which is read offl
   assert.deepEqual(Array.from(receipts.values()), [{edition: 'alan'}]);
 });
 
-test('relaunch prefers an unlocked requested edition, then the last edition with an offline receipt', async () => {
+test('relaunch honors an explicit locked edition and only falls back without a known selection', async () => {
   const saved = new Map([['last-edition', 'alan'], ['unlock:alan', {edition: 'alan'}], ['unlock:lucas', {edition: 'lucas'}]]);
   const store = {get: async key => saved.get(key)};
   assert.equal(await unlockedEdition(store, 'lucas', 'lucas'), 'carlos');
-  assert.equal(await unlockedEdition(store, 'walt', 'walt'), 'alan');
+  assert.equal(await unlockedEdition(store, 'walt', 'walt'), undefined);
   assert.equal(await unlockedEdition(store, null, 'lucas'), 'alan');
   saved.delete('unlock:alan');
   assert.equal(await unlockedEdition(store, 'walt', 'walt'), undefined);
   assert.equal(await unlockedEdition(store, 'unknown', 'lucas'), 'carlos');
   saved.clear();
   assert.equal(await unlockedEdition(store, null, 'lucas'), undefined);
+});
+
+test('install uses the deferred native prompt, offers iPhone instructions without it, and hides in standalone', async () => {
+  const button = {};
+  const steps = {};
+  const mode = {matches: false};
+  const events = new Map();
+  let opened = 0;
+  const guide = {showModal() { opened++; }};
+  const document = {getElementById: id => ({pwaInstallButton: button, pwaInstallSteps: steps, pwaInstallGuide: guide})[id]};
+  const window = {document, navigator: {userAgent: 'iPhone Safari'}, matchMedia: () => mode,
+    addEventListener: (name, handler) => events.set(name, handler)};
+  installControl(window);
+  assert.equal(button.hidden, false);
+  await button.onclick();
+  assert.equal(opened, 1);
+  assert.match(steps.textContent, /1\. In Safari, tap Share.*\n2\. Tap Add to Home Screen/);
+  window.navigator.userAgent = 'Windows Chrome';
+  await button.onclick();
+  assert.match(steps.textContent, /browser menu.*Install Pocket Bot/);
+  let prevented = false;
+  let prompted = 0;
+  events.get('beforeinstallprompt')({
+    preventDefault() { prevented = true; },
+    prompt() { prompted++; },
+    userChoice: Promise.resolve({outcome: 'accepted'}),
+  });
+  await button.onclick();
+  assert.equal(prevented, true);
+  assert.equal(prompted, 1);
+  assert.equal(opened, 2);
+  assert.equal(button.hidden, true);
+  mode.matches = true;
+  installControl(window);
+  assert.equal(button.hidden, true);
+});
+
+test('activation preserves the wrong-edition message and forwards a trimmed key only on success', async () => {
+  const args = {key: ' test-key ', edition: 'alan', deviceId};
+  const message = 'This license key is for Carlos, not Alan. Switch to Carlos to activate it.';
+  const denied = await activate({saveUnlock: assert.fail}, async () =>
+    Response.json({ok: false, error: 'wrong_edition', message}, {status: 403}), args);
+  assert.deepEqual(denied, {code: 'wrong_edition', message});
+  const writes = [];
+  const accepted = await activate({saveUnlock: (...values) => writes.push(values)}, async () =>
+    Response.json({ok: true, edition: 'alan', platform: 'ios_pwa', copy_number: 4}), args);
+  assert.equal(accepted, null);
+  assert.deepEqual(writes, [['alan', 4, 'test-key']]);
 });
 
 test('legacy workspaces follow retired Lucas and Walt receipts into their surviving editions', async () => {
@@ -404,7 +461,7 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
         const request = {result: {transaction() {
           const tx = {objectStore: () => ({
             get(key) {
-              const read = {result: key === 'unlock:alan' ? receipt : workspace};
+              const read = {result: key === 'unlock:alan' ? receipt : key === 'last-edition' ? 'alan' : workspace};
               queueMicrotask(() => {
                 if (key === 'workspace:alan' && readFails) {
                   tx.error = Error('read failed');

@@ -14,7 +14,8 @@ const env = {
 const input = { license_key: ' Test-Key ', edition: 'alan', platform: 'windows', device_id: ' device-a ' };
 const firstSeen = '2026-12-27T12:00:00Z';
 const seenAgain = '2026-12-28T12:00:00Z';
-const success = { success: true, purchase: {} };
+const bought = variants => ({ success: true, purchase: { variants } });
+const success = bought('(Alan)');
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
 async function request(handler, body = input, method = 'POST') {
@@ -65,7 +66,7 @@ test('retired Lucas and Walt installers activate through their surviving edition
     const handler = createHandler({
       env,
       fetchImpl: async (url, options) => {
-        if (url === verifyUrl) return Response.json(success);
+        if (url === verifyUrl) return Response.json(bought(legacy));
         assert.equal(JSON.parse(options.body).p_edition, legacy);
         return Response.json([{ claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen, copy_number: 7 }]);
       },
@@ -114,13 +115,13 @@ test('same-device reinstall keeps the original timestamp, another device gets a 
 });
 
 test('returns the collectible badge for every edition and never truncates large serials', async () => {
-  const handler = createHandler({
-    env,
-    fetchImpl: async (url) => url === verifyUrl ? Response.json(success) : Response.json([{
-      claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen, copy_number: 10000,
-    }]),
-  });
   for (const [edition, number] of Object.entries({ carlos: '01', arnold: '02', alan: '03' })) {
+    const handler = createHandler({
+      env,
+      fetchImpl: async (url) => url === verifyUrl ? Response.json(bought(edition)) : Response.json([{
+        claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen, copy_number: 10000,
+      }]),
+    });
     const result = await request(handler, { ...input, edition });
     assert.equal(result.body.edition_stamp, `${edition.toUpperCase()} · ${number}/03 · #10000`);
   }
@@ -170,6 +171,29 @@ test('rejects invalid, refunded, chargebacked and disputed purchases without cla
     const result = await request(handler);
     assert.equal(result.status, status);
     assert.deepEqual(result.body, { ok: false, error });
+  }
+});
+
+test('binds variant strings, arrays, objects and legacy names before claiming a device', async () => {
+  for (const [purchase, purchased_edition] of [
+    [{ variants: '(CARLOS)', product_name: 'Arnold | Alan | Carlos' }, 'carlos'],
+    [{ variant: [{ Edition: 'WaLt' }] }, 'arnold'],
+    [{ product_name: 'Pocket Bot — Lucas' }, 'carlos'],
+    [{ variants: ['Carlos', 'Alan'] }, null],
+    [{ variants: {}, product_name: 'Pick Your Single-Job Bot' }, null],
+  ]) {
+    const handler = createHandler({env, fetchImpl: async url => {
+      assert.equal(url, verifyUrl);
+      return Response.json({success: true, purchase});
+    }});
+    const result = await request(handler);
+    assert.equal(result.status, 403);
+    if (!purchased_edition) assert.deepEqual(result.body, {ok: false, error: 'edition_unverified'});
+    else {
+      assert.equal(result.body.error, 'wrong_edition');
+      assert.equal(result.body.purchased_edition, purchased_edition);
+      assert.match(result.body.message, /This license key is for (Carlos|Arnold), not Alan\. Switch to (Carlos|Arnold) to activate it\./);
+    }
   }
 });
 
@@ -230,7 +254,7 @@ test('accepts trimmed keys for test:true creator purchases and 100%-off POCKETBE
       fetchImpl: async (url, options) => {
         if (url === verifyUrl) {
           sentKey = new URLSearchParams(options.body).get('license_key');
-          return Response.json({ success: true, uses: 1, purchase });
+        return Response.json({ success: true, uses: 1, purchase: { ...purchase, variants: 'Alan' } });
         }
         return Response.json([{ claimed: true, first_activated_at: firstSeen, last_seen_at: firstSeen, copy_number: 5 }]);
       },

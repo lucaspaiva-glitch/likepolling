@@ -1,9 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {reply, brandManagerCue} = require('../offline-brain.js');
+const {reply, brandManagerCue, editionRole} = require('../offline-brain.js');
 
 const personas = ['carlos', 'arnold', 'alan'];
 const ask = (persona, question, options = {}) => reply({persona, question, ...options});
+
+test('the room role identifies the selected edition, not the shared chat introduction', () => {
+  assert.deepEqual(personas.map(editionRole), ['Marketing & content', 'Pocket CFO & business ops', 'Music & audio']);
+  assert.equal(editionRole(''), '');
+});
 
 test('each edition introduces its own lane as a personal brand manager in every UI language', () => {
   const prompts = {

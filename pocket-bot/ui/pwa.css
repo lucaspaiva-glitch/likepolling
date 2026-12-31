@@ -3,6 +3,43 @@
 .pocket-web-app[data-edition] .chat-card #micBtn { display: none; }
 .pocket-web-app .composer-well { padding-inline-start: clamp(12px, 1.5vw, 20px); }
 .pocket-web-app #pwaFileStatus { padding: 4px 8px; font: 13px/1.35 system-ui, sans-serif; }
+.chat-wav { display: grid; gap: 6px; margin-block-start: 10px; }
+.chat-wav audio { max-width: 100%; }
+.chat-wav a { color: inherit; overflow-wrap: anywhere; }
+#pwaToolbar:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 4px max(4px, env(safe-area-inset-right)) 4px max(4px, env(safe-area-inset-left));
+  border-block-end: 1px solid var(--line);
+  background: var(--paper-light);
+  z-index: 61;
+}
+#pwaToolbar nav { display: flex; gap: 2px; }
+#pwaToolbar button, #pwaInstallGuide button {
+  min-height: 44px;
+  padding: 4px clamp(4px, 1.4vw, 12px);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 clamp(11px, 3vw, 14px)/1.2 system-ui, sans-serif;
+}
+#pwaToolbar button[data-current] { background: var(--ink); color: var(--paper-light); }
+#pwaInstallGuide {
+  margin: auto;
+  width: min(90vw, 360px);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper-light);
+  color: var(--ink);
+  font: 500 15px/1.5 system-ui, sans-serif;
+}
+#pwaInstallGuide p { margin: 12px 0; white-space: pre-line; }
+#pwaInstallGuide::backdrop { background: #14121099; }
 .pocket-web-app .license-glass {
   --registration: linear-gradient(var(--red), var(--red));
   gap: 10px;

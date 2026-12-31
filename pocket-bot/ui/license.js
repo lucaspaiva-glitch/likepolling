@@ -97,12 +97,18 @@ const pwaLicenseLocales = {
 };
 
 let licenseError = '';
+let licenseErrorMessage = '';
 
 function localizeLicenseGate() {
   const strings = licenseLocales[curLang] ?? licenseLocales.en;
   document.getElementById('licenseLabel').textContent = strings[0];
   document.getElementById('licenseSubmit').textContent = strings[1];
-  document.getElementById('licenseError').textContent = strings[licenseLabels.indexOf(licenseError)] ?? '';
+  const errorMessages = {
+    wrong_edition: 'This key belongs to a different Pocket Bot edition.',
+    edition_unverified: 'We couldn’t identify this key’s edition. Check the edition on your Gumroad receipt.',
+  };
+  document.getElementById('licenseError').textContent =
+    licenseErrorMessage || (strings[licenseLabels.indexOf(licenseError)] ?? errorMessages[licenseError] ?? '');
   if (globalThis.window?.pocketPwa) {
     const [edition, activate] = pwaLicenseLocales[curLang] ?? pwaLicenseLocales.en;
     document.getElementById('pwaLicenseNote').textContent = activate;

@@ -428,7 +428,9 @@ const offlineBrain = (() => {
       proof: [/\b(proof|claim|evidence|demo)\b/i, c => 'Build the proof kit before sending traffic: actual pack, short real demonstration, one checkable fact' + (c.facts.proof ? ' (“' + c.facts.proof + ',” once substantiated)' : '') + '. No invented endorsements or performance claims.'],
       touch: [/\b(touch|cta|cadence|funnel|channel|outreach|short)\b/i, c => 'One job per touch: open on a buying occasion in ' + c.where + ', show ' + c.name + ', then “See where to try it.” Leave price objections to the page; compare qualified clicks, not views.'],
       buyer: [/\b(buyer|audience|segment|angle)\b/i, c => 'Start with ' + c.who + ' in ' + c.where + ', not everyone who could buy. Ask what they would buy in that moment today, then build the angle against that named alternative.'],
-      hook: [/\b(hook|headline|copy|tagline|script)\b/i, c => 'Try “' + c.name + ' — try it in ' + c.where + ' for ' + c.price + '” against an occasion-led line filmed with ' + c.who + '. Same offer and CTA; change only the opening and count qualified clicks.'],
+      hook: [/\b(hook|headline|copy|tagline|script)\b/i, c => c.facts.benefit && c.facts.city
+        ? c.facts.city + ', what’s your go-to when you need ' + c.facts.benefit + '?'
+        : 'What product and occasion should the opening line be about?'],
       audit: [/\b(pack|packaging|redesign|audit)\b/i, c => 'OPTIMIZE, provisionally: no unseen artwork gets a GO. Give ' + c.who + ' a five-second shelf read. GO if they name the brand, category and benefit; OPTIMIZE if one gets lost; REDESIGN if they read the wrong category or promise. Change one cue first.'],
       gate: [/\b(gate|feasibility|readiness|validation)\b/i, c => 'Stage-Gate: concept → feasibility → launch → in-market review. Hold at concept until ' + c.who + ' can explain the benefit; then validate the product and willingness to pay ' + c.price + '. No spend on distribution to fix a weak concept.'],
       design: [/\b(leica|teenage|tactile|design|visual|aesthetic|color|colour|look)\b/i, c => 'Borrow Leica’s tactile precision and Teenage Engineering’s restraint, not their logos. Try one recognizable material cue under warm light; compare how quickly ' + c.who + ' can read ' + c.name + ' at small size.'],
@@ -436,8 +438,8 @@ const offlineBrain = (() => {
       vbb: [/\b(seven blocks|brand model|positioning|brand book)\b/i, () => renderMepTemplate('vbb')],
       evidence: [/\b(evidence|source|measure|proof|data|numbers?)\b/i, c => 'Don’t willy nilly this. ' + (c.facts.proof ? 'The brief lists “' + c.facts.proof + '.” Check the original before printing it.' : 'Get first-party sales, shelf or pilot data; no Wikipedia to fill gaps.') + ' Keep the date, denominator and source.'],
       sacrifice: [/\b(cut|drop|sacrifice|simplif|too much)\w*/i, c => 'Keep ' + c.promise + ' and one proof point. If a detail won’t help ' + c.who + ' choose, park it instead of squeezing both stories onto the pack.'],
-      pilot: [/\b(pilot|test|launch|next step)\b/i, c => 'Keep it simple: one buyer, one occasion, one test in ' + c.where + '. Compare with what people buy today and ask for a real choice at ' + c.price + '; no rollout on compliments.'],
-      start: [null, c => 'Sell the outcome, not the artifact. Ask ' + c.who + ' which moment makes ' + c.promise + ' worth switching for. Put that in the first line.'],
+      pilot: [/\b(pilot|test|launch|next step)\b/i, c => 'Decision: start with a limited pilot in ' + c.where + ' rather than a full rollout. Audience: ' + c.who + '. Measure paid trials, not reactions.'],
+      start: [null, () => 'What would you like me to write or decide?'],
 
     },
     arnold: {
@@ -463,7 +465,7 @@ const offlineBrain = (() => {
       safe: [/\b(scratch|save|export|original|reason)\w*/i, () => 'Save As into Work_scratch; leave the original Reason session and exports untouched. Give the next bounce a new version. Make one move, log the time and setting, then A/B before keeping it.'],
       emotion: [/\b(mood|warm|harsh|emotion|feel)\w*/i, () => 'Separate song mood from mix impression. For a warm, non-harsh result, loop the timestamp that feels sharp, check sibilance or upper mids at matched gain, and change only what you actually hear.'],
       ab: [/\b(compare|a\/b|check|verify|listen)\b/i, () => 'Print two short bounces from the same section: baseline and one changed parameter. Level-match, compare on speakers and in mono, and log the timestamp where the word or transient gets clearer.'],
-      start: [null, c => 'Mark the first audible problem in “' + c.topic + '” with a timestamp. Level-match against the original and make only one change on a scratch copy.']
+      start: [null, () => 'What should I make or repair? I can compose a short stinger or process a WAV you attach.']
     },
   };
   const cfoIntents = {
@@ -476,7 +478,6 @@ const offlineBrain = (() => {
     carlos: {
       audit: c => 'Keep the current pack as control. Mock one alternate, hide the brand name, and see which one ' + c.who + ' can still identify. That tells us whether to optimize the cue or redesign it.',
       gate: c => 'Make the next gate smaller: test a concept at ' + c.price + ' without paying to roll it out. If ' + c.who + ' cannot explain what changes for them, stay in concept.',
-      start: c => 'Keep the first choice narrow: ask ' + c.who + ' when they would choose ' + c.name + ' over the thing they buy now. Don’t add a second benefit to fix a weak first one.',
       hook: c => 'Pivot the hook from the product to the occasion: “' + c.where + ', what’s your go-to when you need ' + c.promise + '?” Then show ' + c.name + ' and ' + c.price + ' as the offer, not the opening.',
       price: c => 'Keep ' + c.price + ' fixed for the next test. Compare an occasion-first pitch with a pack-first pitch, while holding the audience in ' + c.where + ' and the CTA constant.',
     },
@@ -664,6 +665,9 @@ const offlineBrain = (() => {
     const rows = profiles[profileLocale(locale)] || profiles.en;
     return [rows[0], rows[1], rows[2] + ' ' + rows[6], rows[3] + ' ' + rows[4], rows[5]];
   };
+  const editionRole = edition => ({
+    carlos: 'Marketing & content', arnold: 'Pocket CFO & business ops', alan: 'Music & audio',
+  })[edition] || '';
   const brandManagerCue = locale => profile(locale)[0];
   const profileOrder = ['carlos', 'arnold', 'alan'];
   const names = ['Carlos', 'Arnold', 'Alan'];
@@ -1048,7 +1052,165 @@ const offlineBrain = (() => {
     return replies.join('\n\n');
   }
 
-  function reply({persona, question, items, context = {}, state = {}, locale, onAnalytics}) {
+  function unitEconomics(question, state) {
+    const text = fold(question);
+    const numeric = '(\\d[\\d,]*(?:\\.\\d+)?)';
+    const money = '(?:usd\\s*|\\$\\s*)?' + numeric + '(?:\\s+usd\\b)?';
+    const read = (...patterns) => {
+      for (const pattern of patterns) {
+        const match = text.match(new RegExp(pattern));
+        if (match) return Number(match[1].replaceAll(',', ''));
+      }
+    };
+    const inputs = {
+      cost: read('\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
+        money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money),
+      ads: read(money + '\\s+(?:on )?(?:ads|ad spend)\\b', '\\b(?:ad spend|ads)\\s*(?:is|to|=|:)?\\s*' + money),
+      units: read('\\b(?:sold|sales)\\s+' + numeric + '\\s*(?:units?|kits?)\\b',
+        numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b'),
+      price: read('\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
+        '\\b(?:selling |unit )?price\\s*(?:is|to|=|:)?\\s*' + money),
+      refunds: read(numeric + '\\s+refunds?\\b', '\\brefunds?\\s*(?:are|to|=|:)?\\s*' + numeric + '(?![\\d.%])'),
+      fee: read('\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b'),
+    };
+    const parsed = Object.fromEntries(Object.entries(inputs).filter(([, value]) => value !== undefined));
+    const active = state.unitEconomics;
+    if (!('cost' in parsed || 'ads' in parsed || active && (Object.keys(parsed).length ||
+      /\b(?:profit\w*|margin|cac|break[ -]even|scale|kill)\b/.test(text) || /^\s*\d+(?:\.\d+)?\s*%/.test(text)))) return;
+    if (!active && parsed.cost == null && parsed.units == null && analytics?.analyze({persona: 'arnold', question})) return;
+    if (salePeriods(text) || /[€£]|\\b(?:eur|brl|gbp)\\b|r\\$/.test(text)) {
+      return 'FIX — I can’t combine different reporting periods or currencies. These unit economics require comparable USD figures.';
+    }
+    if (Object.keys(parsed).length === 0 && !active) return;
+    const reset = active && Object.keys(inputs).every(key => active[key] != null) &&
+      Object.hasOwn(parsed, 'units') && Object.hasOwn(parsed, 'price') &&
+      !/\b(?:same|instead|actually|what if|change|update)\b/.test(text);
+    if (parsed.fee == null && (active || parsed.cost != null && parsed.ads != null)) parsed.fee =
+      read('^' + numeric + '\\s*%[?\\s]*$', '(?:^|[,;])\\s*' + numeric + '\\s*%(?:[.,;!?]|$)');
+    if (parsed.fee == null) delete parsed.fee;
+    const values = state.unitEconomics = {...(!reset && active), ...parsed};
+    const missing = Object.keys(inputs).filter(key => values[key] == null);
+    if (missing.length) return 'FIX — I can’t tell whether this makes money yet. I’m missing: ' +
+      missing.map(key => ({cost: 'cost per unit', ads: 'ad spend', units: 'units sold', price: 'selling price', refunds: 'refund count (zero if none)', fee: 'fee percentage (zero if none)'})[key]).join(', ') + '.';
+    const {cost, ads, units, price, refunds, fee} = values;
+    if (!Object.values(values).every(Number.isFinite) || !Number.isSafeInteger(units) ||
+        !Number.isSafeInteger(refunds) || refunds > units || fee > 100) return 'FIX — Check the inputs: refunds cannot exceed units sold, counts must be whole numbers, and fees must be 0–100%.';
+    const cents = value => Math.round(value * 100);
+    const dollar = value => (value / 100).toLocaleString('en-US', {style: 'currency', currency: 'USD'});
+    const pct = (numerator, denominator) => denominator > 0 ? (100 * numerator / denominator).toFixed(2) + '%' : 'n/a';
+    const gross = units * cents(price), refunded = refunds * cents(price), fees = Math.round(gross * fee / 100);
+    const net = gross - refunded - fees, cogs = units * cents(cost), adSpend = cents(ads);
+    const profit = net - cogs - adSpend, kept = units - refunds;
+    const contribution = cents(price) - cents(cost) - Math.round(cents(price) * fee / 100);
+    const breakEven = contribution > 0 ? Math.ceil(adSpend / contribution) : null;
+    const decision = profit <= 0 ? 'KILL — pause ads; this run did not make money.'
+      : profit < gross * 0.1 ? 'FIX — hold the current ad budget; do not scale until refunds or acquisition costs fall.'
+        : 'SCALE — increase the next ad budget by 10% and recheck margin before another increase.';
+    return [
+      profit > 0 ? 'YES — you made ' + dollar(profit) + ' after ads.' : 'NO — net profit after ads was ' + dollar(profit) + '.',
+      'Gross revenue: ' + dollar(gross) + ' (' + units + ' × ' + dollar(cents(price)) + ').',
+      'Refunds: ' + dollar(refunded) + ' (' + refunds + ' · ' + pct(refunds, units) + '). Fees: ' + dollar(fees) + ' (' + fee + '% of gross).',
+      'Net revenue: ' + dollar(net) + '. COGS: ' + dollar(cogs) + '. Ad spend: ' + dollar(adSpend) + '. Net profit: ' + dollar(profit) + '.',
+      'Net margin: ' + pct(profit, gross) + ' of gross (' + pct(profit, net) + ' of net revenue).',
+      'CAC: ' + (kept > 0 ? dollar(adSpend / kept) : 'n/a') + ' per net sale; ' + (units > 0 ? dollar(adSpend / units) : 'n/a') + ' per gross sale.',
+      'Unit contribution: ' + dollar(contribution) + '. Break-even: ' + (breakEven == null ? 'not reachable at this contribution' :
+        breakEven + ' net units (' + dollar(breakEven * cents(price)) + ' in sales before fees, assuming no additional returns)') + '.',
+      'COGS includes refunded units; each sale is treated as one acquired customer.', decision,
+    ].join('\n');
+  }
+
+  const copyIntent = /\b(?:linkedin|captions?|headlines?|hooks?|\d{1,2}\s*(?:am|pm) post|tomorrow.s post|ready.to.post|(?:write|draft|rewrite|fix|actual) (?:\w+ ){0,4}post|post\b.{0,40}\bfix it)\b/i;
+  const copyChallenge = /\b(?:actually reading|same startup advice|canned|didn.t write|did not write|not what i asked)\b/i;
+
+  function copyFacts(question) {
+    const subject = question.match(/\b(?:work at|for|called|named)\s+([\p{Lu}][\p{L}\d’'-]*(?:\s+(?:[\p{Lu}][\p{L}\d’'-]*|del|de|da|do)){0,5})(?=\s|[,.!?—–:]|$)/u)?.[1];
+    const solar = question.match(/\bsolar\s*(?:panels?|kits?|installations?)\b/i)?.[0];
+    const product = solar || question.match(/\b(?:we sell|we make|our product is)\s+([^,.!?\n]{2,75}?)(?=\s+(?:in|for)\b|[,.!?\n]|$)/i)?.[1];
+    const location = (product || /\bsolar\b/i.test(question)) && question.match(/\bin\s+([\p{Lu}][\p{L}’'-]*(?:\s+[\p{Lu}][\p{L}’'-]*)?|peru|cusco)(?=[,.!?\n]|\s|$)/u)?.[1];
+    const known = /\bMachu Picchu Energy\b/i.test(question) ? 'Machu Picchu Energy' : undefined;
+    return {name: known || (subject && !/^(?:LinkedIn|Instagram|YouTube)$/i.test(subject) ? subject : undefined),
+      city: location ? location[0].toUpperCase() + location.slice(1) : undefined,
+      product: product?.replace(/^solarpanels?/i, 'solar panels')};
+  }
+
+  function localDoer({persona, question, items, context = {}, state = {}, history = [], locale}) {
+    const text = fold(question);
+    if (persona === 'arnold') {
+      if (state.lastCsv && /\b(?:ads?|kill|scale|decision|tomorrow)\b/.test(text) && /\b(?:csv|ads?|scale|kill)\b/.test(text)) {
+        return analytics.adDecision(state.lastCsv);
+      }
+      return unitEconomics(question, state);
+    }
+    if (persona !== 'carlos') return;
+    const language = buyerLanguage(text, locale);
+    if (language.lang || buyerReply(persona, question, text, language, state)) return;
+    if (/\?{3,}/.test(question) && !/\b(?:could|please|can you|write|draft|make|should|how|what|why|where)\b/.test(text)) {
+      const remembered = state.copyFacts;
+      return remembered?.city ? 'I’m not sure what you want me to do with that. Do you want the 9am ' + remembered.city + ' post, or something else?'
+        : 'I’m not sure what you want me to do with that. What would you like me to write or decide?';
+    }
+    const docFacts = sources(items?.filter(item => !item.sample)).facts;
+    const facts = {...docFacts, ...context.facts, ...(context.name && {name: context.name}), ...state.copyFacts};
+    for (const input of [...history.filter(turn => turn.role === 'user').map(turn => turn.text), question]) {
+      Object.assign(facts, Object.fromEntries(Object.entries(copyFacts(input)).filter(([, value]) => value)));
+    }
+    state.copyFacts = facts;
+    const revision = state.copyWritten && /\b(?:that sounds|rewrite it|make it|give me the actual|less corporate|more human)\b/i.test(question);
+    if (!copyIntent.test(question) && !copyChallenge.test(question) && !revision) return;
+    if (!facts.product) facts.product = facts.type;
+    const {name, city, product, audience} = facts;
+    const winner = state.lastCsv?.winner;
+    if (!product && !winner && !name) return 'What are we announcing, and who should see it? Give me the product or brand name and I’ll write the post.';
+    const solar = /\bsolar\b/i.test(product || '');
+    const winnerCity = winner?.title.match(/\bin ([\p{Lu}][\p{L}’'-]+)(?=\s|[,.!?]|$)/u)?.[1];
+    const place = city || winnerCity ? ' in ' + (winnerCity || city) : '';
+    const team = name ? 'At ' + name + ', we' : 'We';
+    const hook = winner?.title || (solar ? 'What happens when the lights go out' + place + '?' :
+      facts.benefit && city ? city + ', what’s your go-to when you need ' + facts.benefit + '?' :
+      product ? 'What would make you give ' + product + ' a try?' : 'Meet ' + name + '.');
+    state.copyWritten = true;
+    if (/\b(?:hook|headline)\b/i.test(question) && !/\b(?:post|caption|linkedin|script)\b/i.test(question)) return hook;
+    const evidence = winner ? 'CSV winner: ' + winner.title + ' (' + winner.count + ' ' + winner.metric + ').\n\n' : '';
+    const challenge = copyChallenge.test(question) ? 'Yes. I’m using ' + [name, product && product + place, winner?.title].filter(Boolean).join(' · ') + '. Here’s the copy:\n\n' : '';
+    const body = solar
+      ? team + ' want to make solar easier to understand' + (audience ? ' for ' + audience : place) +
+        '. Start with what you need to keep running. Then ask what your roof, a battery, and your daily energy use can realistically support.\n\n' +
+        'If you’re weighing solar' + place + ', tell us what you’d want to keep on first when the grid goes down.'
+      : product ? team + ' are introducing ' + product + (audience ? ' for ' + audience : place) +
+        '. We’d love to hear what you reach for today and what would make you switch.\n\nWhat’s the one thing you’d want to know before trying it?'
+        : team + ' are sharing this because it struck a chord. What stood out to you, and what would you like us to cover next?';
+    return challenge + evidence + hook + '\n\n' + body;
+  }
+
+  async function onlineReply({pwa, navigator, fetchImpl, edition, question, history = [], state = {}, facts = {}}) {
+    if (navigator?.onLine === false || !pwa?.chatCredentials || !fetchImpl || question.length > 4000) return;
+    try {
+      const credentials = await pwa.chatCredentials();
+      if (!credentials?.license_key || !credentials.device_id || !['carlos', 'arnold', 'alan'].includes(credentials.edition)) return;
+      if (edition && credentials.edition !== edition) return;
+      const csv = state.lastCsv;
+      let context = {
+        facts: Object.fromEntries(Object.entries(facts).filter(([, value]) => typeof value === 'string').slice(0, 20)
+          .map(([key, value]) => [key, value.slice(0, 200)])),
+        csv: csv && {name: csv.name, winner: csv.winner, summary: csv.summary, rows: csv.rows.slice(0, 15)},
+        wav: state.wavMetadata,
+      };
+      if (JSON.stringify(context).length > 12_000) context.csv = {...context.csv, rows: [], summary: undefined};
+      if (JSON.stringify(context).length > 12_000) context = undefined;
+      const response = await fetchImpl('/api/v1/pocket-bot/chat', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, cache: 'no-store',
+        signal: AbortSignal.timeout(23000),
+        body: JSON.stringify({...credentials, message: question, context,
+          history: history.filter(turn => ['user', 'bot', 'assistant'].includes(turn.role) && typeof turn.text === 'string')
+            .slice(-12).map(({role, text}) => ({role, text: text.slice(0, 2000)}))}),
+      });
+      if (!response.ok) return;
+      const result = await response.json();
+      if (result?.ok && typeof result.reply === 'string') return result.reply.trim() || undefined;
+    } catch {}
+  }
+
+  function reply({persona, question, items, context = {}, state = {}, locale, onAnalytics, history = [], skipDoer = false}) {
     const requested = {lucas: 'carlos', walt: 'arnold'}[persona] || persona;
     const id = Object.hasOwn(voice, requested) ? requested : 'carlos';
     const text = fold(question);
@@ -1058,9 +1220,15 @@ const offlineBrain = (() => {
     if (reference) return reference;
     const buyer = buyerLanguage(text, locale);
     const {lang} = buyer;
+    if (id === 'alan' && audioIntent(question, state) === 'stinger') {
+      state.stingerRequested = true;
+      return stingerArrangement;
+    }
+    const doer = !skipDoer && !lang && localDoer({persona: id, question, items, context, state, history});
+    if (doer && id !== 'carlos') return doer;
     const direct = buyerReply(id, question, text, buyer, state);
     if (direct) return direct;
-    const readout = analytics?.analyze({persona: id, question, items});
+    const readout = !doer && analytics?.analyze({persona: id, question, items});
     if (readout) {
       onAnalytics?.(readout);
       return analytics.formatText(readout);
@@ -1104,16 +1272,16 @@ const offlineBrain = (() => {
     const key = ({buyer: 'audience', geography: 'city', tone: 'voice', okr: 'goal', objective: 'goal', 'project type': 'type', color: 'colors', palette: 'colors'})[lookup] || lookup;
     const doc = lookup && documents.findLast(item => item.facts[key] === f[key] && f[key]);
     const cfoIntent = id === 'arnold' && (Object.hasOwn(cfoIntents, intent) || intent === 'cfo');
-    const primary = lookup && f[key] ? (doc ? doc.name + ' lists ' : 'Working ' ) + key + ': ' + f[key] + '.'
+    const primary = doer || (lookup && f[key] ? (doc ? doc.name + ' lists ' : 'Working ' ) + key + ': ' + f[key] + '.'
       : cfoIntent
         ? cfo(c, localizedIntent ? ['en-US', 'pt-BR', 'es', 'pt-PT'][lang] : undefined)
-        : personaActions[id][intent][1](c);
+        : personaActions[id][intent][1](c));
     const repeated = turns.some(turn => turn.body === primary);
     let body = primary;
-    if (repeated && !lookup && !localizedIntent) {
+    if (repeated && !lookup && !localizedIntent && !doer) {
       const alt = cfoIntent ? null : alternatives[id]?.[intent] || alternatives[id]?.start;
       body = alt ? alt(c) : 'The inputs don’t change that result. Compare a revised amount, currency or period before making a different call. ' + primary;
-      if (turns.some(turn => turn.body === body)) {
+      if (turns.some(turn => turn.body === body) && !(intent === 'start' && ['carlos', 'alan'].includes(id))) {
         const last = turns.filter(turn => turn.intent === intent).at(-1);
         body = 'To revise the result from “' + (last?.topic || prior?.topic || c.topic) + '”, pin down what changed in “' + c.topic + '”. ' + body;
       }
@@ -1137,6 +1305,140 @@ const offlineBrain = (() => {
     const db = value => value > 0 ? 10 * Math.log10(value) : null;
     return {peakDbfs: db(peak * peak), rmsDbfs: db(power / (audio.length * audio.numberOfChannels)), fullScale,
       estimatedLufs: estimateLoudness(audio)};
+  }
+
+  const peakTarget = 0.89125;
+  const stingerArrangement = [
+    '15-second launch stinger · 96 BPM · D major · 4/4.',
+    'Chords: Dmaj7 → A/C♯ → Bm7 → Gmaj7 → Dmaj9 (hold the final chord across bars 5–6).',
+    'Instruments: warm nylon/charango-inspired pluck, soft Rhodes-style pad, rounded upright-style bass, gentle woodblock.',
+    'Bar 1 (0–2.5 s): Dmaj7, quiet two-note pluck pickup. Bar 2 (2.5–5 s): A/C♯, add a soft bass pulse.',
+    'Bar 3 (5–7.5 s): Bm7, echo the pluck motif. Bar 4 (7.5–10 s): Gmaj7, add a light woodblock on beats 2 and 4.',
+    'Bar 5 (10–12.5 s): Dmaj9, play the signature high note. Bar 6 (12.5–15 s): hold Dmaj9, let the pluck and pad resolve, and fade to silence.',
+  ].join('\n');
+
+  function audioIntent(question, state = {}) {
+    const text = fold(question);
+    if (/\b(?:de clip|declip|normali[sz]\w*|clipping|corrected wav|fixed wav)\b/.test(text) &&
+      /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';
+    if (/\b(?:stinger|jingle|15\s*(?:s|sec|second)s? audio)\b/.test(text) ||
+      /\b(?:bpm|chords|arrangement)\b/.test(text) && /\b(?:produce|create|compose|exact daw)\b/.test(text) ||
+      state.stingerRequested && /\b(?:did not make|didn.t make|actually make|produce (?:it|the audio))\b/.test(text)) return 'stinger';
+  }
+
+  function pcmWav(sampleRate, channels, count, sample, gain) {
+    const buffer = new ArrayBuffer(44 + count * 2);
+    const view = new DataView(buffer);
+    view.setUint32(0, 0x52494646);
+    view.setUint32(4, buffer.byteLength - 8, true);
+    view.setUint32(8, 0x57415645);
+    view.setUint32(12, 0x666d7420);
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, channels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * channels * 2, true);
+    view.setUint16(32, channels * 2, true);
+    view.setUint16(34, 16, true);
+    view.setUint32(36, 0x64617461);
+    view.setUint32(40, count * 2, true);
+    let peak = 0;
+    for (let i = 0; i < count; i++) {
+      const value = Math.round(sample(i) * gain * 32768);
+      view.setInt16(44 + i * 2, value, true);
+      peak = Math.max(peak, Math.abs(value) / 32768);
+    }
+    return {blob: new Blob([buffer], {type: 'audio/wav'}), peak};
+  }
+
+  function wavSamples(buffer) {
+    const view = new DataView(buffer);
+    const end = Math.min(view.byteLength, (view.byteLength >= 8 ? view.getUint32(4, true) : 0) + 8);
+    if (end < 12 || view.getUint32(0) !== 0x52494646 || view.getUint32(8) !== 0x57415645) throw Error('Not a RIFF WAV.');
+    let format, data;
+    for (let pos = 12; pos + 8 <= end;) {
+      const id = view.getUint32(pos), length = view.getUint32(pos + 4, true), start = pos + 8;
+      if (start + length > end) throw Error('Truncated WAV chunk.');
+      if (id === 0x666d7420 && length >= 16) format = start;
+      if (id === 0x64617461 && !data) data = {start, length};
+      pos = start + length + (length % 2);
+    }
+    if (!format || !data?.length) throw Error('Missing WAV audio.');
+    const encoding = view.getUint16(format, true), bits = view.getUint16(format + 14, true);
+    const channels = view.getUint16(format + 2, true), rate = view.getUint32(format + 4, true);
+    const width = bits / 8, align = channels * width;
+    if (!(encoding === 1 && [8, 16, 24, 32].includes(bits) || encoding === 3 && bits === 32) ||
+      !channels || channels > 8 || !rate || rate > 384000 || view.getUint16(format + 12, true) !== align ||
+      data.length % align !== 0) throw Error('Unsupported WAV format.');
+    const sample = index => {
+      const pos = data.start + width * index;
+      if (encoding === 3) return view.getFloat32(pos, true);
+      if (width === 1) return (view.getUint8(pos) - 128) / 128;
+      if (width === 2) return view.getInt16(pos, true) / 32768;
+      if (width === 3) return (((view.getUint8(pos + 2) << 24) | (view.getUint16(pos, true) << 8)) >> 8) / 8388608;
+      return view.getInt32(pos, true) / 2147483648;
+    };
+    return {sample, count: data.length / width, channels, rate, positiveFullScale: encoding === 3 ? 1 : 1 - 2 ** (1 - bits)};
+  }
+
+  function repairWav({buffer, name}) {
+    const {sample, count, channels, rate, positiveFullScale} = wavSamples(buffer);
+    const knee = value => Math.abs(value) <= 0.85 ? value
+      : Math.sign(value) * (0.85 + 0.15 * Math.tanh((Math.abs(value) - 0.85) / 0.15));
+    let peakBefore = 0, softPeak = 0, clippedBefore = 0;
+    for (let i = 0; i < count; i++) {
+      const value = sample(i);
+      if (!Number.isFinite(value)) throw Error('Invalid WAV sample.');
+      peakBefore = Math.max(peakBefore, Math.abs(value));
+      softPeak = Math.max(softPeak, Math.abs(knee(value)));
+      if (value <= -1 || value >= positiveFullScale) clippedBefore++;
+    }
+    const {blob, peak} = pcmWav(rate, channels, count, i => knee(sample(i)), softPeak ? peakTarget / softPeak : 1);
+    return {blob, name: name.replace(/\.wav$/i, '') + '-fixed.wav',
+      peakBefore, peakAfter: peak, clippedBefore, clippedAfter: 0};
+  }
+
+  function synthesizeStinger() {
+    const rate = 44100, length = 15 * rate;
+    const notes = [[50, 54, 57, 61], [49, 52, 57, 59], [47, 50, 54, 57], [43, 47, 50, 54], [50, 54, 57, 61, 64], [50, 54, 57, 61, 64]];
+    const chords = notes.map(chord => chord.map(note => 440 * 2 ** ((note - 69) / 12) * 2 * Math.PI));
+    const samples = new Float32Array(length);
+    let peak = 0;
+    for (let i = 0; i < length; i++) {
+      const time = i / rate, bar = Math.floor(time / 2.5);
+      const local = time % 2.5, beat = Math.floor(local / 0.625), step = local % 0.625;
+      const chord = chords[bar], note = chord[1 + beat % (chord.length - 1)] * (bar === 4 ? 4 : 2);
+      const pluck = 0.27 * Math.min(1, step / 0.012) * Math.exp(-step * 7) *
+        (Math.sin(note * step) + 0.22 * Math.sin(2 * note * step));
+      const pad = 0.035 * Math.min(1, local / 0.15, (2.5 - local) / 0.17) *
+        chord.reduce((sum, f) => sum + Math.sin(f * local), 0);
+      const bass = bar && beat % 2 === 0 ? 0.18 * Math.sin(chord[0] * step / 2) *
+        Math.min(1, step / 0.035) * Math.exp(-step * 4) : 0;
+      const wood = bar === 3 && beat % 2 === 1 ? 0.07 * Math.sin(8100 * step) * Math.exp(-step * 73) : 0;
+      samples[i] = (pluck + pad + bass + wood) * Math.min(1, (15 - time) / 1.15);
+      peak = Math.max(peak, Math.abs(samples[i]));
+    }
+    return {...pcmWav(rate, 1, length, i => samples[i], peakTarget / peak), name: 'alan-launch-stinger-15s.wav'};
+  }
+
+  function audioDeliverable(question, state, lastWav) {
+    const intent = audioIntent(question, state);
+    if (intent === 'stinger') {
+      state.stingerRequested = true;
+      const name = copyFacts(question).name || state.stingerBrand;
+      if (name) state.stingerBrand = name;
+      return {text: (name ? name + ' — ' : '') + stingerArrangement, audio: synthesizeStinger()};
+    }
+    if (intent !== 'repair') return;
+    if (!lastWav) return {text: 'Attach a WAV in this chat and I’ll return a normalized copy. I don’t have a WAV to process yet.'};
+    try {
+      const audio = repairWav(lastWav);
+      const db = peak => peak ? (20 * Math.log10(peak)).toFixed(2) + ' dBFS' : 'silence';
+      return {audio, text: 'Before: ' + db(audio.peakBefore) + ' · ' + audio.clippedBefore + ' full-scale samples. After: ' +
+        db(audio.peakAfter) + ' · 0 full-scale samples. The original is unchanged. Soft clipping and normalization reduce peak overload; they cannot recover details already lost to clipping.'};
+    } catch {
+      return {text: 'I couldn’t process this WAV. The original is unchanged. Export an uncompressed PCM WAV (8-, 16-, 24-, or 32-bit) and try again.'};
+    }
   }
 
   function estimateLoudness(audio) {
@@ -1229,7 +1531,7 @@ const offlineBrain = (() => {
     ].filter(Boolean).join(' · ');
   }
 
-  return {sources, reply, brandManagerCue, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
+  return {sources, reply, localDoer, onlineReply, audioDeliverable, repairWav, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, rememberCsv: analytics.rememberCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
 })();
 
 if (typeof module !== 'undefined') module.exports = offlineBrain;

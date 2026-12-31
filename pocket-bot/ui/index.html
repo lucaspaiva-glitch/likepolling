@@ -723,21 +723,21 @@
   }
 </style>
 <script src="tauri-bridge.js"></script>
-<script src="pwa.js"></script>
+<script src="pwa.js?v=doers"></script>
 <script src="preview-editions.js"></script>
 <script src="room-packs.js"></script>
-<script src="partners.js"></script>
-<script src="analytics-intel.js?v=mep-readiness"></script>
-<script src="offline-brain.js?v=mep-readiness"></script>
-<script src="license.js?v=mep-readiness"></script>
-<script src="drop.js"></script>
+<script src="partners.js?v=edition-role"></script>
+<script src="analytics-intel.js?v=doers"></script>
+<script src="offline-brain.js?v=doers"></script>
+<script src="license.js?v=edition-binding"></script>
+<script src="drop.js?v=doers"></script>
 <script src="native.js"></script>
 <script src="updater.js"></script>
 <script src="issue-report.js"></script>
 <script src="youtube-learn.js"></script>
 <link rel="stylesheet" href="native.css?v=sleeve">
 <link rel="stylesheet" href="living-office.css?v=sleeve">
-<link rel="stylesheet" href="pwa.css?v=sleeve">
+<link rel="stylesheet" href="pwa.css?v=doers">
 <link rel="stylesheet" href="drop.css">
 <script src="living-office.js"></script>
 </head>
@@ -768,6 +768,20 @@
   </details>
 </div>
 
+<header id="pwaToolbar" hidden>
+  <nav role="group" aria-label="Bot switcher">
+    <button type="button" id="pwaBot-carlos">Carlos</button>
+    <button type="button" id="pwaBot-arnold">Arnold</button>
+    <button type="button" id="pwaBot-alan">Alan</button>
+  </nav>
+  <button type="button" id="pwaKeyButton">Switch / Add Key</button>
+  <button type="button" id="pwaInstallButton">Install App</button>
+</header>
+<dialog id="pwaInstallGuide" aria-labelledby="pwaInstallTitle">
+  <h2 id="pwaInstallTitle">Install Pocket Bot</h2>
+  <p id="pwaInstallSteps"></p>
+  <form method="dialog"><button type="submit">Close</button></form>
+</dialog>
 <main id="licenseGate" hidden>
   <form id="licenseForm" class="license-glass">
     <span class="pwa-brand" id="pwaBrand" hidden><svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#b0000e"/><polyline points="5,21 8,19 10.5,20.2 13.5,16.5 15.5,17.6 18.5,12.5 20.5,13.6 23,6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="6" r="1.9" fill="#fff"/></svg>Like Polling</span>
@@ -776,6 +790,7 @@
       <span class="worker-eyes" aria-hidden="true"><span></span><span></span></span>
     </span>
     <h1 id="licenseEditionTitle">Pocket Bot</h1>
+    <p id="pwaEditionRole" hidden></p>
     <span id="licenseEditionStamp" class="edition-stamp"></span>
     <p id="pwaLicenseNote" hidden></p>
     <label id="pwaEditionField" hidden><span id="pwaEditionLabel"></span><select id="pwaEdition"></select></label>
@@ -958,6 +973,7 @@
               </div>
             </div>
             <p id="storageStatus" role="status"></p>
+            <p id="pwaChatNotice" class="meta-foot" hidden>Online chat can send your recent messages and CSV/WAV summaries to Gemini. Original files stay on this device.</p>
             <p id="pwaFileStatus" role="status" hidden></p>
             <p id="downloadStatus" role="status"></p>
           </div>
@@ -2010,7 +2026,8 @@ function persistPersonal() {
     const books = Object.fromEntries(Object.entries(brandDrafts).filter(([goal, draft]) =>
       personalBook(goal) && (draft.built || draft.items.length || draft.thread?.length)));
     const sound = pocketBridge.available || globalThis.window?.pocketPwa ? {muted, volume: cueVolume} : undefined;
-    const serialized = JSON.stringify({books, activeBook, sound}, (key, value) => key === 'pending' ? undefined : value);
+    const serialized = JSON.stringify({books, activeBook, sound}, (key, value) =>
+      ['pending', 'pendingWav', 'lastWav', 'lastCsv'].includes(key) ? undefined : value);
     if (pocketBridge.available) {
       const nativeBooks = Object.fromEntries(Object.keys(books).map(goal => [goal, nativeBook(goal)]));
       nativeSave = nativeSave.then(() => pocketBridge.brand_book_save({workspace: JSON.parse(serialized), books: nativeBooks}))
@@ -2221,7 +2238,7 @@ function openBrandEditor(goal) {
     <label class="brand-field">Business OKR (optional)
       <input name="okr" type="text" placeholder="e.g. +25% qualified demos in Q2" value="${escapeHtml(context.okr)}" oninput="getBrandDraft('${goal}').okr = this.value">
     </label>
-    <p class="meta-foot">${pocketBridge.available ? 'The Brand Book, notes and excerpts are encrypted on this device. The original files are not copied.' : 'Nothing is sent. This browser saves notes, extracted excerpts and file names in local storage. Original PDFs are not retained. Use Reset to clear saved books.'}</p>
+    <p class="meta-foot">${pocketBridge.available ? 'The Brand Book, notes and excerpts are encrypted on this device. The original files are not copied.' : 'This browser saves notes, extracted excerpts and file names locally. Online chat can send context to Gemini. Original PDFs are not retained. Use Reset to clear saved books.'}</p>
     <details class="brand-brief">
       <summary onclick="playCue('tap')">Like Polling pulse</summary>
       <label class="brand-field">Paste a current observation (optional)
@@ -2323,11 +2340,23 @@ async function receiveEditionFiles(files, goal) {
     const filesToInspect = files.filter(file => /\.(wav|mp3|flac)$/i.test(file.name));
     if (filesToInspect.length) {
       const draft = getBrandDraft(goal);
+      const state = (draft.brainState ??= {}).alan ??= {};
+      const wav = filesToInspect.findLast(file => /\.wav$/i.test(file.name));
+      let pending;
+      if (wav) {
+        state.lastWav = undefined;
+        state.wavMetadata = undefined;
+        pending = window.pocketDrop.rememberWav(wav).then(result => {
+          if (state.pendingWav === pending) state.lastWav = result;
+        });
+        state.pendingWav = pending;
+      }
       storeBrandFiles(draft, filesToInspect);
-      await Promise.all(draft.items.map(item => item.pending));
+      await Promise.all([state.pendingWav, ...draft.items.map(item => item.pending)]);
       window.pocketPwa.saveFiles(filesToInspect).catch(() => {});
       for (const file of filesToInspect) {
         const item = draft.items.findLast(item => item.signature === pdfSignature(file));
+        if (file === wav && state.pendingWav === pending) state.wavMetadata = {name: file.name, ...item?.audio};
         addThreadMessage(goal, 'user', file.name);
         addThreadMessage(goal, 'bot', offlineBrain.reply({persona: 'alan', question: 'Inspect this audio file.', items: item ? [item] : []}));
       }
@@ -2349,13 +2378,18 @@ async function receiveAnalyticsFiles(files, goal, offerOther = true) {
     let analytics;
     const reply = offlineBrain.reply({persona, question: '', items: [item],
       onAnalytics: readout => { analytics = readout; }});
-    if (analytics) return {file, analytics, ledger, reply};
+    if (analytics) return {file, analytics, ledger, reply, lastCsv: offlineBrain.rememberCsv(item, analytics)};
     return ledger
       ? {file, ledger, reply: offlineBrain.reply({persona, question: 'Reconcile this ledger.', items: [item]})}
       : file;
   }));
   const analyzed = remaining.filter(result => result.analytics || result.ledger);
   for (const result of analyzed) {
+    if (result.lastCsv) {
+      const draft = getBrandDraft(goal);
+      const state = (draft.brainState ??= {})[persona] ??= {};
+      state.lastCsv = result.lastCsv;
+    }
     if (result.ledger) {
       const draft = getBrandDraft(goal);
       const signature = pdfSignature(result.file);
@@ -4201,7 +4235,7 @@ function renderAnalyticsCard({title, source, metrics, notes, missing, decision, 
     '<p class="analytics-decision"><strong>' + escape(decision) + '</strong> ' + escape(reason) + '</p></section>';
 }
 
-function addThreadMessage(goal, role, text, save = true, analytics) {
+function addThreadMessage(goal, role, text, save = true, analytics, audio) {
   if (save && role === 'user') globalThis.window?.pocketChat?.flushReplies();
   if (save && personalBook(goal)) {
     const draft = getBrandDraft(goal);
@@ -4234,7 +4268,22 @@ function addThreadMessage(goal, role, text, save = true, analytics) {
   message.dataset.latestMessage = '';
   if (save) message.dataset.chatArriving = '';
   if (save && role === 'bot') {
-    if (!analytics) globalThis.window?.pocketChat?.reveal(message, text);
+    if (!analytics && !audio) globalThis.window?.pocketChat?.reveal(message, text);
+    if (audio) {
+      const url = URL.createObjectURL(audio.blob);
+      const player = document.createElement('audio');
+      player.controls = true;
+      player.preload = 'metadata';
+      player.src = url;
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = audio.name;
+      download.textContent = 'Download ' + audio.name;
+      const attachment = document.createElement('div');
+      attachment.className = 'chat-wav';
+      attachment.append(player, download);
+      message.append(attachment);
+    }
     document.getElementById('chatCard').dataset.view = 'chat';
     if (analytics) message.scrollIntoView({block: 'nearest', behavior: 'instant'});
     else stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
@@ -4258,17 +4307,38 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
     const value = draft.briefInputs?.[key] || (!facts[field] && context.text(key));
     if (value) facts[field] = value;
   }
-  let analytics;
-  const produce = () => offlineBrain.reply({persona, question: original, items: draft.items,
+  let analytics, audio;
+  const history = (draft.thread || []).slice(0, -1).slice(-12);
+  const input = {persona, question: original, items: draft.items, history,
     onAnalytics: readout => { analytics = readout; },
-    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang});
-  const show = answer => addThreadMessage(goal, 'bot', answer, true, analytics);
-  const youtube = globalThis.window?.pocketYouTube;
-  if (!analyticsFirst && youtube && !pocketBridge.available && !youtube.extractYouTubeUrl(original)) {
-    const withMemory = async () => (await youtube.recallYouTubeMemory(original, partners)) || produce();
-    return window.pocketChat ? window.pocketChat.reply(withMemory, show) : withMemory().then(show);
-  }
-  return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : show(produce());
+    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang};
+  const produce = async () => {
+    if (persona === 'alan' && offlineBrain.audioDeliverable) {
+      await state.pendingWav;
+      const deliverable = offlineBrain.audioDeliverable(original, state, state.lastWav);
+      if (deliverable) {
+        audio = deliverable.audio;
+        return deliverable.text;
+      }
+    }
+    const local = offlineBrain.localDoer?.(input);
+    if (local && persona === 'arnold') return local;
+    const youtube = globalThis.window?.pocketYouTube;
+    if (!analyticsFirst && youtube && !pocketBridge.available && !youtube.extractYouTubeUrl(original)) {
+      const recalled = await youtube.recallYouTubeMemory(original, partners);
+      if (recalled) return recalled;
+    }
+    if (!analyticsFirst && !offlineBrain.isIdentityQuestion?.(original)) {
+      const online = await offlineBrain.onlineReply?.({
+        pwa: globalThis.window?.pocketPwa, navigator: globalThis.navigator, fetchImpl: globalThis.fetch,
+        edition: persona, question: original, history, state, facts,
+      });
+      if (online) return online;
+    }
+    return local || offlineBrain.reply({...input, skipDoer: true});
+  };
+  const show = answer => addThreadMessage(goal, 'bot', answer, true, analytics, audio);
+  return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
 }
 
 const voiceSamples = {

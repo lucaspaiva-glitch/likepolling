@@ -1,0 +1,167 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {join} = require('node:path');
+const vm = require('node:vm');
+const {reply, audioDeliverable, onlineReply} = require('../offline-brain.js');
+const {rememberCsv, analyze} = require('../analytics-intel.js');
+const {rememberWav} = require('../drop.js');
+
+const copyPrompt = 'Write the actual LinkedIn post for Machu Picchu Energy. We sell solar panels in Cusco.';
+const numbers = 'solar kits cost us 410 usd each, we spent 2300 usd ads, sold 17 units at 699 usd, had 2 refunds, fees maybe 8%';
+
+function csv(persona, label, text) {
+  const item = {label, text};
+  return rememberCsv(item, analyze({persona, items: [item]}));
+}
+
+test('Carlos writes finished copy around the CSV winner and clarifies nonsense without repeating it', () => {
+  const lastCsv = csv('carlos', 'creatives.csv', 'Post,Views,Link clicks\nBlackout in Cusco reel,350,24\nRoof test,900,3');
+  const state = {};
+  const ask = question => reply({persona: 'carlos', question, state});
+  assert.match(ask('hi um i work at Machu Picchu Energy and our ceo hates our launch post. can you fix it?? we sell solar panels in peru but nobody cares'),
+    /What happens when the lights go out in Peru\?.*\n\nAt Machu Picchu Energy/s);
+  assert.match(ask(copyPrompt), /What happens when the lights go out in Cusco\?.*\n\nAt Machu Picchu Energy/s);
+  state.lastCsv = lastCsv;
+  assert.equal(lastCsv.rows.length, 2);
+  assert.match(ask('Tomorrow’s 9am post using that CSV'), /CSV winner: Blackout in Cusco reel \(24 link clicks\).*solar.*Cusco/s);
+  assert.match(ask('Are you actually reading or just giving the same startup advice?'), /Yes.*Machu Picchu Energy.*solar panels in Cusco.*Blackout in Cusco reel/s);
+  assert.equal(ask('blorplex zincathon??? solarpanel cusco 9am pineapple'),
+    'I’m not sure what you want me to do with that. Do you want the 9am Cusco post, or something else?');
+  assert.match(reply({persona: 'carlos', question: 'Write a LinkedIn post.'}), /What are we announcing/);
+});
+
+test('Arnold computes and revises exact profit, fees, margin, CAC and break-even', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  const result = ask(numbers);
+  assert.match(result, /^YES.*\$264\.36/);
+  for (const figure of ['$11,883.00', '$1,398.00', '$950.64', '$9,534.36', '$6,970.00', '$2,300.00',
+    '2.22%', '2.77%', '$153.33', '$135.29', '$233.08', '10 net units', 'FIX']) assert.ok(result.includes(figure), figure);
+  assert.match(ask('Actually fees are 12%'), /^NO.*-\$210\.96.*KILL/s);
+  assert.match(ask('8%'), /^YES.*\$264\.36/);
+  assert.match(ask('refunds are 19'), /refunds cannot exceed units sold/);
+  assert.match(reply({persona: 'arnold', question: '410 cost per kit, 2300 ad spend, 17 units at 699 USD, 2 refunds, 8%'}), /^YES.*\$264\.36/);
+  assert.match(reply({persona: 'arnold', question: '410 cost per kit, 2300 ad spend'}), /missing: units sold/);
+});
+
+test('Arnold uses the remembered CSV and does not scale when costs are missing', () => {
+  const question = 'So do we kill the ads or scale them? Give me one exact decision for tomorrow, using that CSV.';
+  const ask = lastCsv => reply({persona: 'arnold', question, state: {lastCsv}});
+  assert.match(ask(csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,600,400,USD')), /^NO.*KILL.*ads\.csv.*\$900\.00.*\$600\.00.*\$400\.00.*-\$100\.00/);
+  assert.match(ask(csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD')), /^YES.*SCALE.*10%/);
+  assert.match(ask(csv('arnold', 'ads.csv', 'Sales,Ad spend,Currency\n15,400,USD')), /^FIX.*15 sales.*\$400\.00.*COGS/);
+  assert.equal(csv('arnold', 'bad.csv', 'Sales,Ad spend\n3'), undefined);
+});
+
+function clippedFixture() {
+  const buffer = new ArrayBuffer(52);
+  const v = new DataView(buffer);
+  for (const [offset, tag] of [[0, 'RIFF'], [8, 'WAVE'], [12, 'fmt '], [36, 'data']]) {
+    for (let i = 0; i < 4; i++) v.setUint8(offset + i, tag.charCodeAt(i));
+  }
+  for (const [offset, n] of [[4, 44], [16, 16], [24, 48000], [28, 96000], [40, 8]]) v.setUint32(offset, n, true);
+  for (const [offset, n] of [[20, 1], [22, 1], [32, 2], [34, 16], [44, 32767], [46, -32768], [48, 7000]]) v.setInt16(offset, n, true);
+  return buffer;
+}
+
+test('Alan produces a playable 15-second PCM stinger and remembers a creation challenge', async () => {
+  const state = {};
+  const request = 'Make a 15-second launch stinger for Machu Picchu Energy.';
+  assert.match(reply({persona: 'alan', question: request}), /96 BPM · D major.*Dmaj7.*charango.*Bar 6/s);
+  const {text, audio} = audioDeliverable(request, state);
+  assert.match(text, /Machu Picchu Energy.*96 BPM.*Bar 6/s);
+  assert.equal(audio.name, 'alan-launch-stinger-15s.wav');
+  assert.equal(audio.blob.type, 'audio/wav');
+  const v = new DataView(await audio.blob.arrayBuffer());
+  assert.equal(v.getUint16(20, true), 1);
+  assert.equal(v.getUint32(24, true), 44100);
+  assert.equal(v.getUint16(34, true), 16);
+  assert.equal(v.getUint32(40, true), 15 * 44100 * 2);
+  assert.ok(Math.abs(20 * Math.log10(audio.peak) + 1) < 0.001);
+  assert.equal(audioDeliverable('You did not make anything.', state).audio.name, audio.name);
+});
+
+test('Alan saves the latest WAV bytes and returns a normalized copy without changing its original', async () => {
+  const original = clippedFixture();
+  const file = {name: 'cusco.WAV', size: original.byteLength, arrayBuffer: async () => original};
+  const wav = await rememberWav(file);
+  const question = 'ok fix the clipping and give me the corrected wav file back';
+  const {audio, text} = audioDeliverable(question, {}, wav);
+  assert.match(text, /Before: 0.00 dBFS · 2 full-scale samples. After: -1.00 dBFS · 0 full-scale samples/);
+  assert.equal(audio.name, 'cusco-fixed.wav');
+  const v = new DataView(await audio.blob.arrayBuffer());
+  assert.equal(v.getUint32(24, true), 48000);
+  assert.equal(v.getUint32(40, true), 8);
+  assert.ok(Math.abs(v.getInt16(46, true) / 32768 + 10 ** (-1 / 20)) < 0.00005);
+  assert.equal(new DataView(original).getInt16(46, true), -32768);
+  assert.match(audioDeliverable(question, {}).text, /don’t have a WAV/);
+  assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
+  assert.equal(await rememberWav({...file, name: 'cusco.mp3'}), undefined);
+});
+
+test('online chat forwards per-edition credentials, bounded history, CSV and WAV metadata; failures allow local fallback', async () => {
+  const pwa = {chatCredentials: async () => ({edition: 'carlos', license_key: 'test-key', device_id: 'test-device'})};
+  const state = {lastCsv: csv('carlos', 'creatives.csv', 'Title,Views\nBlackout in Cusco reel,24'),
+    wavMetadata: {name: 'test.wav', sampleRate: 44100}, lastWav: {buffer: clippedFixture()}};
+  const input = {pwa, navigator: {onLine: true}, question: copyPrompt, history: [{role: 'user', text: 'x'.repeat(2100)}], state};
+  const answer = await onlineReply({...input, fetchImpl: async (url, options) => {
+    assert.equal(url, '/api/v1/pocket-bot/chat');
+    const body = JSON.parse(options.body);
+    assert.equal(body.license_key, 'test-key');
+    assert.equal(body.device_id, 'test-device');
+    assert.equal(body.edition, 'carlos');
+    assert.equal(body.message, copyPrompt);
+    assert.equal(body.history[0].text.length, 2000);
+    assert.equal(body.context.csv.rows[0].title, 'Blackout in Cusco reel');
+    assert.equal(body.context.wav.sampleRate, 44100);
+    assert.doesNotMatch(options.body, /buffer|lastWav/);
+    return Response.json({ok: true, reply: 'Finished online copy'});
+  }});
+  assert.equal(answer, 'Finished online copy');
+  for (const status of [401, 503]) {
+    assert.equal(await onlineReply({...input, fetchImpl: async () => new Response(null, {status})}), undefined);
+  }
+  assert.equal(await onlineReply({...input, fetchImpl: async () => { throw Error('offline'); }}), undefined);
+  assert.equal(await onlineReply({...input, navigator: {onLine: false}, fetchImpl: assert.fail}), undefined);
+  assert.equal(await onlineReply({...input, pwa: {chatCredentials: async () => undefined}, fetchImpl: assert.fail}), undefined);
+});
+
+test('chat uses the proxy for Carlos, falls back on failure, and answers Arnold and Alan locally first', async () => {
+  const html = readFileSync(join(__dirname, '../index.html'), 'utf8');
+  const code = html.slice(html.indexOf('function answerBrandQuestion('), html.indexOf('const voiceSamples ='));
+  const draft = {items: [], name: '', thread: []};
+  const currentPartner = {id: 'carlos'};
+  const replies = [], requests = [];
+  let status = 200;
+  const sandbox = vm.createContext({
+    offlineBrain: require('../offline-brain.js'), currentPartner, curLang: 'en',
+    window: {pocketPwa: {chatCredentials: async () => ({edition: currentPartner.id, license_key: 'test', device_id: 'test'})}},
+    fetch: async (_url, options) => {
+      requests.push(JSON.parse(options.body));
+      return Response.json({ok: status === 200, reply: 'Finished online copy'}, {status});
+    },
+    getBrandDraft: () => draft,
+    readBrandContext: () => ({facts: {}, text: () => ''}),
+    addThreadMessage: (_goal, _role, text, _save, _analytics, audio) => replies.push({text, audio}),
+  });
+  vm.runInContext(code, sandbox);
+  const ask = async question => {
+    draft.thread.push({role: 'user', text: question});
+    await sandbox.answerBrandQuestion('personal', question);
+    return replies.at(-1);
+  };
+  assert.equal((await ask(copyPrompt)).text, 'Finished online copy');
+  status = 503;
+  assert.match((await ask('Write the LinkedIn post.')).text, /Machu Picchu Energy/);
+  assert.equal(requests[1].history[0].text, copyPrompt);
+  currentPartner.id = 'arnold';
+  sandbox.window.pocketYouTube = {extractYouTubeUrl: () => false, recallYouTubeMemory: assert.fail};
+  sandbox.pocketBridge = {available: false};
+  sandbox.partners = {};
+  assert.match((await ask(numbers)).text, /^YES.*\$264\.36/);
+  currentPartner.id = 'alan';
+  draft.brainState.alan = {lastWav: {name: 'cusco.wav', buffer: clippedFixture()}};
+  assert.equal((await ask('Fix the clipping and give me the corrected WAV.')).audio.name, 'cusco-fixed.wav');
+  assert.equal(requests.length, 2);
+});
