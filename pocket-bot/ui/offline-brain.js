@@ -1913,7 +1913,7 @@ const offlineBrain = (() => {
       return update;
     };
     const data = Object.assign({}, ...documents.filter(doc => !/\.csv$/i.test(doc.name)).map(doc => financial(doc.text)),
-      ledgers.totals, ...turns.map(turn => applyUpdate(turn.inputs)), applyUpdate(inputs));
+      ledgers.totals, ...turns.map(turn => turn.inputs?.burn?.scenario ? {} : applyUpdate(turn.inputs)), applyUpdate(inputs));
     const changes = identify(question, fields(question), []);
     if (inputs.price && !changes.price && /\b(?:price|priced)\b/i.test(question)) changes.price = inputs.price.raw;
     const f = Object.assign({}, facts, context.facts, ...turns.map(turn => turn.changes), changes);

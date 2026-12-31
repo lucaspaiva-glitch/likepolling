@@ -57,6 +57,16 @@ test('Arnold recomputes a natural burn-cut follow-up from the prior calculation'
   assert.doesNotMatch(followup, /^Same inputs, same result/);
 });
 
+test('a hypothetical burn cut does not overwrite the actual burn for later runway', () => {
+  const state = {turns: []};
+  ask('arnold', 'Runway: monthly revenue $1000, monthly COGS $400, monthly operating burn $700, cash $1200.', state);
+  const scenario = cleanConversation(ask('arnold', 'and if I cut burn in half?', state));
+  assert.match(scenario, /operating burn \$350\.00/);
+  const current = cleanConversation(ask('arnold', 'what is my current runway?', state));
+  assert.match(current, /monthly deficit = 12 months/);
+  assert.doesNotMatch(current, /24 months/);
+});
+
 test('repeated unmatched fallback never emits the retired robotic finance error', () => {
   const state = {turns: []};
   for (const persona of ['carlos', 'arnold', 'alan']) {
