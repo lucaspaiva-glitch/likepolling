@@ -769,9 +769,23 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   const repeatedPlan = deliverableAsk('Again');
   assert.match(repeatedPlan, /One-week launch plan/);
   assert.doesNotMatch(repeatedPlan, /What if your next/);
+  const specificPlan = deliverableAsk('Make it more specific about the LinkedIn post on day 2');
+  assert.match(specificPlan, /One-week launch plan/);
   const switchedPost = deliverableAsk('Make it a LinkedIn post instead');
   assert.doesNotMatch(switchedPost, /One-week launch plan/);
   assert.match(switchedPost, /peony subscription/);
+
+  const pricingState = {};
+  const pricingHistory = [];
+  const pricingAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: pricingState, history: pricingHistory, question});
+    pricingHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  pricingAsk('create a marketing plan for peony subscription');
+  const pricingAnswer = pricingAsk('Should I try again at a lower price?');
+  assert.doesNotMatch(pricingAnswer, /One-week launch plan/);
+  assert.match(pricingAnswer, /price|buyer/i);
 
   const headlineState = {};
   const headlineHistory = [];
