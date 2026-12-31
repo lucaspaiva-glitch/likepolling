@@ -884,7 +884,9 @@ const offlineBrain = (() => {
   function buyerLanguage(text, locale) {
     const requested = requestedLanguage(text, locale);
     const local = profileLocale(requested || locale);
-    const lang = ({en: 0, 'en-GB': 0, pt: 1, 'pt-PT': 3, es: 2})[local] ?? replyLanguage(text);
+    const detected = replyLanguage(text);
+    const localeLang = ({en: 0, 'en-GB': 0, pt: 1, 'pt-PT': 3, es: 2})[local];
+    const lang = localeLang || detected || 0;
     const language = requested || locale || ['en', 'pt', 'es'][lang];
     return {lang, language};
   }
@@ -1267,10 +1269,11 @@ const offlineBrain = (() => {
     const product = solar || launch || described || appositive || ran || (brief && brief !== forBrand ? brief : undefined);
     const moneyToken = '(?:(?:R\\$|US\\$|\\$|€|£)\\s*[\\d.,]+|[\\d.,]+\\s*(?:€|£|R\\$|reais|euros?|d[oó]lares))(?:\\s*(?:\\/\\s*(?:month|mo|mês|mes)|per month|por mês|por mes|\\/mo))?';
     const stripKeyword = value => value?.replace(/^(?:budget|orçamento|orcamento|cap|test(?:ing)? budget|teto)\s*(?:of|de)?\s*/i, '')
-      .replace(/\s*(?:budget|orçamento|orcamento|cap|per month|por mês|por mes)$/i, '');
+      .replace(/\s*(?:(?:test(?:ing)?\s+)?budget|orçamento|orcamento|cap)$/i, '');
     const budget = stripKeyword(question.match(new RegExp('(?:budget|orçamento|orcamento|cap|test(?:ing)? budget|teto)\\s*(?:of|de)?\\s*' + moneyToken, 'i'))?.[0])
-      || stripKeyword(question.match(new RegExp(moneyToken + '\\s*(?:budget|orçamento|orcamento|cap|per month|por mês|por mes)', 'i'))?.[0])
-      || question.match(new RegExp(moneyToken, 'i'))?.[0];
+      || stripKeyword(question.match(new RegExp(moneyToken + '\\s*(?:(?:test(?:ing)?\\s+)?budget|orçamento|orcamento|cap|per month|por mês|por mes)', 'i'))?.[0])
+      || stripKeyword(question.match(new RegExp(moneyToken + '\\s*(?:para test(?:ar|e)|to test|for testing)', 'i'))?.[0])
+      || question.match(new RegExp(moneyToken + '(?=\\s*(?:\\/\\s*(?:month|mo|mês|mes)|per month|por mês|por mes|\\/mo)\\b)', 'i'))?.[0];
     const location = (product || subject) && question.match(/\b(?:in|em)\s+((?!our\b|the\b|a\b|an\b|uma\b|meu\b|minha\b)[\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,;:.!?\n]|\s|$)/u)?.[1];
     return {name: subject && !/^(?:LinkedIn|Instagram|YouTube)$/i.test(subject) ? subject : undefined,
       city: location ? location[0].toUpperCase() + location.slice(1) : undefined,
@@ -1281,7 +1284,8 @@ const offlineBrain = (() => {
   function localDoer({persona, question, items, context = {}, state = {}, history = [], locale}) {
     const text = fold(question);
     if (persona === 'arnold') {
-      if (items?.some(item => /(?:retail|selling|unit)?\s*price\s*[:=]/i.test(item?.text || '') || /pre[çc]o\s*(?:de venda)?\s*[:=]/i.test(item?.text || ''))) {
+      const docFacts = items?.length ? sources(items.filter(item => !item.sample)).facts : {};
+      if (docFacts?.price || items?.some(item => /(?:retail|selling|unit)?\s*price\s*[:=]/i.test(item?.text || '') || /pre[çc]o\s*(?:de venda)?\s*[:=]/i.test(item?.text || ''))) {
         state.hasExternalPriceContext = true;
       }
       return unitEconomics(question, state);
@@ -1315,7 +1319,9 @@ const offlineBrain = (() => {
     const winnerCity = winner?.title.match(/\bin ([\p{Lu}][\p{L}’'-]+)(?=\s|[,.!?]|$)/u)?.[1];
     const place = city || winnerCity ? ' in ' + (winnerCity || city) : '';
     const team = name ? 'At ' + name + ', we' : 'We';
-    const planAsked = /\b(?:planos?|plans?|one-week|7-day|7 day|launch plan|marketing plan|plano de marketing|marketing campaign plan)\b/i.test(question);
+    const planAsked = /\b(?:planos?|plans?|one-week|7-day|7 day|launch plan|marketing plan|plano de marketing|marketing campaign plan)\b/i.test(question)
+      || /\b(?:build|create|make|crie|criar|monte|montar|haz|crea)\b\s+(?:me\s+)?(?:a\s+|uma\s+|un\s+)?(?:full\s+|complete\s+)?(?:marketing\s+)?campa(?:ign|nha|ña)\b/i.test(question)
+      || /\bcampa(?:ign|nha|ña)\s+plan\b/i.test(question);
     if (planAsked) {
       const what = product || name || (language.lang ? 'a tua loja' : 'your offer');
       const cost = facts.budget ? (language.lang === 2 ? ' dentro de ' + facts.budget : language.lang ? ' dentro dos ' + facts.budget : ' inside the ' + facts.budget + ' cap') : '';
