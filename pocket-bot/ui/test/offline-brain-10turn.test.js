@@ -134,8 +134,8 @@ test('Arnold repeats calculated financial results and calculates raw figures wit
   const ask = question => reply({persona: 'arnold', question, state});
   assert.match(ask('Gross profit: revenue $1000 and COGS $400'), /Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
   const repeated = ask('Gross profit: revenue $1000 and COGS $400');
-  assert.match(repeated, /inputs don’t change that result.*Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
-  assert.doesNotMatch(repeated, /Protect the current decision|launch lead/);
+  assert.match(repeated, /^Same inputs, same result\. Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  assert.doesNotMatch(repeated, /inputs don’t change that result|Compare a revised amount|Protect the current decision|launch lead/);
   const rawState = {};
   const raw = reply({persona: 'arnold', question: 'Revenue $1000; COGS $400; operating expenses $300', state: rawState});
   assert.match(raw, /Gross profit:.*= \$600\.00.*operating burn \$300\.00 = \$300\.00 surplus/);

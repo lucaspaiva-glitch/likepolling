@@ -1,0 +1,69 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {reply} = require('../offline-brain.js');
+
+const ask = (persona, question, state = {turns: []}, options = {}) =>
+  reply({persona, question, state, items: [], ...options});
+const cleanConversation = output => {
+  assert.doesNotMatch(output, /The inputs don’t change that result|Compare a revised amount|To revise the result from|pin down what changed/);
+  return output;
+};
+
+test('personas answer smalltalk and gratitude like people in English, Portuguese and Spanish', () => {
+  for (const persona of ['carlos', 'arnold', 'alan']) {
+    cleanConversation(ask(persona, 'hey'));
+    cleanConversation(ask(persona, 'ok thanks'));
+  }
+  assert.match(cleanConversation(ask('carlos', 'valeu!')), /Tam junto/);
+  assert.match(cleanConversation(ask('arnold', 'hola')), /número, coste o decisión/);
+  assert.match(cleanConversation(ask('alan', 'olá', {turns: []}, {locale: 'pt-PT'})), /misturar, corrigir ou criar/);
+});
+
+test('pushback tightens the prior answer without scare-quote parroting or a lecture', () => {
+  const state = {turns: []};
+  const first = ask('carlos', 'Write a LinkedIn post.', state);
+  assert.match(first, /What are we announcing/);
+  const shorter = cleanConversation(ask('carlos', 'no, shorter', state));
+  assert.ok(shorter.length <= first.length);
+  assert.doesNotMatch(shorter, /“.*”/);
+
+  const retryState = {turns: [{intent: 'start', inputs: {}, changes: {}, topic: 'draft', body: first}]};
+  const retry = cleanConversation(ask('alan', 'that sucks, try again', retryState));
+  assert.match(retry, /^Tighter pass:/);
+  assert.doesNotMatch(retry, /corporate|sorry|apolog/i);
+});
+
+test('venting gets a concrete human response in each lane without unfilled placeholders', () => {
+  assert.match(cleanConversation(ask('carlos', 'my ads are burning cash')), /Which product and buyer/);
+  assert.match(cleanConversation(ask('arnold', 'my ads are burning cash')), /What did you spend, and how many paid orders/);
+  assert.match(cleanConversation(ask('alan', 'my ads are burning cash')), /Arnold is the right brain/);
+  assert.match(cleanConversation(ask('carlos', 'meus anúncios estão queimando dinheiro')), /Qual produto/);
+  assert.match(cleanConversation(ask('arnold', 'mis anuncios están quemando dinero')), /Cuánto gastaste/);
+});
+
+test('Alan answers ordinary audio vocabulary questions instead of using the broken fallback', () => {
+  const output = cleanConversation(ask('alan', 'what is eq?'));
+  assert.match(output, /equalization/);
+  assert.match(output, /matched loudness/);
+  assert.doesNotMatch(output, /Compare the disputed passage/);
+});
+
+test('Arnold recomputes a natural burn-cut follow-up from the prior calculation', () => {
+  const state = {turns: []};
+  const initial = ask('arnold', 'Monthly revenue $1000; monthly COGS $400; monthly operating burn $500', state);
+  assert.match(initial, /\$100\.00 surplus/);
+  const followup = cleanConversation(ask('arnold', 'and if I cut burn in half?', state));
+  assert.match(followup, /operating burn \$250\.00 = \$350\.00 surplus/);
+  assert.doesNotMatch(followup, /^Same inputs, same result/);
+});
+
+test('repeated unmatched fallback never emits the retired robotic finance error', () => {
+  const state = {turns: []};
+  for (const persona of ['carlos', 'arnold', 'alan']) {
+    const first = ask(persona, 'unmatched conversational phrase', {turns: []});
+    const second = cleanConversation(ask(persona, 'unmatched conversational phrase', state));
+    assert.notEqual(second, '');
+    assert.doesNotMatch(second, /Compare a revised amount, currency or period/);
+    assert.ok(first);
+  }
+});

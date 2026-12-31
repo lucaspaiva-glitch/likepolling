@@ -891,6 +891,152 @@ const offlineBrain = (() => {
     return {lang, language};
   }
 
+  const conversationalLines = {
+    en: {
+      hey: {
+        carlos: 'Hey. What are we making or fixing today?',
+        arnold: 'Hey. What number, cost, or decision are we looking at?',
+        alan: 'Hey. What are we mixing, fixing, or making?'
+      },
+      thanks: {
+        carlos: 'Anytime. Send the next thing when you’re ready.',
+        arnold: 'Anytime. Bring the next number or decision when you’re ready.',
+        alan: 'Anytime. Bring the next sound problem when you’re ready.'
+      },
+      redo: {
+        carlos: 'Tighter pass:',
+        arnold: 'Tighter decision:',
+        alan: 'Tighter pass:'
+      },
+      needPrior: {
+        carlos: 'Fair. Send the draft or result you mean, and I’ll redo it tighter.',
+        arnold: 'Fair. Send the numbers or answer you mean, and I’ll redo it tighter.',
+        alan: 'Fair. Send the mix note or answer you mean, and I’ll redo it tighter.'
+      },
+      ads: {
+        carlos: 'That is expensive noise until one ad proves it can convert. Which product and buyer are the ads selling?',
+        arnold: 'Then treat the ads as a cost test, not a growth channel. What did you spend, and how many paid orders came back?',
+        alan: 'I’m sound, not ad spend — Arnold is the right brain for that. If the audio hook is the weak part, send me the ad audio or script.'
+      }
+    },
+    pt: {
+      hey: {
+        carlos: 'E aí. O que vamos criar ou consertar hoje?',
+        arnold: 'E aí. Qual número, custo ou decisão vamos olhar?',
+        alan: 'E aí. O que vamos mixar, consertar ou criar?'
+      },
+      thanks: {
+        carlos: 'Tam junto. Manda a próxima quando quiser.',
+        arnold: 'Tam junto. Traz o próximo número ou decisão quando quiser.',
+        alan: 'Tam junto. Traz o próximo problema de som quando quiser.'
+      },
+      redo: {
+        carlos: 'Versão mais curta:',
+        arnold: 'Decisão mais curta:',
+        alan: 'Versão mais curta:'
+      },
+      needPrior: {
+        carlos: 'Justo. Manda o texto ou resultado que você quer refazer mais curto.',
+        arnold: 'Justo. Manda os números ou a resposta que você quer refazer mais curta.',
+        alan: 'Justo. Manda a nota de mix ou a resposta que você quer refazer mais curta.'
+      },
+      ads: {
+        carlos: 'Isso é barulho caro até um anúncio provar que converte. Qual produto e qual comprador os anúncios estão vendendo?',
+        arnold: 'Então trate os anúncios como teste de custo, não como canal de crescimento. Quanto você gastou e quantas vendas pagas voltaram?',
+        alan: 'Eu cuido de som, não de anúncio — Arnold é a pessoa certa para isso. Se o problema for o gancho de áudio, me mande o áudio ou roteiro do anúncio.'
+      }
+    },
+    'pt-PT': {
+      hey: {
+        carlos: 'Olá. O que vamos criar ou corrigir hoje?',
+        arnold: 'Olá. Que número, custo ou decisão vamos analisar?',
+        alan: 'Olá. O que vamos misturar, corrigir ou criar?'
+      },
+      thanks: {
+        carlos: 'Sempre. Envia a próxima quando quiseres.',
+        arnold: 'Sempre. Envia o próximo número ou decisão quando quiseres.',
+        alan: 'Sempre. Envia o próximo problema de som quando quiseres.'
+      },
+      redo: {
+        carlos: 'Versão mais curta:',
+        arnold: 'Decisão mais curta:',
+        alan: 'Versão mais curta:'
+      },
+      needPrior: {
+        carlos: 'Tens razão. Envia o texto ou resultado que queres refazer mais curto.',
+        arnold: 'Tens razão. Envia os números ou a resposta que queres refazer mais curta.',
+        alan: 'Tens razão. Envia a nota de mistura ou a resposta que queres refazer mais curta.'
+      },
+      ads: {
+        carlos: 'Isso é ruído caro até um anúncio provar que converte. Que produto e que comprador estão a ser vendidos?',
+        arnold: 'Então trata os anúncios como um teste de custo, não como canal de crescimento. Quanto gastaste e quantas vendas pagas voltaram?',
+        alan: 'Eu trato de som, não de anúncios — o Arnold é a pessoa certa para isso. Se o problema for o gancho de áudio, envia-me o áudio ou guião do anúncio.'
+      }
+    },
+    es: {
+      hey: {
+        carlos: 'Hey. ¿Qué creamos o arreglamos hoy?',
+        arnold: 'Hey. ¿Qué número, coste o decisión miramos?',
+        alan: 'Hey. ¿Qué mezclamos, arreglamos o creamos?'
+      },
+      thanks: {
+        carlos: 'De nada. Manda lo siguiente cuando quieras.',
+        arnold: 'De nada. Trae el siguiente número o decisión cuando quieras.',
+        alan: 'De nada. Trae el siguiente problema de sonido cuando quieras.'
+      },
+      redo: {
+        carlos: 'Versión más corta:',
+        arnold: 'Decisión más corta:',
+        alan: 'Versión más corta:'
+      },
+      needPrior: {
+        carlos: 'Justo. Manda el texto o resultado que quieres rehacer más corto.',
+        arnold: 'Justo. Manda los números o la respuesta que quieres rehacer más corta.',
+        alan: 'Justo. Manda la nota de mezcla o la respuesta que quieres rehacer más corta.'
+      },
+      ads: {
+        carlos: 'Eso es ruido caro hasta que un anuncio demuestre que convierte. ¿Qué producto y qué comprador están vendiendo los anuncios?',
+        arnold: 'Entonces trata los anuncios como una prueba de coste, no como canal de crecimiento. ¿Cuánto gastaste y cuántas ventas pagadas volvieron?',
+        alan: 'Yo soy sonido, no anuncios — Arnold es la persona correcta para eso. Si el problema es el gancho de audio, mándame el audio o el guion del anuncio.'
+      }
+    }
+  };
+
+  function conversationReply(id, question, text, {lang}, state) {
+    const exactLanguage = /^\s*(?:oi+|olá+|ola+|valeu|obrigad[oa]|brigad[oa]|e ai|e aí)\s*[.!?]*\s*$/i.test(question)
+      || /\bmeus\s+an[uú]ncios?\s+(?:estao|estão|tão|tao)\s+queimando\b/i.test(question) ? 'pt'
+      : /^\s*(?:hola|gracias|mil gracias)\s*[.!¡?]*\s*$/i.test(question)
+        || /\bmis\s+anuncios?\s+(?:estan|están)\s+quemando\b/i.test(question) ? 'es' : null;
+    const key = (exactLanguage === 'pt' && lang === 3 ? 'pt-PT' : exactLanguage) || (lang === 3 ? 'pt-PT' : lang === 1 ? 'pt' : lang === 2 ? 'es' : 'en');
+    const lines = conversationalLines[key];
+    const laneNext = lang === 3 ? portugalVoice[id].next : lang ? voice[id].next[lang - 1] : '';
+    const prior = state.turns?.at(-1);
+    const remember = body => {
+      const turns = state.turns ??= [];
+      turns.push({intent: 'social', inputs: {}, changes: {}, topic: clean(question.replace(/[?]+$/, '')), body});
+      if (turns.length > 32) turns.shift();
+      return body;
+    };
+    const compact = body => {
+      const first = String(body || '').split(/\n+/).map(part => part.trim()).filter(Boolean)[0] || '';
+      return first.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ').slice(0, 260);
+    };
+    const veryShort = /^\s*(?:hey+|hi+|hello|yo|oi+|ola+|olá+|hola)\s*[.!¡?]*\s*$/i.test(question);
+    if (veryShort) return remember(lines.hey[id] + (laneNext ? ' ' + laneNext : ''));
+    const grateful = /^\s*(?:(?:ok(?:ay)?[,.! ]+)?(?:thanks|thank you|thx)|valeu|obrigad[oa]|brigad[oa]|gracias|mil gracias)\s*[.!]*\s*$/i.test(question);
+    if (grateful) return remember(lines.thanks[id]);
+    const pushback = /^\s*(?:(?:no[,!]?\s+)?(?:shorter|too long|try again|again)|(?:that|this) sucks(?:[,!]?\s+try again)?|terrible|awful|nope|wrong)\s*[.!]*\s*$/i.test(question)
+      || /^\s*(?:(?:(?:não|nao)[,!]?\s+)?(?:mais curt[oa]|tenta de novo|tente de novo|refaz|refaça)|(?:ruim|péssimo|pessimo))\s*[.!]*\s*$/i.test(question)
+      || /^\s*(?:(?:no[,!]?\s+)?(?:más corto|mas corto|intenta de nuevo|inténtalo de nuevo)|(?:mala|fatal|eso no sirve))\s*[.!]*\s*$/i.test(question);
+    if (pushback) {
+      if (/shorter|mais curt|mas cort|más cort/i.test(question) && prior?.body) return remember(compact(prior.body));
+      return remember(prior?.body ? lines.redo[id] + '\n\n' + compact(prior.body) : lines.needPrior[id]);
+    }
+    if (/\b(?:my\s+)?ads?\s+(?:are\s+)?burning cash\b|\b(?:meus\s+)?an[uú]ncios?\s+(?:estao|estão|tão|tao)\s+queimando\s+(?:dinheiro|caixa)\b|\b(?:mis\s+)?anuncios?\s+(?:estan|están)\s+quemando\s+(?:dinero|efectivo)\b/i.test(question)) {
+      return remember(lines.ads[id]);
+    }
+  }
+
   function buyerReply(id, question, text, {lang, language}, state) {
     const regional = lang === 3 ? portugalVoice[id] : null;
     const audio = id !== 'alan' && /\b(?:mastering|masteriz\w*|lufs|reason 14|eq settings|audio eq|vocal eq|equaliza\w*|ecualiza\w*|limiter settings|headroom|mixagem)\b/.test(text);
@@ -910,6 +1056,14 @@ const offlineBrain = (() => {
       const local = profileLocale(language);
       const existing = ({en: 0, 'en-GB': 0, pt: 1, es: 2})[local];
       return (existing == null ? names[i] + ' · ' : voice[id].role[existing] + ' ') + identity[1] + ' ' + identity[i + 2];
+    }
+    if (id === 'alan' && /^\s*(?:what(?: is|'s)|whats|que é|o que é|que es|qué es)\s+(?:an?\s+)?eq\s*[?.!]*\s*$/i.test(question)) {
+      return [
+        'EQ is equalization: changing the volume of specific frequency bands in a sound. Use it to reduce masking or harshness, then bypass it at matched loudness to confirm it actually helps.',
+        'EQ é equalização: ajustar o volume de faixas específicas de frequência no som. Use para reduzir mascaramento ou aspereza, depois compare no mesmo volume com e sem o ajuste.',
+        'EQ es ecualización: ajustar el volumen de bandas específicas de frecuencia en un sonido. Úsalo para reducir enmascaramiento o aspereza y compara al mismo nivel con y sin el ajuste.',
+        'EQ é equalização: ajustar o volume de bandas específicas de frequência no som. Usa-o para reduzir mascaramento ou aspereza e compara ao mesmo volume com e sem o ajuste.'
+      ][lang];
     }
     const launch = id === 'carlos' && /\b(?:hook|gancho|headline|growth test|prueba de crecimiento)\b/.test(text)
       && /\b(?:pocket bot|offline|sin conexion|sem conexao)\b/.test(text);
@@ -1459,7 +1613,7 @@ const offlineBrain = (() => {
       || /\b(?:i|we)\s+(?:run|own|sell|make|build)\b|\bour product is\b|\b(?:my|meu|minha)\s+\p{L}/iu.test(question));
     const factCorrection = Object.keys(currentFacts).length && (correctionLanguage || moneyCorrection || briefStatement || answeringTopic);
     const revisionRequest = state.copyWritten && !/^\s*(?:should|what|how|when|where|why|can i|could i)\b/i.test(question)
-      && /(?:\bthat sounds\s+(?:(?:a\s+)?(?:bit|little)\s+)?(?:too|so|really|way too|corporate|generic|wrong|off|stiff|formal)\b|\b(?:rewrite it|try again|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
+      && /(?:\bthat sounds\b|\b(?:rewrite it|try again|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
     if (/\?{3,}/.test(question) && !/\b(?:could|please|can you|write|draft|make|should|how|what|why|where)\b/.test(text)) {
       const remembered = state.copyFacts;
       return remembered?.city ? 'I’m not sure what you want me to do with that. Do you want the 9am ' + remembered.city + ' post, or something else?'
@@ -1716,6 +1870,8 @@ const offlineBrain = (() => {
     if (reference) return reference;
     const buyer = buyerLanguage(text, locale);
     const {lang} = buyer;
+    const social = conversationReply(id, question, text, buyer, state);
+    if (social) return social;
     if (id === 'alan' && audioIntent(question, state) === 'stinger') {
       state.stingerRequested = true;
       return stingerArrangement(stingerPlan(question, state));
@@ -1741,6 +1897,15 @@ const offlineBrain = (() => {
     const turns = state.turns ??= [];
     const ledgers = ledger(documents);
     const inputs = financial(question);
+    const burnScenario = fold(question).match(/^\s*(?:and\s+)?(?:what\s+)?if\s+(?:i\s+|we\s+)?cut\s+(?:the\s+)?burn\s+(?:in half|by\s+(half|50%|\d+(?:[.,]\d+)?%))\s*[?.!]*\s*$/)
+      || fold(question).match(/^\s*(?:and\s+)?(?:what\s+)?if\s+(?:i\s+|we\s+)?halve\s+(?:the\s+)?burn\s*[?.!]*\s*$/);
+    if (burnScenario && !inputs.burn) {
+      const base = [...(state.turns || [])].reverse().find(turn => turn.inputs?.burn)?.inputs.burn;
+      if (base) {
+        const cut = burnScenario[1] && burnScenario[1] !== 'half' ? Number(burnScenario[1].replace(',', '.').replace('%', '')) / 100 : 0.5;
+        inputs.burn = {...base, value: base.value * (1 - cut), scenario: true};
+      }
+    }
     const applyUpdate = update => {
       if (!Object.hasOwn(update, 'deficit') && (update.revenue || update.cogs || update.cogsPct || update.burn)) {
         return {...update, deficit: null};
@@ -1776,11 +1941,9 @@ const offlineBrain = (() => {
     let body = primary;
     if (repeated && !lookup && !localizedIntent && !doer) {
       const alt = cfoIntent ? null : alternatives[id]?.[intent] || alternatives[id]?.start;
-      body = alt ? alt(c) : 'The inputs don’t change that result. Compare a revised amount, currency or period before making a different call. ' + primary;
-      if (turns.some(turn => turn.body === body) && !(intent === 'start' && ['carlos', 'alan'].includes(id))) {
-        const last = turns.filter(turn => turn.intent === intent).at(-1);
-        body = 'To revise the result from “' + (last?.topic || prior?.topic || c.topic) + '”, pin down what changed in “' + c.topic + '”. ' + body;
-      }
+      body = alt ? alt(c) : (id === 'arnold'
+        ? 'Same inputs, same result. ' + primary
+        : 'Same input, same answer. Send what changed and I’ll redo it.');
     }
     turns.push({intent, inputs, changes, topic: c.topic, body});
     if (turns.length > 32) turns.shift();

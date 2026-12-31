@@ -44,6 +44,11 @@ test('authenticates the activated device and purchased edition before sending bo
     assert.match(payload.systemInstruction.parts[0].text, /Carlos.*AB InBev/);
     assert.match(payload.systemInstruction.parts[0].text, /customer is paramount/);
     assert.match(payload.systemInstruction.parts[0].text, /never hand them homework, excuses, or walls of text/);
+    assert.match(payload.systemInstruction.parts[0].text, /Short by default: answer in the fewest useful lines, sentence case/);
+    assert.match(payload.systemInstruction.parts[0].text, /Never apologize or lecture after pushback; redo the work immediately/);
+    assert.match(payload.systemInstruction.parts[0].text, /User: my ads are burning cash\nAssistant: Pause the weakest ad set today/);
+    assert.match(payload.systemInstruction.parts[0].text, /User: valeu!\nAssistant: Tamo junto/);
+    assert.doesNotMatch(payload.systemInstruction.parts[0].text, /Lucas|Like Polling|Machu Picchu/);
     assert.deepEqual(payload.contents.slice(0, 2).map(turn => turn.role), ['user', 'model']);
     assert.match(payload.contents[2].parts[0].text, /Ad 17/);
     assert.equal(payload.contents[2].parts[1].text, body.message);
