@@ -1,5 +1,80 @@
 const offlineBrain = (() => {
   const analytics = typeof module !== 'undefined' ? require('./analytics-intel.js') : globalThis.window?.pocketAnalytics;
+  const bigIdea = '3Cs (Consumer, Category/Competition, and Culture/Company) → Single-Minded Proposition (one promise) → Big Idea (the creative expression of that promise).';
+  const creativeFilter = 'Step 1: Relevant vs Unexpected; Different vs Compelling. Step 2: Easy to understand, Appealing, Fits brand and brief, Buzz worthy.';
+  const innovationFlow = 'Concept → Product → Pack → Mix: screen the concept at SG1, validate the liquid at SG2, validate the pack at SG3, and validate the full mix at SG4 before launch.';
+
+  const mepTemplates = [
+    ['vbb', 'Values-Based Brand Positioning (VBB)', 'The brand must be both relevant and different, with affinity across all parts.', [
+      ['demand_segment', 'Demand Segment', 'One center of gravity, two at most.'],
+      ['values', 'Values', 'One or two Roper values; no cocktails.'],
+      ['functional_benefit', 'Functional Benefit', 'What it does for the consumer, not what is in the bottle.'],
+      ['reasons_to_believe', 'Reasons to Believe / RTBs', 'Few, credible proof points.'],
+      ['emotional_benefit', 'Emotional Benefit', 'A positive feeling that goes beyond the product.'],
+      ['personality', 'Personality', 'A clear attitude with manageable tension, not generic virtues.'],
+      ['brand_ideal', 'Brand Ideal', 'A 3-4 word purpose; not a slogan or a buffet.'],
+    ]],
+    ['creative_brief', '1-Page Creative Brief', 'One page, owned by one leader, with a locked VBB.', [
+      ['why_new_creativity', 'Why new creativity', 'Why new creative work is needed now.'],
+      ['who', 'Who', 'Consumer portrait.'],
+      ['brand_ideal_core_idea', 'Brand Ideal & Core Creative Idea', 'Long-term purpose and the one-sentence HOW that filters ideas for 2-3 years. ' + bigIdea],
+      ['consumer_insight', 'Consumer Insight', 'Ask why twice; no hunches and no data overload.'],
+      ['think_feel_do', 'Think / Feel / Do', 'One consumer-language sentence each.'],
+      ['why_believe', 'Reasons to Believe / Why believe', 'Use a few credible RTBs.'],
+      ['execution_timing_decider', 'Executional considerations / Timing & Budget / Who Decides', 'Constraints, dates, money and the decision owner.'],
+    ]],
+    ['branded_content_brief', 'Branded Content / Creator Brief', 'Keep the layers separate; each one follows from the layer above.', [
+      ['brand_ideal', 'Brand Ideal', 'Long-term purpose.'],
+      ['core_creative_idea', 'Core Creative Idea', 'One-sentence HOW and strategy filter, 2-3 year horizon.'],
+      ['integrated_campaign_idea', 'Integrated Campaign Idea', 'This year\'s campaign idea.'],
+      ['branded_content_execution', 'Branded Content Execution', 'The execution for each touchpoint, including creator content.'],
+      ['idea_filter', 'Strong Idea Filter', creativeFilter],
+    ]],
+    ['innovation_concept_card', 'Innovation Concept Card', 'Use the same four parts for every idea or product test. ' + innovationFlow, [
+      ['insight', 'Insight', 'The root motivation, not an observation.'],
+      ['product_rtb', 'Product / RTB', 'The product and its reason to believe.'],
+      ['benefits', 'Benefits', 'What the consumer gets.'],
+      ['end_line', 'End Line', 'Closing line, with price and pack.'],
+    ]],
+  ];
+
+  const measure = (key, label, standard) => ({ type: 'measure', key, label, standard });
+  const verdict = (key, label, standard, result, extra = {}) => ({ type: 'verdict', key, label, standard, result, ...extra });
+
+  const mepGates = [
+    ['SG1', 'Innoscreen', [
+      measure('itp', 'ITP', '> 100'),
+      measure('incrementality', 'Incrementality', 'Review'),
+      measure('source_of_volume', 'Source of Volume', 'Review'),
+      measure('acceptors_rejecters', 'Acceptors vs Rejecters profiles', 'Review'),
+      verdict('go', 'Go', 'ITP > 100', 'GO'),
+    ]],
+    ['SG2', 'Product Validation (Liquid)', [
+      measure('overall_liking', 'Overall Liking', 'At least parity with benchmark'),
+      measure('fit_to_concept', 'Fit to Concept', 'At least parity with benchmark'),
+      measure('repeat', 'Repeat / Keep Drinking', 'At least parity with benchmark'),
+      verdict('go', 'Go', 'All three measures at least at parity', 'GO'),
+    ]],
+    ['SG3', 'Pack Validation', [
+      measure('stand_out', 'Stand-Out', 'Counts toward the verdict'),
+      measure('findability', 'Findability (accuracy and time)', 'Counts toward the verdict'),
+      measure('brand_image', 'Brand Image Attributes', 'Counts toward the verdict'),
+      measure('price_elasticity', 'Conjoint Price Elasticity / Volume Index', 'Review'),
+      verdict('go', 'Go', '3 of 3 pass', 'GO', { minPassed: 3, maxPassed: 3 }),
+      verdict('optimize', 'Optimize', '2 of 3 pass', 'OPTIMIZE', { minPassed: 2, maxPassed: 2 }),
+      verdict('redesign', 'Redesign', '1 or fewer pass', 'REDESIGN', { minPassed: 0, maxPassed: 1 }),
+    ]],
+    ['SG4', 'Mix Validation (CLPT / STM)', [
+      measure('volume_forecast', 'Y1 / Y2 volume forecast', 'At least 80% (≥80%) of forecast'),
+      measure('trial', 'Trial', 'HIGH or LOW'),
+      measure('repeat', 'Repeat', 'HIGH or LOW'),
+      verdict('launch_as_is', 'Launch As Is', 'High trial, high repeat', 'GO', { trial: 'HIGH', repeat: 'HIGH' }),
+      verdict('optimize_product', 'Optimize Product', 'High trial, low repeat', 'OPTIMIZE', { trial: 'HIGH', repeat: 'LOW' }),
+      verdict('optimize_comms', 'Optimize Comms', 'Low trial, high repeat', 'OPTIMIZE', { trial: 'LOW', repeat: 'HIGH' }),
+      verdict('revisit_plan', 'Revisit Plan', 'Low trial, low repeat', 'REDESIGN', { trial: 'LOW', repeat: 'LOW' }),
+    ]],
+  ];
+
   const aliases = {
     name: ['brand', 'brand name', 'product', 'product name', 'project name', 'company name', 'name', 'project'],
     type: ['project type', 'product category', 'category', 'industry'],
@@ -151,6 +226,17 @@ const offlineBrain = (() => {
   const number = value => Number(value.toFixed(2)).toLocaleString('en-US', {maximumFractionDigits: 2});
   const money = (value, currency) => currency ? new Intl.NumberFormat('en-US', {style: 'currency', currency}).format(value) : number(value);
   const financeLabel = key => Object.keys(financeKeys).find(name => new RegExp('^(?:' + financeKeys[name] + ')$').test(key));
+  const ledgerFields = ['revenue', 'cogs', 'burn', 'units', 'cash'];
+
+  function isLedgerCsv(item) {
+    return sources([item]).documents[0].records.some(row => {
+      const type = financeLabel(label(row.type || row.category || ''));
+      const checkoutSales = Object.hasOwn(row, 'sales') && ['clicks', 'views', 'signups', 'orders', 'gross revenue', 'revenue']
+        .some(key => Object.hasOwn(row, key));
+      return (ledgerFields.includes(type) && (Object.hasOwn(row, 'amount') || Object.hasOwn(row, 'total')))
+        || (!checkoutSales && Object.keys(row).some(key => ledgerFields.includes(financeLabel(key))));
+    });
+  }
 
   function ledger(docs) {
     const totals = {}, notes = [], unreadableCosts = {};
@@ -163,7 +249,7 @@ const offlineBrain = (() => {
       let skipped = doc.invalidRows;
       for (const row of doc.records) {
         const mapped = Object.entries(row).map(([key, value]) => [financeLabel(key), amount(value)]);
-        const columns = mapped.filter(([key, value]) => value && ['revenue', 'cogs', 'burn', 'units', 'cash'].includes(key));
+        const columns = mapped.filter(([key, value]) => value && ledgerFields.includes(key));
         const rowType = financeLabel(label(row.type || row.category || ''));
         const entry = amount(row.amount || row.total);
         const missing = new Set(mapped.filter(([key, value]) => !value && Object.hasOwn(incomplete, key)).map(([key]) => key));
@@ -347,7 +433,7 @@ const offlineBrain = (() => {
       gate: [/\b(gate|feasibility|readiness|validation)\b/i, c => 'Stage-Gate: concept → feasibility → launch → in-market review. Hold at concept until ' + c.who + ' can explain the benefit; then validate the product and willingness to pay ' + c.price + '. No spend on distribution to fix a weak concept.'],
       design: [/\b(leica|teenage|tactile|design|visual|aesthetic|color|colour|look)\b/i, c => 'Borrow Leica’s tactile precision and Teenage Engineering’s restraint, not their logos. Try one recognizable material cue under warm light; compare how quickly ' + c.who + ' can read ' + c.name + ' at small size.'],
       emotion: [/\b(emotion|feeling|think feel do|think, feel|tone|voice)\b/i, c => 'Think / feel / do, Today → Desired: ask ' + c.who + ' what they think now, how they want to feel, and what would make them choose it. Use their words. Keep the delivery warm, not harsh; don’t confuse a like with a choice.'],
-      vbb: [/\b(vbb|seven blocks|brand model|positioning|brand book)\b/i, c => 'Build the ABI Visual Brand Board: consumer values, brand ideal, demand segment, functional benefit, emotional benefit, reasons to believe, and personality. Start with ' + c.who + ' and ' + c.promise + '; leave unproved claims out.'],
+      vbb: [/\b(seven blocks|brand model|positioning|brand book)\b/i, () => renderMepTemplate('vbb')],
       evidence: [/\b(evidence|source|measure|proof|data|numbers?)\b/i, c => 'Don’t willy nilly this. ' + (c.facts.proof ? 'The brief lists “' + c.facts.proof + '.” Check the original before printing it.' : 'Get first-party sales, shelf or pilot data; no Wikipedia to fill gaps.') + ' Keep the date, denominator and source.'],
       sacrifice: [/\b(cut|drop|sacrifice|simplif|too much)\w*/i, c => 'Keep ' + c.promise + ' and one proof point. If a detail won’t help ' + c.who + ' choose, park it instead of squeezing both stories onto the pack.'],
       pilot: [/\b(pilot|test|launch|next step)\b/i, c => 'Keep it simple: one buyer, one occasion, one test in ' + c.where + '. Compare with what people buy today and ask for a real choice at ' + c.price + '; no rollout on compliments.'],
@@ -841,10 +927,135 @@ const offlineBrain = (() => {
         : (regional?.domain ?? voice[id].domain[lang]);
   }
 
+  const mepIntents = {
+    vbb: /\b(?:vbb|values? based (?:brand(?:ing| positioning)?|positioning))\b/,
+    creative_brief: /\bcreative brief\b/,
+    branded_content_brief: /\b(?:branded content(?: creator)?|creator) brief\b/,
+    big_idea: /\b(?:big idea|3\s*cs|single minded proposition)\b/,
+    creative_filter: /\b(?:strong (?:creative )?idea|creative idea filter)\b/,
+    innovation_concept_card: /\b(?:innovation concept|concept card)\b/,
+    innovation_flow: /\b(?:innovation testing|concept product (?:pack )?mix)\b/,
+  };
+  const gateIntents = [
+    /\b(?:sg\s*1|innoscreen)\b/,
+    /\b(?:sg\s*2|(?:liquid|product) validation)\b/,
+    /\b(?:sg\s*3|pack validation|conjoint price elasticity)\b/,
+    /\b(?:sg\s*4|mix validation|clpt|stm|trial\s*[x×]\s*repeat)\b/,
+  ];
+
+  const referenceIntents = {
+    egon: /\begon\s*marzullo\b/,
+    creators: /\b(?:machu picchu(?: energy)?|(?:early )?celsius)\b.*\b(?:playbook|creators?|influencers?|shortlist|lookalikes?|benchmarks?)\b|\b(?:creator|influencer) playbook\b/,
+    authenticity: /\b(?:fake[ -]followers?|audience authenticity|follower authenticity)\b/,
+    mixing: /\b(?:(?:mixing(?:(?: and | & |\/)(?:mastering))?|mastering) bible|vhbzmkejmgg)\b/,
+  };
+
+  function authenticityReply(question) {
+    const checks = ['Follower spikes', 'Repetitive comments', 'Audience mismatch', 'Engagement anomalies'];
+    const observed = checks.map(label => [label, question.match(new RegExp('(?:^|[;\\n])\\s*' + label + '\\s*[:=]\\s*(yes|no)\\b', 'i'))?.[1].toLowerCase()]);
+    const flags = observed.filter(([, value]) => value === 'yes').map(([label]) => label);
+    const covered = /\b90[ -]days?\b/i.test(question) && /\bposts sampled\s*[:=]\s*[1-9]\d*\b/i.test(question);
+    const result = !covered ? 'Review — the 90-day window and sampled post count are missing.'
+      : flags.length >= 2 ? 'High Risk — corroborating flags: ' + flags.join(', ') + '.'
+        : flags.length === 1 ? 'Review — verify this flag independently: ' + flags[0] + '.'
+          : observed.every(([, value]) => value === 'no') ? 'Clean — no flags in the provided sample.'
+            : 'Review — incomplete signal coverage.';
+    return result + ' This is a public-signal screen, not proof of fake followers. No login or paid API. Paste the 90-day date range, posts sampled: N, and a yes/no line for each: '
+      + checks.join(', ') + '. Include public examples and compare similar posts before ruling out normal campaign or format changes.';
+  }
+
+  function referenceReply(id, question, text) {
+    const topic = Object.keys(referenceIntents).find(key => referenceIntents[key].test(text));
+    if (!topic) return;
+    if (topic === 'mixing') return id !== 'alan' ? 'Ask Alan for the Mixing & Mastering Bible workflow.'
+      : 'Mixing & Mastering Bible workflow: Save As to Work_scratch; leave the original untouched. Gain-stage for clean headroom before plugins. Identify masking in context, then carve a small EQ pocket and bypass at matched gain. Fold to mono and check phase and low-end stability. Inspect sample peak separately from oversampled true peak; −1 dBTP and −14 LUFS integrated are common streaming references, not universal delivery targets. Loudness-match a reference A/B and make one change at a time. Attach a WAV to measure the actual bounce.';
+    if (id !== 'carlos') return 'Ask Carlos for brand positioning, creator research, and audience authenticity.';
+    if (topic === 'authenticity') return authenticityReply(question);
+    if (topic === 'egon') return 'Egon Marzullo positioning loop: Write who it’s for, the problem, the alternative and your distinct promise. Build a proof kit with evidence for that promise, then build named target lists. Test one channel at a time: start with Shorts or TikTok, not both at once. Track the funnel from qualified reach to clicks, trials and sales. Have Sales log objections, Marketing turn them into testable messages, and Product turn recurring evidence-backed objections into fixes; review together and repeat.';
+    return 'Machu Picchu Energy / Early Celsius creator playbook: Cap the shortlist at 100k followers per creator. Start with a dream creator and look for lookalikes by audience, content style and credible local fit. “Vibe, alcance e onde está o público”: shortlist by vibe, reach and audience location. Work neighborhood by neighborhood in Rio and São Paulo (SP); pair creators with venues their audiences already visit. Benchmark comparable creator posts over 90 days using median views/reach, saves and shares per reach, and qualified clicks or redemptions where available. Compare like formats; don’t invent metrics the public posts don’t show.';
+  }
+
+  function hasReferenceIntent(question) {
+    const text = fold(question);
+    const normalized = normalizeMep(text);
+    return Object.values(referenceIntents).some(pattern => pattern.test(text))
+      || mepProgram.test(normalized)
+      || Object.values(mepIntents).some(pattern => pattern.test(normalized))
+      || gateIntents.some(pattern => pattern.test(normalized))
+      || /\bstage gates?\s+scorecards?\b/.test(normalized);
+  }
+
+  const normalizeMep = text => text.replace(/[-‐‑‒–—/]/g, ' ').replace(/\s+/g, ' ');
+  const mepProgram = /\b(?:mep|marketing excellence program(?:me)?|(?:ab inbev|abi)(?:'s)?\s+(?:templates?|stage gates?|scorecards?)|(?:templates?|stage gates?|scorecards?)\s+(?:from|by|of)\s+(?:ab inbev|abi))\b/;
+
+  function renderMepTemplate(key) {
+    const template = mepTemplates.find(([templateId]) => templateId === key);
+    if (!template) return;
+    const [, title, rule, fields] = template;
+    return [title, rule, ...fields.map(([, field, guidance], i) => (i + 1) + '. ' + field + ' — ' + guidance)].join('\n');
+  }
+
+  function mepReply(id, text) {
+    const query = normalizeMep(text);
+    const program = mepProgram.test(query);
+    const brand = Object.keys(mepIntents).filter(key => mepIntents[key].test(query));
+    let stages = mepGates.filter((_, index) => gateIntents[index].test(query));
+    if (/\bsg\s*1\s*(?:[-‐‑‒–—]|to|through)\s*sg\s*4\b/.test(text)
+      || (!stages.length && (/\bstage gates?\s+scorecards?\b/.test(query) || (program && /\b(?:stage gates?|scorecards?)\b/.test(query))))) {
+      stages = mepGates;
+    }
+    if (!brand.length && program && /\btemplates?\b/.test(query)) brand.push(...mepTemplates.map(([key]) => key));
+    if (!brand.length && !stages.length && !program) return;
+    const brandHandoff = 'Ask Carlos for VBB, the Creative Brief, and innovation concept or pack guidance.';
+    const stageHandoff = 'Ask Arnold for SG1–SG4 scorecards, volume, margin, and unit economics.';
+    if (id === 'alan') return 'I handle sound and music. ' + [
+      (brand.length || !stages.length) && brandHandoff,
+      (stages.length || !brand.length) && stageHandoff,
+    ].filter(Boolean).join(' ');
+    const replies = [];
+    if (id === 'carlos') {
+      for (const key of brand) {
+        const template = renderMepTemplate(key);
+        if (template) {
+          replies.push(template);
+        } else if (key === 'big_idea' && !brand.includes('creative_brief')) {
+          replies.push('Big Idea / 3Cs / Single-Minded Proposition\n' + bigIdea);
+        } else if (key === 'creative_filter') {
+          replies.push('Strong Creative Idea — two-step filter\n' + creativeFilter);
+        } else if (key === 'innovation_flow' && !brand.includes('innovation_concept_card')) {
+          replies.push('Innovation Testing / Concept-Product-Mix\n' + innovationFlow);
+        }
+      }
+    } else if (brand.length) replies.push(brandHandoff);
+    if (stages.length) {
+      for (const [gate, title, rows] of stages) {
+        const matrix = gate === 'SG4' ? ' — Trial × Repeat' : '';
+        if (id === 'carlos') {
+          const guide = rows.filter(row => row.type === 'measure' && row.key !== 'price_elasticity')
+            .map(row => row.label).join(', ');
+          replies.push(gate + ' ' + title + ': ' + guide + '.');
+          continue;
+        }
+        replies.push([gate + ' ' + title + matrix, ...rows.map(row => row.type === 'measure'
+          ? row.label + ': ' + row.standard
+          : row.standard + ' → ' + row.label + ' (' + row.result + ')')].join('\n'));
+      }
+      if (id === 'carlos') replies.push(stageHandoff);
+    }
+    if (!replies.length) return id === 'carlos'
+      ? 'AB InBev MEP: ask me for VBB, the 1-Page Creative Brief, the Big Idea / 3Cs, the Strong Creative Idea filter, or concept and pack testing. ' + stageHandoff
+      : 'AB InBev MEP: ask me for SG1–SG4 Stage-Gate Scorecards. ' + brandHandoff;
+    return replies.join('\n\n');
+  }
+
   function reply({persona, question, items, context = {}, state = {}, locale, onAnalytics}) {
     const requested = {lucas: 'carlos', walt: 'arnold'}[persona] || persona;
     const id = Object.hasOwn(voice, requested) ? requested : 'carlos';
     const text = fold(question);
+    const mep = mepReply(id, text);
+    if (mep) return mep;
+    const reference = referenceReply(id, question, text);
+    if (reference) return reference;
     const buyer = buyerLanguage(text, locale);
     const {lang} = buyer;
     const direct = buyerReply(id, question, text, buyer, state);
@@ -1018,7 +1229,7 @@ const offlineBrain = (() => {
     ].filter(Boolean).join(' · ');
   }
 
-  return {sources, reply, brandManagerCue, isIdentityQuestion, analyzeAudio, inspectSamples, describeAudio};
+  return {sources, reply, brandManagerCue, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
 })();
 
 if (typeof module !== 'undefined') module.exports = offlineBrain;
