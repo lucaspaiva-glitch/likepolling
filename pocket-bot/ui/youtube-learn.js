@@ -146,10 +146,15 @@
         const hasCaptions = /(?:From the captions:|Caption excerpt:)/.test(prevContent);
         if (!data.transcriptExcerpt || hasCaptions) return reply + '\n\nAlready in Memory on this device.';
         updated = true;
+        const cleaned = prevContent
+          .split('\n')
+          .filter(line => !/(?:no public captions|blocked caption downloads|captions (?:were|are) (?:unavailable|blocked)|metadata only)/i.test(line))
+          .join('\n')
+          .trim();
         await partners.save({
           id,
           category: existing.category || 'context',
-          content: prevContent + '\nCaption excerpt: ' + short(data.transcriptExcerpt, 350),
+          content: (cleaned ? cleaned + '\n' : '') + 'Caption excerpt: ' + short(data.transcriptExcerpt, 350),
           confidence: existing.confidence ?? 0.9,
           updated_at: Math.floor(Date.now() / 1000),
         });
