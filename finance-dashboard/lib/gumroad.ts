@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { getServerSupabase } from "@/lib/db/server";
 import { txType } from "@/lib/categorize";
 
@@ -19,6 +20,7 @@ interface Sale {
   chargedback?: boolean;
   variants?: Record<string, string>;
   variants_and_quantity?: string;
+  license_key?: string;
 }
 
 export async function syncGumroad() {
@@ -65,6 +67,7 @@ export async function syncGumroad() {
     }
     const date = s.created_at.slice(0, 10);
     const amount = s.price / 100;
+    const licenseKey = s.license_key?.trim();
     rows.push({
       external_id: id,
       account_id: acc.id,
@@ -73,7 +76,7 @@ export async function syncGumroad() {
       amount,
       category: "Like Polling revenue",
       type: txType(amount),
-      raw_data: { source: "gumroad", sale_id: s.id, product: s.product_name, price_cents: s.price, variants: s.variants ?? null, variants_and_quantity: s.variants_and_quantity ?? null },
+      raw_data: { source: "gumroad", sale_id: s.id, product: s.product_name, price_cents: s.price, variants: s.variants ?? null, variants_and_quantity: s.variants_and_quantity ?? null, license_key_hash: licenseKey ? createHash("sha256").update(licenseKey!.toLowerCase()).digest("hex") : null },
     });
     if (s.gumroad_fee) {
       const fee = -s.gumroad_fee / 100;
