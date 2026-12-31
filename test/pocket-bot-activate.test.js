@@ -28,6 +28,16 @@ async function request(handler, body = input, method = 'POST') {
   return result;
 }
 
+test('receipt revalidation verifies Gumroad without making a device claim', async () => {
+  const handler = createHandler({env, fetchImpl: async url => {
+    assert.equal(url, verifyUrl);
+    return Response.json(success);
+  }});
+  const {status, body} = await request(handler, {...input, verify_only: true});
+  assert.equal(status, 200);
+  assert.deepEqual(body, {ok: true, edition: 'alan', platform: 'windows'});
+});
+
 test('verifies the Gumroad product without incrementing usage and claims only hashed identifiers', async () => {
   const calls = [];
   const handler = createHandler({

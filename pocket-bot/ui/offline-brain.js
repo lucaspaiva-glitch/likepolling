@@ -1076,22 +1076,26 @@ const offlineBrain = (() => {
     };
     const adLabel = '(?:ads|ad spend|ad budget)';
     const adMoney = money.replaceAll('\\s', '[^\\S\\r\\n]');
+    const refundAmount = /\bnet revenue\b/.test(text) ? read('\\brefunds?(?: amount)?\\s*[:=]?\\s*(?=' + currency + ')' + money,
+      '(?=' + currency + ')' + money + '\\s+(?:in )?refunds?\\b') : undefined;
     const inputs = {
       cost: read('\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
         money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money),
-      ads: read('\\b' + adLabel + '\\b[^\\S\\r\\n]*(?:(?:is|was|to|of)\\b[^\\S\\r\\n]*)?[:=]?[^\\S\\r\\n]*' + adMoney,
+      ads: read('\\b' + adLabel + '\\b[^\\S\\r\\n]*(?:(?:is|was|to|of)\\b[^\\S\\r\\n]*)?(?:[:=]\\s*|[^\\S\\r\\n]*)' + adMoney,
         adMoney + '[^\\S\\r\\n]+(?:on )?' + adLabel + '\\b'),
       units: read('\\b(?:sold|sales)\\s+' + numeric + '\\s*(?:units?|kits?)\\b',
         numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b', '\\bunits sold\\s*[:=]?\\s*' + numeric),
       price: read('\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
         '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money),
-      refunds: read(numeric + '\\s+refunds?\\b', '\\brefunds?\\s*(?:are|to|=|:)?\\s*' + numeric + '(?!\\s*%)'),
+      refunds: refundAmount != null ? undefined : read('(?<![\\d.,-])' + numeric + '\\s+refunds?\\b',
+        '\\brefunds?\\s*(?:are|to|=|:)?\\s*' + numeric + '(?!\\s*%)'),
       fee: read('\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b'),
     };
     const active = state.unitEconomics;
-    const csvDecision = state.lastCsv && (
-      /\b(?:csv|(?:that|the|this) (?:spreadsheet|export|file))\b/.test(text) && /\b(?:ads?|kill|scale|decision|tomorrow)\b/.test(text) ||
-      /\bads?\b/.test(text) && /\b(?:kill|scale|pause|hold|increase|cut|stop)\b/.test(text));
+    const csvReference = /\b(?:csv|(?:that|the|this) (?:spreadsheet|export|file))\b/.test(text);
+    const adDecision = /\bads?\b/.test(text) && /\b(?:kill|scale|pause|hold|increase|cut|stop)\b/.test(text);
+    const csvDecision = state.lastCsv && (csvReference && /\b(?:ads?|kill|scale|decision|tomorrow)\b/.test(text) ||
+      adDecision && state.arnoldDecisionSource !== 'manual');
     if (inputs.fee == null && (active || csvDecision || inputs.cost != null && inputs.ads != null)) inputs.fee =
       read('^\\s*' + numeric + '\\s*%[?\\s]*$', '(?:^|[,;])\\s*' + numeric + '\\s*%(?:[.,;!?]|$)');
     const parsed = Object.fromEntries(Object.entries(inputs).filter(([, value]) => value !== undefined));
@@ -1100,7 +1104,7 @@ const offlineBrain = (() => {
       !/\b(?:profit\w*|margin|cac|break[ -]even|scale|kill|making money)\b/.test(text);
     if (csvDecision && !hasFigures) return analytics.adDecision(state.lastCsv);
     if (!(netOnly && hasFigures || parsed.cost != null || parsed.ads != null || (active || state.lastCsv) && hasFigures ||
-      active && /\b(?:profit\w*|margin|cac|break[ -]even|scale|kill)\b/.test(text))) return;
+      active && (adDecision || /\b(?:profit\w*|margin|cac|break[ -]even|scale|kill)\b/.test(text)))) return;
     if (!active && !state.lastCsv && parsed.cost == null && parsed.units == null && analytics?.analyze({persona: 'arnold', question})) return;
     if ([...currencies].some(code => code !== 'USD')) {
       if (!active && !state.lastCsv && Object.keys(parsed).length === 1 && parsed.cost != null) return;
@@ -1108,16 +1112,7 @@ const offlineBrain = (() => {
     }
     const cents = value => Math.round(value * 100);
     const dollar = value => (value / 100).toLocaleString('en-US', {style: 'currency', currency: 'USD'});
-    if (netOnly && parsed.units != null && parsed.price != null) {
-      const {units, price, refunds = 0, fee = 0} = parsed;
-      if (!Number.isSafeInteger(units) || !Number.isSafeInteger(refunds) || refunds > units || fee > 100) {
-        return 'FIX — Check the inputs: refunds cannot exceed units sold, counts must be whole numbers, and fees must be 0–100%.';
-      }
-      const gross = units * cents(price), refunded = refunds * cents(price), fees = Math.round(gross * fee / 100);
-      return 'Net revenue: ' + dollar(gross - refunded - fees) + ' (' + dollar(gross) + ' gross − ' + dollar(fees) +
-        ' fees − ' + dollar(refunded) + ' refunds).' + (parsed.refunds == null || parsed.fee == null ?
-          ' Assumes no unlisted deductions.' : '');
-    }
+    const standaloneNet = netOnly && parsed.units != null && parsed.price != null;
     const complete = Object.keys(inputs).every(key => parsed[key] != null);
     const reset = active && (complete || Object.keys(inputs).every(key => active[key] != null) &&
       Object.hasOwn(parsed, 'units') && Object.hasOwn(parsed, 'price') &&
@@ -1126,10 +1121,23 @@ const offlineBrain = (() => {
       /\b(?:(?:fy|in|for|year)\s*|(?:q[1-4]|january|february|march|april|may|june|july|august|september|october|november|december)\s+)((?:19|20)\d{2})\b|\b((?:19|20)\d{2})\s+(?:ad spend|ad budget|sales)\b/g
     )].map(match => match[1] || match[2])};
     for (const key of Object.keys(period)) {
-      period[key] = [...new Set([...(complete ? [] : state.unitEconomicsPeriod?.[key] || []), ...period[key]])];
+      period[key] = [...new Set([...(complete || standaloneNet ? [] : state.unitEconomicsPeriod?.[key] || []), ...period[key]])];
     }
     if (Object.values(period).some(parts => parts.length > 1)) {
       return 'FIX — I can’t combine different reporting periods. Restate all figures for one period.';
+    }
+    if (standaloneNet) {
+      const {units, price, refunds = 0, fee = 0} = parsed;
+      const gross = units * cents(price);
+      const refunded = refundAmount == null ? refunds * cents(price) : cents(refundAmount);
+      if ([units, price, refunds, fee, refunded].some(value => !Number.isFinite(value) || value < 0) ||
+          !Number.isSafeInteger(units) || !Number.isSafeInteger(refunds) || refunds > units || refunded > gross || fee > 100) {
+        return 'FIX — Check the inputs: refunds cannot exceed sales, counts must be non-negative whole numbers, and fees must be 0–100%.';
+      }
+      const fees = Math.round(gross * fee / 100);
+      return 'Net revenue: ' + dollar(gross - refunded - fees) + ' (' + dollar(gross) + ' gross − ' + dollar(fees) +
+        ' fees − ' + dollar(refunded) + ' refunds).' + (refundAmount == null && parsed.refunds == null || parsed.fee == null ?
+          ' Assumes no unlisted deductions.' : '');
     }
     state.unitEconomicsPeriod = period;
     const values = state.unitEconomics = {...(!reset && active), ...parsed};
@@ -1142,6 +1150,7 @@ const offlineBrain = (() => {
     const pct = (numerator, denominator) => denominator > 0 ? (100 * numerator / denominator).toFixed(2) + '%' : 'n/a';
     const gross = units * cents(price), refunded = refunds * cents(price), fees = Math.round(gross * fee / 100);
     const net = gross - refunded - fees, cogs = units * cents(cost), adSpend = cents(ads);
+    if (hasFigures) state.arnoldDecisionSource = 'manual';
     const profit = net - cogs - adSpend, kept = units - refunds;
     const contribution = cents(price) - cents(cost) - Math.round(cents(price) * fee / 100);
     const breakEven = contribution > 0 ? Math.ceil(adSpend / contribution) : null;
@@ -1223,6 +1232,8 @@ const offlineBrain = (() => {
       const detail = solar
         ? team + (challenged ? ' start with the fridge, the lights, or the equipment you work with. That list tells you more about the right setup than a panel count does.'
           : ' start with the loads that matter most. Then we look at the roof, battery options, and the hours those loads need to run.')
+        : !product && !name ? team + ' are revisiting this because it earned ' + winner.count + ' ' + winner.metric +
+          '. What would you like to see us cover next?'
         : challenged ? team + ' want to know what ' + (audience || 'you') + ' reach for today. Where would ' + (product || name) + ' need to do better?'
           : team + ' are introducing ' + (product || name) + (audience ? ' for ' + audience : place) + '. What would you want to see before giving it a try?';
       return challenge + evidence + (repeat && winner ? detail + '\n\n' + opening : opening + '\n\n' + detail) +
@@ -1536,6 +1547,7 @@ const offlineBrain = (() => {
     const sum = weights.reduce((a, b) => a + b);
     return weights.map(weight => weight / sum);
   });
+  const truePeakBound = Math.max(...truePeakPhases.map(weights => weights.reduce((sum, weight) => sum + Math.abs(weight), 0)));
 
   function audioView(channels, sampleRate) {
     return {sampleRate, length: channels[0].length, numberOfChannels: channels.length, getChannelData: i => channels[i]};
@@ -1551,13 +1563,33 @@ const offlineBrain = (() => {
   }
 
   function truePeak(samples) {
+    const {abs} = Math;
     let peak = 0;
-    for (let i = -8; i < samples.length + 7; i++) {
-      peak = Math.max(peak, Math.abs(samples[i] || 0));
-      for (const weights of truePeakPhases) {
-        let interpolated = 0;
-        for (let j = 0; j < weights.length; j++) interpolated += weights[j] * (samples[i + j - 7] || 0);
-        peak = Math.max(peak, Math.abs(interpolated));
+    for (let i = 0; i < samples.length; i++) {
+      const level = abs(samples[i]);
+      if (level > peak) peak = level;
+    }
+    if (!peak) return 0;
+    const padded = new Float32Array(samples.length + 30);
+    padded.set(samples, 15);
+    let threshold = peak / truePeakBound;
+    let lastCandidate = -1;
+    const phases = truePeakPhases;
+    for (let i = 0; i < padded.length - 15; i++) {
+      const head = i + 15;
+      if (abs(padded[head]) >= threshold) lastCandidate = head;
+      if (lastCandidate < i) continue;
+      for (let phase = 0; phase < phases.length; phase++) {
+        const weights = phases[phase];
+        const interpolated = abs(
+          weights[0] * padded[i + 0] + weights[1] * padded[i + 1] + weights[2] * padded[i + 2] + weights[3] * padded[i + 3] +
+          weights[4] * padded[i + 4] + weights[5] * padded[i + 5] + weights[6] * padded[i + 6] + weights[7] * padded[i + 7] +
+          weights[8] * padded[i + 8] + weights[9] * padded[i + 9] + weights[10] * padded[i + 10] + weights[11] * padded[i + 11] +
+          weights[12] * padded[i + 12] + weights[13] * padded[i + 13] + weights[14] * padded[i + 14] + weights[15] * padded[i + 15]);
+        if (interpolated > peak) {
+          peak = interpolated;
+          threshold = peak / truePeakBound;
+        }
       }
     }
     return peak;

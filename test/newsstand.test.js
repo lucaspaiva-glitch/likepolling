@@ -93,7 +93,11 @@ async function run({ url = '', video = [], ok = true, stored = null, figureNames
   const pills = personas.map((persona) => element({ dataset: { persona } }));
   const flows = personas.map((flow) => element({ dataset: { flow }, hidden: flow !== 'youtubers' }));
   const figures = figureNames.map((figure) => element({ dataset: { figure }, hidden: figure !== 'carlos' }));
-  const picks = [...bots, 'invalid'].map((figurePick) => element({ dataset: { figurePick } }));
+  const picks = [...bots, 'invalid'].map((figurePick) => {
+    const pick = element({ dataset: { figurePick } });
+    pick.setAttribute('aria-pressed', String(figurePick === 'carlos'));
+    return pick;
+  });
   const peeks = [element(), element()];
   const timers = new Set();
   const played = [];
@@ -168,7 +172,13 @@ test('the shop has a short description for each bot and no duplicate persona pit
 test('a configured Gumroad URL becomes a direct link on the shop CTA', async () => {
   const url = 'https://lucaspoll.gumroad.com/l/example';
   const page = await run({ url });
-  assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand`);
+  assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand&variant=Carlos%20%E2%80%94%20Marketing`);
+  await page.click(page.picks[1]);
+  assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand&variant=Arnold%20%E2%80%94%20Pocket%20CFO`);
+  await page.click(page.picks[2]);
+  assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand&variant=Alan%20%E2%80%94%20Music%20%26%20Sound`);
+  await page.click(page.picks[3]);
+  assert.equal(page.cta.href, `${url}?utm_source=lp_newsstand&variant=Alan%20%E2%80%94%20Music%20%26%20Sound`);
 });
 
 test('the media slot stays hidden until there is a clip', () => {

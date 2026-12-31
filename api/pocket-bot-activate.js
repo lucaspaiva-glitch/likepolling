@@ -51,14 +51,14 @@ function parseActivation(body) {
     if (body.length > 4096) return null;
     try { body = JSON.parse(body); } catch { return null; }
   }
-  const { license_key, edition, platform, device_id } = body || {};
+  const { license_key, edition, platform, device_id, verify_only } = body || {};
   const canonicalEdition = LEGACY_EDITIONS.get(edition) || edition;
   if (typeof license_key !== 'string' || typeof device_id !== 'string' ||
       !EDITIONS.has(canonicalEdition) || !PLATFORMS.has(platform)) return null;
   const key = license_key.trim();
   const device = device_id.trim();
   if (!/^[\x20-\x7e]{1,128}$/.test(key) || device.length < 8 || device.length > 128) return null;
-  return { key, edition: canonicalEdition, requestedEdition: edition, platform, device };
+  return { key, edition: canonicalEdition, requestedEdition: edition, platform, device, verifyOnly: verify_only === true };
 }
 
 function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
@@ -71,7 +71,7 @@ function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
     }
     const activation = parseActivation(req.body);
     if (!activation) return fail(400, 'invalid');
-    const { key, edition, requestedEdition, platform, device } = activation;
+    const { key, edition, requestedEdition, platform, device, verifyOnly } = activation;
 
     const db = env.SUPABASE_URL?.trim().replace(/\/+$/, '');
     const dbKey = env.SUPABASE_KEY?.trim();
@@ -89,6 +89,7 @@ function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
           message: `This license key is for ${purchasedName}, not ${editionName(edition)}. Switch to ${purchasedName} to activate it.`,
         });
       }
+      if (verifyOnly) return res.status(200).json({ok: true, edition, platform});
 
       const response = await fetchImpl(`${db}/rest/v1/rpc/claim_pocket_bot_device`, {
         method: 'POST',

@@ -133,12 +133,41 @@ test('Arnold does not mistake a sale count on the next line for ad spend', () =>
   assert.match(reply({persona: 'arnold', question}), /Ad spend: \$3,000\.00/);
 });
 
+test('Arnold handles labeled multiline budgets and rejects a non-USD ad budget in USD math', () => {
+  const ask = budget => reply({persona: 'arnold',
+    question: 'Unit cost $410, ad spend:\n' + budget + ', 17 units at $699, 2 refunds, fees 8%. Are we making money?'});
+  assert.match(ask('$2300'), /Ad spend: \$2,300\.00/);
+  assert.match(ask('2300 EUR'), /different currencies/);
+});
+
+test('Arnold follows the most recent manual or CSV ad calculation unless the CSV is named', () => {
+  const upload = () => csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD');
+  const state = {lastCsv: upload()};
+  const ask = question => reply({persona: 'arnold', question, state});
+  assert.match(ask('Unit cost $410, ad spend $6000, 17 units at $699, 2 refunds, fees 8%. Are we making money?'), /^NO/);
+  assert.match(ask('Should I pause the ads tomorrow?'), /^NO[\s\S]*KILL/);
+  assert.match(ask('Should I scale ads using that CSV?'), /^YES.*SCALE/);
+  state.lastCsv = upload();
+  state.arnoldDecisionSource = 'csv';
+  assert.match(ask('Should I pause the ads tomorrow?'), /^YES.*SCALE/);
+});
+
 test('Arnold uses the remembered CSV for implicit ad decisions but not new net revenue', () => {
   const state = {lastCsv: csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD')};
   const ask = question => reply({persona: 'arnold', question, state});
   assert.match(ask('Should I kill the ads or scale them tomorrow?'), /^YES.*SCALE.*ads\.csv/);
   assert.match(ask('17 units at $699, fees 8%. What is net revenue?'), /^Net revenue: \$10,932\.36/);
   assert.match(ask('17 units at $699, 101% fees. What is net revenue?'), /^FIX/);
+  assert.match(ask('17 units at $699, fees 8%, refunds $1,398. What is net revenue?'), /^Net revenue: \$9,534\.36/);
+  assert.match(ask('17 units at $699, fees -8%, -2 refunds. What is net revenue?'), /non-negative/);
+  assert.match(ask('January 17 units at $699, February refunds $1,398. What is net revenue?'), /different reporting periods/);
+});
+
+test('Carlos writes a LinkedIn post from the winning row even without a product or brand', () => {
+  const lastCsv = csv('carlos', 'results.csv', 'Post,Views,Link clicks\nRoof test,900,3');
+  const post = reply({persona: 'carlos', question: 'Write a LinkedIn post using the winner.', state: {lastCsv}});
+  assert.match(post, /Roof test/);
+  assert.doesNotMatch(post, /undefined/);
 });
 
 function clippedFixture() {

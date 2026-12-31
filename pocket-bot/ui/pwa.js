@@ -40,18 +40,8 @@
     if (sw?.getRegistrations) {
       tasks.push(
         sw.getRegistrations()
-          .then(regs => Promise.all(regs.filter(reg => ![reg.active, reg.waiting, reg.installing]
-            .some(worker => worker?.scriptURL.endsWith(installWorker))).map(reg => reg.unregister().catch(() => false))))
-          .catch(() => {})
-      );
-    }
-    const cacheStorage = win.caches;
-    if (cacheStorage?.keys) {
-      tasks.push(
-        cacheStorage.keys()
-          .then(keys => Promise.all(keys
-            .filter(key => key.startsWith('pocket-bot-shell-'))
-            .map(key => cacheStorage.delete(key).catch(() => false))))
+          .then(regs => Promise.all(regs.filter(reg => [reg.active, reg.waiting, reg.installing]
+            .some(worker => worker?.scriptURL.endsWith('/pocket-bot-sw.js'))).map(reg => reg.unregister().catch(() => false))))
           .catch(() => {})
       );
     }
@@ -150,6 +140,14 @@
           for (const [key, value] of entries) local().setItem(fallbackKey(key), JSON.stringify(value));
         } catch (error) { if (!saved) throw error; }
       },
+      async revokeUnlock(edition) {
+        const keys = ['unlock:' + edition, 'license:' + edition,
+          ...Object.keys(legacyEditions).filter(id => legacyEditions[id] === edition).map(id => 'unlock:' + id)];
+        await update(keys.map(key => [key, null]));
+        for (const key of keys) {
+          if (receiptSetting(key)) try { local().removeItem(fallbackKey(key)); } catch {}
+        }
+      },
       saveFiles: (edition, files) => update(files.map(file => [
         [edition, file.name, file.type, file.size, file.lastModified], file,
       ]), 'files'),
@@ -207,7 +205,7 @@
     };
   }
 
-  async function activate(store, fetchImpl, {key, edition, deviceId, platform = 'ios_pwa'}) {
+  async function activate(store, fetchImpl, {key, edition, deviceId, platform = 'ios_pwa', verifyOnly = false}) {
     const license_key = key.trim();
     if (!license_key || !editions.includes(edition) || !validDevice(deviceId)) return 'invalid';
     let response, result;
@@ -215,12 +213,17 @@
       response = await fetchImpl('/api/v1/pocket-bot/activate', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({license_key, edition, platform, device_id: deviceId}),
+        body: JSON.stringify({license_key, edition, platform, device_id: deviceId, ...(verifyOnly && {verify_only: true})}),
         cache: 'no-store',
         signal: AbortSignal.timeout(12000),
       });
       result = await response.json();
     } catch { return 'offline'; }
+    if (verifyOnly) {
+      if (response.status === 400 && result?.error === 'invalid') return 'invalid';
+      if (response.status === 403 && result?.error === 'refunded') return 'refunded';
+      return null;
+    }
     if (!response.ok || result?.ok !== true || result.edition !== edition || result.platform !== platform) {
       if ((response.status === 403 && result?.error === 'wrong_edition' ||
            response.status === 409 && result?.error === 'device_limit') && typeof result.message === 'string') {
@@ -364,6 +367,7 @@
         select.replaceChildren(...previewEditions.map(card => new Option(card.display_name, card.id)));
         const cardFor = id => previewEditions.find(card => card.id === id);
         let card = cardFor(requestedEdition) || previewEditions[0];
+        if (addingKey) element('pwaKeyButton').textContent = 'Cancel';
         applyEdition(card);
         select.value = card.id;
         gate.hidden = false;
@@ -388,6 +392,7 @@
         element('pwaKeyButton').onclick = () => {
           if (busy) return;
           if (gate.hidden) navigate(card.id, true);
+          else if (addingKey) navigate(card.id);
           else input.focus();
         };
         const unlock = async selected => {
@@ -402,6 +407,7 @@
             const url = new URL(window.location.href);
             url.searchParams.delete('key-entry');
             window.history.replaceState(null, '', url);
+            element('pwaKeyButton').textContent = 'Switch / Add Key';
           }
           input.value = '';
           gate.hidden = true;
@@ -474,6 +480,19 @@
                 restored !== canonicalEdition(await store.get('last-edition'))) await store.rememberEdition(restored);
             await unlock(card);
             unlockedNow = true;
+            if (navigator.onLine !== false) {
+              const edition = card.id;
+              Promise.resolve().then(async () => {
+                const key = await store.get('license:' + edition);
+                if (!key) return;
+                const deviceId = await stableDeviceId(store, () => window.localStorage, () => window.crypto.randomUUID());
+                const error = await activate(store, window.fetch.bind(window),
+                  {key, edition, deviceId, platform: activationPlatform(navigator), verifyOnly: true});
+                if (!['invalid', 'refunded'].includes(error) || await store.get('license:' + edition) !== key) return;
+                await store.revokeUnlock(edition);
+                if (activeEdition === edition) navigate(edition);
+              }).catch(() => {});
+            }
           }
         } catch { if (!interacted) showError('storage'); }
         finally { if (!interacted) setBusy(false); }

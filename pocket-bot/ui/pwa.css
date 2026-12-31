@@ -97,6 +97,13 @@
 }
 .pocket-web-app #pwaLicenseNote { font-weight: 400; }
 .pocket-web-app #licenseGate { min-height: 0; overflow: auto; }
+@media (max-width: 600px) {
+  .pocket-web-app[data-edition] .chat-card[data-view=chat] .office-room .chat-stream {
+    inset-block: min(20%, 100cqw * (var(--upper-band) - var(--wall-top)) + var(--stream-clearance))
+      min(20%, 100cqw * (var(--lower-band) - var(--wall-bottom)) + var(--stream-clearance));
+    padding-block: 10px;
+  }
+}
 @media (display-mode: standalone) {
   .pocket-web-app #pocketWorkspace { padding-bottom: env(safe-area-inset-bottom); }
 }

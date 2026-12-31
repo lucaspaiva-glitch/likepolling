@@ -2389,6 +2389,7 @@ async function receiveAnalyticsFiles(files, goal, offerOther = true) {
       const draft = getBrandDraft(goal);
       const state = (draft.brainState ??= {})[persona] ??= {};
       state.lastCsv = result.lastCsv;
+      state.arnoldDecisionSource = 'csv';
     }
     if (result.ledger) {
       const draft = getBrandDraft(goal);
