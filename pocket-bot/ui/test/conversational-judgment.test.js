@@ -66,6 +66,14 @@ test('shortening a structured offer keeps the offer content after its heading', 
   assert.doesNotMatch(shorter, /^One-page offer$/);
 });
 
+test('why after ad-burn advice explains that advice instead of the greeting answer', () => {
+  const state = {turns: []};
+  ask('arnold', 'my ads are burning cash', state);
+  const output = cleanConversation(ask('arnold', 'why?', state));
+  assert.match(output, /ad spend is a cost until paid orders prove payback/);
+  assert.doesNotMatch(output, /blank greeting/);
+});
+
 test('a hypothetical burn cut does not overwrite the actual burn for later runway', () => {
   const state = {turns: []};
   ask('arnold', 'Runway: monthly revenue $1000, monthly COGS $400, monthly operating burn $700, cash $1200.', state);

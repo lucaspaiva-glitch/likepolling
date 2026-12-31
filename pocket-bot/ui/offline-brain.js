@@ -908,6 +908,11 @@ const offlineBrain = (() => {
         arnold: 'Because a blank greeting gives me no number or decision yet. Send the decision.',
         alan: 'Because a blank greeting gives me no sound problem yet. Send the mix or sound issue.'
       },
+      whyAds: {
+        carlos: 'Because spend before proof is noise: one ad first has to convert a clear buyer before scaling.',
+        arnold: 'Because ad spend is a cost until paid orders prove payback. The next decision is whether the test earns more budget.',
+        alan: 'Because I cannot judge spend without Arnold’s numbers; I can only fix the sound hook if that is the weak part.'
+      },
       redo: {
         carlos: 'Tighter pass:',
         arnold: 'Tighter decision:',
@@ -939,6 +944,11 @@ const offlineBrain = (() => {
         carlos: 'Porque um oi sozinho ainda não me dá trabalho real. Manda o que criar ou consertar.',
         arnold: 'Porque um oi sozinho ainda não me dá número nem decisão. Manda a decisão.',
         alan: 'Porque um oi sozinho ainda não me dá problema de som. Manda a mix ou o problema.'
+      },
+      whyAds: {
+        carlos: 'Porque gastar antes da prova é barulho: um anúncio primeiro precisa converter um comprador claro antes de escalar.',
+        arnold: 'Porque gasto com anúncio é custo até vendas pagas provarem retorno. A próxima decisão é se o teste merece mais verba.',
+        alan: 'Porque eu não julgo verba sem os números de Arnold; só consigo corrigir o gancho de som se ele for a parte fraca.'
       },
       redo: {
         carlos: 'Versão mais curta:',
@@ -972,6 +982,11 @@ const offlineBrain = (() => {
         arnold: 'Porque um olá sozinho ainda não me dá número nem decisão. Envia a decisão.',
         alan: 'Porque um olá sozinho ainda não me dá problema de som. Envia a mistura ou o problema.'
       },
+      whyAds: {
+        carlos: 'Porque gastar antes da prova é ruído: um anúncio primeiro tem de converter um comprador claro antes de escalar.',
+        arnold: 'Porque gasto com anúncios é custo até vendas pagas provarem retorno. A próxima decisão é se o teste merece mais orçamento.',
+        alan: 'Porque não julgo orçamento sem os números do Arnold; só consigo corrigir o gancho de som se ele for a parte fraca.'
+      },
       redo: {
         carlos: 'Versão mais curta:',
         arnold: 'Decisão mais curta:',
@@ -1004,6 +1019,11 @@ const offlineBrain = (() => {
         arnold: 'Porque un saludo solo todavía no me da número ni decisión. Manda la decisión.',
         alan: 'Porque un saludo solo todavía no me da problema de sonido. Manda la mezcla o el problema.'
       },
+      whyAds: {
+        carlos: 'Porque gastar antes de la prueba es ruido: un anuncio primero tiene que convertir un comprador claro antes de escalar.',
+        arnold: 'Porque el gasto en anuncios es coste hasta que las ventas pagadas demuestran retorno. La siguiente decisión es si la prueba merece más presupuesto.',
+        alan: 'Porque no puedo juzgar el gasto sin los números de Arnold; solo puedo corregir el gancho de sonido si esa es la parte débil.'
+      },
       redo: {
         carlos: 'Versión más corta:',
         arnold: 'Decisión más corta:',
@@ -1031,9 +1051,9 @@ const offlineBrain = (() => {
     const lines = conversationalLines[key];
     const laneNext = lang === 3 ? portugalVoice[id].next : lang ? voice[id].next[lang - 1] : '';
     const prior = state.turns?.at(-1);
-    const remember = body => {
+    const remember = (body, intent = 'social') => {
       const turns = state.turns ??= [];
-      turns.push({intent: 'social', inputs: {}, changes: {}, topic: clean(question.replace(/[?]+$/, '')), body});
+      turns.push({intent, inputs: {}, changes: {}, topic: clean(question.replace(/[?]+$/, '')), body});
       if (turns.length > 32) turns.shift();
       return body;
     };
@@ -1047,15 +1067,16 @@ const offlineBrain = (() => {
     const grateful = /^\s*(?:(?:ok(?:ay)?[,.! ]+)?(?:thanks|thank you|thx)|valeu|obrigad[oa]|brigad[oa]|gracias|mil gracias)\s*[.!]*\s*$/i.test(question);
     if (grateful) return remember(lines.thanks[id]);
     if (prior?.intent === 'social' && /^\s*(?:why|por que|por qué|porque|porqué)\s*[?؟!¡]*\s*$/i.test(question)) return remember(lines.why[id]);
+    if (prior?.intent === 'advice' && /^\s*(?:why|por que|por qué|porque|porqué)\s*[?؟!¡]*\s*$/i.test(question)) return remember(lines.whyAds[id]);
     const pushback = /^\s*(?:(?:no[,!]?\s+)?(?:shorter|too long|try again|again)|(?:that|this) sucks(?:[,!]?\s+try again)?|terrible|awful|nope|wrong)\s*[.!]*\s*$/i.test(question)
       || /^\s*(?:(?:(?:não|nao)[,!]?\s+)?(?:mais curt[oa]|tenta de novo|tente de novo|refaz|refaça)|(?:ruim|péssimo|pessimo))\s*[.!]*\s*$/i.test(question)
       || /^\s*(?:(?:no[,!]?\s+)?(?:más corto|mas corto|intenta de nuevo|inténtalo de nuevo)|(?:mala|fatal|eso no sirve))\s*[.!]*\s*$/i.test(question);
     if (pushback) {
-      if (/shorter|mais curt|mas cort|más cort/i.test(question) && prior?.body) return remember(compact(prior.body));
-      return remember(prior?.body ? lines.redo[id] + '\n\n' + compact(prior.body) : lines.needPrior[id]);
+      if (/shorter|mais curt|mas cort|más cort/i.test(question) && prior?.body) return remember(compact(prior.body), 'pushback');
+      return remember(prior?.body ? lines.redo[id] + '\n\n' + compact(prior.body) : lines.needPrior[id], 'pushback');
     }
     if (/\b(?:my\s+)?ads?\s+(?:are\s+)?burning cash\b|\b(?:meus\s+)?an[uú]ncios?\s+(?:estao|estão|tão|tao)\s+queimando\s+(?:dinheiro|caixa)\b|\b(?:mis\s+)?anuncios?\s+(?:estan|están)\s+quemando\s+(?:dinero|efectivo)\b/i.test(question)) {
-      return remember(lines.ads[id]);
+      return remember(lines.ads[id], 'advice');
     }
   }
 
@@ -1907,7 +1928,7 @@ const offlineBrain = (() => {
       onAnalytics?.(readout);
       return analytics.formatText(readout);
     }
-    const prior = [...(state.turns || [])].reverse().find(turn => turn.intent !== 'social');
+    const prior = [...(state.turns || [])].reverse().find(turn => !['social', 'pushback', 'advice'].includes(turn.intent));
     const followup = /^(?:and\b|what (?:if|about)\b|why\b|instead\b|but\b|no[,! ]|actually\b|make (?:it|that)\b|same\b|rerun\b)/i.test(question);
     const localizedIntent = lang && id === 'arnold' && (
       /\b(?:runway|months left|autonomia de caixa|autonomia de caja|folego de caixa)\b/.test(text) ? 'runway'
