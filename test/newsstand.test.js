@@ -39,8 +39,8 @@ test('the Newsstand uses the homepage archival paper, carbon ink and signal red 
   const card = styles.match(/^\.ns \{([^}]+)\}/m)[1];
   assert.match(homepage, /--red:\s*#c81e1e;/);
   assert.match(homepage, /--ink:\s*#141210;/);
-  assert.match(homepage, /--bg:\s*#f6f3ee;/);
-  assert.match(homepage, /--paper:\s*#fbf9f5;/);
+  assert.match(homepage, /--bg:\s*#f4f0e8;/);
+  assert.match(homepage, /--paper:\s*#f8f5ef;/);
   assert.match(card, /--pb-red:\s*var\(--red\);/);
   assert.match(card, /--pb-line:\s*var\(--line\);/);
   assert.match(card, /background:\s*var\(--paper\);\s*color:\s*var\(--ink\);/);

@@ -14,12 +14,19 @@
 
 .ns {
   --pb-red: var(--red); --pb-cream: var(--ink); --pb-line: var(--line); --pb-gray: #57504b;
-  --pb-glass: rgba(251, 249, 245, .68);
+  --pb-glass: rgba(248, 245, 239, .68);
   margin-top: 8px; border: 1px solid var(--pb-line); border-radius: var(--radius); overflow: hidden;
   background: var(--paper); color: var(--ink);
-  box-shadow: 0 9px 22px -17px rgba(20, 18, 16, .45);
+  box-shadow: 2px 3px 0 rgba(20, 18, 16, .08), 0 10px 20px -16px rgba(20, 18, 16, .45);
 }
-.ns-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px; background: var(--bg); }
+.ns-head {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px;
+  background:
+    linear-gradient(var(--pb-red), var(--pb-red)) left top / 22px 1px no-repeat,
+    repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 5px) right 10px top 6px / 24px 4px no-repeat,
+    var(--bg);
+  box-shadow: inset 0 -2px var(--bg), inset 0 -3px var(--pb-line);
+}
 .ns-title { display: flex; align-items: center; gap: 10px; margin: 0; font: 800 14px/1.3 var(--catalog-font); letter-spacing: -.01em; }
 .ns-title::before { content: ""; width: 8px; height: 8px; border: solid var(--pb-red); border-width: 1px 0 0 1px; }
 .ns-tag { font-size: 12px; font-weight: 600; }
@@ -27,10 +34,18 @@
 
 .ns-show { display: grid; gap: 16px; padding: 16px; border-top: 1px solid var(--pb-line); }
 .ns-visual {
+  position: relative;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   padding: 16px 14px 12px; border: 1px solid var(--pb-line); border-radius: 4px;
   background: radial-gradient(ellipse at 50% 20%, var(--paper), transparent 75%), linear-gradient(145deg, #efe5dc, var(--bg));
+  box-shadow: inset 0 0 0 4px var(--bg), inset 0 0 0 5px var(--pb-line);
 }
+.ns-visual::before, .ns-visual::after {
+  content: ""; position: absolute; width: 11px; height: 11px; pointer-events: none;
+  border: solid var(--pb-red);
+}
+.ns-visual::before { inset: 4px auto auto 4px; border-width: 1px 0 0 1px; }
+.ns-visual::after { inset: auto 4px 4px auto; border-width: 0 1px 1px 0; }
 .ns-proof { align-self: stretch; margin: 0; }
 .ns-proof[hidden] { display: none; }
 .ns-proof video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius); }
@@ -45,15 +60,15 @@
 .ns-hook { font-size: 16px; font-weight: 600; line-height: 1.4; }
 .ns-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .ns-pills button {
-  min-height: 32px; padding: 4px 12px; border: 1px solid var(--pb-line); border-radius: 99px; cursor: pointer;
+  min-height: 32px; padding: 4px 12px; border: 1px solid var(--pb-line); border-radius: 3px; cursor: pointer;
   background: transparent; color: var(--pb-gray); font: inherit; font-size: 12px;
 }
-.ns-pills button[aria-pressed="true"] { border-color: var(--pb-red); background: var(--pb-red); color: var(--pb-white); }
+.ns-pills button[aria-pressed="true"] { border-color: var(--pb-red); background: var(--red-ring); color: var(--red-dark); }
 .ns-price { font-size: 15px; font-weight: 700; color: var(--pb-cream); }
 .ns-cta {
-  align-self: stretch; padding: 13px 20px; border-radius: 99px; text-align: center;
+  align-self: stretch; padding: 13px 20px; border-radius: 3px; text-align: center;
   background: var(--pb-red); color: var(--pb-white); font-weight: 700; text-decoration: none;
-  box-shadow: 0 3px 8px -4px rgba(200, 30, 30, .55);
+  box-shadow: inset 0 0 0 3px var(--pb-red), inset 0 0 0 4px #ffffff55, 2px 3px 0 var(--pb-line);
 }
 .ns-action .ns-cue { align-self: stretch; text-wrap: balance; text-align: center; font-size: 11.5px; line-height: 1.4; color: var(--pb-gray); }
 .ns-details { align-self: center; color: var(--pb-red); font-size: 13px; font-weight: 600; padding-block: 4px; }
@@ -80,7 +95,7 @@
 .ns-vote-options { display: grid; gap: 8px; }
 .ns-vote-options button {
   position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  min-height: 40px; padding: 8px 14px; border: 1px solid var(--pb-line); border-radius: 10px; cursor: pointer;
+  min-height: 40px; padding: 8px 14px; border: 1px solid var(--pb-line); border-radius: 3px; cursor: pointer;
   background: var(--pb-glass); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600;
   overflow: hidden; text-align: left;
 }
@@ -93,12 +108,12 @@
 .ns-vote-options button[aria-pressed="true"] { border-color: var(--pb-red); box-shadow: 0 0 8px -2px var(--pb-red); }
 .ns-vote-custom { display: flex; gap: 8px; margin-top: 10px; }
 .ns-vote-custom input {
-  flex: 1; min-width: 0; min-height: 38px; padding: 6px 12px; border: 1px solid var(--pb-line); border-radius: 99px;
+  flex: 1; min-width: 0; min-height: 38px; padding: 6px 12px; border: 1px solid var(--pb-line); border-radius: 3px;
   background: var(--pb-glass); color: var(--ink); font: inherit; font-size: 13px;
 }
 .ns-vote-custom input::placeholder { color: var(--pb-gray); }
 .ns-vote-custom button {
-  flex: none; min-height: 38px; padding: 6px 16px; border: 1px solid var(--pb-red); border-radius: 99px; cursor: pointer;
+  flex: none; min-height: 38px; padding: 6px 16px; border: 1px solid var(--pb-red); border-radius: 3px; cursor: pointer;
   background: transparent; color: var(--pb-red); font: inherit; font-size: 13px; font-weight: 700;
 }
 .ns-vote-custom button:hover { background: var(--pb-red); color: var(--pb-white); }

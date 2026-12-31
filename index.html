@@ -32,24 +32,34 @@
       --red-ring: rgba(200,30,30,.12);
       --ink: #141210;
       --muted: #737373;
-      --line: rgba(20,18,16,.16);
-      --bg: #f6f3ee;
-      --paper: #fbf9f5;
+      --line: rgba(20, 18, 16, .22);
+      --bg: #f4f0e8;
+      --paper: #f8f5ef;
       --catalog-font: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-      --radius: 12px;
+      --radius: 4px;
     }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); overflow-x: clip; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans CJK KR', 'Noto Sans CJK JP', sans-serif; -webkit-font-smoothing: antialiased; }
-.paper-grain { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 100; pointer-events: none; opacity: .07; mix-blend-mode: multiply; }
-.lp-head .top { box-shadow: inset 0 -1px var(--line); }
+.paper-grain { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 100; pointer-events: none; opacity: .10; mix-blend-mode: multiply; }
+body { background: radial-gradient(ellipse at 50% 18%, var(--paper) 24%, #e9e0d3 100%) fixed; }
+.lp-head .top { box-shadow: inset 0 -1px var(--line), inset 0 -4px var(--bg), inset 0 -5px var(--line); }
 .lp-head .brand-txt > span:first-child { font-family: var(--catalog-font); font-weight: 800; }
-body .lp-home > :is(.nw, .ytt, .ymu, .fsh) { background: var(--paper); border-color: var(--line); }
+body .lp-home > :is(.nw, .ytt, .ymu, #fashion, #food),
+.lp-home #gaming > .ytt {
+  background: var(--paper); border-color: var(--line); border-radius: var(--radius);
+  box-shadow: 2px 3px 0 rgba(20, 18, 16, .06);
+}
 .lp-home :is(.nw-head, .ytt-head, .ymu-head) {
-  background: linear-gradient(var(--red), var(--red)) left top / 12px 1px no-repeat, var(--bg);
+  background:
+    linear-gradient(var(--red), var(--red)) left top / 22px 1px no-repeat,
+    linear-gradient(var(--red), var(--red)) left top / 1px 9px no-repeat,
+    repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 5px) right 10px top 6px / 24px 4px no-repeat,
+    var(--bg);
   border-color: var(--line);
+  box-shadow: inset 0 -1px var(--bg), inset 0 -2px var(--line);
 }
 .lp-home :is(.nw-head, .ytt-head, .ymu-head) h2 { font-family: var(--catalog-font); font-weight: 800; }
 button, input { font: inherit; }
@@ -508,8 +518,8 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
   </style>
   <link rel="alternate" type="text/markdown" href="/llms.txt" title="Like Polling data for AI">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Dataset", "name": "Like Polling: what the world watches on YouTube", "description": "Estimated live YouTube viewers, YouTube Trending videos and YouTube Music top 10s, top news headlines (World News) for 14 countries, refreshed hourly. Live viewer figures are modelled estimates.", "url": "https://www.likepolling.com/data", "isAccessibleForFree": true, "creator": {"@type": "Organization", "name": "Like Polling", "url": "https://www.likepolling.com/"}, "keywords": ["YouTube", "trending", "music", "news", "countries"], "distribution": [{"@type": "DataDownload", "encodingFormat": "text/markdown", "contentUrl": "https://www.likepolling.com/llms-full.txt"}, {"@type": "DataDownload", "encodingFormat": "text/html", "contentUrl": "https://www.likepolling.com/data"}, {"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": "https://www.likepolling.com/api/v1/worldwide"}]}</script>
-<link rel="stylesheet" href="/assets/newsstand.css?v=archive">
-<link rel="stylesheet" href="/assets/bot-figures.css?v=archive">
+<link rel="stylesheet" href="/assets/newsstand.css?v=sleeve">
+<link rel="stylesheet" href="/assets/bot-figures.css?v=sleeve">
 </head>
 <body>
   <svg class="paper-grain" aria-hidden="true" focusable="false" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
