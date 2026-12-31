@@ -1,5 +1,5 @@
 .pocket-web-app .sim-bar,
-.pocket-web-app :is(#handsFree, #spokenVoice, .voice-controls, .composer-link, #brainChip, #roomEditionStamp, #auraStatus, #roomBrandManager, .room-plinth),
+.pocket-web-app :is(#handsFree, #spokenVoice, .voice-controls, .composer-link, #brainChip, #roomEditionStamp, #licenseEditionStamp, #auraStatus, #roomBrandManager, .room-plinth),
 .pocket-web-app[data-edition] .chat-card #micBtn { display: none; }
 .pocket-web-app .composer-well { padding-inline: 12px 6px; border-radius: 22px; }
 .pocket-web-app #pwaFileStatus { padding: 4px 8px; font: 13px/1.35 system-ui, sans-serif; }
@@ -218,7 +218,7 @@
   font: 600 13px/1 system-ui, sans-serif;
 }
 
-.pwa-status-pill { display: none; }
+.pocket-web-app .live-pill.pwa-status-pill { display: none; }
 
 /* License gate styling */
 .pocket-web-app .license-glass {
@@ -276,8 +276,26 @@
   font: inherit;
   font-size: 16px;
 }
-.pocket-web-app #pwaLicenseNote { font-weight: 400; }
-.pocket-web-app #licenseGate { min-height: 0; overflow: auto; }
+.pocket-web-app #pwaLicenseNote { font-weight: 400; font-size: 13px; line-height: 1.4; color: var(--muted, #5d554e); }
+.pocket-web-app #licenseGate {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: clamp(12px, 3vw, 28px);
+}
+.pocket-web-app #licenseForm {
+  width: min(100%, 400px);
+  margin: auto;
+}
+.pocket-web-app #licenseError:not(:empty) {
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--red) 45%, var(--line));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--red) 8%, #fff);
+  color: var(--red);
+  font-size: 13px;
+  line-height: 1.4;
+}
 
 /* Chat-first mobile layout (<= 600px) */
 @media (max-width: 600px) {
@@ -305,7 +323,7 @@
     gap: 0;
     padding: 0;
   }
-  /* Slim atmospheric avatar header strip (~60px) */
+  /* Slim atmospheric avatar header strip (60px) */
   .pocket-web-app .room-plaque {
     display: flex;
     flex-direction: row;
@@ -313,11 +331,28 @@
     gap: 10px;
     height: 60px;
     min-height: 60px;
-    flex-shrink: 0;
+    max-height: 60px;
+    flex: 0 0 60px;
     margin: 0;
     padding: 6px 12px;
     border-block-end: 1px solid var(--line);
     background: linear-gradient(90deg, var(--paper-light), var(--paper));
+  }
+  .pocket-web-app .room-plaque #roomName {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    clip: auto;
+    clip-path: none;
+    white-space: nowrap;
+    font-size: 16px;
+    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -.01em;
+    color: var(--ink);
   }
   .pocket-web-app .room-plaque .room-figure {
     order: -1;
@@ -325,6 +360,7 @@
     height: 44px;
     min-width: 44px;
     min-height: 44px;
+    flex: 0 0 44px;
     margin: 0;
     padding: 0;
     border-radius: 999px;
@@ -355,7 +391,7 @@
     letter-spacing: -.01em;
     text-align: start;
   }
-  .pocket-web-app .pwa-status-pill {
+  .pocket-web-app .live-pill.pwa-status-pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -464,6 +500,10 @@
     line-height: 1.35;
   }
 }
+@media (max-width: 600px) and (max-height: 520px) {
+  .pocket-web-app .room-plaque { display: none; }
+}
+.pocket-web-app.keyboard-open .room-plaque { display: none; }
 @media (display-mode: standalone) {
   .pocket-web-app #pocketWorkspace { padding-bottom: env(safe-area-inset-bottom); }
 }

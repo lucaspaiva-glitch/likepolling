@@ -782,7 +782,7 @@
     <div class="pwa-menu-sheet" role="menu">
       <button type="button" id="pwaKeyButton" role="menuitem">Add key</button>
       <button type="button" id="pwaInstallButton" role="menuitem">Install</button>
-      <button type="button" id="pwaBookButton" role="menuitem" hidden onclick="openGoals(); document.getElementById('pwaMenu').open = false;">My book</button>
+      <button type="button" id="pwaBookButton" role="menuitem" hidden onclick="showHome(); document.getElementById('pwaMenu').open = false;">My book</button>
       <button type="button" id="pwaSoundButton" role="menuitem" onclick="toggleMute(); document.getElementById('pwaMenu').open = false;">Sound on</button>
       <button type="button" id="pwaSettingsButton" role="menuitem">Settings</button>
       <p id="pwaChatNotice" class="pwa-menu-privacy" hidden>Online chat sends recent messages and file summaries to Gemini. Original files stay on this device.</p>
@@ -4200,7 +4200,7 @@ function updateChatPlaceholder() {
   if (!input) return;
   const name = currentPartner?.display_name || window.previewEdition?.display_name || '';
   if (curLang === 'en' || curLang === 'en-GB') {
-    input.placeholder = name ? `Ask ${name} anything, or paste a link...` : 'Ask anything, or paste a link...';
+    input.placeholder = name ? `Ask ${name}, or paste a link...` : 'Ask anything, or paste a link...';
   } else {
     input.placeholder = I18N[curLang]?.ph || ui('Ask, paste a YouTube video/channel, or drop a file');
   }
@@ -4701,6 +4701,18 @@ if (pwaSettingsBtn && headSettings) {
 }
 window.addEventListener('online', syncOnlineStatus);
 window.addEventListener('offline', syncOnlineStatus);
+{
+  const root = document.documentElement;
+  const syncKeyboard = () => {
+    const vv = window.visualViewport;
+    const shortViewport = window.innerWidth <= 600 && ((vv && vv.height < 520) || window.innerHeight < 520);
+    const inputFocused = document.activeElement?.id === 'chatInput';
+    root.classList.toggle('keyboard-open', Boolean(shortViewport || (window.innerWidth <= 600 && inputFocused && vv && vv.height < window.innerHeight - 120)));
+  };
+  window.visualViewport?.addEventListener('resize', syncKeyboard);
+  document.getElementById('chatInput')?.addEventListener('focus', syncKeyboard);
+  document.getElementById('chatInput')?.addEventListener('blur', () => root.classList.remove('keyboard-open'));
+}
 document.addEventListener('click', event => {
   if (pwaMenu?.open && !pwaMenu.contains(event.target)) pwaMenu.open = false;
   if (dropBarEl?.classList.contains('is-open') && !dropBarEl.contains(event.target) && event.target !== attachBtn) {
