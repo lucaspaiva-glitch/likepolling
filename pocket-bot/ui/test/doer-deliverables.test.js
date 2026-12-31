@@ -758,6 +758,30 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   assert.match(clarified, /café artesanal/);
   assert.match(clarified, /Lisboa/);
 
+  const deliverableState = {};
+  const deliverableHistory = [];
+  const deliverableAsk = question => {
+    const answer = localDoer({persona: 'carlos', items: [], state: deliverableState, history: deliverableHistory, question, context: {facts: {}}});
+    deliverableHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  deliverableAsk('create a marketing plan for peony subscription');
+  const repeatedPlan = deliverableAsk('Again');
+  assert.match(repeatedPlan, /One-week launch plan/);
+  assert.doesNotMatch(repeatedPlan, /What if your next/);
+
+  const headlineState = {};
+  const headlineHistory = [];
+  const headlineAsk = question => {
+    const answer = localDoer({persona: 'carlos', items: [], state: headlineState, history: headlineHistory, question, context: {facts: {}}});
+    headlineHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  headlineAsk('write a headline');
+  const answeredHeadline = headlineAsk('café artesanal');
+  assert.match(answeredHeadline, /café artesanal/);
+  assert.doesNotMatch(answeredHeadline, /Try it this week/);
+
   const welcomeState = {};
   const welcomeHistory = [];
   const welcomeAsk = question => {

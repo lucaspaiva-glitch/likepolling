@@ -1458,7 +1458,7 @@ const offlineBrain = (() => {
     const briefStatement = !/[?？]/.test(question) && (currentFacts.name
       || /\b(?:i|we)\s+(?:run|own|sell|make|build)\b|\bour product is\b|\b(?:my|meu|minha)\s+\p{L}/iu.test(question));
     const factCorrection = Object.keys(currentFacts).length && (correctionLanguage || moneyCorrection || briefStatement || answeringTopic);
-    const revisionRequest = state.copyWritten && /(?:\b(?:that sounds|rewrite it|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
+    const revisionRequest = state.copyWritten && /(?:\bthat sounds\s+(?:too|so|really|way too|corporate|generic|wrong|off)\b|\b(?:rewrite it|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
     if (/\?{3,}/.test(question) && !/\b(?:could|please|can you|write|draft|make|should|how|what|why|where)\b/.test(text)) {
       const remembered = state.copyFacts;
       return remembered?.city ? 'I’m not sure what you want me to do with that. Do you want the 9am ' + remembered.city + ' post, or something else?'
@@ -1523,6 +1523,8 @@ const offlineBrain = (() => {
     const winner = state.lastCsv?.winner;
     if (!product && !winner && !name) {
       state.copyClarification = !state.copyClarification;
+      state.copyPending = /\b(?:planos?|plans?|one-week|7-day|7 day|launch plan|marketing plan|plano de marketing|marketing campaign plan)\b/i.test(question) ? 'plan'
+        : /\b(?:hook|headline)\b/i.test(question) && !/\b(?:post|caption|linkedin|script)\b/i.test(question) ? 'headline' : 'post';
       return state.copyClarification ? 'What are we announcing, and who should see it? Give me the product or brand name and I’ll write the post.'
         : 'What’s the one thing readers should try or learn about? Give me its name and I’ll turn that into a post.';
     }
@@ -1530,14 +1532,19 @@ const offlineBrain = (() => {
     const winnerCity = winner?.title.match(/\bin ([\p{Lu}][\p{L}’'-]+)(?=\s|[,.!?]|$)/u)?.[1];
     const place = city || winnerCity ? ' in ' + (winnerCity || city) : '';
     const team = name ? 'At ' + name + ', we' : 'We';
+    const pendingKind = state.copyPending;
     const planAsked = /\b(?:planos?|plans?|one-week|7-day|7 day|launch plan|marketing plan|plano de marketing|marketing campaign plan)\b/i.test(question)
       || /\b(?:build|create|make|crie|criar|monte|montar|haz|crea)\b\s+(?:me\s+)?(?:a\s+|uma\s+|un\s+)?(?:full\s+|complete\s+)?(?:marketing\s+)?campa(?:ign|nha|ña)\b/i.test(question)
-      || /\bcampa(?:ign|nha|ña)\s+plan\b/i.test(question);
+      || /\bcampa(?:ign|nha|ña)\s+plan\b/i.test(question)
+      || (revision && state.copyKind === 'plan')
+      || (answeringTopic && pendingKind === 'plan');
     if (planAsked) {
       const what = product || name || (language.lang ? 'a tua loja' : 'your offer');
       const cost = facts.budget ? (language.lang === 2 ? ' dentro de ' + facts.budget : language.lang ? ' dentro dos ' + facts.budget : ' inside the ' + facts.budget + ' cap') : '';
       const wherePlan = language.lang ? (city ? 'a ' + city : 'a tua zona') : city || 'your area';
       state.copyWritten = true;
+      state.copyKind = 'plan';
+      delete state.copyPending;
       if (language.lang === 1 || language.lang === 3 || language.language?.startsWith?.('pt')) {
         const moneyText = /R\$|reais\b|€|euros?\b/i.test(question) ? question : [facts.price, facts.budget, question].join(' ');
         const br = (/\bbrasil\b/i.test(question) || /^brasil$/i.test(facts.city || '')) && !/€|euros?\b/i.test(question)
@@ -1613,7 +1620,10 @@ const offlineBrain = (() => {
       audience ? 'Hey ' + audience + ' — still settling for the usual?' :
       product ? 'What if your next ' + product + ' actually delivered?' : 'What would make ' + name + ' worth a try?');
     state.copyWritten = true;
-    if (/\b(?:hook|headline)\b/i.test(question) && !/\b(?:post|caption|linkedin|script)\b/i.test(question)) return hook;
+    state.copyKind = 'post';
+    delete state.copyPending;
+    if ((/\b(?:hook|headline)\b/i.test(question) && !/\b(?:post|caption|linkedin|script)\b/i.test(question))
+      || (answeringTopic && pendingKind === 'headline')) return hook;
     const evidence = winner ? 'CSV winner: ' + winner.title + ' (' + winner.count + ' ' + winner.metric + ').\n\n' : '';
     const challenge = challenged ? 'Yes. I’m using ' + [name, product && product + place, winner?.title].filter(Boolean).join(' · ') + '. Here’s the copy:\n\n' : '';
     if (linkedin || challenged) {
