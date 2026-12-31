@@ -4,7 +4,7 @@
 
 The v23 browser simulation still runs from `ui/index.html`. The Tauri shell uses the system key store and encrypted app-local SQLite, opens files or folders only after native selection or a drop, and saves one-tap Markdown exports in Downloads without replacing existing files. Install an offline Like Polling export through **Choose bundle**, or place it at `pocket-brain.sqlite` in the app's local data directory. Opening or searching the licensed offline brain checks public worldwide and US feeds in the background at most once every six hours per app session. It sends no search terms or Brand Book content, keeps successful text updates in a separate app-local SQLite cache, and leaves the original bundle and its snapshot tables untouched. Manual live trends remain separate and opt-in. The mobile host will need native storage and file adapters before shipping.
 
-From `pocket-bot/`, run `cargo test --all-features` for the core and headless command layer. Check the desktop crate separately with `cargo check --manifest-path src-tauri/Cargo.toml`; on Linux it requires pkg-config, GTK 3 and WebKitGTK 4.1 development packages. The unused voice crate builds whisper.cpp from source, so running all tests also needs CMake, a C++ compiler and libclang (on Windows: Visual Studio Build Tools, CMake and LLVM with `LIBCLANG_PATH` set); Linux also needs the ALSA development package.
+From `pocket-bot/`, run `cargo test --all-features` for the core and headless command layer. Check the desktop crate separately with `cargo check --manifest-path src-tauri/Cargo.toml`; on Linux it requires pkg-config, GTK 3 and WebKitGTK 4.1 development packages.
 
 ## Auto-updater & release signing
 
@@ -20,7 +20,7 @@ Hold **Mic** or `Ctrl+Space` to talk, double-tap to lock hands-free, and press `
 
 The spoken-reply controls and `TtsEngine` boundary are in place, but this build does not ship a Kokoro runtime or download model assets. Standard sherpa-onnx builds bring in the BSD-3-Clause KISS FFT dependency, which is outside the strict MIT/Apache-2.0 requirement. Until a compliant backend is available, Spoken voice stays off. The interface requires 48 kHz, 16-bit stereo PCM and OS shared-mode playback only.
 
-The Mic button uses the operating system’s own dictation: it focuses the message box and says which key to press (Windows + H, the Mac Dictation key, or the mic on a phone keyboard). The app ships no speech model and does not link `pocket-bot-voice`, which stays in the workspace with its own tests.
+The Mic button uses the operating system’s own dictation: it focuses the message box and says which key to press (Windows + H, the Mac Dictation key, or the mic on a phone keyboard). The app ships no speech model or transcription crate.
 
 ## iPhone Home Screen app
 
@@ -56,7 +56,7 @@ npm run export:brain -- --compact --from pocket-bot/src-tauri/resources/pocket-b
 node pocket-bot/scripts/build-edition.mjs --platform android --edition alan
 ```
 
-The compact export keeps FTS and all non-archive source rows, including brand, ranking, trends, and World Bank data. It keeps the newest 1,000 archived news stories and omits video token embeddings. Android extracts the bundled SQLite into app-private data the first time each snapshot is installed. Use `--android-brain` to override the input path.
+The compact export keeps FTS and all non-archive source rows, including brand, ranking, trends, and World Bank data. It keeps the newest 1,000 archived news stories. Android extracts the bundled SQLite into app-private data the first time each snapshot is installed. Use `--android-brain` to override the input path.
 
 The build regenerates the ignored Tauri project for each edition. Build editions serially. The default ARM64 APK is written to `pocket-bot/target/editions/<edition>/pocket-bot-<edition>-android.apk`; `--target x86_64` writes an emulator-only `pocket-bot-<edition>-android-x86_64.apk` alongside it.
 

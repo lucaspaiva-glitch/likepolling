@@ -4,7 +4,24 @@
 //   node scripts/worldbank-routine.js        Env: SUPABASE_URL, SUPABASE_KEY (secret)
 'use strict';
 const { MAIN: COUNTRIES } = require('../lib/countries');
-const { WB, wbRows } = require('../lib/key-stats');
+const { WB } = require('../lib/key-stats');
+
+async function batchedRows(fetchImpl, countries, id, pause) {
+  const url = `https://api.worldbank.org/v2/country/${countries.join(';')}/indicator/${id}?format=json&per_page=${countries.length * 11}&mrv=11`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await fetchImpl(url, { headers: { 'User-Agent': 'LikePolling/1.0 (https://www.likepolling.com; lucaspaiva@likepolling.com)', Accept: 'application/json' }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+    const json = response?.ok ? await response.json().catch(() => null) : null;
+    if (json && Array.isArray(json[1])) {
+      return json[1].filter((r) => r.value != null).map((r) => ({
+        country_code: r.country?.id,
+        year: Number(r.date),
+        value: r.value,
+      })).filter((r) => r.country_code && Number.isFinite(r.year));
+    }
+    if (!attempt) await pause(500);
+  }
+  return [];
+}
 
 async function run(env = process.env, deps = {}) {
   const fetchImpl = deps.fetch || fetch;
@@ -14,14 +31,16 @@ async function run(env = process.env, deps = {}) {
   const key = env.SUPABASE_KEY.trim();
   const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
   const savedAt = new Date((deps.now || Date.now)()).toISOString();
+  const countries = deps.countries || COUNTRIES;
+  const rowsByCountry = new Map(countries.map((cc) => [cc, []]));
+  for (const [id] of WB) {
+    for (const row of await batchedRows(fetchImpl, countries, id, pause)) {
+      rowsByCountry.get(row.country_code)?.push({ ...row, indicator: id, saved_at: savedAt });
+    }
+  }
   const done = [];
   const failed = [];
-  for (const cc of deps.countries || COUNTRIES) {
-    const rows = [];
-    for (const [id] of WB) {
-      rows.push(...(await wbRows(fetchImpl, cc, id)).map((r) => ({ country_code: cc, indicator: id, year: r.year, value: r.value, saved_at: savedAt })));
-      await pause(500);
-    }
+  for (const [cc, rows] of rowsByCountry) {
     if (!rows.length) { failed.push(cc); continue; }
     const save = await fetchImpl(`${base}/country_indicators?on_conflict=country_code,indicator,year`, { method: 'POST', headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) });
     if (save.ok) done.push(cc); else { failed.push(cc); log(`${cc}: save failed (${save.status})`); }

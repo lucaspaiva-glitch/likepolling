@@ -94,7 +94,7 @@ test('the public browser demo keeps hold-to-talk', () => {
 
 test('no speech model or recorder ships with the app', () => {
   assert.doesNotMatch(read('tauri-bridge.js') + read('native.js'), /voice_(start|stop|prepare)/);
-  assert.doesNotMatch(read('../src-tauri/Cargo.toml'), /pocket-bot-voice|whisper/);
+  assert.doesNotMatch(read('../src-tauri/Cargo.toml') + read('../Cargo.toml'), /pocket-bot-voice|whisper/);
 });
 
 test('every dictation hint is translated for all 13 locales', () => {

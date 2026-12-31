@@ -8,7 +8,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
   BRAIN_SOURCES, initBrainDb, normalizeRowToDocument, buildBrainBundle, queryBrainOffline,
-  fetchSnapshotsFromSupabase, readBrainSnapshots, encodeFloat32Embedding, decodeFloat32Embedding, createVecVirtualTableSql,
+  fetchSnapshotsFromSupabase, readBrainSnapshots,
 } = require('../lib/pocket-brain-export');
 
 const sqlite = process.getBuiltinModule?.('node:sqlite');
@@ -53,7 +53,7 @@ function outputFile(t) {
   return join(dir, 'brain.sqlite');
 }
 
-test('compact exports preserve real structured rows and FTS while limiting only archived news and skipping vectors', sqliteOnly, (t) => {
+test('compact exports preserve real structured rows and FTS while limiting only archived news', sqliteOnly, (t) => {
   const source = outputFile(t), outputPath = outputFile(t);
   const archive = Array.from({ length: 1002 }, (_, index) => ({
     ...rows.news_archive, link: `https://news.example/${index}`,
@@ -68,10 +68,10 @@ test('compact exports preserve real structured rows and FTS while limiting only 
   const { results, meta } = queryBrainOffline(outputPath, { domain: 'rankings', query: 'music' });
   assert.ok(results.some(result => result.url === 'https://www.youtube.com/watch?v=abcdefghijk'));
   assert.equal(meta.exported_at, exportedAt);
-  assert.equal(meta.sqlite_vec_ready, 'false');
+  assert.equal(Object.hasOwn(meta, 'sqlite_vec_ready'), false);
   const db = new sqlite.DatabaseSync(outputPath, { readOnly: true });
   try {
-    assert.equal(db.prepare('SELECT count(*) AS count FROM document_embeddings').get().count, 0);
+    assert.equal(db.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name = 'document_embeddings'").get().count, 0);
     assert.equal(db.prepare('SELECT min(ref_date) AS day FROM snap_news_archive').get().day, '2024-01-03');
   } finally {
     db.close();
@@ -143,7 +143,7 @@ test('exports exactly one compact DB and reopens it for searches and exact queri
   assert.ok(elapsedMs >= 0);
   assert.deepEqual(meta, {
     schema_version: '1', exported_at: exportedAt, source_project: 'sample', total_rows: '24', document_count: '24',
-    table_counts_json: JSON.stringify(summary.tableCounts), wikipedia_excluded: 'true', cloud_inference_cost_usd: '0', sqlite_vec_ready: 'true',
+    table_counts_json: JSON.stringify(summary.tableCounts), wikipedia_excluded: 'true', cloud_inference_cost_usd: '0',
   });
   const queries = [
     ['rankings', 'jazz', 'youtube_music_chart'],
@@ -165,7 +165,6 @@ test('exports exactly one compact DB and reopens it for searches and exact queri
     assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
     assert.equal(db.prepare('PRAGMA journal_mode').get().journal_mode, 'delete');
     assert.equal(db.prepare('PRAGMA page_size').get().page_size, 4096);
-    assert.equal(db.prepare('SELECT count(*) AS count FROM document_embeddings').get().count, 8);
     assert.equal(db.prepare("SELECT json_extract(row_json, '$.value') AS value FROM snap_country_indicators WHERE country_code = 'BR' AND ref_date = '2025'").get().value, 212500000);
     const politics = JSON.parse(db.prepare('SELECT row_json FROM snap_politics_trending').get().row_json);
     assert.deepEqual(politics, { country_code: 'BR', rank: 1, role: 'Brazilian Senator', headlines: 7, day });
@@ -177,7 +176,7 @@ test('exports exactly one compact DB and reopens it for searches and exact queri
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test('video charts index tiny source-backed ranking, topic, hook and momentum records with local vectors', sqliteOnly, (t) => {
+test('video charts index tiny source-backed ranking, topic, hook and momentum records', sqliteOnly, (t) => {
   const outputPath = outputFile(t);
   const gaming = {
     ...video, title: 'I Built a Lunar Base — Official Trailer', category_id: '20',
@@ -202,10 +201,6 @@ test('video charts index tiny source-backed ranking, topic, hook and momentum re
   try {
     const row = db.prepare('SELECT row_json FROM snap_youtube_trending').get();
     assert.doesNotMatch(row.row_json, /raw_video|not an exportable field|not a URL/);
-    const vector = db.prepare('SELECT dims, model, embedding FROM document_embeddings WHERE doc_id = ?').get(doc.id);
-    assert.equal(vector.model, 'video-token-hash-v1');
-    assert.equal(vector.dims, 128);
-    assert.ok(Math.abs(Math.hypot(...decodeFloat32Embedding(vector.embedding)) - 1) < 1e-6);
   } finally {
     db.close();
   }
@@ -258,19 +253,7 @@ test('empty export is queryable and a failed rebuild preserves it', sqliteOnly, 
   assert.equal(meta.total_rows, '0');
 });
 
-test('Float32 vectors round-trip as little-endian BLOBs and vec0 DDL checks dimensions', () => {
-  const vector = Float32Array.of(10, -0.125, 0.3);
-  const bytes = encodeFloat32Embedding(vector);
-  assert.equal(bytes.readFloatLE(0), 10);
-  assert.deepEqual(decodeFloat32Embedding(Buffer.concat([Buffer.of(1), bytes]).subarray(1)), vector);
-  assert.equal(createVecVirtualTableSql(3),
-    'CREATE VIRTUAL TABLE IF NOT EXISTS document_embeddings_vec USING vec0(doc_id INTEGER PRIMARY KEY, embedding float[3]);');
-  assert.throws(() => createVecVirtualTableSql('3]); DROP TABLE documents;'), /positive integer/);
-  assert.throws(() => encodeFloat32Embedding([1]), /Float32Array/);
-  assert.throws(() => decodeFloat32Embedding(Buffer.of(1)), /Float32 BLOB/);
-});
-
-test('FTS follows inserts, updates and deletes; document deletion cascades embeddings', sqliteOnly, () => {
+test('FTS follows inserts, updates and deletes', sqliteOnly, () => {
   const db = new sqlite.DatabaseSync(':memory:');
   try {
     initBrainDb(db);
@@ -281,12 +264,8 @@ test('FTS follows inserts, updates and deletes; document deletion cascades embed
     db.exec("UPDATE documents SET title = 'new', body = 'changed' WHERE id = 1;");
     assert.equal(match.get('old').count, 0);
     assert.equal(match.get('new').count, 1);
-    const embedding = Float32Array.of(1, 2, 3);
-    db.prepare('INSERT INTO document_embeddings VALUES (?, ?, ?, ?, ?)').run(1, 'offline', 3, encodeFloat32Embedding(embedding), exportedAt);
-    assert.deepEqual(decodeFloat32Embedding(db.prepare('SELECT embedding FROM document_embeddings').get().embedding), embedding);
     db.exec('DELETE FROM documents WHERE id = 1;');
     assert.equal(match.get('new').count, 0);
-    assert.equal(db.prepare('SELECT count(*) AS count FROM document_embeddings').get().count, 0);
   } finally {
     db.close();
   }

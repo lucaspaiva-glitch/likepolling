@@ -56,16 +56,20 @@ test('any source error means no card, never a broken page', async () => {
   }
 });
 
-test('worldbank routine saves each answering country and fails only when none answered', async () => {
+test('worldbank routine batches countries by indicator and fails only when none answered', async () => {
   const saves = [];
+  const requests = [];
   const fetch = async (url, opts = {}) => {
     if (opts.method === 'POST') { saves.push(JSON.parse(opts.body)); return { ok: true, status: 201 }; }
-    return url.includes('/country/PT/') ? json(null, false) : json([{}, [{ date: '2025', value: 1 }]]);
+    requests.push(url);
+    return json([{}, [{ date: '2025', value: 1, country: { id: 'BR' } }]]);
   };
   const env = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_KEY: 'k' };
   const now = () => Date.parse('2026-12-07T05:20:00Z');
   const r = await run(env, { fetch, pause: async () => {}, log: () => {}, countries: ['BR', 'PT'], now });
   assert.deepEqual(r, { done: ['BR'], failed: ['PT'] });
+  assert.equal(requests.length, k.WB.length);
+  assert.ok(requests.every((url) => url.includes('/country/BR;PT/indicator/') && url.includes('per_page=22')));
   assert.equal(saves[0].length, k.WB.length);
   assert.deepEqual(saves[0][0], { country_code: 'BR', indicator: 'NY.GDP.MKTP.CD', year: 2025, value: 1, saved_at: '2026-12-07T05:20:00.000Z' });
   assert.ok(saves[0].every((row) => row.saved_at === '2026-12-07T05:20:00.000Z'));

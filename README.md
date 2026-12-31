@@ -29,10 +29,8 @@ search document.
 
 Video chart documents contain text only: titles, topics and title-derived hooks,
 rank, country or language, category, channel and observed momentum. The export
-makes no inference calls or media downloads and bundles no model or sqlite-vec
-extension. It stores local 128-dimensional token-hash Float32 vectors for video
-documents in `document_embeddings`. These are lexical vectors, not semantic
-embeddings; clients with sqlite-vec can load them into a compatible `vec0` table.
+makes no inference calls or media downloads and bundles no model, sqlite-vec
+extension, embedding table or vector index; search is lexical FTS5/BM25.
 The export excludes Wikipedia tables and fields, including
 politics names that the upstream collector replaces with canonical Wikipedia
 titles. Politics rows retain their country, rank, role, date, and headline count.
