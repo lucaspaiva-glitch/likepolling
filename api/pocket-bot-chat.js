@@ -172,14 +172,17 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
       ...youtubeVideos.map(fileUri => ({ fileData: { fileUri } })),
       { text: message },
     ] });
-    const body = JSON.stringify({
+    const baseRequest = {
       systemInstruction: { parts: [{ text: DOER + SCALE_AND_CUSTOMER_RULE + FRIEND_VOICE + '\n' + PERSONAS.get(edition) }] },
       contents,
-      generationConfig: { maxOutputTokens: 2400, thinkingConfig: { thinkingLevel: 'MINIMAL' } },
-    });
+    };
     const candidates = youtubeVideos.length ? [...MODELS, ...VIDEO_FALLBACK_MODELS] : MODELS;
     const timeoutMs = youtubeVideos.length ? 20000 : 12000;
     for (const model of candidates) {
+      const generationConfig = model.startsWith('gemini-3')
+        ? { maxOutputTokens: 2400, thinkingConfig: { thinkingLevel: 'MINIMAL' } }
+        : { maxOutputTokens: 2400 };
+      const body = JSON.stringify({ ...baseRequest, generationConfig });
       try {
         const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
