@@ -263,3 +263,33 @@ test('extracts bare @handles and playlist URLs but never emails', () => {
   assert.equal(extractYouTubeUrl('https://youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf'),
     'https://youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf');
 });
+
+test('bare handles strip trailing sentence punctuation', () => {
+  assert.equal(extractYouTubeUrl('what do you think of @MrBeast.'), 'https://www.youtube.com/@MrBeast');
+  assert.equal(extractYouTubeUrl('check @gardenlab, please'), 'https://www.youtube.com/@gardenlab');
+});
+
+test('recall matches saved playlist entries and playlist order is never called recency', async () => {
+  const playlist = {kind: 'playlist', name: 'Mix', id: 'PLabc123', recentVideos: [{title: 'Ordered first'}]};
+  const reply = formatYouTubeReply(playlist, 'what is the latest video?');
+  assert.match(reply, /not sorted by date/);
+  const partners = {list: async () => [{id: 'yt-playlist-PLabc123',
+    content: 'YouTube playlist: Mix\n@someone · 1M subscribers\nsummary\nRecent uploads: Ordered first'}]};
+  assert.match(await recallYouTubeMemory('tell me about the Mix playlist you learned', partners), /From your YouTube memory/);
+});
+
+test('native lookups go through the pocket bridge transport', async () => {
+  let endpoint = null;
+  globalThis.window = {pocketBridge: {available: true, net_fetch_v1: async args => {
+    endpoint = args.endpoint;
+    return {ok: true, kind: 'channel', id: 'UCxyz', name: 'The Bridge Channel', recentVideos: []};
+  }}};
+  try {
+    const saved = [];
+    const partners = {list: async () => [], save: async entry => saved.push(entry)};
+    const reply = await learnFromYouTube('https://www.youtube.com/@bridge', {partners, fetchImpl: () => { throw new Error('browser fetch must not be used in native'); }});
+    assert.ok(endpoint?.startsWith('/api/v1/pocket-bot/youtube?url='), endpoint);
+    assert.match(reply, /The Bridge Channel/);
+    assert.equal(saved.length, 1);
+  } finally { delete globalThis.window; }
+});

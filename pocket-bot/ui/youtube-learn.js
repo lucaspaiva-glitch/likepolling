@@ -25,11 +25,13 @@
     // Bare @handles (never inside a link or an email address) open the channel directly.
     const handle = /(?:^|[\s<([{="'“‘])@([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}_.-]{1,29})(?=[\s>\])}"'”’.,!?;:]|$)/u.exec(text);
     if (handle) {
+      const stripped = handle[1].replace(/[.-]+$/, '');
+      if (!stripped) return null;
       const start = handle.index + handle[0].indexOf('@');
-      const end = start + handle[1].length + 1;
+      const end = start + stripped.length + 1;
       const question = (text.slice(0, start) + ' ' + text.slice(end))
         .replace(/^[\s<([{="'“‘:,-]+|[\s>\])}"'”’:,.-]+$/g, '').trim();
-      return {url: 'https://www.youtube.com/@' + handle[1], question};
+      return {url: 'https://www.youtube.com/@' + stripped, question};
     }
     return null;
   }
@@ -60,8 +62,11 @@
       ? `YouTube lists the publication date as ${data.publishedAt.slice(0, 10)}.` : 'A publication date wasn’t available.';
     if (video && /\b(?:who (?:made|posted|uploaded|published)|what channel)\b/.test(ask)) return data.channelName
       ? `YouTube lists ${data.channelName} as the channel.` : 'A channel name wasn’t available.';
-    if (!video && /\b(?:latest|most recent|newest)\b.*\b(?:upload|video)s?\b/.test(ask)) return recent(data)[0]
-      ? `The latest public upload I found was “${recent(data)[0].title}.”` : 'I couldn’t find a recent public upload.';
+    if (!video && /\b(?:latest|most recent|newest)\b.*\b(?:upload|video)s?\b/.test(ask)) {
+      if (data.kind === 'playlist') return 'Playlist order is chosen by its creator, not sorted by date, so I can’t tell which video is the newest.';
+      return recent(data)[0]
+        ? `The latest public upload I found was “${recent(data)[0].title}.”` : 'I couldn’t find a recent public upload.';
+    }
     if (/\b(?:what (?:is|are|does).*about|what.*(?:cover|topics|themes)|summari[sz]e)\b/.test(ask)) {
       if (!video && data.description) return `The channel describes itself this way: “${short(data.description, 220)}”`;
       if (!video && data.themes?.length) return `Recent uploads repeatedly mention ${data.themes.join(', ')}.`;
@@ -116,7 +121,13 @@
     const link = extractLink(text);
     if (!link) return null;
     let data;
-    try {
+    const bridge = globalThis.window?.pocketBridge;
+    if (bridge?.available && typeof bridge.net_fetch_v1 === 'function') {
+      try {
+        const result = await bridge.net_fetch_v1({endpoint: endpoint + '?url=' + encodeURIComponent(link.url)});
+        if (result?.ok) data = result;
+      } catch {}
+    } else try {
       const response = await fetchImpl(endpoint, {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({url: link.url}), signal: AbortSignal.timeout(10000)});
       if (response.status === 400) return 'That link doesn’t look like a supported YouTube video, playlist or channel.';
@@ -151,11 +162,11 @@
     try { entries = await partners.list(); } catch { return null; }
     let best, highest = 0;
     for (const entry of entries) {
-      const match = entry.id.match(/^yt-(video|channel)-([\w-]+)$/);
+      const match = entry.id.match(/^yt-(video|channel|playlist)-([\w-]+)$/);
       if (!match) continue;
       const [, kind, id] = match;
       const lines = entry.content.split('\n');
-      const title = lines[0].match(/^YouTube (?:video|channel):\s*(.+)$/i)?.[1];
+      const title = lines[0].match(/^YouTube (?:video|channel|playlist):\s*(.+)$/i)?.[1];
       const creator = lines[1]?.match(/^Channel:\s*(.+)$/i)?.[1];
       const subjects = [[title, kind === 'channel'], [creator, true]];
       const handle = lines[1]?.match(/^@[\p{L}\p{M}\p{N}_.-]+/u)?.[0].toLowerCase();
@@ -182,7 +193,7 @@
     return 'From your YouTube memory:\n\n' + (answer ? [best[0], answer] : best).join('\n');
   }
 
-  const api = {extractYouTubeUrl, learnFromYouTube, formatYouTubeReply, recallYouTubeMemory};
+  const api = {extractLink, extractYouTubeUrl, learnFromYouTube, formatYouTubeReply, recallYouTubeMemory};
   if (typeof window !== 'undefined') window.pocketYouTube = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

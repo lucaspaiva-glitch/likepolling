@@ -4196,8 +4196,15 @@ function dispatchChatInput(text) {
   const activeBookTask = workspace?.hasAttribute('data-born') ||
     (workspace?.hasAttribute('data-book') && (workspace.dataset.decision || workspace.dataset.task));
   const youtube = globalThis.window?.pocketYouTube;
-  if (!activeBookTask && youtube?.extractYouTubeUrl(text)) {
-    const produce = () => youtube.learnFromYouTube(text, {partners, refreshMemory: renderPartnerMemory});
+  const youtubeLink = !activeBookTask && youtube?.extractLink ? youtube.extractLink(text) : null;
+  if (!activeBookTask && (youtubeLink || youtube?.extractYouTubeUrl(text))) {
+    const produce = async () => {
+      if ((youtubeLink?.question || '').length > 3) {
+        const recalled = await youtube.recallYouTubeMemory(text, partners).catch(() => null);
+        if (recalled) return recalled;
+      }
+      return youtube.learnFromYouTube(text, {partners, refreshMemory: renderPartnerMemory});
+    };
     const show = reply => addThreadMessage(goal, 'bot', reply);
     return window.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
   }
