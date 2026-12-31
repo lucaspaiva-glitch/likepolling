@@ -229,6 +229,16 @@ test('AB InBev news and data requests reach Like Polling search without a MEP ha
   assert.equal(hasReferenceIntent('AB InBev stage-gate scorecards'), true);
 });
 
+test('Branded Content and Creator Brief prompts retrieve the distinct MEP template', () => {
+  for (const question of ['Show me the MEP Branded Content / Creator Brief.', 'What goes in a Creator Brief?', 'Give me the Branded Content Brief.']) {
+    assert.equal(hasReferenceIntent(question), true);
+    const answer = reply({persona: 'carlos', question});
+    assert.match(answer, /^Branded Content \/ Creator Brief/);
+    assert.match(answer, /^1\. Brand Ideal.*\n2\. Core Creative Idea.*\n3\. Integrated Campaign Idea.*\n4\. Branded Content Execution.*\n5\. Strong Idea Filter/m);
+    assert.match(reply({persona: 'arnold', question}), /^Ask Carlos/);
+  }
+});
+
 test('web chat requests Like Polling data for US GDP and ranks public content in-app', async () => {
   const requests = [];
   const sandbox = vm.createContext({navigator: {onLine: true}, curLang: 'en', AbortSignal,

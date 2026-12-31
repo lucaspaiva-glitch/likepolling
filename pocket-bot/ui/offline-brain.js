@@ -928,6 +928,7 @@ const offlineBrain = (() => {
   const mepIntents = {
     vbb: /\b(?:vbb|values? based (?:brand(?:ing| positioning)?|positioning))\b/,
     creative_brief: /\bcreative brief\b/,
+    branded_content_brief: /\b(?:branded content(?: creator)?|creator) brief\b/,
     big_idea: /\b(?:big idea|3\s*cs|single minded proposition)\b/,
     creative_filter: /\b(?:strong (?:creative )?idea|creative idea filter)\b/,
     innovation_concept_card: /\b(?:innovation concept|concept card)\b/,
