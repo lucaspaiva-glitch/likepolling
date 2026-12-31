@@ -148,7 +148,7 @@
         updated = true;
         const cleaned = prevContent
           .split('\n')
-          .filter(line => !/(?:no public captions|blocked caption downloads|captions (?:were|are) (?:unavailable|blocked)|metadata only)/i.test(line))
+          .filter(line => !/(?:YouTube would not release them|Only basic metadata was available|no public captions|blocked caption downloads|captions (?:were|are) (?:unavailable|blocked)|metadata only)/i.test(line))
           .join('\n')
           .trim();
         await partners.save({
