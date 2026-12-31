@@ -1507,9 +1507,10 @@ const offlineBrain = (() => {
       const wherePlan = language.lang ? (city ? 'a ' + city : 'a tua zona') : city || 'your area';
       state.copyWritten = true;
       if (language.lang === 1 || language.lang === 3 || language.language?.startsWith?.('pt')) {
-        const moneyText = /R\$|reais\b|\bbrasil\b|€|euros?\b/i.test(question) ? question : [facts.price, facts.budget, question].join(' ');
-        const br = /R\$|reais\b|\bbrasil\b/i.test(moneyText) && !/€/.test(moneyText);
-        const centavo = /R\$|reais\b/i.test(moneyText) ? 'um real' : /€|euros?\b/i.test(moneyText) ? 'um euro' : 'um dólar';
+        const moneyText = /R\$|reais\b|€|euros?\b/i.test(question) ? question : [facts.price, facts.budget, question].join(' ');
+        const br = /\bbrasil\b/i.test(question) && !/€|euros?\b/i.test(question)
+          || /R\$|reais\b/i.test(moneyText) && !/€/.test(moneyText);
+        const centavo = br ? 'um real' : /€|euros?\b/i.test(moneyText) ? 'um euro' : 'um dólar';
         const lines = br ? [
           'Plano de 7 dias para ' + what + cost + ':',
           '1. Hoje — escolha UMA oferta' + (facts.price ? ' por ' + facts.price : '') + ' e escreva numa frase. Pergunte a 5 compradores reais ' + (city ? (/^brasil$/i.test(city) ? 'no Brasil' : 'em ' + city) : 'na sua região') + ' se pagariam; conte os sims, não os elogios.',

@@ -646,6 +646,9 @@ test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictio
   const revision = ask('write the actual post again');
   assert.match(revision, /camisetas/);
   assert.doesNotMatch(revision, /€29|Chrono Crate|mystery snack|remote workers/);
+  const brazilRevision = ask('reescreve o plano para o Brasil');
+  assert.match(brazilRevision, /um real/);
+  assert.doesNotMatch(brazilRevision, /um dólar/);
   const lisbon = ask('plano de marketing de 7 dias para meu café em Lisboa, orçamento €200');
   assert.match(lisbon, /café|cafe/);
   assert.match(lisbon, /Lisboa/);
