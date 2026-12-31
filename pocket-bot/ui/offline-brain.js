@@ -1350,7 +1350,8 @@ const offlineBrain = (() => {
     const launch = unformat(question.match(/\b(?:for (?:our |the )?|launching (?:our |the )?|our )([^,.!?\n]{2,75}?)\s+(?:launch|release|rollout)\b/i)?.[1]);
     const described = question.match(/\b(?:(?:we|i) (?:sell|make|build)|our product is)\s+([^,.!?\n]{2,75}?)(?=\s+(?:in|for|at)\b|[,.!?\n]|$)/i)?.[1];
     const aboutTopic = copyIntent.test(question) && question.match(/\bpost\s+about\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from|with|plus|com)\b|[,.!?\n]|$)/i)?.[1];
-    const brief = aboutTopic || unformat(copyIntent.test(question) && question.match(/\b(?:post\s+(?:about|for)|launch(?:ing)?(?!\s+post\b)|for)\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from|with|plus|com)\b|[,.!?\n]|$)/i)?.[1]);
+    const clientTopic = copyIntent.test(question) && question.match(/\bpost\s+for\s+(?:another|a\s+(?:new|different))\s+client\s*(?:about|,)\s*([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from|with|plus|com)\b|[,.!?\n]|$)/i)?.[1];
+    const brief = aboutTopic || clientTopic || unformat(copyIntent.test(question) && question.match(/\b(?:post\s+(?:about|for)|launch(?:ing)?(?!\s+post\b)|for)\s+(?:(?:our|my|the)\s+)?([^,.!?\n]{2,75}?)(?=\s+(?:in|for|from|with|plus|com)\b|[,.!?\n]|$)/i)?.[1]);
     const appositive = forBrand && question.match(new RegExp('\\bfor\\s+' + forBrand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       + '\\s*,\\s*(?:an?|the)\\s+([^,!?\\n]{3,75}?)(?=\\s+for\\s|[,!?\\n]|\\.(?!\\d)|$)', 'i'))?.[1]
       ?.replace(/^(?:[€$£][\d.,]+(?:\/[\p{L}]+)?[\p{L}\d’'/+-]*\s+)+/iu, '');
@@ -1361,7 +1362,10 @@ const offlineBrain = (() => {
     const sold = unformat(question.match(/\b(?:vender|vendo|vendas? de|comercializar|sell(?:ing)?)\s+([^,.!?\n]{2,60}?)(?=\s+(?:no|na|em|com|para|por|in|with|for)\b|[,.!?\n]|$)/i)?.[1]);
     const mine = unformat(question.match(/\b(?:meu|minha|mi|my)\s+([^,.!?\n]{2,60}?)(?=\s+(?:no|na|em|com|para|en|with|plus|in|for)\b|[,.!?\n]|$)/i)?.[1]
       ?.replace(/^(?:loja de|tienda de)\s+/i, ''));
-    const product = solar || launch || described || appositive || ran || sold || mine || (brief && brief !== forBrand ? brief : undefined);
+    const correctedProduct = (question.match(/\b(?:product|produto|offer|oferta)\s+(?:is|é|e)\s+(?:now\s+|agora\s+)?([^,.!?\n]{2,60}?)(?=[,.!?\n]|$)/i)?.[1]
+      || question.match(/\b(?:change|update|correct|muda|mude|corrige|corrija|atualiza)\s+(?:the\s+|o\s+|a\s+)?(?:product|produto|offer|oferta)\s*(?:to|para)\s+([^,.!?\n]{2,60}?)(?=[,.!?\n]|$)/i)?.[1])
+      ?.replace(/\s+(?:now|agora)$/i, '');
+    const product = solar || correctedProduct || launch || described || appositive || ran || sold || mine || (brief && brief !== forBrand ? brief : undefined);
     const moneyToken = '(?:(?:R\\$|US\\$|\\$|€|£)\\s*[\\d.,]+|[\\d.,]+\\s*(?:€|£|R\\$|reais|euros?|d[oó]lares))(?:\\s*(?:\\/\\s*(?:month|mo|mês|mes)|per month|por mês|por mes|\\/mo))?';
     const stripKeyword = value => value?.replace(/^(?:budget|orçamento|orcamento|cap|test(?:ing)? budget|teto)\s*(?:of|de)?\s*/i, '')
       .replace(/\s*(?:(?:test(?:ing)?\s+)?budget|orçamento|orcamento|cap)$/i, '');
@@ -1377,9 +1381,10 @@ const offlineBrain = (() => {
       question.slice(Math.max(0, (priceMatch?.index || 0) - 30), (priceMatch?.index || 0) + (priceMatch?.[0]?.length || 0) + 20));
     const unitPrice = priceMatch && !budgetNear
       ? priceMatch[0].trim().replace(/[,.\s]+$/, '') : undefined;
-    const audience = product && question.match(new RegExp(product.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+for\\s+([^,.!?\\n]{3,40}?)(?=[,.!?\\n]|$)', 'i'))?.[1]
+    const audience = product && question.match(new RegExp(product.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+for\\s+(?!another client\\b|a new client\\b)([^,.!?\\n]{3,40}?)(?=[,.!?\\n]|$)', 'i'))?.[1]
       || question.match(/\b(?:for|para)\s+((?:remote|night[- ]shift|young|busy|first[- ]time|local|freelance|indie|solo|small|gamers?|students?|nurses?|workers?|creators?)[^,.!?\n]{0,37}?)(?=[,.!?\n]|$)/i)?.[1];
     let finalProduct = product, finalCity = location ? location[0].toUpperCase() + location.slice(1) : undefined;
+    if (/^(?:another|different|a new)\s+(?:client|account)$/i.test(finalProduct || '')) finalProduct = undefined;
     if (!finalCity && finalProduct) {
       const split = finalProduct.match(/^([\p{Lu}][\p{L}’'-]{2,})\s+(\p{Ll}[^\n]*)$/u);
       if (split) { finalCity = split[1]; finalProduct = split[2]; }
@@ -1436,25 +1441,91 @@ const offlineBrain = (() => {
     if (persona !== 'carlos') return;
     const language = buyerLanguage(text, locale);
     const copyish = copyIntent.test(question) || copyChallenge.test(question);
-    if (!copyish && (language.lang || buyerReply(persona, question, text, language, state))) return;
+    const currentFacts = Object.fromEntries(Object.entries(copyFacts(question)).filter(([, value]) => value));
+    const lastBot = [...history].reverse().find(turn => turn.role === 'bot' || turn.role === 'assistant')?.text || '';
+    const answeringTopic = /What are we announcing|What(?:’|')s the one thing/.test(lastBot)
+      && !copyish && question.trim().length <= 100 && !/[?？]/.test(question);
+    if (answeringTopic && !currentFacts.product) {
+      const place = question.trim().match(/\b(?:in|em)\s+([\p{Lu}][\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]+){0,2})(?=[,.!?\n]|$)/u);
+      if (place) currentFacts.city ||= place[1];
+      currentFacts.product = (place ? question.trim().slice(0, place.index) : question.trim()).replace(/[,.!\s]+$/g, '');
+    }
+    const moneyOnly = /^\s*(?:(?:agora|now|na verdade|actually)\s+)?(?:(?:R\$|US\$|\$|€|£)\s*[\d.,]+|[\d.,]+\s*(?:€|£|R\$|reais|euros?|d[oó]lares|dollars?))(?:\s*\/\s*[\p{L}]+)?\s*[.!?]?$/iu.test(question);
+    const correctionLanguage = /\b(?:price|pre[çc]o|pricing|budget|or[çc]amento|correct\w*|actually|instead|na verdade|corrig\w*|atualiz\w*|mud\w*|change\w*)\b/i.test(question)
+      || /^(?:agora|now)\s+(?:vendo|vender|selling|sell)\b/i.test(question);
+    const moneyCorrection = (currentFacts.price || currentFacts.budget)
+      && !currentFacts.product && !currentFacts.name && !currentFacts.city && !currentFacts.audience && moneyOnly;
+    const briefStatement = !/[?？]/.test(question) && (currentFacts.name
+      || /\b(?:i|we)\s+(?:run|own|sell|make|build)\b|\bour product is\b|\b(?:my|meu|minha)\s+\p{L}/iu.test(question));
+    const factCorrection = Object.keys(currentFacts).length && (correctionLanguage || moneyCorrection || briefStatement || answeringTopic);
+    const revisionRequest = state.copyWritten && !/^\s*(?:should|what|how|when|where|why|can i|could i)\b/i.test(question)
+      && /(?:\bthat sounds\s+(?:(?:a\s+)?(?:bit|little)\s+)?(?:too|so|really|way too|corporate|generic|wrong|off|stiff|formal)\b|\b(?:rewrite it|try again|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
     if (/\?{3,}/.test(question) && !/\b(?:could|please|can you|write|draft|make|should|how|what|why|where)\b/.test(text)) {
       const remembered = state.copyFacts;
       return remembered?.city ? 'I’m not sure what you want me to do with that. Do you want the 9am ' + remembered.city + ' post, or something else?'
         : 'I’m not sure what you want me to do with that. What would you like me to write or decide?';
     }
+    if (!copyish && !factCorrection && !revisionRequest) return;
     const docFacts = sources(items?.filter(item => !item.sample)).facts;
-    const facts = {...docFacts, ...context.facts, ...(context.name && {name: context.name}), ...state.copyFacts};
-    for (const input of [...history.filter(turn => turn.role === 'user').map(turn => turn.text), question]) {
-      Object.assign(facts, Object.fromEntries(Object.entries(copyFacts(input)).filter(([, value]) => value)));
+    const baseFacts = {...docFacts, ...context.facts, ...(context.name && {name: context.name})};
+    const rememberedFacts = state.copyFacts || {};
+    const facts = {...baseFacts, ...rememberedFacts};
+    if (!Object.hasOwn(state, 'copyFacts')) {
+      for (const input of history.filter(turn => turn.role === 'user').map(turn => turn.text)) {
+        Object.assign(facts, Object.fromEntries(Object.entries(copyFacts(input)).filter(([, value]) => value)));
+      }
     }
+    const factValue = value => String(value).toLowerCase();
+    const sameFact = key => currentFacts[key] && facts[key] && factValue(currentFacts[key]) === factValue(facts[key]);
+    const differentFact = key => currentFacts[key] && facts[key] && factValue(currentFacts[key]) !== factValue(facts[key]);
+    const clearFact = key => {
+      if (!Object.hasOwn(baseFacts, key) && !Object.hasOwn(currentFacts, key)) delete facts[key];
+    };
+    const moneyCurrency = value => /R\$|reais/i.test(value) ? 'BRL'
+      : /€|euros?/i.test(value) ? 'EUR'
+        : /£/.test(value) ? 'GBP'
+          : /\$|d[oó]lares|dollars?/i.test(value) ? 'USD' : undefined;
+    const moneyShift = [currentFacts.price, currentFacts.budget].filter(Boolean)
+      .some(current => [facts.price, facts.budget].filter(Boolean)
+        .some(remembered => moneyCurrency(current) && moneyCurrency(remembered) && moneyCurrency(current) !== moneyCurrency(remembered)));
+    const explicitIdentity = /\b(?:work at|run|own|founded|we are|i['’]m with|from|called|named|sou|tenho|eu tenho|tengo)\b/i.test(question);
+    const referencesBrief = /\b(?:our|my|this|that|same|it|nosso|nossa|meu|minha)\b/i.test(question);
+    const firstNamedBrief = currentFacts.name && !facts.name && (facts.product || facts.price || facts.budget || facts.audience)
+      && copyish && !explicitIdentity && !referencesBrief;
+    const productMarketShift = differentFact('product') && currentFacts.city && !sameFact('city') && !sameFact('name');
+    const anotherClient = /\bfor\s+(?:another|different|(?:a\s+)?new)\s+(?:client|account)\b|\bpara\s+(?:outro|outra|(?:um|uma)\s+nov[oa])\s+(?:cliente|conta)\b/i.test(question);
+    const moneyBackedShift = moneyShift && !sameFact('name')
+      && ((currentFacts.product && !sameFact('product')) || (currentFacts.city && !sameFact('city')));
+    const newBusiness = differentFact('name') || firstNamedBrief || anotherClient || moneyBackedShift || productMarketShift;
+    const newProduct = differentFact('product');
+    const newMarket = differentFact('city') && (currentFacts.product || currentFacts.name || currentFacts.budget);
+    const newBudget = differentFact('budget') && (currentFacts.product || currentFacts.name || currentFacts.city
+      || /\b(?:new|another|different|separate|outro|outra|novo|nova)\b/i.test(question));
+    if (newBusiness) {
+      for (const key of ['name', 'city', 'product', 'price', 'budget', 'audience']) clearFact(key);
+    } else {
+      if (newProduct) for (const key of ['product', 'price', 'budget', 'audience']) clearFact(key);
+      if (newMarket) {
+        for (const key of ['city', 'price', 'budget', 'audience']) clearFact(key);
+        if (!sameFact('product')) clearFact('product');
+      }
+      if (newBudget) {
+        clearFact('budget');
+        clearFact('price');
+      }
+    }
+    Object.assign(facts, currentFacts);
+    for (const [key, value] of Object.entries(facts)) if (!value) delete facts[key];
     state.copyFacts = facts;
-    const revision = state.copyWritten && /(?:\b(?:that sounds|rewrite it|make it|give me the actual|less corporate|more human|another (?:version|draft))\b|^again[.!?]?$)/i.test(question);
-    if (!copyIntent.test(question) && !copyChallenge.test(question) && !revision) return;
-    if (!facts.product) facts.product = facts.type;
+    const revision = revisionRequest;
+    if (!copyIntent.test(question) && !copyChallenge.test(question) && !revision && !answeringTopic) return;
+    if (!facts.product && facts.type) facts.product = facts.type;
     const {name, city, product, audience} = facts;
     const winner = state.lastCsv?.winner;
     if (!product && !winner && !name) {
       state.copyClarification = !state.copyClarification;
+      state.copyPending = /\b(?:planos?|plans?|one-week|7-day|7 day|launch plan|marketing plan|plano de marketing|marketing campaign plan)\b/i.test(question) ? 'plan'
+        : /\b(?:hook|headline)\b/i.test(question) && !/\b(?:post|caption|linkedin|script)\b/i.test(question) ? 'headline' : 'post';
       return state.copyClarification ? 'What are we announcing, and who should see it? Give me the product or brand name and I’ll write the post.'
         : 'What’s the one thing readers should try or learn about? Give me its name and I’ll turn that into a post.';
     }
@@ -1462,18 +1533,24 @@ const offlineBrain = (() => {
     const winnerCity = winner?.title.match(/\bin ([\p{Lu}][\p{L}’'-]+)(?=\s|[,.!?]|$)/u)?.[1];
     const place = city || winnerCity ? ' in ' + (winnerCity || city) : '';
     const team = name ? 'At ' + name + ', we' : 'We';
+    const pendingKind = state.copyPending;
     const planAsked = /\b(?:planos?|plans?|one-week|7-day|7 day|launch plan|marketing plan|plano de marketing|marketing campaign plan)\b/i.test(question)
       || /\b(?:build|create|make|crie|criar|monte|montar|haz|crea)\b\s+(?:me\s+)?(?:a\s+|uma\s+|un\s+)?(?:full\s+|complete\s+)?(?:marketing\s+)?campa(?:ign|nha|ña)\b/i.test(question)
-      || /\bcampa(?:ign|nha|ña)\s+plan\b/i.test(question);
+      || /\bcampa(?:ign|nha|ña)\s+plan\b/i.test(question)
+      || (revision && state.copyKind === 'plan' && !/\b(?:post|linkedin|headline|hook|caption|script)\b[^.!?\n]*\b(?:instead|in place|as a replacement)\b|\b(?:instead|in place|as a replacement)\b[^.!?\n]*\b(?:post|linkedin|headline|hook|caption|script)\b/i.test(question))
+      || (answeringTopic && pendingKind === 'plan');
     if (planAsked) {
       const what = product || name || (language.lang ? 'a tua loja' : 'your offer');
       const cost = facts.budget ? (language.lang === 2 ? ' dentro de ' + facts.budget : language.lang ? ' dentro dos ' + facts.budget : ' inside the ' + facts.budget + ' cap') : '';
       const wherePlan = language.lang ? (city ? 'a ' + city : 'a tua zona') : city || 'your area';
       state.copyWritten = true;
+      state.copyKind = 'plan';
+      delete state.copyPending;
       if (language.lang === 1 || language.lang === 3 || language.language?.startsWith?.('pt')) {
-        const moneyText = [facts.price, facts.budget, question].join(' ');
-        const br = /R\$|reais\b|\bbrasil\b/i.test(moneyText) && !/€/.test(moneyText);
-        const centavo = /R\$|reais\b/i.test(moneyText) ? 'um real' : /€|euros?\b/i.test(moneyText) ? 'um euro' : 'um dólar';
+        const moneyText = /R\$|reais\b|€|euros?\b/i.test(question) ? question : [facts.price, facts.budget, question].join(' ');
+        const br = (/\bbrasil\b/i.test(question) || /^brasil$/i.test(facts.city || '')) && !/€|euros?\b/i.test(question)
+          || /R\$|reais\b/i.test(moneyText) && !/€/.test(moneyText);
+        const centavo = br ? 'um real' : /€|euros?\b/i.test(moneyText) ? 'um euro' : 'um dólar';
         const lines = br ? [
           'Plano de 7 dias para ' + what + cost + ':',
           '1. Hoje — escolha UMA oferta' + (facts.price ? ' por ' + facts.price : '') + ' e escreva numa frase. Pergunte a 5 compradores reais ' + (city ? (/^brasil$/i.test(city) ? 'no Brasil' : 'em ' + city) : 'na sua região') + ' se pagariam; conte os sims, não os elogios.',
@@ -1544,7 +1621,10 @@ const offlineBrain = (() => {
       audience ? 'Hey ' + audience + ' — still settling for the usual?' :
       product ? 'What if your next ' + product + ' actually delivered?' : 'What would make ' + name + ' worth a try?');
     state.copyWritten = true;
-    if (/\b(?:hook|headline)\b/i.test(question) && !/\b(?:post|caption|linkedin|script)\b/i.test(question)) return hook;
+    state.copyKind = 'post';
+    delete state.copyPending;
+    if ((/\b(?:hook|headline)\b/i.test(question) && !/\b(?:post|caption|linkedin|script)\b/i.test(question))
+      || (answeringTopic && pendingKind === 'headline')) return hook;
     const evidence = winner ? 'CSV winner: ' + winner.title + ' (' + winner.count + ' ' + winner.metric + ').\n\n' : '';
     const challenge = challenged ? 'Yes. I’m using ' + [name, product && product + place, winner?.title].filter(Boolean).join(' · ') + '. Here’s the copy:\n\n' : '';
     if (linkedin || challenged) {

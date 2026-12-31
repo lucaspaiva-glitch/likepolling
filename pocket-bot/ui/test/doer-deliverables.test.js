@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
-const {reply, audioDeliverable, onlineReply} = require('../offline-brain.js');
-const {rememberCsv, analyze} = require('../analytics-intel.js');
+const {reply, localDoer, audioDeliverable, onlineReply} = require('../offline-brain.js');
+const {rememberCsv, analyze, formatText} = require('../analytics-intel.js');
 const {rememberWav} = require('../drop.js');
 
 const copyPrompt = 'Write the actual LinkedIn post for Machu Picchu Energy. We sell solar panels in Cusco.';
@@ -623,6 +623,236 @@ test('golden exam: Victor re-verification repros (round 2, generalized)', () => 
   assert.match(briefCafe, /10-minute walk/);
   assert.match(briefCafe, /5-coffee card|30 neighbors/);
   assert.doesNotMatch(briefCafe, /the exact buyers you already reach|simplest way to get the outcome/);
+});
+
+test('golden exam: multi-turn copy reset and file-drop CSV suppress contradictions', () => {
+  const state = {};
+  const history = [];
+  const ask = question => {
+    const answer = reply({persona: 'carlos', items: [], state, history, question});
+    history.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  ask('write a launch linkedin post for Chrono Crate, a €29/month mystery snack box for remote workers. punchy, not cringe, 80 words max, include hook and CTA');
+
+  const brazil = ask('quero um plano de marketing de 7 dias para vender camisetas no Brasil, orçamento R$1.500/mo');
+  assert.match(brazil, /camisetas/);
+  assert.match(brazil, /R\$1\.500\/mo/);
+  assert.match(brazil, /escolha|publique|conte/);
+  assert.match(brazil, /no Brasil/);
+  assert.doesNotMatch(brazil, /€29|Chrono Crate|mystery snack|remote workers/);
+  assert.doesNotMatch(brazil, /escolhe UMA|escreve-a|diz-nos|achas|em Brasil/);
+
+  const revision = ask('write the actual post again');
+  assert.match(revision, /camisetas/);
+  assert.doesNotMatch(revision, /€29|Chrono Crate|mystery snack|remote workers/);
+  const brazilRevision = ask('reescreve o plano para o Brasil');
+  assert.match(brazilRevision, /um real/);
+  assert.doesNotMatch(brazilRevision, /um dólar/);
+  const lisbon = ask('plano de marketing de 7 dias para meu café em Lisboa, orçamento €200');
+  assert.match(lisbon, /café|cafe/);
+  assert.match(lisbon, /Lisboa/);
+  assert.match(lisbon, /€200/);
+  assert.doesNotMatch(lisbon, /€29|R\$1\.500|camisetas|Chrono Crate/);
+
+  const brandState = {};
+  const brandHistory = [];
+  const brandAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: brandState, history: brandHistory, question});
+    brandHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  brandAsk('I work at BloomBox Flowers in Lisbon');
+  const firstProduct = brandAsk('write a linkedin post for our peony subscription launch');
+  assert.match(firstProduct, /BloomBox Flowers/);
+  assert.match(firstProduct, /Lisbon/);
+  assert.match(firstProduct, /peony subscription/);
+  const secondProduct = brandAsk('write a post for our dried flower wreaths in Lisbon');
+  assert.match(secondProduct, /BloomBox Flowers/);
+  assert.match(secondProduct, /Lisbon/);
+  assert.match(secondProduct, /dried flower wreaths/);
+
+  const unnamedState = {};
+  const unnamedHistory = [];
+  const unnamedAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: unnamedState, history: unnamedHistory, question});
+    unnamedHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  unnamedAsk('need ad copy for my mobile dog grooming van in Austin, $180 test budget');
+  const namedBusiness = unnamedAsk('write a linkedin post for Chrono Crate');
+  assert.match(namedBusiness, /Chrono Crate/);
+  assert.doesNotMatch(namedBusiness, /mobile dog|Austin|\$180/);
+
+  const correctionState = {};
+  const correctionHistory = [];
+  const correctionAsk = question => {
+    const answer = localDoer({persona: 'carlos', items: [], state: correctionState, history: correctionHistory, question, context: {facts: {}}, locale: 'pt'});
+    correctionHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  correctionAsk('quero um plano de marketing para vender camisetas no Brasil, preço R$80');
+  correctionAsk('R$95');
+  correctionAsk('Corrige para R$97');
+  correctionAsk('Agora R$98');
+  const corrected = correctionAsk('reescreve o plano');
+  assert.match(corrected, /R\$98/);
+  assert.doesNotMatch(corrected, /R\$80|R\$95|R\$97/);
+
+  const appQuestionState = {};
+  const appQuestionHistory = [];
+  const appQuestionAsk = question => {
+    const answer = localDoer({persona: 'carlos', items: [], state: appQuestionState, history: appQuestionHistory, question, context: {facts: {}}, locale: 'pt'});
+    appQuestionHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  appQuestionAsk('quero um plano de marketing para vender camisetas no Brasil, preço R$80');
+  appQuestionAsk('is Pocket Bot worth €5?');
+  const unchanged = appQuestionAsk('reescreve o plano');
+  assert.match(unchanged, /R\$80/);
+  assert.doesNotMatch(unchanged, /€5/);
+  appQuestionAsk('Agora tenho 20 clientes');
+  const afterCustomerCount = appQuestionAsk('reescreve o plano');
+  assert.match(afterCustomerCount, /camisetas/);
+  assert.doesNotMatch(afterCustomerCount, /20 clientes/);
+
+  const clientState = {};
+  const clientHistory = [];
+  const clientAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: clientState, history: clientHistory, question});
+    clientHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  clientAsk('I run BloomBox Flowers in Lisbon');
+  clientAsk('write a linkedin post for our peony subscription launch');
+  const otherClient = clientAsk('write a post for dried flower wreaths for another client');
+  assert.match(otherClient, /dried flower wreaths/);
+  assert.doesNotMatch(otherClient, /BloomBox Flowers|peony subscription|another client/);
+
+  const emptySwitchState = {};
+  const emptySwitchHistory = [];
+  const emptySwitchAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: emptySwitchState, history: emptySwitchHistory, question});
+    emptySwitchHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  emptySwitchAsk('I run BloomBox Flowers in Lisbon');
+  emptySwitchAsk('write a linkedin post for our peony subscription launch');
+  emptySwitchAsk('write a post for a new client');
+  const emptyRewrite = emptySwitchAsk('write the post');
+  assert.match(emptyRewrite, /What(?:’|')s the one thing|What are we announcing/);
+  assert.doesNotMatch(emptyRewrite, /BloomBox Flowers|peony subscription/);
+
+  const clarificationState = {};
+  const clarificationHistory = [];
+  const clarificationAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: clarificationState, history: clarificationHistory, question, locale: 'pt'});
+    clarificationHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  clarificationAsk('write the post');
+  const immediateClarified = clarificationAsk('café artesanal em Lisboa');
+  assert.match(immediateClarified, /café artesanal/);
+  assert.match(immediateClarified, /Lisboa/);
+  const clarified = clarificationAsk('write the post');
+  assert.match(clarified, /café artesanal/);
+  assert.match(clarified, /Lisboa/);
+
+  const deliverableState = {};
+  const deliverableHistory = [];
+  const deliverableAsk = question => {
+    const answer = localDoer({persona: 'carlos', items: [], state: deliverableState, history: deliverableHistory, question, context: {facts: {}}});
+    deliverableHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  deliverableAsk('create a marketing plan for peony subscription');
+  const repeatedPlan = deliverableAsk('Again');
+  assert.match(repeatedPlan, /One-week launch plan/);
+  assert.doesNotMatch(repeatedPlan, /What if your next/);
+  const specificPlan = deliverableAsk('Make it more specific about the LinkedIn post on day 2');
+  assert.match(specificPlan, /One-week launch plan/);
+  const switchedPost = deliverableAsk('Make it a LinkedIn post instead');
+  assert.doesNotMatch(switchedPost, /One-week launch plan/);
+  assert.match(switchedPost, /peony subscription/);
+
+  const pricingState = {};
+  const pricingHistory = [];
+  const pricingAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: pricingState, history: pricingHistory, question});
+    pricingHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  pricingAsk('create a marketing plan for peony subscription');
+  const pricingAnswer = pricingAsk('Should I try again at a lower price?');
+  assert.doesNotMatch(pricingAnswer, /One-week launch plan/);
+  assert.match(pricingAnswer, /price|buyer/i);
+
+  const headlineState = {};
+  const headlineHistory = [];
+  const headlineAsk = question => {
+    const answer = localDoer({persona: 'carlos', items: [], state: headlineState, history: headlineHistory, question, context: {facts: {}}});
+    headlineHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  headlineAsk('write a headline');
+  const answeredHeadline = headlineAsk('café artesanal');
+  assert.match(answeredHeadline, /café artesanal/);
+  assert.doesNotMatch(answeredHeadline, /Try it this week/);
+
+  const welcomeState = {};
+  const welcomeHistory = [];
+  const welcomeAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: welcomeState, history: welcomeHistory, question});
+    welcomeHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  welcomeAsk('I run BloomBox Flowers in Lisbon');
+  welcomeAsk('write a linkedin post for our peony subscription launch');
+  const welcome = welcomeAsk('write a LinkedIn post welcoming a new customer');
+  assert.match(welcome, /BloomBox Flowers|peony subscription/);
+  assert.doesNotMatch(welcome, /What are we announcing/);
+  const clientWelcome = welcomeAsk('write a post welcoming a new client');
+  assert.match(clientWelcome, /BloomBox Flowers|peony subscription/);
+  assert.doesNotMatch(clientWelcome, /What are we announcing/);
+  const shortRevision = welcomeAsk('Again');
+  assert.match(shortRevision, /BloomBox Flowers|peony subscription/);
+  assert.doesNotMatch(shortRevision, /What would you like me to write/);
+  const stiffRevision = welcomeAsk('That sounds a bit stiff. Can you try again?');
+  assert.match(stiffRevision, /BloomBox Flowers|peony subscription/);
+  assert.doesNotMatch(stiffRevision, /What are we announcing|What would you like me to write/);
+
+  const oldPriceState = {};
+  const oldPriceHistory = [];
+  const oldPriceAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: oldPriceState, history: oldPriceHistory, question});
+    oldPriceHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  oldPriceAsk('write a post for Chrono Crate, €29/month');
+  const freshBudget = oldPriceAsk('quero um plano de marketing de 7 dias para vender camisetas no Brasil, orçamento R$1.500/mo');
+  assert.match(freshBudget, /R\$1\.500\/mo/);
+  assert.doesNotMatch(freshBudget, /€29|Chrono Crate/);
+
+  const currencyState = {};
+  const currencyHistory = [];
+  const currencyAsk = question => {
+    const answer = reply({persona: 'carlos', items: [], state: currencyState, history: currencyHistory, question});
+    currencyHistory.push({role: 'user', text: question}, {role: 'bot', text: answer || ''});
+    return answer;
+  };
+  currencyAsk('I run BloomBox Flowers in Lisbon');
+  currencyAsk('write a post for our peony subscription in Lisbon at $25');
+  const recurrenced = currencyAsk('write a post for our peony subscription in Lisbon at €35');
+  assert.match(recurrenced, /BloomBox Flowers/);
+  assert.match(recurrenced, /Lisbon/);
+  assert.match(recurrenced, /€35/);
+  assert.doesNotMatch(recurrenced, /\$25/);
+
+  const file = {label: 'export.csv', text: 'metric,value\nrevenue,700\ncogs,240\nad_spend,180\nunits,20\nrefunds,1\nfees,8%'};
+  const dropped = analyze({persona: 'arnold', items: [file]});
+  assert.deepEqual(dropped.missing, []);
+  assert.match(dropped.profit, /Net profit after ads: 189/);
+  assert.doesNotMatch(formatText(dropped), /Missing inputs/);
 });
 
 test('golden exam: Victor round-3 repros (PT commerce tokens, no invented launch)', () => {

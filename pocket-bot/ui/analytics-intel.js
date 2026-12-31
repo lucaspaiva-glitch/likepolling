@@ -278,6 +278,8 @@ const pocketAnalytics = (() => {
       const money = amount => cash(amount, code('gross'));
       r.profit = 'Net profit after ads: ' + money(profit) + ' (' + pct(rate(profit, gross)) + ' of gross). CAC: ' + money(n('spend') / Math.max(kept, 1)) + ' per net sale.'
         + (breakEvenUnits != null ? ' Break-even: ' + breakEvenUnits + ' net units at ' + money(unitPrice) + ' each.' : ' Break-even is not reachable at this contribution margin.');
+      r.missing = r.missing.filter(entry => entry !== 'sales or signups and nonzero checkout clicks or views'
+        && entry !== 'fixed/ad costs and positive unit contribution in the same currency');
       if (profit > 0) return verdict(r, 'KEEP', 'Net profit after ads was ' + money(profit) + '; keep this checkout as the control and raise spend only after margin holds.');
       return verdict(r, 'CUT', 'Net profit after ads was ' + money(profit) + '; pause spending on this offer until costs or refunds come down.');
     }
