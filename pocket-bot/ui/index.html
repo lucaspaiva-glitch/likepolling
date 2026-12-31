@@ -4127,7 +4127,6 @@ function dispatchChatInput(text) {
   const workspace = inChat ? null : document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
-  if (typeof offlineBrain !== 'undefined' && offlineBrain.hasReferenceIntent?.(text)) return answerBrandQuestion(goal, low, text, true);
   if (inChat && globalThis.window?.pocketAnalytics && window.pocketAnalytics.analyze({persona: currentPartner?.id || 'carlos', question: text})) {
     return answerBrandQuestion(goal, low, text, true);
   }
@@ -4155,6 +4154,7 @@ function dispatchChatInput(text) {
       return;
     }
   }
+  if (typeof offlineBrain !== 'undefined' && offlineBrain.hasReferenceIntent?.(text)) return answerBrandQuestion(goal, low, text, true);
   const activeBookTask = workspace?.hasAttribute('data-born') ||
     (workspace?.hasAttribute('data-book') && (workspace.dataset.decision || workspace.dataset.task));
   const youtube = globalThis.window?.pocketYouTube;

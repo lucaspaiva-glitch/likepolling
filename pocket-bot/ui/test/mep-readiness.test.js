@@ -190,6 +190,26 @@ test('Arnold upload keeps transaction ledgers available for follow-up as well as
   assert.match(reply({persona: 'arnold', question: 'What is the gross margin?', items: draft.items}), /60%/);
 });
 
+test('active Brand Manager chat saves decision answers and opens named actions before retrieving MEP', () => {
+  const events = [];
+  const workspace = {dataset: {goal: 'personal', decision: 'creative'}, hasAttribute: name => name === 'data-book'};
+  const sandbox = vm.createContext({
+    offlineBrain: require('../offline-brain.js'), activeBook: 'personal', pocketBridge: {available: false},
+    decisionGoals: {creative: 'Make a brief'}, enterpriseGoals: {creative: '1-Page Creative Brief'},
+    document: {getElementById: () => ({dataset: {view: 'workspace'}}), querySelector: () => workspace},
+    isPartnerRecallQuestion: () => false, addThreadMessage() {},
+    submitDecisionInput: (_workspace, text) => { events.push(['saved', text]); return true; },
+    openDecisionGoal: (goal, mode) => events.push(['opened', goal, mode]),
+    answerBrandQuestion: (_goal, _low, text) => events.push(['retrieved', text]),
+  });
+  vm.runInContext(appRange('function dispatchChatInput(', 'function renderAnalyticsCard('), sandbox);
+  vm.runInContext("dispatchChatInput('Our big idea is the local trail break.'); dispatchChatInput('1-Page Creative Brief');", sandbox);
+  assert.deepEqual(events, [['saved', 'Our big idea is the local trail break.'], ['opened', 'personal', 'creative']]);
+  delete workspace.dataset.decision;
+  vm.runInContext("dispatchChatInput('Explain the Big Idea framework.');", sandbox);
+  assert.deepEqual(events.at(-1), ['retrieved', 'Explain the Big Idea framework.']);
+});
+
 test('web chat requests Like Polling data for US GDP and ranks public content in-app', async () => {
   const requests = [];
   const sandbox = vm.createContext({navigator: {onLine: true}, curLang: 'en', AbortSignal,
