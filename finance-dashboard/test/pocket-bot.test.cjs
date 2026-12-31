@@ -115,3 +115,13 @@ test("Pocket Bot reconciliation treats legacy edition aliases as canonical editi
   assert.equal(summary.unactivatedSaleKeys, 0);
   assert.equal(summary.unsoldActivationRows, 0);
 });
+
+
+test("Pocket Bot reconciliation does not call activations unsold when sale key data is missing", async (t) => {
+  const summarizePocketBot = await loadSummarize(t);
+  const row = sale("sale-1", "2026-12-20", 5, null);
+  const summary = summarizePocketBot([row], [license("carlos", "unknown-hash")], [], "2026-12-28");
+
+  assert.equal(summary.saleKeysWithoutHash, 1);
+  assert.equal(summary.unsoldActivationRows, null);
+});

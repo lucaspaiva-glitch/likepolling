@@ -126,7 +126,7 @@ export function summarizePocketBot(
     : Array.from(soldHashes).filter((hash) => editionsByHash.has(hash)).length;
   const unactivatedSaleKeys = activatedSaleKeys === null ? null : soldHashes.size - activatedSaleKeys;
   const matchedActivationRows = activatedSaleKeys ?? 0;
-  const unsoldActivationRows = activeKeys === null ? null : activeKeys - matchedActivationRows;
+  const unsoldActivationRows = activeKeys === null || saleKeysWithoutHash > 0 ? null : activeKeys - matchedActivationRows;
   const serialCopies = counters ? counters.reduce((total, row) => total + row.last_copy_number, 0) : null;
   const sales = saleRows.length;
   const grossSales = r2(sum(saleRows));
