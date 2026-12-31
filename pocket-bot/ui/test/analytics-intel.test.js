@@ -94,6 +94,24 @@ test('Arnold treats currency-bearing sales as revenue and plain sales as order c
   assert.match(metric(ask('arnold', 'Clicks,Sales,Revenue,Currency\n500,25,250,USD'), 1), /Conversion: 5%/);
 });
 
+test('Arnold refuses cross-period checkout calculations but keeps same-period results', () => {
+  const mixed = ask('arnold', 'November clicks 500, December sales 25, Q4 2025 ad spend $40, 2 refunds in November, Q1 2026 unit margin $4, December revenue $125, November fees $15, December COGS $30');
+  assert.equal(metric(mixed, 1), 'Gross: $125.00');
+  assert.equal(metric(mixed, 2), 'Gross after COGS: 76%');
+  for (const rank of [3, 4, 5]) assert.equal(metric(mixed, rank), undefined);
+  assert.match(formatText(mixed), /Reporting period mismatch: .*dec.*nov.*q4 2025.*q1 2026/);
+  assert.equal(mixed.decision, 'FIX NEXT');
+
+  const same = ask('arnold', 'Dec 2025 clicks 500, 25 sales in December 2025, Q4 ad spend $40, Q4 unit margin $4, December refunds 2');
+  assert.match(metric(same, 1), /Conversion: 5%/);
+  assert.equal(metric(same, 3), undefined);
+  assert.match(metric(same, 4), /8%/);
+  assert.match(metric(same, 5), /Units: 10/);
+  const years = ask('arnold', '2025 clicks 500, 2026 sales 25');
+  assert.equal(metric(years, 1), undefined);
+  assert.match(formatText(years), /Reporting period mismatch: .*2026.*2025/);
+});
+
 test('missing, vanity-only, malformed and unrelated inputs do not produce fabricated metrics', () => {
   const vanity = ask('carlos', 'Instagram: likes 300, impressions 10000, followers 900');
   assert.equal(vanity.metrics.length, 0);

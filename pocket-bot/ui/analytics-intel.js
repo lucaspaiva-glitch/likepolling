@@ -29,7 +29,15 @@ const pocketAnalytics = (() => {
   const currencyPattern = /US\$|R\$|[$€£]|USD|EUR|BRL|GBP/.source;
   const amount = '(?:' + currencyPattern + ')?[ \\t]*' + digitsPattern
     + /(?:%|[ \t]*s\b|[ \t]*(?:USD|EUR|BRL|GBP)\b)?/.source;
-  const pairs = new RegExp('\\b(' + tags + ')(?![\\w-])[ \\t]*[:=]?[ \\t]*(' + amount + ')(?![\\w:]|[.,]\\d)|(?<![\\w.])(' + amount + ')[ \\t]+(' + tags + ')(?![\\w-])', 'gi');
+  const months = /jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?/.source;
+  const year = '(?:19|20)\\d{2}';
+  const periodLabel = '(?:(?:' + months + '|q[1-4])(?:[ \\t]+' + year + ')?|' + year + ')';
+  const periodPrefix = '(?:\\b(' + periodLabel + ')[ \\t]+)?';
+  const periodSuffix = '(?:[ \\t]+(?:for|in)[ \\t]+(' + periodLabel + ')\\b)?';
+  const labeledYear = '(?![ \\t]*' + year + '[ \\t]+(?:' + tags + ')(?![\\w-])[ \\t]*[:=]?[ \\t]*' + amount + ')';
+  const pairs = new RegExp(periodPrefix + '\\b(' + tags + ')(?![\\w-])[ \\t]*[:=]?[ \\t]*(' + amount + ')(?![\\w:]|[.,]\\d)' + periodSuffix
+    + '|' + periodPrefix + '(?<![\\w.])' + labeledYear + '(' + amount + ')[ \\t]+(' + tags + ')(?![\\w-])' + periodSuffix, 'gi');
+  const normalizedPeriod = label => label?.toLowerCase().replace(/[ \\t]+/g, ' ').replace(new RegExp('^(' + months + ')\\b'), month => month.slice(0, 3));
   const rates = ['hold', 'shorts', 'ctr', 'depth', 'completionRate', 'conversion', 'refundRate', 'margin', 'grossMargin', 'skipRate', 'saveRate'];
   const currencies = {'$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL'};
   const money = ['gross', 'net', 'fees', 'cogs', 'refundValue', 'spend', 'fixed', 'unit', 'cac'];
@@ -105,11 +113,15 @@ const pocketAnalytics = (() => {
   const financeSource = /\b(gumroad|checkout|sales export|analytics)\b/i;
   function pasted(question, persona) {
     const fields = new Set(), values = {};
-    for (const [, label, after, before, otherLabel] of question.matchAll(pairs)) {
+    for (const [, leftPeriod, label, after, afterPeriod, rightPeriod, before, otherLabel, beforePeriod] of question.matchAll(pairs)) {
       const id = field(label || otherLabel);
       fields.add(id);
       const entry = metric(id, after || before);
-      if (entry) values[entry[0]] = entry[1];
+      if (entry) {
+        const [key, parsed] = entry;
+        const periods = [leftPeriod, afterPeriod, rightPeriod, beforePeriod].filter(Boolean).map(normalizedPeriod);
+        values[key] = {...parsed, periods};
+      }
     }
     if (!fields.size || persona === 'arnold' && !financeSource.test(question)
       && [...fields].every(id => ['sales', 'gross', 'net', 'fees', 'cogs', 'refundValue', 'refunds', 'margin', 'grossMargin'].includes(id))) return;
@@ -188,7 +200,7 @@ const pocketAnalytics = (() => {
     if (!entries.length || entries.some(entry => !entry) || new Set(entries.map(entry => entry.currency)).size > 1) return;
     if (entries.length > 1 && [...rates, 'fixed', 'unit', 'cac', 'breakEven', 'listeners'].includes(id)) return;
     const n = entries.reduce((sum, entry) => sum + entry.n, 0);
-    if (Number.isFinite(n)) return {n, currency: entries[0].currency};
+    if (Number.isFinite(n)) return {n, currency: entries[0].currency, periods: entries.flatMap(entry => entry.periods || [])};
   }
 
   function checkout(rows) {
@@ -196,26 +208,45 @@ const pocketAnalytics = (() => {
     const values = Object.fromEntries(finance.concat('views').map(id => [id, totals(rows, id)]));
     const n = id => values[id]?.n, code = id => values[id]?.currency;
     const same = (...ids) => ids.every(id => values[id]) && new Set(ids.map(code)).size === 1;
+    const mismatches = new Set();
+    const samePeriod = (...ids) => {
+      const periods = ids.flatMap(id => values[id]?.periods || []);
+      const labels = new Set(periods.map(period => period.split(' ')[0]));
+      const years = new Set(periods.map(period => period.match(/\b\d{4}$/)?.[0]).filter(Boolean));
+      if (labels.size <= 1 && years.size <= 1) return true;
+      periods.forEach(period => mismatches.add(period));
+      return false;
+    };
     const gross = n('gross'), sales = n('sales'), refunds = n('refunds'), cogs = n('cogs');
     const netKeys = refunds === 0 && n('refundValue') == null ? ['gross', 'fees'] : ['gross', 'fees', 'refundValue'];
-    const net = n('net') ?? (same(...netKeys) ? gross - n('fees') - (n('refundValue') ?? 0) : undefined);
+    const netPeriods = refunds === 0 && n('refundValue') == null ? [...netKeys, 'refunds'] : netKeys;
+    const net = n('net') ?? (same(...netKeys) && samePeriod(...netPeriods) ? gross - n('fees') - (n('refundValue') ?? 0) : undefined);
     const netCode = code('net') ?? code('gross');
-    const conversion = n('conversion') ?? rate(sales ?? n('signups'), n('clicks') ?? n('views'));
-    const grossMargin = n('grossMargin') ?? (same('gross', 'cogs') ? rate(gross - cogs, gross) : undefined);
-    const netMargin = n('margin') ?? (net != null && same('gross', 'cogs') && netCode === code('gross') ? rate(net - cogs, gross) : undefined);
-    const cac = n('cac') ?? (sales > 0 && values.spend ? n('spend') / sales : undefined);
+    const conversions = sales != null ? 'sales' : 'signups';
+    const traffic = values.clicks ? 'clicks' : 'views';
+    const conversion = n('conversion') ?? (samePeriod(conversions, traffic) ? rate(n(conversions), n(traffic)) : undefined);
+    const grossMargin = n('grossMargin') ?? (same('gross', 'cogs') && samePeriod('gross', 'cogs') ? rate(gross - cogs, gross) : undefined);
+    const netMargin = n('margin') ?? (net != null && same('gross', 'cogs') && netCode === code('gross')
+      && samePeriod('gross', 'cogs', ...(values.net ? ['net'] : netPeriods)) ? rate(net - cogs, gross) : undefined);
+    const cac = n('cac') ?? (sales > 0 && values.spend && samePeriod('sales', 'spend') ? n('spend') / sales : undefined);
+    const refundRate = n('refundRate') ?? (samePeriod('refunds', 'sales') ? rate(refunds, sales) : undefined);
     const costs = ['fixed', 'spend'].filter(id => values[id]);
-    const breakEven = n('breakEven') ?? (costs.length && n('unit') > 0 && same('unit', ...costs)
+    const comparableCosts = costs.length && values.unit && samePeriod('unit', ...costs);
+    const breakEven = n('breakEven') ?? (comparableCosts && n('unit') > 0 && same('unit', ...costs)
       ? Math.ceil(costs.reduce((sum, id) => sum + n(id), 0) / n('unit')) : undefined);
     add(r, 1, 'Conversion & revenue', [pct(conversion), sales == null && n('signups') != null ? 'Signup conversion' : 'Conversion', 'sales or signups and nonzero checkout clicks or views'],
       [cash(gross, code('gross')), 'Gross', 'gross revenue'], [cash(net, netCode), 'Net', 'net revenue or gross revenue, fees and refund amount (or zero refunds)']);
     add(r, 2, 'Margin', [pct(grossMargin), 'Gross after COGS', 'gross revenue and COGS in the same currency'],
       [pct(netMargin), 'Net after COGS', 'net revenue, gross revenue and COGS in the same currency']);
     add(r, 3, 'CAC', [cash(cac, code('cac') ?? code('spend')), 'Spend per sale', 'ad/promo spend and nonzero sales']);
-    add(r, 4, 'Refund rate', [pct(n('refundRate') ?? rate(refunds, sales)), 'Refunds per sale', 'refund count and nonzero sales']);
+    add(r, 4, 'Refund rate', [pct(refundRate), 'Refunds per sale', 'refund count and nonzero sales']);
     add(r, 5, 'Break-even', [fmt(breakEven), 'Units', 'fixed/ad costs and positive unit contribution in the same currency']);
     if (new Set(rows.flatMap(row => Object.values(row.values).map(entry => entry.currency)).filter(Boolean)).size > 1) r.notes.push('Mixed currencies are not combined.');
-    if (n('unit') <= 0 && costs.length) return verdict(r, 'CUT', 'Pause spending on this offer: the supplied unit contribution cannot cover its costs.');
+    if (mismatches.size) {
+      r.notes.push('Reporting period mismatch: ' + [...mismatches].join(', ') + '; cross-period calculations were left out.');
+      return verdict(r, 'FIX NEXT', 'Provide figures for the same reporting period before comparing them.');
+    }
+    if (n('unit') <= 0 && comparableCosts) return verdict(r, 'CUT', 'Pause spending on this offer: the supplied unit contribution cannot cover its costs.');
     if (conversion === 0) return verdict(r, 'FIX NEXT', 'Review the checkout before adding traffic: the supplied conversion rate is 0%.');
     if (netMargin != null && netMargin <= 0) return verdict(r, 'FIX NEXT', 'Review costs before adding spend: the measured net margin is ' + pct(netMargin) + '.');
     if (netMargin > 0 && conversion > 0) return verdict(r, 'KEEP', 'Keep this checkout as the control: it converted at ' + pct(conversion) + ' with a positive measured margin.');
