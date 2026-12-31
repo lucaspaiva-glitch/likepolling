@@ -74,7 +74,7 @@ test('Carlos writes an Instagram launch post from either order of the brand and 
     'From Velvet Roast Coffee in Porto: write an Instagram caption launching cold brew cans.',
   ]) {
     const draft = reply({persona: 'carlos', question});
-    assert.match(draft, /At Velvet Roast Coffee, we are introducing cold brew cans in Porto/);
+    assert.match(draft, /Velvet Roast Coffee just launched cold brew cans in Porto/);
   }
 });
 
@@ -566,4 +566,58 @@ test('golden exam: kv CSV metric,value complete computation', () => {
   assert.match(kv, /Break-even/);
   assert.match(kv, /KEEP|CUT/);
   assert.doesNotMatch(kv, /net revenue or gross revenue, fees/);
+});
+
+test('golden exam: Victor re-verification repros (round 2, generalized)', () => {
+  // real punchy copy, zero Meet/we-are-introducing template — unseen brand
+  const nightOwl = reply({persona: 'carlos', items: [],
+    question: 'write a launch linkedin post for Night Owl Coffee, a $12/month decaf subscription for night-shift nurses. human, no hype, 70 words max, hook + CTA'});
+  assert.match(nightOwl, /night-shift nurses/);
+  assert.match(nightOwl, /\$12\/month/);
+  assert.match(nightOwl, /Night Owl Coffee/);
+  assert.doesNotMatch(nightOwl, /Meet |we are introducing|in Hype/i);
+
+  // test budgets never become product prices — unseen business
+  const dogVan = reply({persona: 'carlos', items: [],
+    question: 'need ad copy for my mobile dog grooming van in Austin, $180 test budget, make it sound local not corporate'});
+  assert.doesNotMatch(dogVan, /at \$180|for \$180/);
+  assert.match(dogVan, /dog grooming van/);
+
+  // PT-BR dialect + no Brasil + currency lock
+  const brPlan = reply({persona: 'carlos', items: [], local: 'pt',
+    question: 'quero um plano de marketing de 7 dias para vender camisetas no Brasil, orçamento R$1.500/mo'});
+  assert.match(brPlan, /escolha|publique|conte/);
+  assert.match(brPlan, /no Brasil/);
+  assert.match(brPlan, /um real/);
+  assert.doesNotMatch(brPlan, /escolhe UMA|diz-nos|achas|em Brasil|chegou/);
+
+  // PT-PT dialect + EUR currency lock (never BRL wording)
+  const ptPlan = reply({persona: 'carlos', items: [], local: 'pt',
+    question: 'plano de marketing de 7 dias para meu café em Lisboa, orçamento €200'});
+  assert.match(ptPlan, /um euro/);
+  assert.doesNotMatch(ptPlan, /um real/);
+
+  // messy PT-BR sales phrasing, generalized beyond exam strings
+  for (const q of [
+    'vendi 40 por R$55, custo R$18 cada, gastei R$800 em anunsio, 3 devoluçao, taxa 8%',
+    'vendi 32 velas por R$64, custo R$21 cada, gastei R$610 em anunsios, 4 devolucoes, taxa 9%, to lucrando?',
+    'foram 25 vendas de R$48 cada, custo R$20 cada, gastei R$500 em anuncios, 1 devolucao, taxa 10%',
+  ]) {
+    const out = reply({persona: 'arnold', items: [], local: 'pt', question: q});
+    assert.match(out, /^SIM — você lucrou/, q);
+    assert.doesNotMatch(out, /Faltam/, q);
+  }
+
+  // kv CSV: profit computed -> zero contradictory Missing inputs
+  const kv = reply({persona: 'arnold', items: [],
+    question: 'metric,value\nrevenue,700\ncogs,240\nad_spend,180\nunits,20\nrefunds,1\nfees,8%'});
+  assert.match(kv, /Net profit after ads/);
+  assert.doesNotMatch(kv, /Missing inputs/);
+
+  // creative brief: concrete local customer + reversible test, zero placeholder filler
+  const briefCafe = reply({persona: 'carlos', items: [],
+    question: 'Give me the AB InBev Creative Brief for my Lisbon cafe, budget €200'});
+  assert.match(briefCafe, /10-minute walk/);
+  assert.match(briefCafe, /5-coffee card|30 neighbors/);
+  assert.doesNotMatch(briefCafe, /the exact buyers you already reach|simplest way to get the outcome/);
 });

@@ -340,7 +340,7 @@ const pocketAnalytics = (() => {
 
   function formatText({title, source, metrics, missing, notes, decision, reason, profit}) {
     return [title + ' · ' + source, ...metrics.map(({rank, label, value}) => '#' + rank + ' ' + label + ': ' + value),
-      ...(profit ? [profit] : []), ...notes, ...(missing.length ? ['Missing inputs: ' + missing.join('; ')] : []), decision + ' — ' + reason].join('\n');
+      ...(profit ? [profit] : []), ...notes, ...(missing.length && !profit ? ['Missing inputs: ' + missing.join('; ')] : []), decision + ' — ' + reason].join('\n');
   }
 
   function rememberCsv(item, summary) {

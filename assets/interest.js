@@ -116,8 +116,8 @@
       trending: '#yt-trending', education: '#edu', food: '#food', surf: '#surfing',
       politics: '#pol-pop', marketing: '#marketing', 'ai-builders': '#ai-builders',
       'creator-news': '#news-wire', search: '#lps', 'global-trending': '#tr-pop',
-      'music-share': '#music-share-panel', 'ad-share': '#ad-share-panel',
-      sponsor: '#ad-pop', extension: '#cp-pop',
+      'music-share': '#music-share-panel',
+extension: '#cp-pop',
     };
     const sections = Object.entries(READ).map(([key, selector]) => ({ key, el: document.querySelector(selector), since: null, ms: 0 })).filter((s) => s.el);
     const tick = (s, now) => { if (s.since !== null) s.ms += now - s.since; };

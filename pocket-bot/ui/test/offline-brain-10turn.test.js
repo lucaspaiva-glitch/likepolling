@@ -71,7 +71,7 @@ const scenarios = {
   carlos: [
     ['Who should the buyer angle be for?', /night-shift nurses in Recife.*named alternative/],
     ['Give me a headline.', / — Recife, what’s your go-to/],
-    ['No, that sounds like a plain product ad.', /Recife, what’s your go-to.*\n\nAt SolarPulse Energy Drink/s],
+    ['No, that sounds like a plain product ad.', /Recife, what’s your go-to.*\n\nSolarPulse Energy Drink just launched/s],
     ['How should we frame the price?', /R\$ 8,90.*night-shift nurses in Recife/],
     ['Actually price is R$ 9,90. What now?', /R\$ 9,90.*Recife/],
     ['The buyer says it is too expensive.', /Don’t open with a discount.*R\$ 9,90/],

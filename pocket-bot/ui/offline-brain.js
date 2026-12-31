@@ -579,7 +579,7 @@ const offlineBrain = (() => {
   }
 
   function replyLanguage(text) {
-    const pt = text.match(/\b(?:voce|voces|posso|pode|como|qual|quais|quanto|ajude|vendi|comprei|paguei|copias|taxas|reembolsos|impostos|nao|uma|para|devo|preciso|meu|minha|voz|refrao|primeiro|primeira|mixagem|marca|comprador|gancho|conexao|faca|diga|hoje|ola|guia|tenho|com|em|faz|sou|estou|entao|tambem|loja|plano|lancamento|anuncio|crie|escreva)\b/g)?.length || 0;
+    const pt = text.match(/\b(?:voce|voces|posso|pode|como|qual|quais|quanto|ajude|vendi|comprei|paguei|copias|taxas|reembolsos|impostos|nao|uma|para|devo|preciso|meu|minha|voz|refrao|primeiro|primeira|mixagem|marca|comprador|gancho|conexao|faca|diga|hoje|ola|guia|tenho|com|em|faz|sou|estou|entao|tambem|loja|plano|lancamento|anuncio|crie|escreva|gastei|lucrando|devolucao|devolucoes|foram|custo)\b/g)?.length || 0;
     const es = text.match(/\b(?:puedes|puedo|podrias|puede|quiero|harias|como|cual|cuales|cuanto|dime|diga|escribe|ayudame|vendi|copias|pague|comisiones|reembolsos|impuestos|gastos|una|para|priorizas|cobro|voz|estribillo|marca|comprador|gancho|lanzamiento|conexion|hoy|hola)\b/g)?.length || 0;
     if (/[¿¡]/.test(text)) return 2;
     if (/\b(?:voce|voces|podes|fazes|gostaria|obrigad[oa]|ajudar|refrao|mixagem)\b/.test(text) && pt >= es) return 1;
@@ -1007,6 +1007,41 @@ const offlineBrain = (() => {
     return [title, rule, ...fields.map(([, field, guidance], i) => (i + 1) + '. ' + field + ' — ' + guidance)].join('\n');
   }
 
+  function smbConcrete(what, where, lang) {
+    const w = (what || '').toLowerCase();
+    const pt = lang === 'pt';
+    if (/café|cafe|coffee/.test(w)) return {
+      who: pt ? 'pessoas que moram ou trabalham a menos de 10 minutos a pé e compram café nos dias úteis'
+        : 'people who live or work within a 10-minute walk and buy coffee on weekdays',
+      insight: pt ? 'elas vão ao café mais conveniente no caminho — pergunta o que as faria trocar o caminho habitual'
+        : 'they default to whichever cafe is on their route — ask what would make them change their usual one',
+      proposition: pt ? 'café bom o suficiente para justificar um pequeno desvio, todos os dias úteis'
+        : 'coffee good enough to be worth a small detour, every weekday',
+      test: pt ? 'oferece um cartão de 5 cafés com desconto a 30 vizinhos e conta quantos voltam na semana'
+        : 'offer a discounted 5-coffee card to 30 neighbors and count how many come back within the week',
+    };
+    if (/camiseta|t-?shirt|camiseta/.test(w)) return {
+      who: pt ? 'pessoas que já compram camisetas de marcas independentes na tua cidade ou no teu nicho'
+        : 'people who already buy indie-brand tees in your niche',
+      insight: pt ? 'elas compram por identidade, não por tecido — pergunta o que uma estampa precisa dizer sobre elas'
+        : 'they buy identity, not fabric — ask what a design needs to say about them',
+      proposition: pt ? 'camisetas com um desenho que diz algo sobre quem veste, em tiragens pequenas'
+        : 'tees with a design that says something about the wearer, in small drops',
+      test: pt ? 'mostra duas estampas a 30 pessoas do nicho, vende a vencedora em pré-venda e conta os pedidos'
+        : 'show two designs to 30 niche buyers, pre-sell the winner and count orders',
+    };
+    return {
+      who: pt ? 'pessoas em ' + where + ' que já pagam por ' + w
+        : 'people in ' + where + ' who already pay for ' + w,
+      insight: pt ? 'elas já resolvem isso de outra forma — pergunta o que usam hoje e o que as irrita'
+        : 'they already solve this another way — ask what they use today and what annoys them about it',
+      proposition: pt ? what + ' que vale a troca, sem complicação'
+        : what + ' worth switching for, with zero hassle',
+      test: pt ? 'oferece diretamente a 30 pessoas e conta tentativas pagas e recompras'
+        : 'offer it directly to 30 people and count paid trials and repeats',
+    };
+  }
+
   function smbScaleReply(id, brand, stages, facts, query) {
     const f = facts || {};
     const digitsOf = v => (v || '').replace(/[^\d]/g, '');
@@ -1016,14 +1051,16 @@ const offlineBrain = (() => {
     const where = f.city || 'your home market';
     const price = f.price ? ' at ' + f.price : '';
     const budget = f.budget ? ' inside the ' + f.budget + ' cap' : ' inside a small reversible cap';
+    const concrete = smbConcrete(what, where);
+    const whoNow = f.audience ? who : concrete.who;
     const smbBrief = [
       'Creative brief, filled for ' + what + ':',
-      '1. Business problem — win ' + who + ' in ' + where + ' without spend you cannot recover' + (f.budget ? ' (' + f.budget + ')' : '') + '.',
-      '2. Audience — ' + who + '; write down the five you can name and ask them directly this week.',
-      '3. Insight — they already solve this problem with a workaround; ask what they use today and what annoys them about it.',
-      '4. Proposition — ' + what + ' is the simplest way to get the outcome' + price + '.',
-      '5. Reasons to believe — what you can show today: the product itself, your own before/after, the first buyers’ words.',
-      '6. Desired response — try it once this week' + price + ', then tell one person.',
+      '1. Business problem — win repeat buyers among ' + whoNow + ' in ' + where + ' without spend you cannot recover' + (f.budget ? ' (' + f.budget + ')' : '') + '.',
+      '2. Audience — ' + whoNow + '. Write down the five you can name and ask them directly this week.',
+      '3. Insight — ' + concrete.insight + '.',
+      '4. Proposition — ' + concrete.proposition + price + '.',
+      '5. Reasons to believe — what you can show today: the product itself, your own before/after, the first buyers’ exact words.',
+      '6. Desired response — try it once this week' + price + ', then tell one person. Reversible test' + (f.budget ? ' (' + f.budget + ')' : '') + ': ' + concrete.test + '.',
     ].join('\n');
     const smbGate = {
       SG1: 'SG1 as a tiny reversible test: poll 5–10 real buyers in ' + where + ' — show them the one-sentence offer' + price + ' and count how many say they would pay, not how many like it. Pass = at least half would pay.',
@@ -1052,14 +1089,16 @@ const offlineBrain = (() => {
     const where = f.city || 'a tua zona';
     const price = f.price ? ' a ' + f.price : '';
     const budget = f.budget ? ' dentro dos ' + f.budget : ' dentro de um teto pequeno e reversível';
+    const concrete = smbConcrete(what, where, 'pt');
+    const whoNow = f.audience ? who : concrete.who;
     const briefPt = [
       'Briefing criativo, preenchido para ' + what + ':',
-      '1. Problema de negócio — ganhar ' + who + ' em ' + where + ' sem gasto que não podes recuperar' + (f.budget ? ' (' + f.budget + ')' : '') + '.',
-      '2. Público — ' + who + '; escreve os cinco que consegues nomear e pergunta-lhes diretamente esta semana.',
-      '3. Insight — já resolvem este problema com uma gambiarra; pergunta o que usam hoje e o que os irrita.',
-      '4. Proposição — ' + what + ' é a forma mais simples de chegar ao resultado' + price + '.',
+      '1. Problema de negócio — ganhar compradores recorrentes entre ' + whoNow + ' em ' + where + ' sem gasto que não podes recuperar' + (f.budget ? ' (' + f.budget + ')' : '') + '.',
+      '2. Público — ' + whoNow + '. Escreve os cinco que consegues nomear e pergunta-lhes diretamente esta semana.',
+      '3. Insight — ' + concrete.insight + '.',
+      '4. Proposição — ' + concrete.proposition + price + '.',
       '5. Razões para acreditar — o que podes mostrar hoje: o produto, o teu antes/depois, as palavras dos primeiros compradores.',
-      '6. Resposta desejada — experimentar uma vez esta semana' + price + ' e contar a uma pessoa.',
+      '6. Resposta desejada — experimentar uma vez esta semana' + price + ' e contar a uma pessoa. Teste reversível' + (f.budget ? ' (' + f.budget + ')' : '') + ': ' + concrete.test + '.',
     ].join('\n');
     const gatePt = {
       SG1: 'SG1 como teste pequeno e reversível: pergunta a 5–10 compradores reais em ' + where + ' — mostra a oferta de ' + what + ' numa frase' + price + ' e conta quantos dizem que pagariam, não quantos elogiam. Passa = pelo menos metade pagaria.',
@@ -1180,14 +1219,14 @@ const offlineBrain = (() => {
       units: read('\\b(?:sold|sales)\\s+' + numeric + '\\s*(?:units?|kits?)\\b',
         '(?<![\\w.,-])' + numeric + '\\s+(?:unidades?|vendidas?)\\b', '\\b(?:unidades?|vendas?)\\s*[:=]?\\s*' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)',
         numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b', '\\bunits sold\\s*[:=]?\\s*' + numeric,
-        '(?<![\\w.,-])' + numeric + '[^\\S\\r\\n]+sold\\b', '\\bvendi\\s+' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)'),
+        '(?<![\\w.,-])' + numeric + '[^\\S\\r\\n]+sold\\b', '\\bvendi\\s+' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)', '(?<![\\w.,-])' + numeric + '\\s+vendas?\\s+de\\b', '\\bforam\\s+' + numeric + '\\s+vendas?\\b'),
       price: read('\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
         '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
         '\\b(?:charging|priced at|retailing at)\\s*' + money,
         '\\bpre[çc]o(?:\\s+de venda)?\\s*(?:[eé]|is|de|=|:)?\\s*' + money,
         '\\bsell(?:ing)?\\s+[^,;.!?\r\n]+?\\s+at\\s+' + money, '@\\s*' + money) ?? readFrom(withoutCost,
         '(?<![\\w.,-])' + money + '\\s+per unit\\b',
-        '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b', money + '\\s+cada\\b'),
+        '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b', money + '\\s+cada\\b', '\\bpor\\s+' + money, '\\bvendas?\\s+de\\s*' + money),
       refunds: refundAmount != null ? undefined : read('(?<![\\d.,-])' + numeric + '\\s+refunds?\\b',
         '\\brefunds?\\s*(?:are|to|=|:)?\\s*' + numeric + '(?!\\s*%)',
         '(?<![\\d.,-])' + numeric + '\\s+reembolsos?\\b', '\\breembolsos?\\s*[:=]?\\s*' + numeric + '(?!\\s*%)',
@@ -1330,10 +1369,13 @@ const offlineBrain = (() => {
       || stripKeyword(question.match(new RegExp(moneyToken + '\\s*(?:(?:test(?:ing)?\\s+)?budget|orçamento|orcamento|cap|per month|por mês|por mes)', 'i'))?.[0])
       || stripKeyword(question.match(new RegExp(moneyToken + '\\s*(?:para test(?:ar|e)|to test|for testing)', 'i'))?.[0])
       || question.match(new RegExp(moneyToken + '(?=\\s*(?:\\/\\s*(?:month|mo|mês|mes)|per month|por mês|por mes|\\/mo)\\b)', 'i'))?.[0];
-    const location = (product || subject) && question.match(/\b(?:in|em|no|na)\s+((?!our\b|the\b|a\b|an\b|uma\b|meu\b|minha\b)[\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,;:.!?\n]|\s|$)/u)?.[1];
+    const location = (product || subject) && (question.match(/\b(?:in|em)\s+((?!our\b|the\b|a\b|an\b|uma\b|meu\b|minha\b|hype\b)[\p{L}’'-]+(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,;:.!?\n]|\s|$)/u)
+      || question.match(/\b(?:no|na)\s+((?!our\b|the\b|a\b|an\b|uma\b|meu\b|minha\b)[\p{Lu}][\p{L}’'-]*(?:\s+[\p{Lu}][\p{L}’'-]*){0,2})(?=[,;:.!?\n]|\s|$)/u))?.[1];
     const priceMatch = question.match(/(?:R\$|US\$|\$|€|£)\s*[\d.,]+(?:\s*\/\s*(?:month|mo|mês|mes|unit|unidade|kit))?(?![\d.,])/i)
       || question.match(/[\d.,]+\s*(?:€|£|R\$|reais|euros?)(?:\s*\/\s*(?:month|mo|mês|mes))?(?![\d.,])/i);
-    const unitPrice = priceMatch && !/budget|orçamento|orcamento|cap|teto/i.test(question.slice(Math.max(0, (priceMatch.index || 0) - 30), priceMatch.index))
+    const budgetNear = /budget|orçamento|orcamento|cap|teto|test spend|ad spend/i.test(
+      question.slice(Math.max(0, (priceMatch?.index || 0) - 30), (priceMatch?.index || 0) + (priceMatch?.[0]?.length || 0) + 20));
+    const unitPrice = priceMatch && !budgetNear
       ? priceMatch[0].trim().replace(/[,.\s]+$/, '') : undefined;
     const audience = product && question.match(new RegExp(product.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+for\\s+([^,.!?\\n]{3,40}?)(?=[,.!?\\n]|$)', 'i'))?.[1]
       || question.match(/\b(?:for|para)\s+((?:remote|night[- ]shift|young|busy|first[- ]time|local|freelance|indie|solo|small|gamers?|students?|nurses?|workers?|creators?)[^,.!?\n]{0,37}?)(?=[,.!?\n]|$)/i)?.[1];
@@ -1429,19 +1471,33 @@ const offlineBrain = (() => {
       const wherePlan = language.lang ? (city ? 'a ' + city : 'a tua zona') : city || 'your area';
       state.copyWritten = true;
       if (language.lang === 1 || language.lang === 3 || language.language?.startsWith?.('pt')) {
-        const tu = language.lang === 3;
-        const lines = [
+        const moneyText = [facts.price, facts.budget, question].join(' ');
+        const br = /R\$|reais\b|\bbrasil\b/i.test(moneyText) && !/€/.test(moneyText);
+        const centavo = /R\$|reais\b/i.test(moneyText) ? 'um real' : /€|euros?\b/i.test(moneyText) ? 'um euro' : 'um dólar';
+        const lines = br ? [
+          'Plano de 7 dias para ' + what + cost + ':',
+          '1. Hoje — escolha UMA oferta' + (facts.price ? ' por ' + facts.price : '') + ' e escreva numa frase. Pergunte a 5 compradores reais ' + (city ? (/^brasil$/i.test(city) ? 'no Brasil' : 'em ' + city) : 'na sua região') + ' se pagariam; conte os sims, não os elogios.',
+          '2. Dia 2 — publique o primeiro anúncio (abaixo) na sua conta e envie para 10 contatos que você conhece. Nada de imprensa nem agências.',
+          '3. Dia 3 — visite ou mande mensagem para 5 locais ou lojas onde seus compradores já vão; ofereça diretamente.',
+          '4. Dia 4 — publique a prova: foto real do produto ou do primeiro comprador, com preço.',
+          '5. Dia 5 — pergunte a cada comprador o que quase o impediu de comprar; anote as frases exatas.',
+          '6. Dia 6 — ajuste a oferta com essas frases e publique a segunda versão.',
+          '7. Dia 7 — faça as contas com o Arnold: vendas, custo por comprador, margem. Decida escalar, ajustar ou parar' + cost + '.',
+          '',
+          'Primeiro anúncio:',
+          '"Ainda quebrando a cabeça com isso? Temos ' + what + (facts.price ? ' por ' + facts.price : '') + '. Experimente esta semana — conte pra gente o que achou antes de gastar ' + centavo + ' a mais."',
+        ] : [
           'Plano de 7 dias para ' + what + cost + ':',
           '1. Hoje — escolhe UMA oferta' + (facts.price ? ' a ' + facts.price : '') + ' e escreve-a numa frase. Pergunta a 5 compradores reais ' + (city ? 'em ' + city : 'na tua zona') + ' se pagariam; conta os sims, não os elogios.',
           '2. Dia 2 — publica o primeiro anúncio (abaixo) na tua conta e envia-o a 10 contactos que conheças. Nada de imprensa nem agências.',
-          '3. Dia 3 — visita ou mensageia 5 locais/lojas onde os teus compradores já vão; oferece a oferta diretamente.',
+          '3. Dia 3 — visita ou envia mensagem a 5 locais/lojas onde os teus compradores já vão; oferece a oferta diretamente.',
           '4. Dia 4 — publica a prova: foto real do produto ou do primeiro comprador, com preço.',
           '5. Dia 5 — pergunta a cada comprador o que quase o impediu de comprar; anota as frases exatas.',
           '6. Dia 6 — ajusta a oferta com essas frases e publica a segunda versão.',
           '7. Dia 7 — faz as contas com o Arnold: vendas, custo por comprador, margem. Decide escalar, ajustar ou parar' + cost + '.',
           '',
           'Primeiro anúncio:',
-          '"' + (tu ? 'Ainda a resolver isto sozinho?' : 'Ainda quebrando a cabeça com isso?') + ' ' + what + ' chegou' + (facts.price ? ' por ' + facts.price : '') + '. Vem experimentar esta semana — diz-nos o que achas antes de gastar um real a mais."',
+          '"Ainda a resolver isto sozinho? Temos ' + what + (facts.price ? ' por ' + facts.price : '') + '. Vem experimentar esta semana — diz-nos o que achas antes de gastar ' + centavo + ' a mais."',
         ];
         return lines.join('\n');
       }
@@ -1485,7 +1541,8 @@ const offlineBrain = (() => {
     const hook = winner?.title || (solar ? (repeat ? 'If the lights go out' + place + ', what would you keep running?' :
       'What happens when the lights go out' + place + '?') :
       facts.benefit && city ? city + ', what’s your go-to when you need ' + facts.benefit + '?' :
-      product ? 'What would make you give ' + product + ' a try?' : 'Meet ' + name + '.');
+      audience ? 'Hey ' + audience + ' — still settling for the usual?' :
+      product ? 'What if your next ' + product + ' actually delivered?' : 'What would make ' + name + ' worth a try?');
     state.copyWritten = true;
     if (/\b(?:hook|headline)\b/i.test(question) && !/\b(?:post|caption|linkedin|script)\b/i.test(question)) return hook;
     const evidence = winner ? 'CSV winner: ' + winner.title + ' (' + winner.count + ' ' + winner.metric + ').\n\n' : '';
@@ -1499,14 +1556,17 @@ const offlineBrain = (() => {
       const opening = winner?.title || (repeat ? (solar ? 'What should your solar setup keep running first?' :
         'Would ' + (product || name) + ' earn a place in your routine?') : solar
         ? challenged ? 'When the grid goes down' + place + ', what needs to stay on?' : 'A solar plan starts with what you can’t afford to switch off.'
-        : challenged ? 'What would make ' + (product || name) + ' useful' + place + '?' : 'Meet ' + (product || name) + '.');
+        : audience ? 'Hey ' + audience + ' — still settling for the usual?'
+          : 'What if your next ' + (product || name) + ' actually delivered?');
       const detail = solar
         ? team + (challenged ? ' start with the fridge, the lights, or the equipment you work with. That list tells you more about the right setup than a panel count does.'
           : ' start with the loads that matter most. Then we look at the roof, battery options, and the hours those loads need to run.')
         : !product && !name ? team + ' are revisiting this because it earned ' + winner.count + ' ' + winner.metric +
           '. What would you like to see us cover next?'
         : challenged ? team + ' want to know what ' + (audience || 'you') + ' reach for today. Where would ' + (product || name) + ' need to do better?'
-          : team + ' are introducing ' + (product || name) + (facts.price ? ' at ' + facts.price : '') + (audience ? ' for ' + audience : place) + '. What would you want to see before giving it a try?';
+          : (name ? name + ' just launched' : 'Just launched') + ' ' + (product || name) +
+            (facts.price ? ' for ' + facts.price : '') + (audience ? ' — built for ' + audience : '') + place +
+            '. One job, done right — no hype, no filler.';
       const cta = !solar && (facts.price || audience) ? '\n\nTry it this week' + (facts.price ? ' — ' + facts.price + '.' : '.') + ' Tell us what you think.' : '';
       return challenge + evidence + (repeat && winner ? detail + '\n\n' + opening : opening + '\n\n' + detail) +
         (solar ? '\n\n' + (challenged ? 'What would you keep running first?' : 'If you’re comparing solar options' + place + ', what’s first on your list?') : cta);
@@ -1515,8 +1575,9 @@ const offlineBrain = (() => {
       ? team + ' want to make solar easier to understand' + (audience ? ' for ' + audience : place) +
         '. Start with what you need to keep running. Then ask what your roof, a battery, and your daily energy use can realistically support.\n\n' +
         'If you’re weighing solar' + place + ', tell us what you’d want to keep on first when the grid goes down.'
-      : product ? team + ' are introducing ' + product + (facts.price ? ' at ' + facts.price : '') + (audience ? ' for ' + audience : place) +
-        '. We’d love to hear what you reach for today and what would make you switch.\n\nWhat’s the one thing you’d want to know before trying it?'
+      : product ? (name ? name + ' just launched' : 'Just launched') + ' ' + product + (facts.price ? ' for ' + facts.price : '') +
+        (audience ? ' — built for ' + audience : '') + place + '. One job, done right — no hype, no filler.' +
+        '\n\nTry it this week' + (facts.price ? ' — ' + facts.price : '') + '. Tell us what you think.'
         : team + ' are sharing this because it struck a chord. What stood out to you, and what would you like us to cover next?';
     return challenge + evidence + (repeat && (!solar || winner) ? body + '\n\n' + hook : hook + '\n\n' + body);
   }
