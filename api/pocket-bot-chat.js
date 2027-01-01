@@ -88,8 +88,8 @@ function groundingPlan(message, locale) {
     const countries = groundingCountries(message, locale).slice(0, 2);
     const translation = TRANSLATED_LANGS.has(locale) ? locale : 'en';
     const lang = locale.startsWith('pt') ? 'pt' : locale === 'es' ? 'es' : 'en';
-    const category = /\byoutube\b/.test(text) ? 'eq.youtube'
-      : /\b(?:creators?|criadores|creadores)\b/.test(text) ? 'eq.creators' : 'in.(creators,youtube)';
+    const category = !/\byoutube\b/.test(text) && /\b(?:creators?|criadores|creadores)\b/.test(text)
+      ? 'eq.creators' : 'in.(creators,youtube)';
     return [
       {table: 'news_world', countries, query: {select: 'country_code,rank,title,translation:title_tr->>' + translation + ',fetched_at', country_code: 'in.(' + countries.join(',') + ')', order: 'rank.asc,country_code.asc'}, date: 'fetched_at', fresh: 12, omit: 36},
       {table: 'news_wire', query: {select: 'lang,category,title,published_at', lang: 'eq.' + lang, category, order: 'published_at.desc'}, date: 'published_at', fresh: 3, omit: 24},

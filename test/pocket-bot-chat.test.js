@@ -100,9 +100,17 @@ test('chart and headline freshness boundaries use the correct columns and do not
       assert.equal(params.get('category'), 'eq.creators');
       const youtube = await ground('YouTube headlines', [], 'es');
       assert.equal(youtube.calls[1].params.get('lang'), 'eq.es');
-      assert.equal(youtube.calls[1].params.get('category'), 'eq.youtube');
+      assert.equal(youtube.calls[1].params.get('category'), 'in.(creators,youtube)');
     }
   }
+});
+
+test('YouTube headlines include the YouTuber coverage stored as creators', async () => {
+  const {records} = await ground('YouTube headlines', (table, params) => table === 'news_wire'
+    ? ['creators', 'youtube'].filter((category) => params.get('category').match(/\b\w+\b/g).includes(category))
+      .map((category) => ({category, title: category === 'creators' ? 'YouTuber wins an award' : 'YouTube changes its player', published_at: ago(1)}))
+    : []);
+  assert.deepEqual(records.map(({title}) => title), ['YouTuber wins an award', 'YouTube changes its player']);
 });
 
 test('macro selects the latest observation for all six WB indicators, dates it separately, and bounds countries', async () => {
