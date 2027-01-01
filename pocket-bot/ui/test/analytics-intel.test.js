@@ -91,8 +91,11 @@ test('Arnold bases spend advice on verified profit even when sales cannot be com
   assert.equal(loss.profit, 'Net profit after ads: -$10.00.');
   assert.equal(loss.decision, 'CUT');
   const incomplete = ask('arnold', question.replace('$50', 'unknown'));
-  assert.equal(incomplete.profit, undefined);
+  assert.equal(incomplete.profit, 'Net profit on the listed amounts: $40.00.');
   assert.equal(incomplete.decision, 'FIX NEXT');
+  const blankSpend = ask('arnold', 'net revenue,revenue,cost,ad spend,sales,clicks\n$80,$100,$40,,10,100');
+  assert.equal(blankSpend.profit, undefined);
+  assert.equal(blankSpend.decision, 'FIX NEXT');
 });
 
 test('Arnold does not use a January refund rate to judge February ad spend', () => {
