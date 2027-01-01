@@ -164,6 +164,7 @@ test('resolves a handle and combines channel profile with up to ten recent uploa
   assert.deepEqual(body.themes, ['compost', 'soil']);
   assert.match(body.summary, /^Practical garden builds\. Based on the 10 latest public uploads/);
   assert.equal(parseChannelPage(`<script>{"browseId":"${channelId}"}</script>`).id, channelId);
+  assert.equal(parseChannelPage(`<link rel="alternate" type="application/rss+xml" href="${feedUrl}">`).id, channelId);
 });
 
 test('keeps channel profile information on an empty feed and uses the feed alone for a direct channel ID', async () => {

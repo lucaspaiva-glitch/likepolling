@@ -174,11 +174,23 @@
     return 'windows';
   }
 
+  async function pasteUnlockCode(input, clipboard) {
+    try {
+      const value = (await clipboard.readText()).trim();
+      if (value) {
+        input.value = value.slice(0, input.maxLength > 0 ? input.maxLength : 128);
+        input.focus();
+        return true;
+      }
+    } catch {}
+    input.focus();
+    return false;
+  }
+
   function installControl(window) {
     const {document, navigator} = window;
     const button = document.getElementById('pwaInstallButton');
     const dialog = document.getElementById('pwaInstallGuide');
-    const steps = document.getElementById('pwaInstallSteps');
     const installNow = document.getElementById('pwaInstallNow');
     const menu = document.getElementById('pwaMenu');
     const display = window.matchMedia?.('(display-mode: standalone)');
@@ -219,11 +231,6 @@
     const openGuide = () => {
       if (menu) menu.open = false;
       const platform = activationPlatform(navigator);
-      if (steps) {
-        steps.textContent = platform === 'ios_pwa'
-          ? '1. In Safari, tap Share (the square with an arrow).\n2. Tap Add to Home Screen.'
-          : 'Open your browser menu (⋯ or ⋮) and choose Install Pocket Bot, Add to Home screen, or Apps → Install this site as an app.';
-      }
       const list = document.getElementById('pwaInstallDevices');
       if (list?.querySelectorAll) {
         for (const item of list.querySelectorAll('[data-device]')) {
@@ -243,7 +250,7 @@
         openGuide();
       };
     }
-    const api = {openGuide, isStandalone};
+    const api = {openGuide, isStandalone, triggerNativeInstall};
     window.pocketInstall = api;
     return api;
   }
@@ -344,6 +351,7 @@
     const rawRequestedEdition = initialUrl.searchParams.get('edition') || initialUrl.searchParams.get('bot');
     const requestedEdition = canonicalEdition(rawRequestedEdition);
     const addingKey = initialUrl.searchParams.get('key-entry') === '1';
+    const isPurchase = normalizePathname(initialUrl.pathname) === '/pocket-bot/go' && !addingKey;
     let activeEdition;
     let workspace;
     let workspaceLoaded = false;
@@ -377,10 +385,9 @@
       document.title = card.edition.window_title;
       document.documentElement.style.setProperty('--edition-accent', card.accent_color);
       element('licenseEditionTitle').textContent = document.title;
-      const role = typeof offlineBrain !== 'undefined' && offlineBrain.editionRole?.(card.id);
-      if (role) {
-        element('pwaEditionRole').textContent = role;
-      }
+      const role = element('pwaEditionRole');
+      role.dataset.edition = card.id;
+      if (typeof localizeEditionRole === 'function') localizeEditionRole();
       for (const id of editions) {
         const button = element('pwaBot-' + id);
         button.toggleAttribute?.('data-current', id === card.id);
@@ -410,9 +417,28 @@
         select.replaceChildren(...previewEditions.map(card => new Option(card.display_name, card.id)));
         const cardFor = id => previewEditions.find(card => card.id === id);
         let card = cardFor(requestedEdition) || previewEditions[0];
-        if (addingKey) element('pwaKeyButton').textContent = 'Cancel';
+        const keyButton = element('pwaKeyButton');
+        if (addingKey) keyButton.dataset.cancel = '';
+        if (typeof localizeKeyButton === 'function') localizeKeyButton();
         applyEdition(card);
         select.value = card.id;
+        const platform = activationPlatform(navigator);
+        const install = element('purchaseInstall');
+        const paste = element('purchasePaste');
+        if (isPurchase) {
+          gate.dataset.purchase = platform;
+          gate.dataset.bot = card.display_name || card.edition.window_title;
+          element('purchaseGreeting').hidden = element('purchaseRecovery').hidden = paste.hidden = false;
+          element('purchaseWindowsNote').hidden = platform !== 'windows';
+          install.hidden = platform === 'windows' || Boolean(window.pocketInstall?.isStandalone());
+          install.onclick = async () => {
+            if (platform === 'android' && await window.pocketInstall?.triggerNativeInstall()) return;
+            window.pocketInstall?.openGuide();
+          };
+          paste.onclick = async () => {
+            await pasteUnlockCode(input, navigator.clipboard);
+          };
+        }
         gate.hidden = false;
         const showError = error => {
           licenseError = error?.code || error;
@@ -452,7 +478,8 @@
             const url = new URL(window.location.href);
             url.searchParams.delete('key-entry');
             window.history.replaceState(null, '', url);
-            element('pwaKeyButton').textContent = 'Add key';
+            delete keyButton.dataset.cancel;
+            if (typeof localizeKeyButton === 'function') localizeKeyButton();
           }
           input.value = '';
           gate.hidden = true;
@@ -467,15 +494,11 @@
           showError('');
           try {
             const deviceId = await stableDeviceId(store, () => window.localStorage, () => window.crypto.randomUUID());
-            const platform = activationPlatform(navigator);
             const error = await activate(store, window.fetch.bind(window), {key, edition: card.id, deviceId, platform});
             if (!error) {
               navigator.storage?.persist?.().catch(() => {});
               await unlock(card);
-              if (normalizePathname(window.location.pathname) === '/pocket-bot/go' &&
-                  window.pocketInstall && !window.pocketInstall.isStandalone()) {
-                window.pocketInstall.openGuide();
-              }
+              if (typeof celebrateUnlock === 'function') celebrateUnlock();
               return;
             }
             showError(error);
@@ -513,6 +536,7 @@
           event.preventDefault();
           if (busy) return showError('busy');
           interacted = true;
+          if (typeof prepareUnlockSound === 'function') prepareUnlockSound();
           return runActivation(input.value);
         };
 
@@ -567,7 +591,7 @@
 
   if (typeof module !== 'undefined') module.exports = {
     createStore, stableDeviceId, activate, hasUnlock, unlockedEdition, workspaceForEdition, editions, manifestPath, canonicalEdition,
-    normalizePathname, isWebEntryPath, extractInitialKey, clearStaleServiceWorkers, installControl,
+    normalizePathname, isWebEntryPath, extractInitialKey, clearStaleServiceWorkers, installControl, pasteUnlockCode,
   };
   else if (isWebEntryPath(window.location.pathname)) {
     document.documentElement.classList.add('pocket-web-app', 'pocket-locked');

@@ -41,26 +41,53 @@ test('authenticates the activated device and purchased edition before sending bo
     assert.equal(options.headers['x-goog-api-key'], 'gemini-test');
     assert.doesNotMatch(options.body, /Test-Key|device-test|service-test/);
     const payload = JSON.parse(options.body);
-    assert.match(payload.systemInstruction.parts[0].text, /Carlos.*AB InBev/);
+    assert.match(payload.systemInstruction.parts[0].text, /You are Carlos, a Pocket Bot by Like Polling.*Carlos-Setup.exe.*More info -> Run anyway/);
     assert.match(payload.systemInstruction.parts[0].text, /customer is paramount/);
+    assert.match(payload.systemInstruction.parts[0].text, /If the message language is unclear, use the app language: pt-PT\./);
     assert.match(payload.systemInstruction.parts[0].text, /never hand them homework, excuses, or walls of text/);
     assert.match(payload.systemInstruction.parts[0].text, /Short by default: answer in the fewest useful lines, sentence case/);
     assert.match(payload.systemInstruction.parts[0].text, /Never apologize or lecture after pushback; redo the work immediately/);
-    assert.match(payload.systemInstruction.parts[0].text, /User: my ads are burning cash\nAssistant: Pause the weakest ad set today/);
+    assert.match(payload.systemInstruction.parts[0].text, /User: my ads are burning cash\nAssistant: Pause the ad that brought in no orders/);
     assert.match(payload.systemInstruction.parts[0].text, /User: valeu!\nAssistant: Tamo junto/);
-    assert.doesNotMatch(payload.systemInstruction.parts[0].text, /Lucas|Like Polling|Machu Picchu/);
+    assert.doesNotMatch(payload.systemInstruction.parts[0].text, /Lucas|Machu Picchu|\b(?:CSV|WAV|MP3|API|PWA|VAULT|CHECK|FILES)\b|unit economics|scale or kill|Gumroad license key|Cue volume|planilha de viabilidade/);
     assert.deepEqual(payload.contents.slice(0, 2).map(turn => turn.role), ['user', 'model']);
     assert.match(payload.contents[2].parts[0].text, /Ad 17/);
-    assert.equal(payload.contents[2].parts[1].text, body.message);
+    assert.match(payload.contents[2].parts[1].text, /^Saved business notes .*\nWe sell clay mugs in euros\.$/);
+    assert.equal(payload.contents[2].parts[2].text, body.message);
     if (parsed.pathname.includes('3.1')) return new Response(null, {status: 404});
     return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text: 'Here is the finished post.'}]}}]});
   }});
-  const result = await send(handler, JSON.stringify({...body, context: attachment,
+  const result = await send(handler, JSON.stringify({...body, locale: 'pt-PT', platform: 'windows', context: attachment,
+    businessContext: 'We sell clay mugs in euros.',
     history: [{role: 'user', text: 'Draft a launch'}, {role: 'bot', text: 'Got it.'}]}));
   assert.deepEqual(result, {headers: {'Cache-Control': 'no-store'}, status: 200,
     body: {ok: true, reply: 'Here is the finished post.', model: 'gemini-3.5-flash-lite'}});
   assert.deepEqual(calls, ['example.supabase.co', 'example.supabase.co', 'example.supabase.co', 'api.gumroad.com',
     'generativelanguage.googleapis.com', 'generativelanguage.googleapis.com']);
+});
+
+test('Portuguese device help is deterministic and never calls the model', async () => {
+  const handler = createHandler({env: {...env, GEMINI_API_KEY: ''}, fetchImpl: async url => {
+    const {host, pathname} = new URL(url);
+    if (pathname.includes('/rpc/')) return Response.json(true);
+    if (host === 'example.supabase.co') return Response.json([{edition: 'arnold'}]);
+    assert.equal(host, 'api.gumroad.com');
+    return Response.json({success: true, purchase: {variants: '(Arnold)'}});
+  }});
+  for (const [platform, expected] of [
+    ['windows', /Arnold-Setup\.exe.*Downloads.*More info -> Run anyway/],
+    ['macos', /Safari.*Adicionar ao Dock/],
+    ['android', /Chrome.*Instalar app/],
+    ['ios', /Safari.*Compartilhar.*Adicionar à Tela de Início/],
+    ['toString', /aqui mesmo no navegador/],
+  ]) {
+    const result = await send(handler, {...body, edition: 'arnold', locale: 'en', platform,
+      message: 'Por que o app não está em Downloads?'});
+    assert.equal(result.status, 200);
+    assert.match(result.body.reply, /^Sou o Arnold, um Pocket Bot da Like Polling\./);
+    assert.match(result.body.reply, expected);
+    assert.doesNotMatch(result.body.reply, /ChatGPT|OpenAI|Claude/);
+  }
 });
 
 test('rejects missing credentials, bad input and unavailable configuration without upstream requests', async () => {
@@ -69,7 +96,7 @@ test('rejects missing credentials, bad input and unavailable configuration witho
   assert.equal(wrongMethod.status, 405);
   assert.equal(wrongMethod.headers.Allow, 'POST');
   for (const change of [{message: ' '}, {message: 'x'.repeat(4001)}, {edition: 'other'}, {history: [{}]},
-    {context: {csv: 'x'.repeat(12_001)}}]) {
+    {context: {csv: 'x'.repeat(12_001)}}, {businessContext: []}, {businessContext: 'x'.repeat(4001)}]) {
     assert.equal((await send(handler, {...body, ...change})).status, 400);
   }
   assert.equal((await send(handler, {...body, license_key: ''})).status, 401);

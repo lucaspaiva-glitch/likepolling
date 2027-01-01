@@ -334,7 +334,7 @@ const pocketAnalytics = (() => {
       return verdict(r, 'FIX NEXT', 'Provide ranked inputs before changing anything based on vanity totals.');
     }
     if (!usable) {
-      r.notes.push('No usable numeric data or malformed CSV rows; no results were calculated.');
+      r.notes.push('I couldn’t read the numbers in that spreadsheet.');
       return verdict(r, 'FIX NEXT', 'Provide complete numeric rows before making a decision.');
     }
     return r;

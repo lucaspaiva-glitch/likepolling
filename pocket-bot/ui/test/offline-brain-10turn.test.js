@@ -126,7 +126,7 @@ test('no audio or financial records is not treated as a measurement or verified 
   assert.match(reply({persona: 'arnold', question: 'Ledger?', items: [{label: 'broken.csv', text: 'revenue,cogs\n"unfinished'}]}), /no usable numeric rows/);
   assert.match(reply({persona: 'arnold', question: 'Gross margin: revenue $100 and COGS €50', items: []}), /same currency/);
   assert.match(reply({persona: 'arnold', question: 'Gross margin: revenue R$ 1.500,00 and COGS R$ 500,00', items: []}), /1,000\.00.*66\.67%/);
-  assert.match(reply({persona: 'alan', question: 'Inspect the file.', items: []}), /can’t infer clipping/);
+  assert.match(reply({persona: 'alan', question: 'Inspect the file.', items: []}), /can’t tell if the loud parts are breaking up without the audio/);
 });
 
 test('Arnold repeats calculated financial results and calculates raw figures without launch advice', () => {

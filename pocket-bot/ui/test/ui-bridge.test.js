@@ -305,15 +305,18 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   const element = id => nodes.get(id) || nodes.set(id, node()).get(id);
   element('roomEmblem').parentElement = {hidden: true};
   element('licenseEmblem').parentElement = {hidden: true};
-  element('partnerMemory').hidden = false;
-  element('partnerMemoryForm').reset = () => { element('partnerMemoryForm').draft = ''; };
+  const dialog = element('partnerMemory');
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; dialog.events.close(); };
+  element('partnerMemoryNote').focus = () => {};
+  element('roomSettings').focus = () => {};
   let confirmed = false;
   Object.assign(sandbox.window, {localStorage: storage, confirm: () => confirmed});
   const noop = () => {};
   Object.assign(sandbox, {
-    pocketBridge: api, document: {documentElement: node(), getElementById: element, querySelector: () => ({}), createElement: node},
+    pocketBridge: api, document: {documentElement: node(), getElementById: element, querySelector: () => element('roomSettings'), createElement: node},
     initialActiveCreators: [], initialArchivedCreators: [], matchMedia: () => ({matches: false}),
-    clearTimeout: noop, addThreadMessage: noop, clearVoiceReview: noop, endVoice: noop, persistPersonal: noop,
+    clearTimeout: noop, setTimeout: noop, addThreadMessage: noop, clearVoiceReview: noop, endVoice: noop, persistPersonal: noop,
     runPreflightVisual: noop, setChatOpen: noop, setDevice: noop, setGumroadUnlock: noop, setLang: noop,
     showHome: noop, stopCues: noop, stopReplay: noop, updateSoundControls: noop,
     startRoomPack: (card, apply) => apply({rail: card.edition.room_rail, badge: card.edition.room_badge, prop: card.edition.room_prop}),
@@ -325,6 +328,20 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   await client.select('carlos');
   await client.save({id: 'one', category: 'taste', content: 'Private demo note', confidence: 1, updated_at: 1});
   await sandbox.window.startPartners();
+  element('partnerMemoryButton').events.click();
+  assert.equal(dialog.open, true);
+  const note = element('partnerMemoryNote');
+  assert.match(note.placeholder, /Tell Carlos/);
+  note.value = 'We sell handmade mugs.';
+  element('partnerMemoryForm').events.submit({preventDefault: noop});
+  assert.equal(element('partnerMemoryStatus').textContent, 'Saved');
+  assert.equal(sandbox.businessNote('carlos'), 'We sell handmade mugs.');
+  assert.equal(sandbox.businessNote('arnold'), '');
+  element('partnerMemoryClose').events.click();
+  assert.equal(dialog.open, false);
+  element('partnerMemoryButton').events.click();
+  assert.equal(note.value, 'We sell handmade mugs.');
+  assert.equal(element('partnerNotice').textContent, undefined);
   assert.equal(element('roomName').textContent, 'Carlos');
   assert.equal(element('roomProp').title, 'Hook Wall · SHIP IT');
   assert.equal(element('roomProp').dataset.prop, 'pin');
@@ -342,8 +359,8 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   assert.equal(element('licenseEmblem').src, 'figures/carlos-body.webp');
   assert.equal(element('roomEmblem').parentElement.hidden, false);
   assert.equal(element('licenseEmblem').parentElement.hidden, false);
-  assert.equal(element('partnerMemory').hidden, true);
-  assert.equal(element('partnerMemoryList').children[0].textContent, 'Nothing saved yet.');
+  assert.equal(dialog.open, false);
+  assert.equal(sandbox.businessNote('carlos'), '');
   assert.doesNotThrow(() => sandbox.partnerClient({available: true}, assert.fail).reset());
 });
 
@@ -525,7 +542,7 @@ test('missing native secure storage is visible, never triggers verification, and
   }
 });
 
-test('all 13 application locales have every activation label and error', async () => {
+test('all 14 application locales have every activation label and error', async () => {
   const {start, elements, sandbox, submit} = loadLicense({
     license_status: async () => false,
     license_activate: async () => { throw sandbox.errorCode; }
@@ -533,7 +550,7 @@ test('all 13 application locales have every activation label and error', async (
   const localeOptions = html.match(/<select id="langSelect"[\s\S]*?<\/select>/)[0];
   const locales = Array.from(localeOptions.matchAll(/<option value="([^"]+)"/g), match => match[1]);
   const errors = ['invalid', 'device_limit', 'refunded', 'offline', 'storage', 'not_configured', 'busy'];
-  assert.equal(locales.length, 13);
+  assert.equal(locales.length, 14);
   assert.deepEqual(Array.from(vm.runInContext('Object.keys(licenseLocales)', sandbox)), locales);
   await start(assert.fail);
   for (const locale of locales) {
@@ -988,7 +1005,7 @@ test('earlier messages and settings labels and accessibility names use the curre
   const root = {querySelectorAll: () => [element]};
   const history = {dataset: {}, querySelectorAll: () => [],
     set innerHTML(value) { text.data = value.replace(/<[^>]+>/g, ''); }};
-  const sandbox = vm.createContext({root, history, element, text, NodeFilter: {SHOW_TEXT: 4},
+  const sandbox = vm.createContext({root, history, element, text, pocketLanguage: require('../chat-language'), NodeFilter: {SHOW_TEXT: 4},
     document: {getElementById: () => ({querySelector: () => null, append() {}}), createElement: () => history,
       createTreeWalker: () => { let first = true; return {nextNode: () => { if (first) { first = false; return text; } }}; }},
     personalBook: () => false, addMsg: () => ({classList: {add() {}}, dataset: {}}), escapeHtml: value => value});
@@ -998,7 +1015,7 @@ test('earlier messages and settings labels and accessibility names use the curre
     sandbox.locale = locale;
     vm.runInContext('curLang = locale; addThreadMessage("personal", "user", "Hi", false); localizeWorkspace(history);', sandbox);
     assert.equal(text.data, vm.runInContext('ui("Earlier messages")', sandbox));
-    for (const key of ['Settings', 'Language', 'Cue volume', 'Memory', 'Spoken voice · Off', 'Spoken voice · On']) {
+    for (const key of ['Settings', 'Language', 'Sound effects', 'Memory', 'Spoken voice · Off', 'Spoken voice · On']) {
       element.dataset.uiLabel = text.data = key;
       vm.runInContext('localizeWorkspace(root)', sandbox);
       assert.equal(attrs.title, text.data);
@@ -1063,15 +1080,14 @@ test('data cards explain World Bank numbers without surfacing indicator codes or
   assert.deepEqual([...sandbox.nativeBrainRow({title: 'Video title', body: 'YouTube Rank 1'})], ['Video title', 'YouTube Rank 1']);
 });
 
-test('async cards pin chat only at the bottom and refresh fades on success, empty and failed results', async () => {
+test('async cards pin chat only at the bottom on success, empty and failed results', async () => {
   for (const [gap, outcome] of [[0, 'rows'], [12, 'rows'], [90, 'rows'], [0, 'empty'], [0, 'error']]) {
-    const positions = [], fades = [];
+    const positions = [];
     let complete, fail;
     const stream = {scrollHeight: 500, clientHeight: 200, scrollTop: 200,
       scrollTo({top, behavior}) { positions.push([top, behavior]); this.scrollTop = top - this.clientHeight; }};
     const results = {set innerHTML(_) { stream.scrollHeight += 1000; }};
     const sandbox = vm.createContext({
-      window: {pocketStreamEdges: {update: node => fades.push(node.scrollTop)}},
       document: {getElementById: () => ({toggleAttribute() {}})},
       pocketBridge: {brain_query: () => new Promise((resolve, reject) => { complete = resolve; fail = reject; })},
       card: {querySelector: () => results, closest: () => stream},
@@ -1087,7 +1103,6 @@ test('async cards pin chat only at the bottom and refresh fades on success, empt
     assert.deepEqual(positions, gap <= 24 ? [[stream.scrollHeight, 'instant']] : []);
     if (outcome === 'rows') assert.equal(stream.scrollTop, gap <= 24 ? 1300 : 210);
     else assert.equal(results.textContent, outcome === 'empty' ? 'No matching records.' : 'Could not search this offline bundle.');
-    assert.deepEqual(fades, [stream.scrollTop]);
   }
   assert.match(read('native.css'), /\[data-brain-results\] \+ form input\[name=query\] \{\s*min-width: 0;\s*max-width: 100%;\s*text-overflow: ellipsis;/);
 });
@@ -1170,7 +1185,7 @@ test('saved recall replies only contain live counts and categories, not memory t
   vm.runInContext(read('partners.js') + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
   vm.runInContext('partners = {list: async () => notes}', sandbox);
   await vm.runInContext('sendInput()', sandbox);
-  assert.match(messages[1].text, /2 saved memories \(rule, taste\).*What I remember about you/);
+  assert.match(messages[1].text, /2 saved memories \(rule, taste\).*About my business/);
   notes.length = 0;
   input.value = 'What do you remember about me?';
   await vm.runInContext('sendInput()', sandbox);
@@ -1219,7 +1234,7 @@ function nativeSoundHarness(brand_book_load) {
       brand_book_save: async ({workspace}) => { saves.push(workspace); }
     },
     brandDrafts: {}, activeBook: 'personal', personalBook: () => true,
-    playingCues: new Map(), playCue: assert.fail
+    playingCues: new Map(), playCue: assert.fail, ui: label => label
   });
   vm.runInContext('let cueGain = {gain: {value: 1}}, cueVolume = 100, muted = false, audioGeneration = 0, lastAbsorb = 0;' +
     appRange('let roomSound =', 'async function playCue(') +
@@ -1241,7 +1256,7 @@ test('optional room audio uses the cue volume, starts only on demand, and falls 
   };
   const sandbox = vm.createContext({
     document: {getElementById: element, querySelectorAll: () => []},
-    endVoice() {}, clearVoiceReview() {}, performance, atob, AbortSignal, TextDecoder,
+    endVoice() {}, clearVoiceReview() {}, performance, atob, AbortSignal, TextDecoder, ui: label => label,
     pocketBridge: {available: false},
     window: {
       async fetch(url, options) {
@@ -1395,7 +1410,7 @@ test('intake uses its own layout before aligning the first card with the stream 
   assert.equal(stream.scrollTop, 68);
 });
 
-test('locked v23 strings, 13 locales, and offline exclusions are preserved', () => {
+test('locked v23 strings, 14 locales, and offline exclusions are preserved', () => {
   assert(html.includes('File inspection runs in this browser'));
   assert(html.includes('€5 once · No subscription'));
   assert(!html.includes('€5 once · Offline · No subscription'));
@@ -1409,7 +1424,7 @@ test('locked v23 strings, 13 locales, and offline exclusions are preserved', () 
   assert(html.includes('<script src="tauri-bridge.js"></script>'));
   const locales = html.match(/<select id="langSelect"[\s\S]*?<\/select>/)[0];
   assert.deepEqual([...locales.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]),
-    ['en', 'en-GB', 'pt', 'pt-PT', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']);
+    ['en', 'en-GB', 'pt', 'pt-PT', 'es', 'fr', 'de', 'it', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']);
   assert.doesNotMatch(html + bridge + native, /\/api\/metrics|wikipedia\.org|role=["'](?:tab|tablist)["']/i);
   for (const [, script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(script);
 });

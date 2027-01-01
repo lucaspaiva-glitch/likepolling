@@ -5,7 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const {
   activate, createStore, stableDeviceId, hasUnlock, unlockedEdition, workspaceForEdition, editions, manifestPath,
-  normalizePathname, isWebEntryPath, extractInitialKey, installControl,
+  normalizePathname, isWebEntryPath, extractInitialKey, installControl, pasteUnlockCode,
 } = require('../pocket-bot/ui/pwa');
 const { headers, redirects, rewrites } = require('../vercel.json');
 
@@ -84,7 +84,7 @@ test('all web entry routes serve the shared workspace with no-cache headers and 
   assert.match(read('pocket-bot/ui/pwa.js'), /updateViaCache: 'none'/, 'worker registers with updateViaCache none');
   assert.match(read('pocket-bot/ui/pwa.js'), /pocket-bot-sw\.js/, 'stale pre-upgrade workers are unregistered');
   assert.match(ui, /id="licenseKey" type="text"[^>]*autocapitalize="characters"/);
-  assert.match(ui, /id="pwaLicenseNote" hidden/);
+  assert.match(ui, /id="pwaLicenseNote">From your receipt email/);
   assert.match(ui, /id="pwaEditionRole" hidden/);
   assert.match(ui, /id="pwaEditionLabel"/);
   assert.match(ui, /id="dropFiles" type="file" multiple hidden/);
@@ -198,7 +198,7 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {
           replaceChildren() {}, toggleAttribute(name, value) { this[name] = value; },
-          parentElement: {}, disabled: false, readOnly: false, value: '',
+          parentElement: {}, dataset: {}, disabled: false, readOnly: false, value: '',
           focus() { focused++; },
         });
         return elements.get(id);
@@ -241,6 +241,7 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
     const card = {id: 'arnold', edition: {window_title: 'Arnold'}};
     const context = vm.createContext({
       window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
+      pocketLanguage: require('../pocket-bot/ui/chat-language'),
       setTimeout, clearTimeout, previewEditions: [card],
     });
     vm.runInContext(read('pocket-bot/ui/license.js'), context);
@@ -253,6 +254,10 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
     assert.deepEqual(requests, [{license_key: sampleKey, edition: 'arnold', platform: 'ios_pwa', device_id: deviceId}]);
     assert.deepEqual(unregistered, []);
     assert.deepEqual(deletedCaches, []);
+    assert.equal(elements.get('licenseGate').dataset.purchase, 'ios_pwa');
+    assert.equal(elements.get('purchaseGreeting').hidden, false);
+    assert.equal(elements.get('purchaseRecovery').hidden, false);
+    assert.equal(elements.get('purchasePaste').hidden, false);
     const keyField = elements.get('licenseKey');
     if (valid) {
       assert.equal(unlockedCalls.length, 1);
@@ -285,7 +290,7 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {
           replaceChildren() {}, toggleAttribute(name, value) { this[name] = value; },
-          parentElement: {}, disabled: false, readOnly: false, value: '', focus() {},
+          parentElement: {}, dataset: {}, disabled: false, readOnly: false, value: '', focus() {},
         });
         return elements.get(id);
       },
@@ -316,7 +321,7 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
     const alan = {id: 'alan', edition: {window_title: 'Alan'}};
     const context = vm.createContext({
       window, document, URL, AbortSignal, Option: class {}, curLang: 'en',
-      setTimeout, clearTimeout, previewEditions: [carlos, alan],
+      setTimeout, clearTimeout, previewEditions: [carlos, alan], pocketLanguage: require('../pocket-bot/ui/chat-language'),
     });
     vm.runInContext(read('pocket-bot/ui/license.js'), context);
     vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
@@ -326,6 +331,26 @@ test('one-tap ?key= and #key= links strip the key from the URL, auto-activate, a
     assert.equal(unlockedCalls.length, 1);
     assert.equal(unlockedCalls[0][0].id, 'carlos');
   }
+});
+
+test('one-tap paste pre-fills a code, and empty or blocked clipboard access leaves manual entry ready', async () => {
+  let focused = 0;
+  const input = {value: 'existing', maxLength: 128, focus() { focused++; }};
+  assert.equal(await pasteUnlockCode(input, {readText: async () => '  sample-code  '}), true);
+  assert.equal(input.value, 'sample-code');
+  for (const clipboard of [undefined, {readText: async () => ''}, {readText: async () => { throw new Error('Denied'); }}]) {
+    assert.equal(await pasteUnlockCode(input, clipboard), false);
+    assert.equal(input.value, 'sample-code');
+  }
+  assert.equal(focused, 4);
+});
+
+test('purchase guides prioritize the detected device without publishing a guessed Windows download', () => {
+  assert.match(ui, /data-device="android"[^]*?In Chrome, tap Install app/);
+  assert.match(ui, /data-device="macos"[^]*?In Safari, click File\.[^]*?Click Add to Dock\./);
+  assert.match(ui, /data-device="windows"[^]*?The Windows installer isn’t available here yet\./);
+  assert.doesNotMatch(ui, /href="[^"]+(?:Setup\.exe|\.dmg|\.apk)"/i);
+  assert.match(ui, /Already bought\? Find your bot/);
 });
 
 test('device identity prioritizes stored IndexedDB identity and falls back to a persistent local copy', async () => {
@@ -375,14 +400,18 @@ test('relaunch honors an explicit locked edition and only falls back without a k
 test('install opens the 4-device modal, triggers the deferred native prompt from Install app inside it, and hides in standalone', async () => {
   const button = {};
   const installNow = {hidden: true};
-  const steps = {};
+  const devices = ['ios_pwa', 'android', 'windows', 'macos'].map(device => {
+    const badge = {};
+    return {dataset: {device}, badge, toggleAttribute(name, value) { this[name] = value; }, querySelector: () => badge};
+  });
   const mode = {matches: false};
   const events = new Map();
   let opened = 0;
   let closed = 0;
   const guide = {open: false, showModal() { opened++; this.open = true; }, close() { closed++; this.open = false; }};
   const document = {getElementById: id => ({
-    pwaInstallButton: button, pwaInstallNow: installNow, pwaInstallSteps: steps, pwaInstallGuide: guide,
+    pwaInstallButton: button, pwaInstallNow: installNow, pwaInstallGuide: guide,
+    pwaInstallDevices: {querySelectorAll: () => devices},
   })[id]};
   const window = {document, navigator: {userAgent: 'iPhone Safari'}, matchMedia: () => mode,
     addEventListener: (name, handler) => events.set(name, handler)};
@@ -391,12 +420,14 @@ test('install opens the 4-device modal, triggers the deferred native prompt from
   await button.onclick();
   assert.equal(opened, 1);
   assert.equal(installNow.hidden, true);
-  assert.match(steps.textContent, /1\. In Safari, tap Share.*\n2\. Tap Add to Home Screen/);
+  assert.match(ui, /<ol><li><span>In Safari, tap Share\.<\/span><\/li><li><span>Tap Add to Home Screen\./);
+  assert.deepEqual(devices.filter(device => !device.badge.hidden).map(device => device.dataset.device), ['ios_pwa']);
   guide.open = false;
   window.navigator.userAgent = 'Windows Chrome';
   await button.onclick();
   assert.equal(opened, 2);
-  assert.match(steps.textContent, /browser menu.*Install Pocket Bot/);
+  assert.match(ui, /The Windows installer isn’t available here yet\. Open Pocket Bot right in this browser\./);
+  assert.deepEqual(devices.filter(device => !device.badge.hidden).map(device => device.dataset.device), ['windows']);
   guide.open = false;
   let prevented = false;
   let prompted = 0;
@@ -481,7 +512,7 @@ test('restoring a numbered receipt distinguishes an empty workspace from an unre
     const classes = new Set(['pocket-locked']);
     const document = {
       getElementById(id) {
-        if (!elements.has(id)) elements.set(id, {replaceChildren() {}, toggleAttribute() {}, parentElement: {}});
+        if (!elements.has(id)) elements.set(id, {replaceChildren() {}, toggleAttribute() {}, parentElement: {}, dataset: {}});
         return elements.get(id);
       },
       head: {querySelector: () => ({})},
@@ -556,7 +587,7 @@ test('the PWA key field and activation work across browser platforms, including 
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {
           replaceChildren() {}, toggleAttribute(name, value) { this[name] = value; },
-          hasAttribute(name) { return Boolean(this[name]); }, parentElement: {}, disabled: false,
+          hasAttribute(name) { return Boolean(this[name]); }, parentElement: {}, dataset: {}, disabled: false,
         });
         return elements.get(id);
       },
@@ -595,6 +626,7 @@ test('the PWA key field and activation work across browser platforms, including 
       setTimeout: stalled ? queueMicrotask : setTimeout, clearTimeout,
       previewEditions: [{id: 'alan', edition: {window_title: 'Alan'}}],
     });
+    vm.runInContext(read('pocket-bot/ui/chat-language.js'), context);
     vm.runInContext(read('pocket-bot/ui/license.js'), context);
     vm.runInContext(read('pocket-bot/ui/pwa.js'), context);
     const restored = window.pocketPwa.start(assert.fail);
@@ -608,12 +640,11 @@ test('the PWA key field and activation work across browser platforms, including 
     assert.notEqual(elements.get('pwaEditionField')?.hidden, false);
     assert.equal(elements.get('pwaEdition').value, 'alan');
     const note = elements.get('pwaLicenseNote');
-    assert.match(note.textContent, /Gumroad receipt/);
+    assert.match(note.textContent, /From your receipt email/);
     assert.equal(elements.get('pwaEditionLabel').textContent, 'Bot edition');
     for (const lang of ['pt', 'pt-PT', 'es', 'de', 'ru', 'uk', 'ko', 'ja', 'fr', 'zh', 'hi']) {
-      const original = note.textContent;
       vm.runInContext(`curLang = '${lang}'; localizeLicenseGate()`, context);
-      assert.notEqual(note.textContent, original, lang);
+      assert.notEqual(note.textContent, 'From your receipt email', lang);
       assert.notEqual(elements.get('pwaEditionLabel').textContent, 'Bot edition', lang);
     }
     keyField.value = key;

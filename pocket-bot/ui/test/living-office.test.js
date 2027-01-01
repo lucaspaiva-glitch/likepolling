@@ -7,18 +7,24 @@ const vm = require('node:vm');
 const read = file => readFileSync(join(__dirname, '..', file));
 const editions = ['carlos', 'arnold', 'alan'];
 
-test('the active gallery reserves a controls row and a gap above the mascot', () => {
+test('desktop chat has a side companion while tablet and mobile reserve only a compact strip', () => {
   const css = read('native.css').toString();
-  assert.match(css, /--gallery-controls: 44px;\s*--gallery-clearance: 12px;/);
-  assert.match(css, /--figure-height: max\(28px, calc\(var\(--gallery-height, 22dvh\) - var\(--gallery-controls, 44px\) - var\(--gallery-clearance, 12px\) - 40px\)\);/);
-  assert.match(css, /inset: auto 0 calc\(100% \+ var\(--gallery-height\) - var\(--gallery-controls\)\);/);
+  assert.doesNotMatch(css, /--gallery-height/);
+  assert.match(css, /--companion-figure: 152px;[^}]*grid-template-columns: clamp\(220px, 22vw, 260px\) minmax\(0, 860px\);/);
+  assert.match(css, /--companion-height: 100px;\s*--companion-figure: 98px;/);
+  assert.match(css, /--companion-height: 84px;\s*--companion-figure: 78px;/);
+  assert.match(css, /\.keyboard-open[^\n]* > \.room-plaque \{ display: none; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{[^]*?animation: companionCheer/);
   assert.doesNotMatch(css, /\.chat-card\[data-view=intake\][^\n]*\.room-figure \{ --figure-height:/);
 });
 
-test('Alan desktop chat retains the full bottom wall inset and scroll padding', () => {
+test('chat uses the whole reading area with scroll padding and no hidden scrollbar', () => {
   const css = read('living-office.css').toString();
-  assert.match(css, /@media \(min-width: 900px\) \{\s*html\[data-edition=alan\] \.chat-card\[data-view=chat\] \.chat-stream \{\s*--stream-padding-end: 28px;\s*inset-block-end: calc\(100cqw \* var\(--lower-band\) \+ var\(--stream-clearance\)\);/);
-  assert.match(css, /scroll-padding-block: var\(--stream-padding\) var\(--stream-padding-end\);/);
+  assert.match(css, /\.chat-card:is\(\[data-view=chat\], \[data-view=intake\]\) \.chat-stream \{[^}]*position: absolute;\s*inset: 0;\s*padding: var\(--stream-padding\);/);
+  assert.match(css, /scroll-padding-block: var\(--stream-padding\);/);
+  assert.doesNotMatch(css, /scrollbar-width:\s*none|::-webkit-scrollbar[^}]*display:\s*none/);
+  assert.doesNotMatch(read('index.html').toString(), /\.chat-stream:has\(> \.analytics-message\[data-latest-message\]\)/);
+  assert.doesNotMatch(read('living-office.js').toString(), /maskImage|webkitMaskImage/);
 });
 
 function mount() {
@@ -30,23 +36,19 @@ function mount() {
     toggleAttribute(name, force) { this[name] = force; },
     style: {setProperty() {}}
   };
-  const counters = ['files', 'vault', 'checks', 'files'].map(officeCount => ({
-    dataset: {officeCount},
-    style: {setProperty(name, value) { this[name] = value; }}
-  }));
   const properties = {};
   const scene = {parentElement: {style: {setProperty: (name, value) => { properties[name] = value; }}}};
   const callbacks = new Set();
   const stamps = {licenseEditionStamp: {}, roomEditionStamp: {}};
   const window = {};
   const context = vm.createContext({
-    window, document: {getElementById: id => stamps[id] ?? (id === 'officeScene' ? scene : card), querySelectorAll: () => counters},
+    window, document: {getElementById: id => stamps[id] ?? (id === 'officeScene' ? scene : card)},
     setTimeout: cb => { callbacks.add(cb); return cb; },
     clearTimeout: cb => callbacks.delete(cb)
   });
   vm.runInContext(read('room-packs.js').toString(), context);
   vm.runInContext(read('living-office.js').toString(), context);
-  return {office: window.pocketOffice, card, counters, callbacks, scene, properties, stamps};
+  return {office: window.pocketOffice, card, callbacks, scene, properties, stamps};
 }
 
 test('all collectible plaques show the set badge and only unlocked numbered copies add a serial', () => {
@@ -72,7 +74,7 @@ test('the plate and animated hardware share one recessed scene behind the conver
   const css = read('living-office.css').toString();
   assert.match(css, /prefers-reduced-motion: reduce/);
   const {office, scene, properties} = mount();
-  for (const edition of editions) {
+  for (const edition of ['carlos', 'alan']) {
     office.mount(edition);
     const bands = [...scene.innerHTML.matchAll(/class="office-band office-(\w+)-band" viewBox="(\d+) (\d+) (\d+) (\d+)" preserveAspectRatio="([^"]+)"/g)];
     assert.deepEqual(bands.map(band => [band[1], band[6]]),
@@ -97,45 +99,35 @@ test('the plate and animated hardware share one recessed scene behind the conver
   assert.equal(scene.innerHTML, before);
 });
 
-test('the conversation wall clears the instruments that border it', () => {
-  const {office, properties} = mount();
-  const border = (edition, name, frameStart, width) => {
-    office.mount(edition);
-    const band = {top: '--upper-band', bottom: '--lower-band'}[name];
-    const inset = band ? properties[band] - properties[`--wall-${name}`] : properties[`--wall-${name}`];
-    return frameStart + Math.round(inset * width);
-  };
-  assert(749 - (border('arnold', 'bottom', 0, 1026)) <= 515);
-  assert(border('alan', 'top', 114, 1001) >= 359);
-  assert(756 - (border('alan', 'bottom', 0, 1001)) < 661);
-  assert(1495 - (border('carlos', 'right', 0, 1038)) <= 1225);
+test('Arnold uses only the wall crop, with no plaque, gauge, receipt or stamp', () => {
+  const {office, scene} = mount();
+  office.mount('arnold');
+  assert.match(scene.innerHTML, /href="rooms\/arnold-room-plate.webp"/);
+  assert.equal(read('rooms/arnold-room-plate.webp').toString('ascii', 8, 12), 'WEBP');
+  assert.match(scene.innerHTML, /class="office-band office-wall-band" viewBox="469 256 1026 234"/);
+  assert.doesNotMatch(scene.innerHTML, /office-(?:upper|lower|atlas|balance|receipt|stamp|flap)|data-office-count|FILES|VAULT|CHECK|ALL CLEAR/);
 });
 
-test('both chat roles let each room show through while keeping at least 7:1 text contrast', () => {
+test('both printed chat roles keep at least 7:1 text contrast', () => {
   const css = read('living-office.css').toString();
   const glass = css.match(/\.office-room \.msg\.thread-text\s*\{([^}]+)\}/)[1];
-  assert.match(glass, /background:\s*rgb\(var\(--message-tint\) \/ var\(--message-alpha\)\);/);
-  assert.match(glass, /-webkit-backdrop-filter:\s*blur\([1-9]\d*px\);/);
-  assert.match(glass, /\n\s*backdrop-filter:\s*blur\([1-9]\d*px\);/);
-  const opacity = rule => Number(rule.match(/--message-alpha:\s*([.\d]+);/)[1]);
+  assert.match(glass, /border-radius: 0;/);
+  assert.doesNotMatch(glass, /backdrop-filter/);
+  const rgb = hex => hex.match(/../g).map(channel => parseInt(channel, 16));
+  const paper = rgb(glass.match(/background:\s*#([\da-f]{6});/)[1]);
   const user = css.match(/\.office-room \.msg\.user\.thread-text\s*\{([^}]+)\}/)[1];
-  const alphas = [opacity(glass), opacity(user)];
+  const userPaper = rgb(user.match(/background:\s*#([\da-f]{6});/)[1]);
   const luminance = rgb => rgb.map(channel => {
     const s = channel / 255;
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   }).reduce((sum, channel, i) => sum + channel * [0.2126, 0.7152, 0.0722][i], 0);
   const ink = glass.match(/\n\s*color:\s*#([\da-f]{6});/)[1].match(/../g).map(channel => parseInt(channel, 16));
-  assert.deepEqual(ink, [20, 18, 16]);
-  for (const edition of editions) {
-    const tint = css.match(new RegExp(`\\[data-edition=${edition}\\] \\.office-room\\s*\\{\\s*--message-tint:\\s*([\\d ]+);`))[1]
-      .split(' ').map(Number);
-    for (const alpha of alphas) {
-      assert(alpha > 0 && alpha < 1);
-      assert(alpha >= .66 && alpha <= .72);
-      const darkestGlass = luminance(tint.map(channel => channel * alpha));
-      const contrast = (darkestGlass + 0.05) / (luminance(ink) + 0.05);
-      assert(contrast >= 7, `${edition} at alpha ${alpha}: ${contrast.toFixed(2)}:1 over black`);
-    }
+  assert.deepEqual(ink, [20, 20, 20]);
+  assert.deepEqual(paper, [255, 255, 255]);
+  assert.deepEqual(userPaper, [245, 242, 235]);
+  for (const color of [paper, userPaper]) {
+    const contrast = (luminance(color) + 0.05) / (luminance(ink) + 0.05);
+    assert(contrast >= 7, `${contrast.toFixed(2)}:1`);
   }
 });
 
@@ -278,6 +270,10 @@ test('queued follow-ups wait for unresolved replies, in submission order', async
 test('a follow-up during the typing pause keeps the live and reopened Brand Book turns paired', async () => {
   const {elements, scheduled, stream, context} = chatHarness();
   const draft = {built: true};
+  const scroll = [];
+  stream.clientHeight = 300;
+  stream.scrollHeight = 480;
+  stream.scrollTo = options => scroll.push(options.top);
   let saved;
   const byData = name => elements.find(node => name in node.dataset);
   stream.append = node => elements.push(node);
@@ -298,6 +294,8 @@ test('a follow-up during the typing pause keeps the live and reopened Brand Book
       node.classList.contains = node.classList.has;
       node.replaceChildren = () => {};
       node.textContent = text;
+      node.offsetHeight = text === 'Follow-up answer' ? 480 : 80;
+      node.scrollIntoView = options => scroll.push(options.block);
       stream.append(node);
       return node;
     }
@@ -314,10 +312,12 @@ test('a follow-up during the typing pause keeps the live and reopened Brand Book
   assert(byData('chatTyping'));
   const followUp = ask('Follow-up question', 'Follow-up answer');
   assert.equal(scheduled[0].cancelled, true);
+  assert.equal(scroll.at(-2), stream.scrollHeight);
   assert.deepEqual(JSON.parse(saved).thread.map(({text}) => text), ['First question', 'First answer', 'Follow-up question']);
   scheduled[0].resolve();
   scheduled[1].resolve();
   await Promise.all([first, followUp]);
+  assert.equal(scroll.at(-1), 'start');
   const checkTurns = () => {
     assert.deepEqual(byData('history').children.map(node => node.textContent), ['First question', 'First answer']);
     assert.equal(byData('currentQuestion').textContent, 'Follow-up question');
@@ -338,42 +338,14 @@ test('the composer and chat bubbles use content-based direction and logical text
   assert.match(read('living-office.css').toString(), /\.chat-stream \.thread-text, #chatInput \{ text-align: start; \}/);
 });
 
-test('the split-flap boards use SVG text and keep their edition-specific labels and counters', () => {
+test('only Carlos keeps the split-flap lettering', () => {
   const {office, scene} = mount();
-  office.mount('arnold');
-  assert.doesNotMatch(scene.innerHTML, /foreignObject/i);
-  assert.deepEqual([...scene.innerHTML.matchAll(/<text [^>]+>([^<]+)<\/text>/g)].map(match => match[1]),
-    ['FILES', '0', 'VAULT', '0', 'CHECK', '0']);
-  assert.deepEqual([...scene.innerHTML.matchAll(/<text [^>]+data-office-count="([^"]+)"/g)].map(match => match[1]),
-    ['files', 'vault', 'checks']);
   office.mount('carlos');
   assert.doesNotMatch(scene.innerHTML, /foreignObject|data-office-count/i);
   assert.deepEqual([...scene.innerHTML.matchAll(/<text [^>]+>([^<]+)<\/text>/g)].map(match => match[1]),
     ['HOOK', 'ANGLE', 'SHIP', '·', '·']);
   office.mount('alan');
   assert.doesNotMatch(scene.innerHTML, /office-flap/);
-});
-
-test('Arnold displays real active-book sources and replies and counts built local books', () => {
-  const {office, counters} = mount();
-  const isPersonal = key => ['personal', 'book1'].includes(key);
-  const values = () => counters.map(cell => cell.textContent);
-  office.updateCounts({}, 'personal', isPersonal);
-  assert.deepEqual(values(), ['0', '0', '0', '0']);
-  assert.equal(counters[2].style['--count-length'], 1);
-  office.updateCounts({
-    personal: {built: true, items: [
-      {kind: 'file', signature: 'disk'}, {kind: 'file'}, {kind: 'file', sample: true}, {kind: 'note'}
-    ], thread: [{role: 'bot'}, {role: 'user'}, {role: 'bot'}]},
-    book1: {built: false, items: []},
-    storybook: {built: true, items: []}
-  }, 'personal', isPersonal);
-  assert.deepEqual(values(), ['1', '1', '2', '1']);
-  office.updateCounts({
-    personal: {items: [], thread: Array.from({length: 120}, () => ({role: 'bot'}))}
-  }, 'personal', isPersonal);
-  assert.equal(counters[2].textContent, '120');
-  assert.equal(counters[2].style['--count-length'], 3);
 });
 
 test('new pulses replace pending pulses, do not animate closed chat, and do not infer verdicts from prose', () => {
@@ -400,45 +372,19 @@ test('new pulses replace pending pulses, do not animate closed chat, and do not 
   assert.equal(card['data-office-thinking'], false);
 });
 
-test('every card and the history pill in the room share the bubble glass, never a white board', () => {
+test('every card and the history label in the room share the warm printed paper and ink', () => {
   const css = read('living-office.css').toString();
-  const [, selectors, glass] = css.match(/((?:^html\[data-edition\][^\n{]+,\n)+html\[data-edition\][^\n{]+)\{([^}]*--message-alpha: \.68;[^}]*)\}/m);
+  const [, selectors, glass] = css.match(/((?:^html\[data-edition\][^\n{]+,\n)+html\[data-edition\][^\n{]+)\{([^}]*background: #ffffff;[^}]*)\}/m);
   assert.match(selectors, /\.office-room \.chat-stream \.msg,/);
   assert.match(selectors, /\.office-room \.chat-stream \[data-history\] > summary,/);
-  assert.match(glass, /\n\s*color:\s*#141210;/);
+  assert.match(glass, /\n\s*color:\s*#141414;/);
   assert.doesNotMatch(css.match(/\n\.chat-stream \[data-history\] > summary \{([^}]+)\}/)[1], /background|color/);
-  const room = css.match(/\.office-room \.chat-stream \{\s*scrollbar-width: none;([^}]+)\}/)[1];
-  assert.match(room, /-ms-overflow-style: none;/);
-  assert.match(css, /\.chat-stream::-webkit-scrollbar,\n[^\n{]+::-webkit-scrollbar-button \{ display: none; \}/);
-  assert.match(css, /padding: var\(--stream-padding\) 4px var\(--stream-padding-end\);/);
+  const room = css.match(/\.office-room \.chat-stream \{\s*scrollbar-width: thin;([^}]+)\}/)[1];
+  assert.match(room, /scrollbar-gutter: stable;/);
   for (const token of ['--surface', '--studio']) {
     assert.match(room, new RegExp(`${token}: #ffffff[0-6][\\da-f];`));
   }
   assert.match(room, /--key-face: linear-gradient\(#ffffff[0-6][\da-f], #ffffff[0-6][\da-f]\);/);
-});
-
-test('whatever runs past the chat scroll edges fades out instead of being sliced', () => {
-  const window = {};
-  const context = vm.createContext({window});
-  vm.runInContext(read('living-office.js').toString(), context);
-  const item = (top, height) => ({style: {}, getBoundingClientRect: () => ({top, height})});
-  const [gone, leading, inside, trailing, tall] = [item(20, 40), item(90, 60), item(200, 60), item(380, 90), item(60, 600)];
-  const stream = {
-    scrollTop: 50, scrollHeight: 900, clientHeight: 300,
-    getBoundingClientRect: () => ({top: 100, bottom: 400}),
-    querySelectorAll: () => [gone, leading, inside, trailing, tall]
-  };
-  window.pocketStreamEdges.update(stream);
-  assert.equal(inside.style.maskImage, '');
-  assert.equal(leading.style.maskImage, 'linear-gradient(to bottom, transparent 12px, #000 50px)');
-  assert.equal(trailing.style.maskImage, 'linear-gradient(to bottom, #000 2px, transparent 20px)');
-  assert.equal(tall.style.maskImage, 'linear-gradient(to bottom, transparent 42px, #000 80px, #000 322px, transparent 340px)');
-  for (const element of [gone, leading, trailing, tall]) {
-    assert.equal(element.style.webkitMaskImage, element.style.maskImage);
-  }
-  Object.assign(stream, {scrollTop: 0, scrollHeight: 300});
-  window.pocketStreamEdges.update(stream);
-  for (const element of [gone, leading, inside, trailing, tall]) assert.equal(element.style.maskImage, '');
 });
 
 test('the top-bar sound button never paints a highlight box', () => {

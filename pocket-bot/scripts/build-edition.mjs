@@ -216,7 +216,7 @@ function main() {
     copyFileSync(join(packs, asset), join(sounds, asset));
   }
   writeFileSync(join(sounds, 'manifest.js'), `window.pocketBundledRoomPack = ${JSON.stringify(manifest)};\n`);
-  for (const file of ['license.js', 'living-office.css', 'living-office.js', 'native.css', 'native.js', 'drop.js', 'drop.css', 'analytics-intel.js', 'offline-brain.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js', 'issue-report.js',
+  for (const file of ['license.js', 'chat-language.js', 'living-office.css', 'living-office.js', 'native.css', 'native.js', 'drop.js', 'drop.css', 'analytics-intel.js', 'offline-brain.js', 'partners.js', 'room-packs.js', 'tauri-bridge.js', 'updater.js', 'issue-report.js',
     'youtube-learn.js', 'pdf-library.js', 'pdf-worker.js', 'pdf-fonts.js', 'pdf-license.txt', 'fallback-cues.js']) {
     copyFileSync(join(root, 'ui', file), join(frontend, file));
   }

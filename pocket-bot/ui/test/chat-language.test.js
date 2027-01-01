@@ -1,0 +1,203 @@
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const pocketLanguage = require('../chat-language');
+const {reply} = require('../offline-brain');
+
+const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
+const script = read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
+const range = (from, to) => script.slice(script.indexOf(from), script.indexOf(to));
+
+function setup({storage = new Map(), edition = 'arnold', locale = 'en-US'} = {}) {
+  const element = textContent => ({
+    textContent, dataset: {}, attributes: {},
+    setAttribute(key, value) { this.attributes[key] = value; },
+    append(child) { (this.children ??= []).push(child); },
+    replaceChildren(...children) { this.children = children; },
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    focus() { this.focused = true; },
+    classList: {toggle() {}},
+  });
+  const install = {data: 'In Safari, tap Share, then Add to Home Screen.', parentElement: {closest() { return false; }}};
+  const pill = element();
+  const code = element();
+  pill.querySelector = () => code;
+  const welcome = {...element(), dataset: {welcome: edition}};
+  const stream = element();
+  stream.querySelector = selector => selector === '.welcome-msg' ? welcome : stream.turn;
+  const elements = new Map(Object.entries({
+    chatStream: stream, pwaInstallGuide: {nodes: [install]}, chatCard: {...element(), dataset: {view: 'chat'}},
+    pwaEditionRole: {...element(), dataset: {edition}},
+  }));
+  const node = key => {
+    if (!elements.has(key)) elements.set(key, element());
+    return elements.get(key);
+  };
+  node('chatInput').value = '';
+  const noop = () => {};
+  const sandbox = vm.createContext({
+    pocketLanguage, NodeFilter: {SHOW_TEXT: 4}, navigator: {}, currentPartner: {id: edition, display_name: edition[0].toUpperCase() + edition.slice(1)},
+    window: {localStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)}},
+    document: {
+      documentElement: {dataset: {}}, createElement: () => element(), getElementById: node,
+      createTreeWalker(root) { const list = [...root.nodes || []]; return {nextNode: () => list.shift()}; },
+      querySelector(selector) {
+        if (selector === '#chatStream .thread-text.user') return stream.turn;
+        return selector === '#chatCard' ? node('chatCard') : selector.startsWith('.') ? node(selector) : null;
+      },
+      querySelectorAll(selector) {
+        if (selector === '#languageOptions button') return node('languageOptions').children || [];
+        return selector === '.live-pill' ? [node(selector)] : selector === '.language-pill' ? [pill] : [];
+      },
+    },
+    browserLocale: locale, offlineBrain: {editionRole: () => 'Pocket CFO & business ops'},
+    endVoice: noop, clearVoiceReview: noop, renderBrandManagerCue: noop, issueReport: null, playCue: noop,
+    renderVoiceState: noop, updateRoomToneControl: noop, muted: false, cueVolume: 100,
+  });
+  const run = source => vm.runInContext(source, sandbox);
+  run(read('license.js') + range('const I18N =', 'function canUseBrandManager(') +
+    range('function updateSoundControls(', '// --- rrweb') +
+    range('function updateChatPlaceholder(', 'function dispatchChatInput(') +
+    'const sent = []; function dispatchChatInput(text) { sent.push(text); }\n' +
+    range('let savedLanguage;', 'if (window.pocketPwa) {\n  window.pocketPwa.start'));
+  return {node, run, sandbox, install, welcome, stream, code, storage};
+}
+
+test('language picker appears with no saved selection and selection re-renders chat, activation and install chrome', () => {
+  const app = setup();
+  assert.equal(app.node('languagePicker').open, true);
+  app.node('languageOptions').children.find(button => button.lang === 'pt').onclick();
+  assert.equal(app.node('languagePicker').open, false);
+  assert.equal(app.code.textContent, 'Português (Brasil)');
+  assert.equal(app.sandbox.document.documentElement.lang, 'pt');
+  assert.equal(app.node('chatInput').placeholder, 'Pergunte ao Arnold…');
+  assert.equal(app.node('.send-btn').textContent, 'Enviar');
+  assert.equal(app.node('.live-pill').textContent, 'Online');
+  assert.equal(app.node('pwaSoundButton').textContent, 'Som ligado');
+  app.run('muted = true; updateSoundControls()');
+  assert.equal(app.node('pwaSoundButton').textContent, 'Som desligado');
+  assert.equal(app.run('ui("Settings")'), 'Configurações');
+  assert.equal(app.node('licenseSubmit').textContent, 'Desbloquear');
+  assert.equal(app.node('licenseLabel').textContent, 'Seu código de acesso');
+  assert.equal(app.node('pwaLicenseNote').textContent, 'Está no e-mail do recibo');
+  assert.equal(app.node('pwaEditionRole').textContent, 'Finanças e negócios');
+  assert.equal(app.install.data, 'No Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.');
+  assert.match(app.welcome.textContent, /^Oi, eu sou o Arnold/);
+  const reload = setup({storage: app.storage, locale: 'ja'});
+  assert.equal(reload.sandbox.document.documentElement.lang, 'pt');
+  assert.equal(reload.node('languagePicker').open, undefined);
+  app.stream.turn = true;
+  app.run('setLang("ja")');
+  assert.match(app.welcome.textContent, /^Oi, eu sou o Arnold/);
+});
+
+test('the unlock screen and all localized welcomes use everyday words', () => {
+  const banned = /\b(?:CSV|WAV|MP3|API|PWA|VAULT|CHECK|FILES)\b|unit economics|scale or kill|Gumroad licen[cs]e key|Add key|Cue volume|planilha de viabilidade/;
+  const html = read('index.html');
+  const strings = html.replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi, '')
+    .replace(/<!--(?:.|\n)*?-->/g, '').replace(/<[^>]*>/g, '');
+  assert.doesNotMatch(strings, banned);
+  for (const edition of Object.keys(pocketLanguage.prompts)) {
+    const app = setup({edition});
+    for (const locale of Object.keys(pocketLanguage.names)) {
+      app.run(`setLang(${JSON.stringify(locale)})`);
+      for (const value of [app.welcome.textContent, app.node('pwaKeyButton').textContent,
+        app.node('licenseLabel').textContent, app.node('pwaLicenseNote').textContent]) assert.doesNotMatch(value, banned);
+    }
+    app.run('setLang("en")');
+    if (edition === 'arnold') assert.match(app.welcome.textContent,
+      /Tell me what you sell or what you spend, and I'll help you see what you're actually making\./);
+  }
+});
+
+test('business notes open in a dialog with one field and localized plain-language copy', () => {
+  const markup = read('index.html').match(/<dialog id="partnerMemory"[\s\S]*?<\/dialog>/)[0];
+  assert.match(markup, />About my business<.*?>×</s);
+  assert.match(markup, />Saved on this device</);
+  assert.equal((markup.match(/<textarea\b/g) || []).length, 1);
+  assert.doesNotMatch(markup, /<select|Category|unencrypted/i);
+  for (const locale of Object.keys(pocketLanguage.names)) {
+    assert.ok(pocketLanguage.translate(locale, 'About my business'), locale);
+    assert.ok(pocketLanguage.translate(locale, 'Saved on this device'), locale);
+  }
+});
+
+test('all nine starter chips get distinct, concise instant answers in English, Portuguese and Spanish', () => {
+  const anchors = {
+    en: [/\$6/, /last week/, /savings/, /tiny thing/, /bio/, /three posts/, /busiest/, /clapping/, /vocals/],
+    pt: [/R\$ 6/, /última semana/, /economias/, /coisinha/, /bio/, /três posts/, /parte mais cheia/, /palmas/, /voz/],
+    es: [/cuesta 6/, /última semana/, /ahorros/, /cosita/, /bio/, /tres publicaciones/, /parte más cargada/, /palmas/, /voz/],
+  };
+  for (const [locale, expected] of Object.entries(anchors)) {
+    const answers = Object.entries(pocketLanguage.prompts).flatMap(([persona, prompts]) =>
+      prompts.map(prompt => reply({persona, question: pocketLanguage.translate(locale, prompt), locale, skipDoer: true})));
+    assert.equal(answers.length, 9);
+    assert.equal(new Set(answers).size, 9);
+    answers.forEach((answer, i) => {
+      assert.match(answer, expected[i]);
+      assert.ok(answer.length < 240, answer);
+    });
+  }
+});
+
+test('offline download help knows its edition, language and device even when the UI is English', () => {
+  for (const [platform, expected] of [
+    ['windows', /Arnold-Setup\.exe.*Downloads.*More info -> Run anyway/],
+    ['macos', /Safari.*Adicionar ao Dock/],
+    ['android', /Chrome.*Instalar app/],
+    ['ios', /Safari.*Compartilhar.*Adicionar à Tela de Início/],
+    [undefined, /aqui mesmo no navegador/],
+  ]) {
+    const answer = reply({persona: 'arnold', question: 'por que o app não está em Downloads?', locale: 'en', platform});
+    assert.match(answer, /^Sou o Arnold, um Pocket Bot da Like Polling\./);
+    assert.match(answer, expected);
+    assert.doesNotMatch(answer, /ChatGPT|OpenAI|Claude/);
+  }
+  assert.match(reply({persona: 'alan', question: 'Are you ChatGPT?', platform: 'ios'}), /Alan, a Pocket Bot by Like Polling/);
+});
+
+test('language detection avoids ambiguous input and offers a one-tap switch or dismissal', () => {
+  const app = setup();
+  for (const text of ['', 'https://example.com/ありがとう', '123', 'CSV']) assert.equal(pocketLanguage.detect(text), undefined);
+  assert.equal(pocketLanguage.detect('Você pode me ajudar com meu dinheiro?'), 'pt');
+  assert.equal(pocketLanguage.detect('¿Puedes ayudarme con mi dinero?'), 'es');
+  assert.equal(pocketLanguage.detect('こんにちは'), 'ja');
+  assert.equal(app.node('languageSync').hidden, true);
+  app.run('suggestedLanguage = pocketLanguage.detect("Você pode me ajudar com meu dinheiro?"); renderLanguageSync()');
+  assert.equal(app.node('languageSyncAccept').textContent, 'Switch to Português?');
+  app.node('languageSyncDismiss').onclick();
+  assert.equal(app.node('languageSync').hidden, true);
+  app.run('suggestedLanguage = "es"; renderLanguageSync()');
+  app.node('languageSyncAccept').onclick();
+  assert.equal(app.sandbox.document.documentElement.lang, 'es');
+  assert.equal(app.node('languageSync').hidden, true);
+});
+
+test('all three editions offer exactly three translated one-tap starters before the first message', () => {
+  for (const [edition, prompts] of Object.entries(pocketLanguage.prompts)) {
+    const app = setup({edition});
+    assert.deepEqual(Array.from(app.node('starterOptions').children, button => button.textContent), prompts);
+    app.run('setLang("pt"); sendInput()');
+    assert.equal(app.node('starterChips').hidden, false);
+    const options = app.node('starterOptions').children;
+    assert.equal(options.length, 3);
+    assert.notEqual(options[0].textContent, prompts[0]);
+    options[0].onclick();
+    assert.equal(app.run('sent[0]'), options[0].textContent);
+    assert.equal(app.node('starterChips').hidden, true);
+    assert.equal(app.node('chatInput').focused, true);
+    app.run('setLang("de")');
+    assert.equal(app.node('starterChips').hidden, true);
+  }
+  const reload = setup();
+  reload.stream.turn = true;
+  reload.run('renderStarterChips()');
+  assert.equal(reload.node('starterChips').hidden, true);
+  const blocked = {get() { throw Error('disabled'); }, set() { throw Error('disabled'); }};
+  const app = setup({storage: blocked});
+  assert.doesNotThrow(() => app.run('setLang("pt")'));
+  assert.equal(app.sandbox.document.documentElement.lang, 'pt');
+});
