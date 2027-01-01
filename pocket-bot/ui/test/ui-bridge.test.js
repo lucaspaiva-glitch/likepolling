@@ -1043,6 +1043,41 @@ test('editing countries in localized GDP search retains the displayed metric and
   }
 });
 
+test('Alan keeps the previous download working after a new upload and reply', async () => {
+  const urls = new Set(), downloads = [];
+  let serial = 0;
+  const stream = {querySelector: () => null, append() {}, scrollTo() {}};
+  const sandbox = vm.createContext({
+    URL: {
+      createObjectURL() { const url = 'blob:' + ++serial; urls.add(url); return url; },
+      revokeObjectURL(url) { urls.delete(url); }
+    },
+    document: {
+      getElementById: id => id === 'chatStream' ? stream : {dataset: {}},
+      createElement: tag => {
+        const node = {dataset: {}, append() {}};
+        if (tag === 'a') downloads.push(node);
+        return node;
+      }
+    },
+    currentPartner: {id: 'alan'}, offlineBrain: {rememberAudio: () => []},
+    getBrandDraft: () => ({}), personalBook: () => false, ui: value => value,
+    addMsg: () => ({classList: {add() {}}, dataset: {}, append() {}}), escapeHtml: value => value,
+    roomSound: {}, playOfficeCue() {}, speakPartnerReply() {}
+  });
+  vm.runInContext(appRange('async function receiveEditionFiles(', 'async function receiveAnalyticsFiles(')
+    + appRange('function addThreadMessage(', 'function answerBrandQuestion('), sandbox);
+  const reply = () => vm.runInContext('addThreadMessage("personal", "bot", "Done", true, undefined, {before: {}, blob: {}, name: "track.wav"})', sandbox);
+  reply();
+  await vm.runInContext('receiveEditionFiles([{name: "new.wav"}], "personal")', sandbox);
+  assert.ok(urls.has(downloads[0].href));
+  reply();
+  assert.ok(urls.has(downloads[0].href));
+  reply();
+  reply();
+  assert.deepEqual([...urls], downloads.slice(1).map(link => link.href));
+});
+
 test('earlier messages and settings labels and accessibility names use the current locale', () => {
   const attrs = {}, text = {data: '', parentElement: {closest: () => null}};
   const element = {dataset: {uiLabel: ''}, setAttribute: (key, value) => { attrs[key] = value; }};
