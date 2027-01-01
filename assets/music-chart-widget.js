@@ -62,14 +62,22 @@
   // A click opens the whole chart as a YouTube quick playlist (no login), starting at the clicked video.
   const plist = (id, ids) => { const i = Math.max(0, ids.indexOf(id)); return `https://www.youtube.com/watch_videos?video_ids=${ids.slice(i).concat(ids.slice(0, i)).slice(0, 50).map(encodeURIComponent).join(',')}`; };
   function show(rows) {
+    if (home) window.lpStopPreviewIn?.(mount);
+    if (!rows?.length) {
+      body.innerHTML = '<div class="ymu-empty">No music data for this country yet.</div>';
+      asof.textContent = '';
+      playBtn.disabled = true;
+      if (home) refresh();
+      return;
+    }
     const top = Math.max(...rows.map((r) => Number(r.view_count) || 0), 1);
     const ids = rows.map((r) => r.video_id);
     body.innerHTML = `
-      <div class="ymu-cards">${rows.map((r, i) => `<a class="ymu-card${i > 4 ? ' lp-more' : ''}" style="--i:${i}" href="${plist(r.video_id, ids)}" target="_blank" rel="noopener">
+      <div class="ymu-cards">${rows.map((r, i) => `<a class="ymu-card${!home && i > 4 ? ' lp-more' : ''}"${home ? '' : ` style="--i:${i}"` } href="${plist(r.video_id, ids)}" target="_blank" rel="noopener">
             <span class="ymu-cth"><img ${lpThumb(r.video_id)} alt="" loading="lazy" decoding="async"><b class="ymu-crk">${String(r.rank).padStart(2, '0')}</b><i class="ymu-cvw">${fmt(r.view_count)}</i>${window.lpVph && lpVph(r.view_count, r.published_at, r.fetched_at) != null ? `<i class="lp-vph">${fmt(lpVph(r.view_count, r.published_at, r.fetched_at))}/h</i>` : ''}</span>
             <span class="ymu-ctt" title="${esc(r.title)}">${esc(r.title)}</span>
-            <span class="ymu-cch">${esc(r.channel_title)}</span></a>`).join('')}</div>
-        ${rows.length > 5 ? `<table class="ymu-table">
+            <span class="ymu-cch">${esc(r.channel_title)}</span>${home && r.like_count != null ? `<span class="lp-feed-likes">${fmt(r.like_count)} likes</span>` : ''}</a>`).join('')}</div>
+        ${!home && rows.length > 5 ? `<table class="ymu-table">
         <colgroup><col class="ymu-rank-col"><col><col class="ymu-vol-col"><col class="ymu-likes-col"></colgroup>
         <thead><tr><th>#</th><th>Track</th><th class="n">Views</th><th class="n ymu-likes">Likes</th></tr></thead>
         <tbody>${rows.slice(5).map((r) => `
@@ -86,7 +94,12 @@
       </table>` : ''}`;
     asof.textContent = `As of ${new Date(rows[0].fetched_at).toISOString().slice(11, 16)} UTC`;
     playBtn.disabled = !rows.length;
+    if (home) refresh();
   }
+  const home = window.lpHomeFeed?.enabled(mount);
+  const refresh = () => window.lpHomeFeed?.refresh(mount, {
+    deck: body.querySelector('.ymu-cards'), header: mount.querySelector('.ymu-head'), select, title: 'Music Index',
+  });
 
   (async () => {
     try {

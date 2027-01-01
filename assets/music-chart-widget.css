@@ -122,7 +122,7 @@
 /* Homepage phones: charts stay compact and stable; ranks swipe sideways instead of
    injecting several screens of cards into the page as they load. */
 @media (max-width: 560px) {
-  .ytt-cards, .ymu-cards {
+  .ytt-cards:where(:not([data-lp-deck])), .ymu-cards:where(:not([data-lp-deck])) {
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     align-items: flex-start !important;
@@ -133,8 +133,8 @@
     scrollbar-width: none;
   }
   .ytt-cards::-webkit-scrollbar, .ymu-cards::-webkit-scrollbar { display: none; }
-  .ytt-cards > .ytt-card, .ymu-cards > .ymu-card,
-  .ytt-cards > .ytt-card[style], .ymu-cards > .ymu-card[style] {
+  .ytt-cards:where(:not([data-lp-deck])) > .ytt-card,
+  .ymu-cards:where(:not([data-lp-deck])) > .ymu-card {
     flex: 0 0 auto;
     width: min(82%, 280px) !important;
     margin-inline: 0 !important;

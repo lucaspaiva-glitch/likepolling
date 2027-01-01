@@ -70,11 +70,8 @@
 .lp-prev.on { opacity: 1; }
 .lp-prev.lp-parked { position: fixed; left: 0; top: 0; width: 1px; height: 1px; visibility: hidden; }
 .lp-preview-fallback { position: absolute; inset: auto 0 0; z-index: 3; padding: 5px; background: #171717; color: #fff; text-align: center; font: 600 12px/1.2 system-ui, sans-serif; pointer-events: none; }
-.lp-hold { position: fixed; top: 0; left: 0; z-index: 1; overflow: hidden; pointer-events: none; }
-.lp-hold .lp-prev { pointer-events: none; }
-.lp-hold.docked { z-index: 60; border-radius: 5px; }
-.lp-hold.sponsor { position: absolute; inset: 0; }
-.lp-hold.loading { opacity: 0; }
+.lp-hold.sponsor { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.lp-prev.lp-paused, .lp-prev.lp-paused + .lp-veil { opacity: 0; transition: none; }
 /* Keep a hit target in the card above Safari's separately composited video. */
 :is(${SEL}):has(> .lp-pvc-touch)::after { content: ''; position: absolute; inset: 0; z-index: 2; }
 /* Give YouTube the card's aspect ratio so its captions wrap within the visible player. */
@@ -83,15 +80,16 @@
 /* Soft blur over the centre while YouTube's small start-up controls fade out. */
 .lp-veil { position: absolute; left: 32%; top: 28%; z-index: 1; width: 36%; height: 44%; border-radius: 50%; backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent); mask-image: radial-gradient(closest-side, #000 55%, transparent); pointer-events: none; opacity: 0; transition: opacity .4s; }
 .lp-veil.on { opacity: 1; }
-.lp-pvc { position: absolute; left: 0; top: 30px; z-index: 3; display: flex; flex-direction: column; gap: 8px; padding: 6px; opacity: 0; transition: opacity .2s; }
-.lp-pvc.on { opacity: 1; }
+.lp-pvc { position: absolute; left: 0; top: 30px; z-index: 3; display: flex; flex-direction: column; gap: 8px; padding: 6px; opacity: 0; visibility: hidden; transition: opacity .2s; }
+.lp-pvc.on { opacity: 1; visibility: visible; }
 .lp-pvc button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid rgba(255,255,255,.25); border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; font: 800 12px/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: .02em; }
 .lp-pvc button:hover { background: rgba(0,0,0,.85); }
 .lp-pvc button[aria-pressed="true"] { border-color: rgba(255,42,60,.8); background: #b0000e; }
 .lp-pvc:not(.lp-pvc-touch) .lp-play:not([aria-pressed="true"]) { display: none; }
+.lp-home > [data-lp-feed] .lp-pvc.on .lp-play { display: grid; }
 .lp-pvc svg { width: 18px; height: 18px; }
 ${SEL.split(', ').map((s) => `${s} > b, ${s} > i:not(.lp-vph)`).join(', ')} { z-index: 2; }
-.ci-th { overflow: hidden; border-radius: 8px; }
+.ci-th { position: relative; overflow: hidden; border-radius: 8px; }
 /* Lower-ranked rows: a smaller screen with the same preview. Rank badge shows only where the rank column is hidden. */
 .lp-rth { position: relative; flex: none; display: block; width: 144px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 7px; background: #f2f2f2; }
 .lp-rth img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }
@@ -101,9 +99,9 @@ a:hover > .lp-rth img { transform: scale(1.04); }
 .lp-rth .lp-pvc { left: 0; top: auto; bottom: 0; flex-direction: row; gap: 6px; padding: 4px; }
 .lp-rth .lp-pvc button { width: 30px; height: 30px; font-size: 10px; }
 @media (max-width: 560px) { .lp-rth-s { width: 50px; } }
-/* Floating / bottom mini player bar for active unmuted playback on desktop and touch. */
-.lp-np { position: fixed; left: 44px; bottom: 16px; z-index: 58; display: flex; align-items: center; gap: 10px; max-width: min(460px, calc(100vw - 88px)); padding: 6px 10px 6px 6px; box-sizing: border-box; border: 1px solid rgba(255,42,60,.45); border-radius: 10px; background: rgba(20,0,4,.94); color: #fff; box-shadow: 0 8px 24px -8px rgba(60,0,6,.5); opacity: 0; transform: translateY(8px); visibility: hidden; pointer-events: none; transition: opacity .2s, transform .2s, visibility 0s .2s; }
-.lp-np.on { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition: opacity .2s, transform .2s; }
+/* Offscreen playback controls on desktop and touch. */
+.lp-np { position: fixed; left: 44px; bottom: 16px; z-index: 58; display: none; align-items: center; gap: 10px; max-width: min(460px, calc(100vw - 88px)); padding: 6px 10px 6px 6px; box-sizing: border-box; border: 1px solid rgba(255,42,60,.45); border-radius: 10px; background: rgba(20,0,4,.94); color: #fff; box-shadow: 0 8px 24px -8px rgba(60,0,6,.5); }
+.lp-np.on { display: flex; }
 .lp-np-slot { position: relative; flex: none; display: block; width: 64px; height: 36px; overflow: hidden; border-radius: 5px; background: #000; cursor: pointer; }
 .lp-np-slot img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .lp-np-meta { flex: 1; min-width: 0; max-width: 210px; display: flex; align-items: center; gap: 7px; cursor: pointer; }
@@ -117,9 +115,11 @@ a:hover > .lp-rth img { transform: scale(1.04); }
 .lp-np-ctl { flex: none; display: flex; align-items: center; gap: 5px; }
 .lp-np button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid rgba(255,255,255,.22); border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; cursor: pointer; }
 .lp-np button:hover { background: rgba(255,255,255,.24); }
+.lp-np button.lp-np-slot { width: 64px; height: 36px; border: 0; border-radius: 5px; background: #000; }
+.lp-np.lp-np-touch button.lp-np-slot { width: 56px; height: 32px; }
 .lp-np button:disabled { opacity: .35; cursor: default; }
-.lp-np button.lp-np-snd { border-color: rgba(255,42,60,.8); background: #b0000e; }
-.lp-np button.lp-np-snd:hover { background: #7f000a; }
+.lp-np button.lp-np-snd[aria-pressed="true"] { border-color: rgba(255,42,60,.8); background: #b0000e; }
+.lp-np button.lp-np-snd[aria-pressed="true"]:hover { background: #7f000a; }
 .lp-np svg { width: 14px; height: 14px; }
 .lp-np.lp-np-touch { left: 0; right: 0; bottom: 0; max-width: none; gap: 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; background: rgba(20,0,4,.96); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .lp-np.lp-np-touch .lp-np-slot { width: 56px; height: 32px; }
@@ -143,19 +143,31 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   const ICON_NEXT = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>';
   // Remembered while the page is open, so the next preview starts the same way.
   const pref = { sound: false, cc: false };
-  let box = null, timer = 0, warmed = false, unwatch = null, dog = 0, carried = null;
+  let box = null, timer = 0, warmed = false, unwatch = null, dog = 0, activated = false;
   let desktopPlayer = null, parked = null, fallback = null, fallbackTimer = 0;
   let captions = null, paused = false, activeFrame = null, activeSnd = null, activePlay = null;
   let trackDur = 0, trackLastT = -1, trackEnded = false;
   let candidate = null, flipTimer = 0;
   let checkTouch = () => {};
+  let onPreviewScroll = () => {};
   const revealedRows = new WeakSet();
   const readyFrames = new WeakSet();
   const VIDEO_ROWS = '.ytt-cards, .ymu-cards, .nw-shorts .nw-feed.ysh, .gaming-videos';
-  const ROWS = `${VIDEO_ROWS}, .nw-front.nw-ranked .nw-feed-wrap`;
-  // Touch screens: the preview sits in a single fixed box on document.body so the same iframe
-  // moves across cards and into the bottom mini bar without reparenting or losing audio unlock.
-  let hold = null, lastFit = null;
+  const ROWS = `${VIDEO_ROWS}, .nw-front.nw-ranked .nw-feed-wrap, .lp-home > [data-lp-feed] [data-lp-deck]`;
+  const isHomeFeed = (el) => Boolean(el?.closest?.('.lp-home > [data-lp-feed]'));
+  const suppressedDecks = new WeakSet();
+  const deckOf = (el) => el?.closest?.('.lp-home > [data-lp-feed] [data-lp-deck]');
+  window.lpSuppressDeckPreview = (deck) => {
+    suppressedDecks.add(deck);
+    if (deckOf(box) === deck && !activated && !loud()) stop();
+  };
+  for (const event of ['pointerdown', 'pointermove', 'touchstart', 'wheel']) {
+    addEventListener(event, (e) => {
+      const deck = deckOf(e.target);
+      if (deck) suppressedDecks.delete(deck);
+    }, { capture: true, passive: true });
+  }
+  let lastScrollY = window.scrollY;
   const idOf = (el) => {
     const img = el?.querySelector?.('img');
     const id = img?.dataset?.v;
@@ -169,62 +181,11 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   function inView(el) {
     if (!el?.isConnected || !el.getBoundingClientRect) return false;
     const r = el.getBoundingClientRect();
-    return r.width >= 40 && r.height >= 40 && r.bottom > 40 && r.top < innerHeight - 72 && r.right > 0 && r.left < innerWidth;
-  }
-  function writeStyle(el, values) {
-    for (const [prop, value] of Object.entries(values)) {
-      if (el.style[prop] !== value) el.style[prop] = value;
-    }
-  }
-  function placeHold(r, borderRadius, clipPath) {
-    writeStyle(hold, {
-      transform: `translate3d(${r.left}px, ${r.top}px, 0px)`,
-      width: `${r.width}px`, height: `${r.height}px`, borderRadius, clipPath,
-    });
-  }
-  function fit(el, f) {
-    if (!hold || !el?.getBoundingClientRect) return;
-    hold.classList.remove('docked');
-    const r = el.getBoundingClientRect();
-    const className = f.className.replace(/\bon\b/, '').trim();
-    const key = `${className}:${r.width}:${r.height}:${innerWidth}:${innerHeight}`;
-    if (lastFit?.el !== el || lastFit.key !== key) {
-      const d = document.createElement('span');
-      d.className = className;
-      el.querySelector('img')?.after(d);
-      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(d) : null;
-      const style = cs && { left: cs.left, top: cs.top, width: cs.width, height: cs.height, transform: '' };
-      d.remove();
-      const borderRadius = typeof getComputedStyle === 'function' ? getComputedStyle(el).borderRadius : '';
-      lastFit = { el, key, style, borderRadius };
-    }
-    if (lastFit.style) writeStyle(f, lastFit.style);
-    const row = el.closest?.(ROWS);
-    let clipPath = '';
-    if (row?.getBoundingClientRect) {
-      const rr = row.getBoundingClientRect();
-      const ct = Math.max(0, rr.top - r.top);
-      const cr = Math.max(0, r.right - rr.right);
-      const cb = Math.max(0, r.bottom - rr.bottom);
-      const cl = Math.max(0, rr.left - r.left);
-      if (ct || cr || cb || cl) clipPath = `inset(${ct}px ${cr}px ${cb}px ${cl}px)`;
-    }
-    placeHold(r, lastFit.borderRadius, clipPath);
-  }
-  function positionHold() {
-    const f = hold?.firstChild;
-    if (!hold || !f || !box || hold.classList.contains('sponsor')) return;
-    if (!mouse && loud() && np?.classList.contains('on') && !inView(box)) {
-      const slot = np.querySelector('.lp-np-slot');
-      const sr = slot?.getBoundingClientRect?.();
-      hold.classList.add('docked');
-      if (sr && sr.width > 0) {
-        placeHold(sr, '5px', '');
-      }
-      writeStyle(f, { left: '0px', top: '0px', width: '100%', height: '100%', transform: 'none' });
-    } else {
-      fit(box, f);
-    }
+    const row = el.closest?.(ROWS)?.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0;
+    return Math.min(r.right, row?.right ?? Infinity, left + (viewport?.width ?? innerWidth)) > Math.max(r.left, row?.left ?? 0, left)
+      && Math.min(r.bottom, row?.bottom ?? Infinity, top + (viewport?.height ?? innerHeight)) > Math.max(r.top, row?.top ?? 0, top);
   }
   function warm() {
     if (warmed) return;
@@ -236,9 +197,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       document.head.appendChild(l);
     }
   }
-  function currentFrame() {
-    return hold?.firstChild || activeFrame || box?.querySelector?.('.lp-prev') || null;
-  }
+  let sponsorHold = null;
   function clearFallback() {
     clearTimeout(fallbackTimer);
     fallbackTimer = 0;
@@ -265,7 +224,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     candidate = null;
     clearInterval(dog);
     clearFallback();
-    if (keepDesktop && desktopPlayer && readyFrames.has(activeFrame) && activeFrame.isConnected && document.body.moveBefore) {
+    if (keepDesktop && !isHomeFeed(box) && desktopPlayer && readyFrames.has(activeFrame) && activeFrame.isConnected && document.body.moveBefore) {
       ytSend(activeFrame, 'mute');
       ytSend(activeFrame, 'pauseVideo');
       activeFrame.classList.remove('on');
@@ -278,10 +237,9 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     if (!keepDesktop && parked) { parked.dispose(); parked = null; }
     if (captions) { captions.stop(); captions = null; }
     if (box) box.querySelectorAll('.lp-prev, .lp-veil, .lp-pvc').forEach((n) => n.remove());
-    if (hold) { hold.remove(); hold = null; }
-    lastFit = null;
+    if (sponsorHold) { sponsorHold.remove(); sponsorHold = null; }
     box = null;
-    carried = null;
+    activated = false;
     paused = false;
     activeFrame = null;
     activeSnd = null;
@@ -302,43 +260,53 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     np.className = mouse ? 'lp-np' : 'lp-np lp-np-touch';
     np.setAttribute('role', 'region');
     np.setAttribute('aria-label', 'Now playing');
-    np.innerHTML = `<span class="lp-np-slot" title="Back to the video"><img alt=""></span><span class="lp-np-meta" title="Back to the video"><i aria-hidden="true"><b></b><b></b><b></b></i><span class="lp-np-title" data-no-i18n></span></span><span class="lp-np-ctl"><button type="button" class="lp-np-prev" aria-label="Previous video" title="Previous video">${ICON_PREV}</button><button type="button" class="lp-np-play" aria-label="Pause" title="Pause">${ICON_PAUSE}</button><button type="button" class="lp-np-next" aria-label="Next video" title="Next video">${ICON_NEXT}</button><button type="button" class="lp-np-snd" aria-pressed="true" aria-label="Mute" title="Mute">${ICON_SOUND}</button></span>`;
+    np.innerHTML = `<button type="button" class="lp-np-slot" aria-label="Back to the video" title="Back to the video"><img alt=""></button><span class="lp-np-meta" title="Back to the video"><i aria-hidden="true"><b></b><b></b><b></b></i><span class="lp-np-title" data-no-i18n></span></span><span class="lp-np-ctl"><button type="button" class="lp-np-prev" aria-label="Previous video" title="Previous video">${ICON_PREV}</button><button type="button" class="lp-np-play" aria-label="Pause" title="Pause">${ICON_PAUSE}</button><button type="button" class="lp-np-next" aria-label="Next video" title="Next video">${ICON_NEXT}</button><button type="button" class="lp-np-snd" aria-pressed="true" aria-label="Mute" title="Mute">${ICON_SOUND}</button></span>`;
     np.addEventListener('click', (e) => {
       if (!box) return;
       const b = e.target.closest('button');
-      if (b) {
+      if (b && !b.classList.contains('lp-np-slot')) {
         e.preventDefault(); e.stopPropagation();
         if (b.classList.contains('lp-np-prev')) stepTrack(-1);
         else if (b.classList.contains('lp-np-next')) stepTrack(1);
         else if (b.classList.contains('lp-np-play')) togglePause();
-        else if (b.classList.contains('lp-np-snd')) {
-          const f = currentFrame();
-          pref.sound = false;
-          paused = false;
-          if (f) ytSend(f, 'mute');
-          stop();
+        else if (b.classList.contains('lp-np-snd') && activeFrame) {
+          if (sponsorHold) {
+            pref.sound = false;
+            ytSend(activeFrame, 'mute');
+            stop();
+            return;
+          }
+          pref.sound = !loud();
+          applySound(activeFrame, activeSnd);
         }
         return;
       }
-      box.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      box.scrollIntoView?.({
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        block: 'center', inline: 'center',
+      });
     });
     document.body.appendChild(np);
     return np;
   }
-  function syncBar(forceShow = false) {
+  function syncBar() {
     paintPlay(activePlay);
-    if (!box || (!loud() && !forceShow)) {
+    if (!box || (sponsorHold ? !loud() : !activated || !activeFrame?.classList.contains('on') || inView(box))) {
       if (np) np.classList.remove('on', 'paused');
       document.body?.classList?.remove('lp-np-pad');
       return;
     }
     const b = bar();
     const img = b.querySelector('.lp-np-slot img') || b.querySelector('img');
-    if (img) img.src = box.querySelector('img')?.src || '';
+    const poster = box.querySelector('img');
+    const src = poster?.currentSrc || poster?.src || '';
+    if (img && img.getAttribute('src') !== src) img.setAttribute('src', src);
     const titleEl = b.querySelector('.lp-np-title');
-    if (titleEl) titleEl.textContent = titleOf(box) || 'Playing';
+    const title = titleOf(box) || 'Playing';
+    if (titleEl && titleEl.textContent !== title) titleEl.textContent = title;
     const playBtn = b.querySelector('.lp-np-play');
     paintPlay(playBtn);
+    paintSound(b.querySelector('.lp-np-snd'), loud());
     const hasSiblings = Boolean(stepOf(box, 1));
     const prevBtn = b.querySelector('.lp-np-prev');
     const nextBtn = b.querySelector('.lp-np-next');
@@ -346,20 +314,22 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     if (nextBtn) nextBtn.disabled = !hasSiblings;
     b.classList.toggle('paused', paused);
     b.classList.add('on');
-    if (!mouse) document.body?.classList?.add('lp-np-pad');
+    if (sponsorHold) document.body?.classList?.add('lp-np-pad');
   }
   function paintPlay(b) {
-    if (!b) return;
+    if (!b || b.getAttribute('aria-pressed') === String(paused)) return;
     b.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
     b.title = b.ariaLabel = paused ? 'Resume' : 'Pause';
     b.setAttribute('aria-pressed', String(paused));
   }
   function togglePause() {
-    const f = currentFrame();
+    const f = activeFrame;
     if (!f || !box) return;
     paused = !paused;
+    if (!paused) activated = true;
+    if (!sponsorHold) f.classList.toggle('lp-paused', paused);
     ytSend(f, paused ? 'pauseVideo' : 'playVideo');
-    syncBar(Boolean(np?.classList.contains('on')));
+    syncBar();
   }
   function paintSound(b, on) {
     if (!b) return;
@@ -371,13 +341,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   function applySound(f, b) {
     if (pref.sound) { ytSend(f, 'unMute'); ytSend(f, 'setVolume', [100]); } else ytSend(f, 'mute');
     paintSound(b, pref.sound);
-    if (pref.sound) {
-      syncBar(true);
-      positionHold();
-    } else if (np?.classList.contains('on')) {
-      syncBar(false);
-      positionHold();
-    }
+    syncBar();
   }
   function previewCaptions(f, button) {
     let enabled = false, portrait = false, retries = [], fontSize;
@@ -416,7 +380,6 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       toggle(on) {
         enabled = on;
         f.classList.toggle('cc', on);
-        if (hold?.contains?.(f)) positionHold();
         button.setAttribute('aria-pressed', String(on));
         button.title = button.ariaLabel = on ? 'Subtitles off' : 'Subtitles on';
         if (on) refresh();
@@ -431,7 +394,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     warm();
     const mount = () => {
       if (box !== el) return;
-      if (parked && el.moveBefore) {
+      if (parked && !isHomeFeed(el) && el.moveBefore) {
         const player = parked;
         parked = null;
         player.resume(el, id, startUnmuted);
@@ -460,6 +423,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
         e.preventDefault(); e.stopPropagation();
         const b = e.target.closest('button');
         if (b === snd) {
+          activated = true;
           pref.sound = snd.getAttribute('aria-pressed') !== 'true';
           applySound(f, snd);
         }
@@ -472,15 +436,14 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       let shown = false, tried = 0, blocked = false, ps = -1, muted = !startUnmuted, lastAt = Date.now(), kicks = 0;
       let pendingId = null, pendingState = -1, pendingMuted, matched = false;
       trackDur = 0; trackLastT = -1; trackEnded = false;
-      const show = () => { clearFallback(); shown = true; f.classList.add('on'); veil.classList.add('on'); ctl.classList.add('on'); };
+      const show = () => { clearFallback(); shown = true; f.classList.add('on'); veil.classList.add('on'); ctl.classList.add('on'); syncBar(); };
       const resumeMuted = () => {
-        carried = null;
         ytSend(f, 'mute');
         ytSend(f, 'playVideo');
         paintSound(snd, false);
-        if (!mouse) { syncBar(); positionHold(); }
+        syncBar();
       };
-      // Desktop: a preview that stops moving (YouTube paused it, often when refusing the sound) is
+      // A preview that stops moving (YouTube paused it, often when refusing the sound) is
       // restarted, then restarted muted; if it's still stuck it's removed so no frozen frame stays up.
       const startWatchdog = () => setInterval(() => {
         if (!f.isConnected || !box?.getClientRects().length) { if (box) stop(); return; } // removed, or hidden (sponsor card closed)
@@ -491,7 +454,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
         else if (kicks === 2) { ytSend(f, 'mute'); ytSend(f, 'playVideo'); paintSound(snd, false); }
         else if (box) stop();
       }, 1000);
-      if (mouse) dog = startWatchdog();
+      if (mouse || isHomeFeed(el)) dog = startWatchdog();
       const detach = ytWatch(f, (info) => {
         const wasReady = readyFrames.has(f);
         readyFrames.add(f);
@@ -513,13 +476,12 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
             if (loud()) ytSend(f, 'playVideo');
             else resumeMuted();
           }
-        if ((mouse && !matched) || pendingState !== 1 || !(info.currentTime > PREVIEW_START)) return;
+          if (!matched || pendingState !== 1 || !(info.currentTime > PREVIEW_START)) return;
           clearFallback();
           delete f.dataset.pass;
           pendingId = null;
           ps = pendingState;
           reportedMuted = pendingMuted;
-          hold?.classList.remove('loading');
           if (pref.sound && loud() && (reportedMuted ?? muted)) applySound(f, snd);
           caption.refresh();
         }
@@ -531,8 +493,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
           const nx = stepOf(box, 1);
           if (nx) {
             trackEnded = true;
-            if (!mouse && hold?.firstChild === f) return switchTrack(nx, true);
-            return next(nx);
+            return changeTrack(nx, true, true);
           }
         }
         if (typeof info.currentTime === 'number' && info.currentTime !== trackLastT) { trackLastT = info.currentTime; lastAt = Date.now(); kicks = 0; }
@@ -541,14 +502,14 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
         if (typeof reportedMuted === 'boolean') {
           muted = reportedMuted;
           paintSound(snd, !muted);
-          if (!muted && pref.sound) { syncBar(true); positionHold(); }
+          if (activated) syncBar();
         }
         if (!tried && (ps === 1 || info.currentTime > 0)) {
           tried = Date.now();
           caption.toggle(pref.cc);
-          if (pref.sound) applySound(f, snd); else {
+          if (startUnmuted || (pref.sound && !isHomeFeed(box))) applySound(f, snd); else {
             paintSound(snd, false);
-            if (mouse) show();
+            if (mouse && !isHomeFeed(box)) show();
           }
         }
         if (!document.hidden && !paused && tried && info.playerState === 2 && !blocked && box && np?.classList.contains('on') && mouse) return stop(); // refused sound while out of view
@@ -556,9 +517,9 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
           blocked = true;
           resumeMuted();
         }
-        if (!shown && ps === 1 && (mouse ? tried && (blocked || muted === false || Date.now() - tried > 900)
-          : info.currentTime > PREVIEW_START)) show();
-        if (info.playerState === 0 && hold?.firstChild === f && !pref.sound) { ytSend(f, 'seekTo', [0, true]); ytSend(f, 'playVideo'); }
+        if (!shown && ps === 1 && (mouse && !isHomeFeed(box)
+          ? tried && (blocked || muted === false || Date.now() - tried > 900) : info.currentTime > PREVIEW_START)) show();
+        if (info.playerState === 0 && !mouse) { ytSend(f, 'seekTo', [0, true]); ytSend(f, 'playVideo'); }
         if (shown && info.currentTime >= CONTROLS_GONE) veil.classList.remove('on');
       }, () => {
         readyFrames.add(f);
@@ -598,23 +559,17 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
           waitForPreview(target, f);
         },
       };
-      if (!mouse) {
-        hold = document.createElement('span');
-        hold.className = 'lp-hold';
-        hold.append?.(f);
-        if (el.closest?.('.mpe-vid')) {
-          hold.classList.add('sponsor');
-          el.appendChild(hold);
-        } else document.body.appendChild(hold);
+      if (!mouse && el.closest?.('.mpe-vid')) {
+        sponsorHold = document.createElement('span');
+        sponsorHold.className = 'lp-hold sponsor';
+        sponsorHold.append(f);
+        el.appendChild(sponsorHold);
         el.querySelector('img')?.after(veil, ctl);
-        if (startUnmuted) { paintSound(snd, true); syncBar(true); }
-        positionHold();
-        waitForPreview(el, f);
-      } else {
-        el.querySelector('img')?.after(f, veil, ctl);
-        if (startUnmuted) { paintSound(snd, true); show(); syncBar(true); }
-        else waitForPreview(el, f);
-      }
+      } else el.querySelector('img')?.after(f, veil, ctl);
+      if (startUnmuted) paintSound(snd, true);
+      if (mouse && startUnmuted && !isHomeFeed(el)) show();
+      else waitForPreview(el, f);
+      if (sponsorHold) syncBar();
     };
     if (immediate) mount();
     else timer = setTimeout(mount, wait);
@@ -634,8 +589,8 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     const row = el.closest?.(ROWS);
     if (!row || row.scrollWidth <= row.clientWidth) return;
     const r = el.getBoundingClientRect(), rr = row.getBoundingClientRect();
-    const left = Math.max(0, Math.min(row.scrollWidth - row.clientWidth,
-      row.scrollLeft + (r.left + r.right - rr.left - rr.right) / 2));
+    const center = row.scrollLeft + (r.left + r.right - rr.left - rr.right) / 2;
+    const left = isHomeFeed(el) ? center : Math.max(0, Math.min(row.scrollWidth - row.clientWidth, center));
     if (fromSwipe) {
       row.scrollTo({ left, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     } else {
@@ -660,80 +615,42 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     }
     return best;
   }
-  function switchTrack(nx, reveal = false, sound = pref.sound && loud()) {
-    const f = hold?.firstChild;
-    const id = idOf(nx);
-    if (!f || !id) return;
+  function changeTrack(nx, reveal = false, explicit = activated, sound = explicit && pref.sound && loud()) {
     preloadTracks(nx);
     if (reveal) revealTrack(nx);
-    if (!readyFrames.has(f) || hold.classList.contains('sponsor') !== Boolean(nx.closest?.('.mpe-vid'))) {
-      stop();
-      start(nx, 0, true, sound);
-      return;
-    }
-    if (box && box !== nx) {
-      box.querySelectorAll('.lp-veil, .lp-pvc').forEach((n) => nx.querySelector('img')?.after(n));
-    }
-    box = nx;
-    carried = sound ? nx : null;
-    paused = false;
-    trackDur = 0;
-    trackLastT = -1;
-    trackEnded = false;
-    f.dataset.pass = id;
-    hold.classList.add('loading');
-    ytSend(f, 'loadVideoById', [id]);
-    waitForPreview(nx, f);
-    if (sound) {
-      ytSend(f, 'unMute');
-      ytSend(f, 'setVolume', [100]);
-      paintSound(activeSnd, true);
-    }
-    syncBar();
-    positionHold();
+    stop();
+    activated = explicit;
+    start(nx, 0, true, sound);
+    watch(nx);
   }
   function stepTrack(dir) {
     if (!box) return;
     const nx = stepOf(box, dir);
     if (!nx) return;
-    paused = false;
-    if (!mouse && hold?.firstChild) switchTrack(nx, true);
-    else next(nx, true);
+    changeTrack(nx, true);
   }
-  addEventListener('resize', () => {
-    if (hold && box) positionHold();
-    captions?.size();
-  }, { passive: true });
   let watch = () => {};
-  // Hands the sound to el; it counts as playing with sound until its own button shows it.
-  function next(el, immediate = false) { stop(); carried = el; start(el, 0, immediate); watch(el); }
-  const loud = () => Boolean(box?.isConnected && (box.querySelector('.lp-snd[aria-pressed="true"]') || (box === carried && pref.sound)));
+  const loud = () => Boolean(box?.isConnected && activeSnd?.getAttribute('aria-pressed') === 'true');
   // Public entry point for section Play buttons (e.g. Music Index): starts track #1 with sound.
   window.lpPlaySection = (sectionEl) => {
     const list = sectionList(sectionEl);
     if (!list.length) return false;
-    const row = !mouse && list[0].closest?.(ROWS);
+    const row = !mouse && !isHomeFeed(list[0]) && list[0].closest?.(ROWS);
     const track = row && row.scrollWidth > row.clientWidth ? centeredTrack(row, list) || list[0] : list[0];
     pref.sound = true;
-    paused = false;
-    if (!mouse) preloadTracks(track);
-    if (!mouse && hold?.firstChild && hold.firstChild.isConnected) {
-      if (box === track) {
-        carried = track;
-        applySound(hold.firstChild, activeSnd);
-      } else switchTrack(track, true, true);
-      ytSend(hold.firstChild, 'playVideo');
+    if (box === track && activeFrame?.isConnected) {
+      activated = true;
+      if (paused) togglePause();
+      applySound(activeFrame, activeSnd);
+      ytSend(activeFrame, 'playVideo');
     } else {
-      if (!mouse) revealTrack(track);
-      next(track, true);
+      changeTrack(track, true, true, true);
     }
-    syncBar(true);
-    if (!mouse) positionHold();
     return true;
   };
   let swipe = null;
   addEventListener('touchstart', (e) => {
-    const row = e.target.closest?.(VIDEO_ROWS);
+    const row = !isHomeFeed(e.target) && e.target.closest?.(VIDEO_ROWS);
     if (row) revealedRows.delete(row);
     const p = e.touches?.[0];
     swipe = row && innerWidth <= 560 && row.scrollWidth > row.clientWidth && e.touches?.length === 1
@@ -755,16 +672,42 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     const to = list[at + (dx < 0 ? 1 : -1)];
     if (at < 0 || !to) return;
     revealTrack(to, true);
-    if (!mouse && hold?.firstChild && start.row.contains(box) && box !== to && readyFrames.has(hold.firstChild)) switchTrack(to);
-    if (mouse && loud() && start.row.contains(box) && box !== to) next(to, true);
+    if (start.row.contains(box) && box !== to && (mouse ? loud() : activeFrame && readyFrames.has(activeFrame))) {
+      changeTrack(to);
+    }
   }, { passive: false, capture: true });
+  let dockRaf = 0;
+  function checkDock() {
+    if (dockRaf || !box) return;
+    dockRaf = requestAnimationFrame(() => {
+      dockRaf = 0;
+      if (box && (!box.isConnected || !box.getClientRects().length)) stop();
+      else syncBar();
+    });
+  }
+  addEventListener('scroll', (e) => {
+    if (window.scrollY !== lastScrollY) {
+      lastScrollY = window.scrollY;
+      document.querySelectorAll('.lp-home > [data-lp-feed] [data-lp-deck]').forEach((deck) => suppressedDecks.delete(deck));
+    }
+    onPreviewScroll(e);
+    checkDock();
+  }, { passive: true, capture: true });
+  window.visualViewport?.addEventListener('scroll', checkDock, { passive: true });
+  window.visualViewport?.addEventListener('resize', checkDock, { passive: true });
+  addEventListener('resize', () => {
+    captions?.size();
+    checkDock();
+  }, { passive: true });
+  new MutationObserver(() => {
+    if (box && !box.isConnected) stop();
+  }).observe(document.body, { childList: true, subtree: true });
   if (mouse) {
-    // With the sound on, the preview keeps playing after the mouse leaves it and while the page
-    // scrolls; hover lock stops stray mouse hovers over other thumbnails from hijacking playback.
-    // Switching happens intentionally via .lp-np controls, section Play button, or row arrows.
+    // Explicit playback stays with its card instead of following stray hover events.
     const hover = (e) => {
-      if (loud()) return;
+      if (activated || loud()) return;
       const el = e.target.closest?.(SEL);
+      if (suppressedDecks.has(deckOf(el))) return;
       if (el === box) return;
       stop(true);
       if (el) { start(el, HOVER_DELAY); watch(el); }
@@ -775,18 +718,16 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') hover(e); }, true);
     document.addEventListener('mouseout', (e) => {
       if (!box || box.contains(e.relatedTarget)) return;
-      if (!loud()) stop(true);
+      if (!activated && !loud()) stop(true);
     });
     const seenIo = new IntersectionObserver((es) => {
       for (const e of es) {
         if (e.target !== box) continue;
-        if (!e.isIntersecting && (!loud() || !box.getClientRects().length)) { stop(true); continue; }
-        if (loud()) syncBar(true);
+        if (!box.getClientRects().length || (!e.isIntersecting && !activated && !loud())) { stop(true); continue; }
+        syncBar();
       }
     });
     watch = (el) => { seenIo.disconnect(); seenIo.observe(el); };
-    addEventListener('blur', () => { if (!loud()) stop(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && !loud()) stop(); });
     // ‹ › arrows on each sideways row (swipe.css). One click moves one card; a video playing
     // with sound hands it to the card next to it, the same way a swipe does on phones.
     const CARD = '.ytt-card, .ymu-card, .ysh-card, .ysh-list li, .nw-lead, .nw-row';
@@ -807,11 +748,12 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       if (!loud() || !row.contains(box)) return;
       const list = [...row.querySelectorAll(SEL)].filter((n) => n.getClientRects().length && idOf(n));
       const to = list[list.indexOf(box) + dir];
-      if (to) next(to, true);
+      if (to) changeTrack(to);
     }
     function bind() {
-      for (const [row, nav] of rows) if (!row.isConnected) { nav.remove(); rows.delete(row); }
+      for (const [row, nav] of rows) if (!row.isConnected || isHomeFeed(row)) { nav.remove(); rows.delete(row); }
       document.querySelectorAll(ROWS).forEach((row) => {
+        if (isHomeFeed(row)) return;
         let nav = rows.get(row);
         if (!nav) {
           nav = document.createElement('div');
@@ -829,23 +771,29 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     let bindT = 0;
     new MutationObserver(() => { clearTimeout(bindT); bindT = setTimeout(bind, 150); }).observe(document.body, { childList: true, subtree: true });
     bind();
-    return;
   }
-  // Touch screens: while scrolling, the thumbnail on (or nearest) the middle line of the screen
-  // plays muted inside itself; once unmuted, audio stays alive in the fixed bottom mini bar while
-  // scrolling other sections, reusing the same visible iframe via loadVideoById().
+  if (mouse) addEventListener('blur', () => { if (!loud()) stop(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (!loud()) stop();
+    } else {
+      if (loud() && !paused && activeFrame) ytSend(activeFrame, 'playVideo');
+      checkTouch();
+    }
+  });
+  if (mouse) return;
+  // Touch screens preview the card nearest the middle of the viewport.
   document.addEventListener('click', (e) => {
-    const el = e.target.closest?.('.ytt-cth, .ymu-cth, .mpe-vid .lp-rth');
+    const el = e.target.closest?.('.ytt-cth, .ymu-cth, .mpe-vid .lp-rth, .gaming-thumb');
     if (!el || !idOf(el) || !e.detail || e.defaultPrevented || (el === box && fallback) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const f = hold?.firstChild;
+    const f = activeFrame;
     if (el === box && f?.classList.contains('on')) return;
     if (f && !readyFrames.has(f) && el !== box) return;
     e.preventDefault();
     pref.sound = true;
-    if (!f) next(el, true);
-    else if (el !== box) switchTrack(el, false, true);
+    if (!f || el !== box) changeTrack(el, false, true, true);
     else {
-      carried = el;
+      activated = true;
       applySound(f, activeSnd);
       ytSend(f, 'playVideo');
     }
@@ -885,19 +833,17 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   function pick(row) {
     if (document.hidden) { if (!loud()) stop(); return; }
     if (box && !box.isConnected) stop();
-    if (loud() && box?.isConnected) {
-      // Unmuted playback stays active across vertical scrolling; only horizontal swiping
-      // inside the active card's own row switches tracks in place.
+    if (paused && !activated && !loud() && isHomeFeed(box) && !inView(box)) stop();
+    if ((activated || paused || loud()) && box?.isConnected) {
       const activeRow = box.closest?.(ROWS);
-      if (row && row === activeRow && inView(row) && !revealedRows.has(row)) {
+      if (!isHomeFeed(box) && row && row === activeRow && inView(row) && !revealedRows.has(row)) {
         const best = centeredTrack(row, row.querySelectorAll(SEL));
-        if (best && best !== box && hold?.firstChild) {
-          switchTrack(best);
+        if (best && best !== box && activeFrame) {
+          changeTrack(best);
           return;
         }
       }
-      syncBar(true);
-      positionHold();
+      syncBar();
       return;
     }
     const mid = innerHeight / 2;
@@ -905,24 +851,23 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     for (const el of seen) {
       if (!el.isConnected) { seen.delete(el); continue; }
       const r = el.getBoundingClientRect();
-      if (r.width < 40 || r.height < 40 || r.right <= 0 || r.left >= innerWidth || r.bottom <= 0 || r.top >= innerHeight) continue;
-      if (!idOf(el) || el.querySelector('iframe:not(.lp-prev)')) continue;
+      if (r.width < 40 || r.height < 40 || !inView(el)) continue;
+      if (suppressedDecks.has(deckOf(el)) || !idOf(el) || el.querySelector('iframe:not(.lp-prev)')) continue;
       // In a sideways row, the card nearest the middle of the screen across.
       const d = (r.top > mid ? r.top - mid : r.bottom < mid ? mid - r.bottom : 0) + Math.abs((r.left + r.right - innerWidth) / 2) / 1000;
       if (d < bestD) { best = el; bestD = d; }
     }
     if (flipTimer && best !== candidate) { clearTimeout(flipTimer); flipTimer = 0; candidate = null; }
-    if (best === box) { positionHold(); return; }
-    if (hold?.firstChild) {
-      positionHold();
-      if (fallbackTimer && box?.isConnected && !readyFrames.has(hold.firstChild)) return;
+    if (best === box) return;
+    if (activeFrame) {
+      if (fallbackTimer && box?.isConnected && !readyFrames.has(activeFrame)) return;
       if (!flipTimer) {
         candidate = best;
         flipTimer = setTimeout(() => {
           flipTimer = 0;
           candidate = null;
-          if (document.hidden || loud()) return;
-          if (best?.isConnected) switchTrack(best);
+          if (document.hidden || activated || paused || loud()) return;
+          if (best?.isConnected) changeTrack(best);
           else stop();
         }, DELAY);
       }
@@ -941,11 +886,11 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     });
   }
   checkTouch = check;
-  addEventListener('scroll', (e) => {
+  onPreviewScroll = (e) => {
     const row = box?.closest?.(ROWS);
-    if (row && e.target === row) scrolledRow = row;
+    if (row && e?.target === row) scrolledRow = row;
     check();
-  }, { passive: true, capture: true });
+  };
   for (const event of ['wheel', 'keydown']) {
     addEventListener(event, (e) => {
       const row = e.target.closest?.(ROWS);
@@ -953,15 +898,4 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     }, { passive: true, capture: true });
   }
   addEventListener('resize', check, { passive: true });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      if (!loud()) stop();
-    } else {
-      if (loud() && !paused) {
-        const f = currentFrame();
-        if (f) ytSend(f, 'playVideo');
-      }
-      check();
-    }
-  });
 })();

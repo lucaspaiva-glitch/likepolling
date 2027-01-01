@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="/assets/fashion-widget.css?v=20261230-fgf">
   <link rel="stylesheet" href="/assets/gaming.css?v=20261230-fgf">
   <link rel="stylesheet" href="/assets/swipe.css">
+  <link rel="stylesheet" href="/assets/home-feed.css">
   <script src="/assets/vendor/supabase-js-2.117.3.js"></script>
   <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
   <script defer src="/_vercel/insights/script.js"></script>
@@ -458,11 +459,11 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
   --lp-news-reserve: 638px;
   --lp-gaming-reserve: 733px;
 }
-.lp-home > :is(#yt-trending, #yt-music, #fashion[data-lp-pending], #food[data-lp-pending]):not(.lp-widget-unavailable, :has(.ytt-cards, .ymu-cards, .ytt-empty)) {
+.lp-home > :is(#yt-trending, #yt-music, #fashion[data-lp-pending], #food[data-lp-pending]):not(.lp-widget-unavailable, :has(.ytt-cards, .ymu-cards, .ytt-empty, .ymu-empty)) {
   min-block-size: var(--lp-chart-reserve);
 }
 .lp-home > #gaming[data-lp-pending]:not(.lp-widget-unavailable) { min-block-size: var(--lp-gaming-reserve); }
-.lp-home > #news-front:not(:has(.nw-lead > .nw-card, .nw-empty:not([hidden]))) { min-block-size: var(--lp-news-reserve); }
+.lp-home > #news-front:not(:has(.nw-card, .nw-empty:not([hidden]))) { min-block-size: var(--lp-news-reserve); }
 .lp-home > :is(#news-front, #fashion[data-lp-pending], #food[data-lp-pending], #yt-trending, #yt-music, #gaming[data-lp-pending]):not(.lp-widget-unavailable, :has(.nw-card, .nw-empty:not([hidden]), .ytt-cards, .ymu-cards, .ytt-empty)) {
   background: repeating-linear-gradient(180deg, var(--paper) 0 54px, var(--bg) 54px 55px, var(--paper) 55px 64px);
 }
@@ -471,7 +472,6 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
 @media (max-width: 760px) {.lp-home { --lp-news-reserve: 786px; }}
 @media (max-width: 560px) {
   .lp-home { --lp-chart-reserve: 700px; --lp-gaming-reserve: 808px; }
-  #news-front.nw-ranked :is(.nw-lead, .nw-row) { width: 100%; height: auto; }
 }
 .tm-tabs { display: flex; gap: 4px; margin: 0 0 12px; padding: 4px; border-radius: 999px; background: #f5f5f7; }
 .tm-tabs button { flex: 1 1 0; min-width: 0; padding: 9px 10px; border: 0; border-radius: 999px; background: none; font: 600 14px Inter, system-ui, sans-serif; color: #6e6e73; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -484,28 +484,7 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
 /* Wide screens: World News, then Music beside Trending, then Fashion and the rest full width. */
 @media (min-width: 1240px) {.wrap:has(> #yt-trending:not([hidden])) { grid-template-rows: auto auto 1fr; }
 .wrap:has(> #yt-trending:not([hidden])) > #yt-trending { grid-row: 2 / span 2; margin-top: 20px; }
-/* World News: stories step down in size by rank (01, 02, 03-05, 06-10), all in one grid without inner scrolling. */
 .wrap:has(> #yt-trending:not([hidden])) > #news-front { grid-row: 2; align-self: start; margin-top: 20px; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; counter-reset: nw-rank 1; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap > .nw-feed { display: contents; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap > .nw-lead { grid-column: span 7; width: 100%; height: auto; min-height: 320px; align-self: stretch; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row { grid-column: span 3; width: 100%; margin: 0; align-self: stretch; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(1) { grid-column: span 5; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(n+2):nth-child(-n+4) { grid-column: span 4; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(1) { --nw-headline-size: 14px; --nw-summary-size: 16px; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(n+2):nth-child(-n+4) { --nw-headline-size: 13px; --nw-summary-size: 15px; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(n+5) { --nw-headline-size: 12px; --nw-summary-size: 14px; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(n+5) .nw-top { right: 46px; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(n+5) .nw-low { inset: 0; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 0; padding: 12px; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(n+5) .nw-bottom { flex: 0 0 auto; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(n+5) .nw-rail { position: absolute; top: 10px; right: 10px; flex-direction: row; gap: 6px; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(n+5) .nw-rail .nw-act { width: 30px; height: 30px; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(n+5) .nw-rail a.nw-act { display: none; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(n+5) .nw-read { padding: 5px 10px; font-size: 10.5px; letter-spacing: .04em; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-sentinel { grid-column: 1 / -1; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-feed-end { grid-column: span 9; align-self: center; margin: 0 0 16px; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(n+10) ~ .nw-feed-end, .wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-feed-wrap .nw-row:nth-child(-n+8):nth-last-child(-n+3) ~ .nw-feed-end { grid-column: 1 / -1; }
-.wrap:has(> #yt-trending:not([hidden])) > #news-front .nw-lead { --nw-headline-size: 16px; --nw-summary-size: 19px; }
 .wrap:has(> #yt-trending:not([hidden])) > #yt-music { grid-column: 1; grid-row: 3; }
 .wrap:has(> #yt-trending:not([hidden])) > :is(#fashion, #surfing, #food, #gaming, #marketing, .nw-credits, #news-wire, #ai-builders, #edu) { grid-column: 1 / -1; margin: 0 0 36px; }
 .wrap:has(> #yt-trending:not([hidden])) > #fashion { grid-row: 4; }
@@ -612,21 +591,22 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
       </div>
     </section>
     </div>
-    <section class="nw nw-front" id="news-front" aria-label="World News: top news headlines in each country"></section>
+    <section data-lp-feed class="nw nw-front" id="news-front" aria-label="World News: top news headlines in each country"></section>
     <p class="lp-brain-label">This live data is the brain.</p>
     <div class="tm-tabs" id="tm-tabs" role="tablist" aria-label="Charts"><button type="button" role="tab" aria-selected="false" data-tm="trending">Trending</button><button type="button" role="tab" aria-selected="true" data-tm="music">Music</button></div>
-    <section class="ytt" id="yt-trending" aria-label="YouTube Trending: most popular videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
-    <section class="ymu" id="yt-music" aria-label="YouTube Music: most popular music videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
-    <section data-lp-pending id="fashion" aria-label="Fashion: fashion videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
-    <section data-lp-pending id="food" aria-label="Food: trending food videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
-    <section data-lp-pending id="gaming" class="fsh" aria-labelledby="gaming-title">
+    <section data-lp-feed class="ytt" id="yt-trending" aria-label="YouTube Trending: most popular videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
+    <section data-lp-feed class="ymu" id="yt-music" aria-label="YouTube Music: most popular music videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
+    <section data-lp-feed data-lp-pending id="fashion" aria-label="Fashion: fashion videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
+    <section data-lp-feed data-lp-pending id="food" aria-label="Food: trending food videos in each country" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp"></section>
+    <section data-lp-feed data-lp-pending id="gaming" class="fsh" aria-labelledby="gaming-title">
       <div class="ytt">
         <div class="ytt-head">
-          <h2 class="ytt-title" id="gaming-title">Gaming Index</h2><span class="ytt-spacer"></span>
-          <select class="ytt-select" id="gaming-country" aria-label="Gaming Index country" hidden></select>
+          <h2 class="ytt-title" id="gaming-title">Gaming Index</h2><span class="ytt-sym">YT·GAMING</span><span class="ytt-spacer"></span>
+          <select class="ytt-select" id="gaming-country" aria-label="Country" hidden></select><span class="ytt-asof" id="gaming-asof"></span>
         </div>
         <p id="gaming-status" role="status">Loading Gaming Index…</p>
         <ul id="gaming-videos" class="gaming-videos" role="list"></ul>
+        <p class="ytt-foot">Gaming videos ranked by YouTube for the selected country. Countries with fewer than five videos are not shown.</p>
       </div>
     </section>
     <section id="news-wire" aria-label="Creator News: headlines about YouTube and creators" data-supabase-url="https://iyhaoagslsrwtkcrxylp.supabase.co" data-supabase-key="sb_publishable_ZnV9HrtfDqeKlBftnDxH2Q_YK6XWJTp" data-world-only="true" hidden></section>
@@ -688,6 +668,7 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
 
   </script>
   <script src="/assets/video-thumbs.js?v=20261229-core4" defer></script>
+  <script src="/assets/home-feed.js" defer></script>
   <script src="/assets/attention.js" defer></script>
   <script src="/assets/home-widgets.js?v=20261229-perf" defer></script>
   <script type="application/x-likepolling-widget" data-lp-widget="yt-trending yt-trending tm-tabs" data-src="/assets/trending-widget.js?v=20261229-perf"></script>

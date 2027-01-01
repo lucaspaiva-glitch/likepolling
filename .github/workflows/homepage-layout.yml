@@ -32,3 +32,38 @@ jobs:
           curl --fail --silent --retry 15 --retry-connrefused --retry-delay 1 http://localhost:29229/json/version >/dev/null
           curl --fail --silent --retry 15 --retry-connrefused --retry-delay 1 http://localhost:3107/ >/dev/null
           npm run check:layout -- http://localhost:3107
+
+  homepage-scroll:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: |
+          python -m pip install playwright==1.57.0 Pillow==12.0.0 numpy==2.2.6
+          python -m playwright install --with-deps ${{ matrix.engine }}
+      - name: Verify mid-scroll geometry and paint
+        env:
+          PORT: 3107
+        run: |
+          npm run dev &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 15 --retry-connrefused --retry-delay 1 http://localhost:3107/ >/dev/null
+          python3 scripts/check-homepage-scroll.py --url http://localhost:3107 --engine ${{ matrix.engine }} --out "$RUNNER_TEMP/homepage-scroll-${{ matrix.engine }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: homepage-scroll-${{ matrix.engine }}
+          path: ${{ runner.temp }}/homepage-scroll-${{ matrix.engine }}

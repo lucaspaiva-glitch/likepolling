@@ -53,6 +53,10 @@
   const select = mount.querySelector('.ytt-select');
   const body = mount.querySelector('.ytt-body');
   const asof = mount.querySelector('.ytt-asof');
+  const home = window.lpHomeFeed?.enabled(mount);
+  const refresh = () => window.lpHomeFeed?.refresh(mount, {
+    deck: body.querySelector('.ytt-cards'), header: mount.querySelector('.ytt-head'), select, title: 'Trending Index',
+  });
   // A click opens the whole list as a YouTube quick playlist (no login), starting at the clicked video.
   const plist = (id, ids) => { const i = Math.max(0, ids.indexOf(id)); return `https://www.youtube.com/watch_videos?video_ids=${ids.slice(i).concat(ids.slice(0, i)).slice(0, 50).map(encodeURIComponent).join(',')}`; };
   let token = 0;
@@ -62,19 +66,21 @@
     try {
       const rows = await get(`youtube_trending?select=rank,video_id,title,channel_title,thumbnail_url,view_count,like_count,published_at,fetched_at&country_code=eq.${encodeURIComponent(code)}&rank=lte.10&order=rank`);
       if (mine !== token) return;
+      if (home) window.lpStopPreviewIn?.(mount);
       if (!rows.length) {
         body.innerHTML = '<div class="ytt-empty">No trending data for this country yet.</div>';
         asof.textContent = '';
+        if (home) refresh();
         return;
       }
       const top = Math.max(...rows.map((r) => Number(r.view_count) || 0), 1);
       const ids = rows.map((r) => r.video_id);
       body.innerHTML = `
-        <div class="ytt-cards">${rows.map((r, i) => `<a class="ytt-card${i > 4 ? ' lp-more' : ''}" style="--i:${i}" href="${plist(r.video_id, ids)}" target="_blank" rel="noopener">
+        <div class="ytt-cards">${rows.map((r, i) => `<a class="ytt-card${!home && i > 4 ? ' lp-more' : ''}"${home ? '' : ` style="--i:${i}"` } href="${plist(r.video_id, ids)}" target="_blank" rel="noopener">
             <span class="ytt-cth"><img ${lpThumb(r.video_id)} alt="" loading="lazy" decoding="async"><b class="ytt-crk">${String(r.rank).padStart(2, '0')}</b><i class="ytt-cvw">${fmt(r.view_count)}</i>${window.lpVph && lpVph(r.view_count, r.published_at, r.fetched_at) != null ? `<i class="lp-vph">${fmt(lpVph(r.view_count, r.published_at, r.fetched_at))}/h</i>` : ''}</span>
             <span class="ytt-ctt" title="${esc(r.title)}">${esc(r.title)}</span>
-            <span class="ytt-cch">${esc(r.channel_title)}</span></a>`).join('')}</div>
-        ${rows.length > 5 ? `<table class="ytt-table">
+            <span class="ytt-cch">${esc(r.channel_title)}</span>${home && r.like_count != null ? `<span class="lp-feed-likes">${fmt(r.like_count)} likes</span>` : ''}</a>`).join('')}</div>
+        ${!home && rows.length > 5 ? `<table class="ytt-table">
           <colgroup><col class="ytt-rank-col"><col><col class="ytt-vol-col"><col class="ytt-likes-col"></colgroup>
           <thead><tr><th>#</th><th>Video</th><th class="n">Views</th><th class="n ytt-likes">Likes</th></tr></thead>
           <tbody>${rows.slice(5).map((r) => `
@@ -90,11 +96,13 @@
           </tbody>
         </table>` : ''}`;
       asof.textContent = `As of ${new Date(rows[0].fetched_at).toISOString().slice(11, 16)} UTC`;
+      if (home) refresh();
     } catch (err) {
       if (mine !== token) return;
       console.error('Trending widget:', err);
       body.innerHTML = '<div class="ytt-empty">Trending data is unavailable right now.</div>';
       asof.textContent = '';
+      if (home) refresh();
     }
   }
 
@@ -105,6 +113,7 @@
       const codes = countries.map((c) => c.country_code);
       select.innerHTML = countries.map((c) => `<option value="${esc(c.country_code)}">${esc(c.country_name)}</option>`).join('');
       select.value = defaultCountry(codes);
+      if (home) refresh();
       select.addEventListener('change', () => show(select.value));
       await show(select.value);
     } catch (err) {

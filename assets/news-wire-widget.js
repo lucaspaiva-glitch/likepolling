@@ -157,28 +157,34 @@
   // above "Trending in the most countries", near the end of the page.
   // index.html reserves this frame (#news-front) so the page never shows the search first.
   const front = document.getElementById('news-front') || document.createElement('section');
+  const home = window.lpHomeFeed?.enabled(front);
   front.className = 'nw nw-front';
   front.setAttribute('aria-label', 'World News: top news headlines in each country');
-  front.append(mount.querySelector('.nw-head'), mount.querySelector('.nw-sub'), empty, feedWrap, mount.querySelector('.nw-foot'));
+  const sub = mount.querySelector('.nw-sub');
+  front.append(mount.querySelector('.nw-head'), ...(!home ? [sub] : []), empty, feedWrap, mount.querySelector('.nw-foot'));
   if (!front.isConnected) {
     const anchor = document.querySelector('.hero') || document.getElementById('results');
     if (anchor) anchor.before(front); else mount.before(front);
   }
   // Labels switch between World News Wire and the Creator News Wire fallback.
   const fLabel = {};
-  for (const k of ['title', 'sym', 'sub', 'foot']) {
+  for (const k of home ? ['title', 'sym', 'foot'] : ['title', 'sym', 'sub', 'foot']) {
     const el = front.querySelector(`.nw-${k}`);
     el.setAttribute('data-no-i18n', '');
     fLabel[k] = { el, creators: el.textContent };
   }
   fLabel.title.el.textContent = tr('World News Wire');
   fLabel.sym.el.textContent = 'WORLD·WIRE';
-  fLabel.sub.el.textContent = tr('Top stories');
+  if (fLabel.sub) fLabel.sub.el.textContent = tr('Top stories');
   fLabel.foot.el.textContent = '';
-  front.querySelector('.nw-asof').insertAdjacentHTML('beforebegin', '<span class="nw-wpick" hidden><img class="nw-pick-flag" src="/assets/flags/us.svg" alt="" width="20" height="15"><select class="nw-select" data-no-i18n></select></span>');
+  const flag = home ? '' : '<img class="nw-pick-flag" src="/assets/flags/us.svg" alt="" width="20" height="15">';
+  front.querySelector('.nw-asof').insertAdjacentHTML('beforebegin', `<span class="nw-wpick" hidden>${flag}<select class="nw-select" data-no-i18n></select></span>`);
   const wPick = front.querySelector('.nw-wpick');
   const wSel = wPick.querySelector('select');
   const wFlag = wPick.querySelector('img');
+  const refreshFront = (reset = true) => window.lpHomeFeed?.refresh(front, {
+    deck: feed, header: front.querySelector('.nw-head'), select: wSel, title: 'World News Wire', item: 'story', reset,
+  });
   wSel.addEventListener('change', () => {
     worldPick = wSel.value;
     try { localStorage.setItem(WPICK, worldPick); } catch (e) { /* no storage */ }
@@ -189,6 +195,13 @@
   const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
   feedWrap.insertAdjacentHTML('afterbegin', '<div class="nw-lead" data-no-i18n></div>');
   const lead = feedWrap.querySelector('.nw-lead');
+  if (home) {
+    feedWrap.classList.add('lp-feed-news');
+    feed.removeAttribute('tabindex');
+    prevBtn.parentElement.remove();
+    lead.remove();
+    sentinel.remove();
+  }
   const credits = document.createElement('section');
   credits.className = 'nw nw-credits';
   credits.hidden = !window.lpWhenNear;
@@ -503,7 +516,7 @@
       if (st === feedState && nearEnd()) moreFeed();
     });
   }
-  if ('IntersectionObserver' in window) {
+  if (!home && 'IntersectionObserver' in window) {
     new IntersectionObserver((entries) => { if (entries[0].isIntersecting) moreFeed(); }, { root: feed, rootMargin: '0px 0px 300% 0px' }).observe(sentinel);
   }
   // Shared by both feeds: arrows, keyboard-free wheel stepping and end detection.
@@ -551,7 +564,7 @@
     feed.nwStep = step;
     return syncNav;
   }
-  feed.addEventListener('scroll', () => { if (nearEnd()) moreFeed(); }, { passive: true });
+  if (!home) feed.addEventListener('scroll', () => { if (nearEnd()) moreFeed(); }, { passive: true });
   const syncNav = () => {};
 
   function searchChannel(name) {
@@ -588,9 +601,12 @@
       card.remove();
       const st = feedState;
       if (st && st.spare.length) {
-        (feed.querySelector('.nw-feed-end') || sentinel).insertAdjacentHTML('beforebegin', cardHtml(st.spare.shift(), st.lang, st.shown));
+        const replacement = cardHtml(st.spare.shift(), st.lang, st.shown);
+        if (home) feed.insertAdjacentHTML('beforeend', replacement);
+        else (feed.querySelector('.nw-feed-end') || sentinel).insertAdjacentHTML('beforebegin', replacement);
         watch(feed);
       }
+      if (home) refreshFront(false);
       return;
     }
     card.classList.add('nw-noimg');
@@ -612,7 +628,7 @@
     const name = (c) => (names ? names.of(c) : c);
     fLabel.title.el.textContent = world ? tr('World News Wire') : tr(fLabel.title.creators);
     fLabel.sym.el.textContent = world ? 'WORLD·WIRE' : fLabel.sym.creators;
-    fLabel.sub.el.textContent = world ? `${tr('Top 10')} · ${name(cc)}` : tr(fLabel.sub.creators);
+    if (fLabel.sub) fLabel.sub.el.textContent = world ? `${tr('Top 10')} · ${name(cc)}` : tr(fLabel.sub.creators);
     fLabel.foot.el.textContent = world ? `${tr(W_FOOT)} ${tr(W_TR)} ${tr(W_SUM)}` : tr(fLabel.foot.creators);
     wPick.hidden = !world;
     front.classList.toggle('nw-ranked', world);
@@ -621,7 +637,7 @@
       .map((o) => `<option value="${o.c}"${counts[o.c] || o.c === cc ? '' : ' disabled'}>${esc(o.n)}</option>`).join('');
     wSel.value = cc;
     wSel.setAttribute('aria-label', tr('Country'));
-    wFlag.src = `/assets/flags/${cc.toLowerCase()}.svg`;
+    if (wFlag) wFlag.src = `/assets/flags/${cc.toLowerCase()}.svg`;
   }
 
   async function render() {
@@ -661,12 +677,15 @@
       if (mine !== token) return;
       setFrontLabels(worldMode, cc, lang, counts);
       if (worldMode && !rows.length) {
+        feedState = null;
+        view = null;
         front.hidden = false;
         feedWrap.hidden = true;
         lead.innerHTML = '';
         feed.querySelectorAll(':scope > :not(.nw-sentinel)').forEach((n) => n.remove());
         empty.textContent = tr(W_NONE);
         empty.hidden = false;
+        if (home) refreshFront();
         return;
       }
       if (!rows.length) throw new Error('no data');
@@ -675,6 +694,16 @@
       view = { items: rows, lang };
       empty.hidden = true;
       feedWrap.hidden = false;
+      if (home) {
+        window.lpStopPreviewIn?.(front);
+        const ranked = rows.slice(0, W_SHOWN);
+        feedState = { lang, spare: rows.slice(W_SHOWN), shown: ranked.length };
+        feed.innerHTML = ranked.map((r, i) => cardHtml(r, lang, i, '')).join('');
+        watch(feed);
+        refreshFront();
+        asof.textContent = `As of ${new Date(rows[0].fetched_at).toISOString().slice(11, 16)} UTC`;
+        return;
+      }
       feed.querySelectorAll(':scope > :not(.nw-sentinel)').forEach((n) => n.remove());
       lead.innerHTML = '';
       feed.scrollTop = 0;
@@ -711,6 +740,10 @@
       empty.textContent = tr('News is unavailable right now.');
       empty.hidden = false;
       feedWrap.hidden = true;
+      if (home) {
+        feed.replaceChildren();
+        refreshFront();
+      }
     }
   }
 
