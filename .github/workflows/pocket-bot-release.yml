@@ -15,6 +15,10 @@ on:
         description: Build downloadable workflow artifacts without creating a GitHub Release
         type: boolean
         default: false
+      include_android:
+        description: Also build optional Android APKs
+        type: boolean
+        default: false
       prerelease:
         description: Mark as a prerelease, outside the stable updater channel
         type: boolean
@@ -212,6 +216,7 @@ jobs:
           if-no-files-found: error
 
   build-android:
+    if: ${{ inputs.include_android == true }}
     needs: prepare-brain
     runs-on: ubuntu-latest
     strategy:
@@ -289,7 +294,11 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    if: ${{ inputs.artifact_only != true }}
+    if: >-
+      ${{ always() && !cancelled() && inputs.artifact_only != true
+          && needs.prepare-brain.result == 'success'
+          && needs.build-desktop.result == 'success'
+          && (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') }}
     needs: [prepare-brain, build-desktop, build-android]
     runs-on: ubuntu-latest
     permissions:

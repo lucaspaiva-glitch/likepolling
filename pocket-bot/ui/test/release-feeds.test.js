@@ -168,10 +168,10 @@ test('release workflow exports the brain, signs versioned feeds, and publishes o
   assert.match(workflow, /gh release edit "\$TAG" --draft=false --latest="\$latest"/);
 });
 
-test('artifact-only builds all native installers without release signing or release creation', () => {
+test('artifact-only builds installers without release signing or release creation', () => {
   const workflow = readFileSync(path.join(repoRoot, '.github/workflows/pocket-bot-release.yml'), 'utf8');
   assert.match(workflow, /artifact_only:\s*\n[^\n]+\n\s*type: boolean\s*\n\s*default: false/);
-  assert.match(workflow, /^  publish-release:\n    if: \$\{\{ inputs\.artifact_only != true \}\}\n    needs: \[prepare-brain, build-desktop, build-android\]/m);
+  assert.ok(workflow.includes('always() && !cancelled() && inputs.artifact_only != true'));
   assert.match(workflow, /ARTIFACT_ONLY !== 'true' && !pubkeyConfigured/);
   assert.match(workflow, /ARTIFACT_ONLY === 'true'\) config\.bundle\.createUpdaterArtifacts = false/);
   assert.match(workflow, /signing\+=\(--no-sign\)/);
@@ -182,6 +182,15 @@ test('artifact-only builds all native installers without release signing or rele
   assert.match(workflow, /build-edition\.mjs --edition "\$EDITION" --platform android/);
   assert.ok(workflow.includes('if [[ "$ARTIFACT_ONLY" == true ]]; then\n            unset POCKET_BOT_ANDROID_KEYSTORE_PASS'));
   assert.ok(workflow.includes('if [[ -z "$POCKET_BOT_ANDROID_KEYSTORE_BASE64" ]]; then'));
+});
+
+test('desktop releases do not require optional Android artifacts', () => {
+  const workflow = readFileSync(path.join(repoRoot, '.github/workflows/pocket-bot-release.yml'), 'utf8');
+  assert.match(workflow, /include_android:\s*\n[^\n]+\n\s*type: boolean\s*\n\s*default: false/);
+  assert.match(workflow, /^  build-android:\n    if: \$\{\{ inputs\.include_android == true \}\}/m);
+  assert.ok(workflow.includes("&& needs.prepare-brain.result == 'success'"));
+  assert.ok(workflow.includes("&& needs.build-desktop.result == 'success'"));
+  assert.ok(workflow.includes("&& (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') }}\n    needs: [prepare-brain, build-desktop, build-android]"));
 });
 
 test('download redirects match the workflow buyer filenames and leave updater names separate', () => {
