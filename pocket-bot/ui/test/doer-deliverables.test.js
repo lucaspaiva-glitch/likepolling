@@ -595,6 +595,14 @@ test('Carlos counts platform-qualified hooks and keeps each asset about the requ
   }
 });
 
+test('Carlos does not imply a prior preview for a first announcement', () => {
+  const result = reply({persona: 'carlos', question: "Write 5 Instagram Reels hooks for this weekend's drop. This is the first announcement."});
+  const hooks = result.split('\n').filter(line => /^\d+\. /.test(line));
+  assert.equal(hooks.length, 5);
+  assert.ok(hooks.every(hook => /this weekend's drop/.test(hook)));
+  assert.doesNotMatch(hooks.join('\n'), /missed the preview|earlier preview|another look|as you saw/i);
+});
+
 test('Carlos returns the requested number of hooks plus the requested creative brief', () => {
   const ask = question => reply({persona: 'carlos', question});
   const result = ask('Write 3 hooks and 1 creative brief for meal kits for busy parents.');

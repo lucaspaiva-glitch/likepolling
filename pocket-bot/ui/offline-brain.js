@@ -1978,11 +1978,11 @@ const offlineBrain = (() => {
         topic => 'Here’s what to look for: ' + topic + '.'
       ];
       const launchHooks = /\b(?:drop|launch|release|rollout)\b/i.test(subject) ? [
-        'A first look at ' + subject + ' — here’s what we’ve been working on.',
+        'Let’s take a look at what’s in ' + subject + '.',
         'Curious what’s in ' + subject + '? Let’s take a look.',
         'Planning to check out ' + subject + '? Here’s where to start.',
-        'Before ' + subject + ', here’s a peek at one of the details we’re most excited to share.',
-        'Missed the preview? Here’s a quick look at ' + subject + '.'
+        'Here’s one detail to look for in ' + subject + '.',
+        'What caught your eye in ' + subject + '?'
       ] : [];
       const hooks = Array.from({length: count}, (_, i) => {
         if (i < launchHooks.length) return (i + 1) + '. ' + launchHooks[i];
