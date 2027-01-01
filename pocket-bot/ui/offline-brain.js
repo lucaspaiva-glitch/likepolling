@@ -1574,7 +1574,8 @@ const offlineBrain = (() => {
     };
     const read = (...patterns) => readFrom(text, ...patterns);
     const sameLine = pattern => pattern.replaceAll('\\s', '[^\\S\\r\\n]');
-    if (/\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|cogs|shipping|ship|etsy)\b/.test(text)) {
+    const adDecision = /\bads?\b/.test(text) && /\b(?:kill|scale|pause|hold|increase|cut|stop)\b/.test(text);
+    if (!adDecision && /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|cogs|shipping|ship|etsy)\b/.test(text)) {
       const labeledAmount = label => read(
         sameLine('\\b' + label + '\\b\\s*(?:is\\b|=|:)\\s*' + money),
         sameLine('(?<![\\w.,-])' + money + '\\s+' + label + '\\b'),
@@ -1645,7 +1646,6 @@ const offlineBrain = (() => {
     };
     const active = state.unitEconomics;
     const csvReference = /\b(?:csv|(?:that|the|this) (?:spreadsheet|export|file))\b/.test(text);
-    const adDecision = /\bads?\b/.test(text) && /\b(?:kill|scale|pause|hold|increase|cut|stop)\b/.test(text);
     const csvDecision = state.lastCsv && (csvReference && /\b(?:ads?|kill|scale|decision|tomorrow)\b/.test(text) ||
       adDecision && state.arnoldDecisionSource !== 'manual');
     if (inputs.fee == null && (active || csvDecision || inputs.cost != null && inputs.ads != null)) inputs.fee =

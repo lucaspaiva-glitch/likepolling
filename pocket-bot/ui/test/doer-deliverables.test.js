@@ -569,6 +569,13 @@ test('Arnold reads what the seller charges as the sale price', () => {
   assert.match(result, /Orders needed: 190\/mo/);
 });
 
+test('Arnold uses the quoted price on a batch of sales for the ad decision', () => {
+  const question = 'I sold 100 units at $24 each, unit cost is $7.50, shipping is $0, ad spend is $100, 0 refunds, and fees are 5%. Should I scale the ads?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /^YES — you made \$1,430\.00 after ads\./);
+  assert.match(result, /SCALE —/);
+});
+
 test('Arnold does not turn annual profit goals or sales counts into monthly dollar goals', () => {
   const sale = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. ';
   for (const goal of ['My annual profit goal is $2,000.', 'I want $2,000 profit per year.',
