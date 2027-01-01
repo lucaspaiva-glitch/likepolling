@@ -345,12 +345,54 @@ test('one-tap paste pre-fills a code, and empty or blocked clipboard access leav
   assert.equal(focused, 4);
 });
 
-test('purchase guides prioritize the detected device without publishing a guessed Windows download', () => {
+test('the install guide and purchase page show the Windows download helper without embedding an installer URL', () => {
   assert.match(ui, /data-device="android"[^]*?In Chrome, tap Install app/);
   assert.match(ui, /data-device="macos"[^]*?In Safari, click File\.[^]*?Click Add to Dock\./);
-  assert.match(ui, /data-device="windows"[^]*?The Windows installer isn’t available here yet\./);
+  const download = id => new RegExp(`<a id="${id}"[^>]*>Download for Windows</a>\\s*<span>If Windows asks, click More info -&gt; Run anyway</span>`);
+  assert.match(ui, download('pwaGuideWindowsDownload'));
+  assert.match(ui, download('pwaPurchaseWindowsDownload'));
   assert.doesNotMatch(ui, /href="[^"]+(?:Setup\.exe|\.dmg|\.apk)"/i);
   assert.match(ui, /Already bought\? Find your bot/);
+});
+
+test('the Windows purchase page and install guide use the selected edition’s Windows release route', async () => {
+  const cards = editions.map(id => ({id, edition: {window_title: id}}));
+  for (const [path, userAgent, edition, visible] of [
+    ['/pocket-bot/go', 'Windows NT', 'carlos', true],
+    ['/pocket-bot/go?bot=arnold', 'Windows NT', 'arnold', true],
+    ['/pocket-bot/go?edition=alan', 'Windows NT', 'alan', true],
+    ['/pocket-bot/go?bot=walt', 'Windows NT', 'arnold', true],
+    ['/pocket-bot/go?bot=unknown', 'Windows NT', 'carlos', true],
+    ['/pocket-bot/go?key-entry=1', 'Windows NT', 'carlos', false],
+    ['/pocket-bot/app', 'Windows NT', 'carlos', false],
+    ['/pocket-bot/go', 'Linux', 'carlos', false],
+    ['/pocket-bot/go', 'iPhone Safari', 'carlos', false],
+    ['/pocket-bot/go', 'Android Chrome', 'carlos', false],
+    ['/pocket-bot/go', 'Macintosh Safari', 'carlos', false],
+  ]) {
+    const elements = new Map();
+    const document = {
+      getElementById(id) {
+        if (!elements.has(id)) elements.set(id, {hidden: true, dataset: {}, parentElement: {}, replaceChildren() {}});
+        return elements.get(id);
+      },
+      head: {querySelector: () => ({})},
+      documentElement: {style: {setProperty() {}}, classList: {add() {}}},
+    };
+    const window = {
+      document, location: new URL('https://example.com' + path), navigator: {userAgent},
+      pocketOffice: {renderEditionStamp() {}}, localStorage: {getItem: () => null}, fetch: assert.fail,
+    };
+    vm.runInNewContext(read('pocket-bot/ui/pwa.js'), {
+      window, document, URL, previewEditions: cards, Option: class {}, localizeLicenseGate() {},
+    });
+    await window.pocketPwa.start(assert.fail);
+    assert.equal(document.getElementById('purchaseWindowsNote').hidden, !visible, `${path} on ${userAgent}`);
+    const route = `/releases/pocket-bot/${edition}/windows`;
+    assert.equal(document.getElementById('pwaPurchaseWindowsDownload').href, route);
+    assert.equal(document.getElementById('pwaGuideWindowsDownload').href, route);
+    assert.ok(redirects.some(redirect => redirect.source === route && redirect.destination.endsWith('-Setup.exe')));
+  }
 });
 
 test('device identity prioritizes stored IndexedDB identity and falls back to a persistent local copy', async () => {
@@ -426,7 +468,7 @@ test('install opens the 4-device modal, triggers the deferred native prompt from
   window.navigator.userAgent = 'Windows Chrome';
   await button.onclick();
   assert.equal(opened, 2);
-  assert.match(ui, /The Windows installer isn’t available here yet\. Open Pocket Bot right in this browser\./);
+  assert.match(ui, /data-device="windows"[^]*?id="pwaGuideWindowsDownload"/);
   assert.deepEqual(devices.filter(device => !device.badge.hidden).map(device => device.dataset.device), ['windows']);
   guide.open = false;
   let prevented = false;

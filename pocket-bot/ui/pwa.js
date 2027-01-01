@@ -394,6 +394,9 @@
         button.setAttribute?.('aria-pressed', String(id === card.id));
       }
       window.pocketOffice.renderEditionStamp(card.id);
+      const windowsDownload = '/releases/pocket-bot/' + card.id + '/windows';
+      element('pwaPurchaseWindowsDownload').href = windowsDownload;
+      element('pwaGuideWindowsDownload').href = windowsDownload;
       element('licenseEmblem').src = 'figures/' + card.id + '-body.webp';
       element('licenseEmblem').parentElement.hidden = false;
     }
@@ -429,7 +432,8 @@
           gate.dataset.purchase = platform;
           gate.dataset.bot = card.display_name || card.edition.window_title;
           element('purchaseGreeting').hidden = element('purchaseRecovery').hidden = paste.hidden = false;
-          element('purchaseWindowsNote').hidden = platform !== 'windows';
+          element('purchaseWindowsNote').hidden =
+            platform !== 'windows' || !(/\bWindows\b/i.test(navigator.userAgent) || /^Win/i.test(navigator.platform));
           install.hidden = platform === 'windows' || Boolean(window.pocketInstall?.isStandalone());
           install.onclick = async () => {
             if (platform === 'android' && await window.pocketInstall?.triggerNativeInstall()) return;
