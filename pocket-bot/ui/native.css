@@ -1,6 +1,5 @@
 .language-pill,
 #languageOptions button,
-.starter-chips button,
 .language-sync button {
   min-height: 36px;
   padding: 4px 10px;
@@ -51,11 +50,42 @@
   color: var(--paper-light);
   background: var(--ink);
 }
-.starter-chips:not([hidden]), .language-sync:not([hidden]) {
+.language-sync:not([hidden]) {
   padding: 4px 8px;
 }
-.starter-chips p { margin: 0 0 4px; font-size: 12px; font-weight: 650; }
-#starterOptions, .language-sync:not([hidden]) {
+.pwa-nudge:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted, #8a8a8a);
+}
+.pwa-nudge span { flex: 1 1 auto; min-width: 0; }
+.pwa-nudge #pwaNudgeAction {
+  flex: none;
+  min-height: 30px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper-light);
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.pwa-nudge #pwaNudgeDismiss {
+  flex: none;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.language-sync:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
@@ -881,43 +911,11 @@ html[data-edition] .pocket-bot-stack > .chat-card:is([data-view=chat], [data-vie
   background: #ffffff;
   box-shadow: none;
 }
-html[data-edition] .pocket-bot-stack > .chat-card:is([data-view=chat], [data-view=intake]) .starter-chips button {
-  border: 1px solid #141414;
-  border-radius: 0;
-  background: #ffffff;
-  font-family: ui-monospace, monospace;
-}
-html[data-edition] .starter-chips:not([hidden]) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 0 4px;
-}
-html[data-edition] .starter-chips p { flex: none; margin: 0; }
-html[data-edition] #starterOptions { flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-html[data-edition] #starterOptions button { flex: none; white-space: nowrap; }
-@media (width <= 600px) {
-  html[data-edition] .starter-chips:not([hidden]) { display: block; }
-  html[data-edition] .starter-chips p { margin: 0 0 2px; }
-  html[data-edition] #starterOptions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
-  html[data-edition] #starterOptions button {
-    min-width: 0;
-    min-height: 44px;
-    padding-inline: 4px;
-    font-size: 11px;
-    line-height: 1.12;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  html[data-edition].keyboard-open .starter-chips:not([hidden]) { display: none; }
-}
 @media (768px <= width < 1024px) {
   html[data-edition] .pocket-bot-stack:has(> .chat-card:is([data-view=chat], [data-view=intake]):not([hidden])) {
     --companion-height: 100px;
     --companion-figure: 98px;
   }
-  html[data-edition] #starterOptions button { min-height: 32px; }
-  html[data-edition] .starter-chips:not([hidden]) { padding-block: 0 2px; }
 }
 html[data-edition]:not(.pocket-web-app) .pocket-bot-stack > .chat-card:is([data-view=chat], [data-view=intake]) .chat-head {
   min-height: 36px;

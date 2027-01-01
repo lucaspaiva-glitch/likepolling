@@ -9,6 +9,7 @@
 const CDP = process.env.CDP || 'http://localhost:29229';
 const URL_ = process.argv[2] || `https://www.likepolling.com/?v=${Date.now()}`;
 const VIEWS = [
+  ['android-small', 360, 740, 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36'],
   ['iphone', 390, 844, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'],
   ['android', 412, 915, 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36'],
   ['tablet', 768, 900], ['narrow', 900, 800], ['narrow', 1024, 900],

@@ -379,7 +379,7 @@
       meta('mobile-web-app-capable', 'yes');
       meta('apple-mobile-web-app-status-bar-style', 'default');
       meta('apple-mobile-web-app-title', card.display_name);
-      meta('theme-color', card.accent_color);
+      meta('theme-color', '#f5f2eb');
       link('manifest', manifestPath(card.id));
       link('apple-touch-icon', '/assets/pocket-bot/app-icons/' + card.id + '.png');
       document.title = card.edition.window_title;
@@ -403,8 +403,33 @@
 
     return {
       async start(onReady) {
+        const hadController = Boolean(navigator.serviceWorker?.controller);
         clearStaleServiceWorkers(window).then(() =>
-          navigator.serviceWorker?.register?.(installWorker, {scope: '/pocket-bot/', updateViaCache: 'none'})).catch(() => {});
+          navigator.serviceWorker?.register?.(installWorker, {scope: '/pocket-bot/', updateViaCache: 'none'}))
+          .then(registration => {
+            if (!registration) return;
+            registration.update?.().catch(() => {});
+            document.addEventListener?.('visibilitychange', () => {
+              if (!document.hidden) registration.update?.().catch(() => {});
+            });
+          }).catch(() => {});
+        let reloading = false;
+        let updateWaiting = false;
+        let firstClaimPending = !hadController;
+        const reloadForUpdate = () => {
+          if (reloading) return;
+          // The first takeover is the initial install claiming a fresh page: already up to date, never reload.
+          // Later takeovers are real updates and fall through to the reload.
+          if (firstClaimPending) { firstClaimPending = false; return; }
+          const typing = [...document.querySelectorAll('textarea, input[type="text"]')].some(field => !field.hidden && field.value);
+          if (busy || typing) { updateWaiting = true; return; }
+          reloading = true;
+          window.location.reload();
+        };
+        navigator.serviceWorker?.addEventListener?.('controllerchange', reloadForUpdate);
+        document.addEventListener?.('visibilitychange', () => {
+          if (updateWaiting && !document.hidden) reloadForUpdate();
+        });
         const {key: initialKey, cleanedUrl, hadKey} = extractInitialKey(initialUrl);
         const usesEditionAlias = cleanedUrl.searchParams.has('edition');
         cleanedUrl.searchParams.delete('edition');
@@ -436,12 +461,27 @@
             platform !== 'windows' || !(/\bWindows\b/i.test(navigator.userAgent) || /^Win/i.test(navigator.platform));
           install.hidden = platform === 'windows' || Boolean(window.pocketInstall?.isStandalone());
           install.onclick = async () => {
+            const pendingKey = input.value.trim();
+            if (pendingKey && !busy && !gate.hidden) {
+              interacted = true;
+              if (typeof prepareUnlockSound === 'function') prepareUnlockSound();
+              // Not awaited: the native install prompt must fire inside this same user gesture.
+              runActivation(pendingKey);
+            }
             if (platform === 'android' && await window.pocketInstall?.triggerNativeInstall()) return;
             window.pocketInstall?.openGuide();
           };
           paste.onclick = async () => {
             await pasteUnlockCode(input, navigator.clipboard);
           };
+          window.addEventListener?.('appinstalled', () => {
+            install.hidden = true;
+            const done = element('purchaseInstallDone');
+            if (done) {
+              done.hidden = false;
+              localizeLicenseGate();
+            }
+          });
         }
         gate.hidden = false;
         const showError = error => {
@@ -488,13 +528,23 @@
           input.value = '';
           gate.hidden = true;
           document.documentElement.classList.remove('pocket-locked');
+          if (typeof renderPwaNudge === 'function') renderPwaNudge(selected.id);
         };
         let busy = false;
         let interacted = false;
         const setBusy = value => { busy = select.disabled = value; };
 
+        const submit = element('licenseSubmit');
+        const setUnlocking = value => {
+          submit.disabled = value;
+          submit.toggleAttribute('data-unlocking', value);
+          if (value && typeof unlockingLabel === 'function') submit.textContent = unlockingLabel();
+          if (!value) localizeLicenseGate();
+        };
+
         const runActivation = async key => {
           setBusy(true);
+          setUnlocking(true);
           showError('');
           try {
             const deviceId = await stableDeviceId(store, () => window.localStorage, () => window.crypto.randomUUID());
@@ -515,7 +565,7 @@
             input.readOnly = false;
             input.focus?.();
           }
-          finally { setBusy(false); }
+          finally { setBusy(false); setUnlocking(false); }
         };
 
         select.onchange = async () => {
