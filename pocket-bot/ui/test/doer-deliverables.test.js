@@ -625,6 +625,12 @@ test('Arnold asks for the selling price rather than treating shipping as that pr
   assert.doesNotMatch(result, /Net profit:|SCALE —/);
 });
 
+test('Arnold does not treat labeled per-unit COGS as the selling price', () => {
+  const costs = 'COGS is $7.50 per unit, shipping $4.20 each, Etsy takes 6.5% + $0.20.';
+  assert.match(reply({persona: 'arnold', question: costs + ' What is my profit per sale?'}), /I need the selling price/);
+  assert.match(reply({persona: 'arnold', question: 'I sold 100 units. ' + costs + ' Ad spend $200, 5 refunds. What was my total profit?'}), /missing: selling price/);
+});
+
 test('Arnold honors per-sale or before-ads wording despite batch inputs', () => {
   const sale = 'I sold 100 units at $24 each, $7.50 COGS, shipping $4.20 each, Etsy takes 6.5% + $0.20, $200 ad spend and 5 refunds. ';
   for (const ask of ['What is my profit per sale?', 'What is my profit before ads?']) {

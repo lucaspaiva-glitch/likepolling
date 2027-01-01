@@ -1595,7 +1595,8 @@ const offlineBrain = (() => {
       '\\bcusto(?:\\s+(?:unit[aá]rio|por unidade))?\\s*(?:[eé]|is|de|=|:)?\\s*' + money, money + '\\s+de custo\\b'];
     const shippingPattern = sameLine('\\b' + shippingLabel + '\\b\\s*(?:is\\b|=|:)?\\s*' + money + '\\s*(?:each\\b|per (?:sale|unit|order)\\b)?');
     const withoutShipping = text.replace(new RegExp(shippingPattern, 'g'), ' ');
-    const withoutCosts = costPatterns.reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), ' '), withoutShipping);
+    const cogsPattern = sameLine('\\bcogs(?: per unit)?\\b\\s*(?:is\\b|=|:)?\\s*' + money + '(?:\\s+(?:each|per unit)\\b)?');
+    const withoutCosts = [...costPatterns, cogsPattern].reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), ' '), withoutShipping);
     const readSaleInputs = unitContext => ({
       price: labeledAmount('(?:selling |unit )?price') ?? read(itemCharge, itemListPrice, '\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
         '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
