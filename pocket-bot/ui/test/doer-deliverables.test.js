@@ -443,7 +443,7 @@ test('Alan refuses mobile WAVs above the raw size or frame ceiling and enforces 
 test('Alan cleans an attached WAV for natural cleanup requests', async () => {
   const {attachedAudioDeliverable, rememberAudio} = require('../offline-brain.js');
   const state = {stingerRequested: true};
-  rememberAudio([{name: 'take.wav', arrayBuffer: async () => highResWav()}], state);
+  rememberAudio([{name: 'take.wav', arrayBuffer: async () => highResWav({})}], state);
   for (const question of ['Make this cleaner', 'make it cleaner', 'clean it up', 'I want a cleaner song']) {
     const {text, audio} = await attachedAudioDeliverable(question, state);
     assert.match(text, /your download is ready/);

@@ -341,7 +341,7 @@ const pocketAnalytics = (() => {
     if (fields.has('spend') && profit > 0 && netMargin > 0 && conversion > 0) {
       return verdict(r, 'KEEP', 'Keep this checkout as the control: it converted at ' + pct(conversion) + ' with a positive measured margin.');
     }
-    if (r.profit) {
+    if (r.profit && noRefunds && !values.net && !fields.has('spend')) {
       delete r.decision;
       delete r.reason;
     }

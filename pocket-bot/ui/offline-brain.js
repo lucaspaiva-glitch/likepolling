@@ -1974,14 +1974,17 @@ const offlineBrain = (() => {
       const launchHooks = /\b(?:drop|launch|release|rollout)\b/i.test(subject) ? [
         'A first look at ' + subject + ' — here’s what we’ve been working on.',
         'Curious what’s in ' + subject + '? Let’s take a look.',
-        'Planning to check out ' + subject + '? Here’s where to start.'
+        'Planning to check out ' + subject + '? Here’s where to start.',
+        'Before ' + subject + ', here’s a peek at one of the details we’re most excited to share.',
+        'Missed the preview? Here’s a quick look at ' + subject + '.'
       ] : [];
       const hooks = Array.from({length: count}, (_, i) => {
         if (i < launchHooks.length) return (i + 1) + '. ' + launchHooks[i];
         const topic = topics[Math.floor(i / angles.length) % topics.length];
-        const angle = angles[i % angles.length];
-        return (i + 1) + '. ' + (i < topics.length * angles.length ? angle(topic)
-          : angle(topic).replace(/\.$/, '') + ' — what would change your mind?');
+        const hook = angles[i % angles.length](topic);
+        return (i + 1) + '. ' + (i < topics.length * angles.length ? hook
+          : hook.replace(/\.$/, '') + ' — what would change your mind?') +
+          (launchHooks.length && !hook.includes(subject) ? ' Take a look at ' + subject + '.' : '');
       });
       const brief = needsBrief ? [
         'Creative brief: ' + subject,
@@ -2397,7 +2400,7 @@ const offlineBrain = (() => {
 
   function audioIntent(question, state = {}) {
     const text = fold(question);
-    if (state.audioAttachmentCount && /\b(?:make (?:this|it|(?:my |the |this )?(?:mix|track|song|audio)) (?:sound )?cleaner|cleaner (?:song|track|audio))\b/.test(text)) return 'repair';
+    if (state.audioAttachmentCount && /\b(?:make (?:this|it|(?:my |the |this )?(?:mix|track|song|audio)) (?:sound )?cleaner|cleaner (?:song|track|audio)|clean (?:this|it) up)\b/.test(text)) return 'repair';
     if (/\b(?:stinger|jingle|15\s*(?:s|sec|second)s? audio)\b/.test(text) ||
       stingerStyle(question) && (state.stingerRequested || stingerSubject(question)) ||
       /\b(?:bpm|chords|arrangement)\b/.test(text) && /\b(?:produce|create|compose|exact daw)\b/.test(text) ||
