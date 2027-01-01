@@ -384,6 +384,18 @@ test('Arnold calculates profit per item from a price, shipping and a percentage 
   assert.match(result, /\$7\.50 item cost.*\$4\.20 shipping.*\$1\.76 fees/);
 });
 
+test('Arnold binds each amount to its own label in multiline unit profit questions', () => {
+  for (const question of [
+    'What is my unit profit?\nPrice: $24\nUnit cost: $7.50\nShipping: $4.20\nEtsy: 6.5%+$0.20',
+    'What is my unit profit?\r\nPrice $24\r\nUnit cost $7.50\r\nShipping $4.20\r\nEtsy 6.5%+$0.20',
+    'What is my unit profit?\n$24 price\n$7.50 unit cost\n$4.20 shipping\n6.5%+$0.20 Etsy'
+  ]) {
+    const result = reply({persona: 'arnold', question});
+    assert.match(result, /Profit per sale: \$10\.54/);
+    assert.match(result, /\$24\.00 price.*\$7\.50 item cost.*\$4\.20 shipping.*\$1\.76 fees/);
+  }
+});
+
 test('Carlos returns the requested number of hooks plus the requested creative brief', () => {
   const ask = question => reply({persona: 'carlos', question});
   const result = ask('Write 3 hooks and 1 creative brief for meal kits for busy parents.');

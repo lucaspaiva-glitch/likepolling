@@ -1573,10 +1573,15 @@ const offlineBrain = (() => {
       }
     };
     const read = (...patterns) => readFrom(text, ...patterns);
+    const sameLine = pattern => pattern.replaceAll('\\s', '[^\\S\\r\\n]');
     if (/\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|cogs|shipping|ship|etsy)\b/.test(text)) {
-      const price = read('(?<![\\w.,-])' + money + '\\s+(?:selling |unit )?price\\b', '\\b(?:selling |unit )?price\\s*(?:is|=|:)?\\s*' + money);
-      const cost = read('(?<![\\w.,-])' + money + '\\s+(?:cogs|unit cost|cost per unit)\\b', '\\b(?:cogs|unit cost|cost per unit)\\s*(?:is|=|:)?\\s*' + money);
-      const shipping = read('(?<![\\w.,-])' + money + '\\s+ship(?:ping)?\\b', '\\bship(?:ping)?\\s*(?:is|=|:)?\\s*' + money);
+      const labeledAmount = label => read(
+        sameLine('\\b' + label + '\\b\\s*(?:is\\b|=|:)\\s*' + money),
+        sameLine('(?<![\\w.,-])' + money + '\\s+' + label + '\\b'),
+        sameLine('\\b' + label + '\\b\\s+' + money));
+      const price = labeledAmount('(?:selling |unit )?price');
+      const cost = labeledAmount('(?:cogs|unit cost|cost per unit)');
+      const shipping = labeledAmount('ship(?:ping)?');
       const fee = read(numeric + '\\s*%');
       const fixedFee = read('%\\s*\\+\\s*' + money);
       if ([price, cost, shipping, fee].every(value => Number.isFinite(value) && value >= 0) && fee <= 100) {
@@ -1593,7 +1598,7 @@ const offlineBrain = (() => {
       currencies.clear();
     }
     const adLabel = '(?:ads|ad spend|ad budget|an[úu]ncios?|anunsios?|gasto com an[úu]ncios?|gasto em an[úu]ncios?|publicidade)';
-    const adMoney = money.replaceAll('\\s', '[^\\S\\r\\n]');
+    const adMoney = sameLine(money);
     const costPatterns = ['\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
       money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money,
       '\\bcusto(?:\\s+(?:unit[aá]rio|por unidade))?\\s*(?:[eé]|is|de|=|:)?\\s*' + money, money + '\\s+de custo\\b'];
