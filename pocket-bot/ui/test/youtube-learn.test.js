@@ -243,7 +243,7 @@ test('an active beta tester can learn and reload without changing their existing
     });
     for (const file of ['pwa.js', 'partners.js', 'youtube-learn.js']) vm.runInContext(read(file), context);
     vm.runInContext(appRange('function dispatchChatInput(', 'function addThreadMessage(')
-      + appRange('function answerBrandQuestion(', 'const voiceSamples ='), context);
+      + appRange('function answerBrandQuestion(', "document.addEventListener('keydown'"), context);
     const ready = [];
     await window.pocketPwa.start((...args) => {
       ready.push(args);

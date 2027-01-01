@@ -127,7 +127,7 @@ html[data-edition] .chat-card .chat-input-row:has(#chatInput:not(:placeholder-sh
   box-shadow: inset 0 1px #fff6, 0 3px 8px color-mix(in srgb, var(--edition-accent) 40%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  html[data-edition] .composer-well:focus-within:not(:has(#micBtn:focus-visible)) {
+  html[data-edition] .composer-well:focus-within {
     animation: chat-breathe 2.4s ease-in-out infinite alternate;
   }
   html[data-edition] .chat-card .chat-input-row:has(#chatInput:not(:placeholder-shown)) > .send-btn {

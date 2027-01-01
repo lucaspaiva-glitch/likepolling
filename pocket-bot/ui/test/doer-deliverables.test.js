@@ -846,7 +846,7 @@ test('every online chat request has a normalized runtime platform and defaults t
 
 test('chat uses the proxy for Carlos, falls back on failure, and answers Arnold and Alan locally first', async () => {
   const html = readFileSync(join(__dirname, '../index.html'), 'utf8');
-  const code = html.slice(html.indexOf('function answerBrandQuestion('), html.indexOf('const voiceSamples ='));
+  const code = html.slice(html.indexOf('function answerBrandQuestion('), html.indexOf("document.addEventListener('keydown'"));
   const draft = {items: [], name: '', thread: []};
   const currentPartner = {id: 'carlos'};
   const replies = [], requests = [];

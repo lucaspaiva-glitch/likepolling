@@ -561,7 +561,7 @@
     field-sizing: content;
     max-height: 6em;
   }
-  .send-btn, #micBtn {
+  .send-btn {
     border: 1px solid var(--neutral-border);
     background: var(--neutral-wash);
     color: var(--ink);
@@ -571,9 +571,6 @@
     border-radius: 13px;
     cursor: pointer;
   }
-  #micBtn { padding: 0 10px; min-width: 44px; flex: none; touch-action: none; user-select: none; }
-  #micBtn[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ink); }
-  .voice-status { font-size: 11px; line-height: 1.4; margin-top: 4px; }
 
   .cue-btn {
     width: 100%;
@@ -647,9 +644,6 @@
     border: 3px dashed #383838; background: rgba(255, 255, 255, .82); pointer-events: none; z-index: 4;
   }
   .chat-composer { flex: none; position: relative; }
-  #voiceReview {
-    padding: 4px; background: var(--glass-surface); border-top: 1px solid var(--line);
-  }
   :is(#storageStatus,#downloadStatus):empty { display: none; }
   #downloadStatus { font-size: 11px; overflow-wrap: anywhere; }
   #pdfProgress { padding: 7px; overflow-wrap: anywhere; }
@@ -665,12 +659,10 @@
   ::selection { background:#ccc; color:#000; }
   .chat-stream { scroll-padding-block: 8px; }
   .chat-composer { padding-bottom: max(4px, env(safe-area-inset-bottom)); }
-  .voice-controls { display: flex; align-items: center; gap: 4px; }
   .chat-controls { flex-wrap: wrap; }
   #langSelect { max-width: 100%; flex-shrink: 0; field-sizing: content; }
   .quick-goals button { white-space: normal; overflow-wrap: anywhere; }
   .demo-chart { width: 100%; display: block; }
-  .voice-controls .icon-btn { min-width: 44px; }
   body:not(:has(.tester-menu[open])) { height: var(--view-height,100dvh); min-height: 0; overflow: hidden; }
   body:not(:has(.tester-menu[open])) :is(.stage, .device-frame, .desktop-area, .pocket-bot-stack) { min-height: 0; }
   body:not(:has(.tester-menu[open])) .stage { overflow: hidden; }
@@ -937,11 +929,8 @@
                     <div id="partnerControls" class="partner-controls">
                       <div class="partner-actions">
                         <button type="button" id="partnerMemoryButton" class="icon-btn" aria-haspopup="dialog" aria-controls="partnerMemory">About my business</button>
-                        <button type="button" id="spokenVoice" class="icon-btn" aria-pressed="false">Spoken voice · Off</button>
-                        <button type="button" id="spokenStop" class="icon-btn" aria-keyshortcuts="Escape" hidden>Stop</button>
                       </div>
                     </div>
-                    <button id="handsFree" class="icon-btn" data-voice-toggle="Start voice" onclick="toggleBornVoice()">Start voice</button>
                     <button type="button" class="icon-btn" id="roomToneBtn" onclick="toggleRoomTone()" aria-pressed="false" hidden>Room tone</button>
                     <button type="button" class="icon-btn" id="issueReportOpen" aria-controls="issueReportForm" hidden>Report an issue</button>
                   </div>
@@ -1007,18 +996,8 @@
               <div class="composer-well">
                 <svg class="composer-link" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="m10 13 4-4m-6.5 2.5 4.8-5a4 4 0 0 1 5.7 5.6l-2.9 3m1.4-2.6-4.8 5a4 4 0 0 1-5.7-5.6l2.9-3"/></svg>
                 <textarea id="chatInput" rows="1" dir="auto" aria-label="Ask anything, or paste a link" placeholder="Ask anything, or paste a link..." oninput="autoGrowChatInput(this)" onkeydown="if(event.key==='Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendInput(); }"></textarea>
-                <button id="micBtn" type="button" aria-pressed="false" aria-describedby="voiceStatus" aria-keyshortcuts="Control+Space" title="Hold to talk · Double-tap to lock · Ctrl+Space">Mic</button>
               </div>
               <button class="send-btn" onclick="sendInput()">Ask</button>
-            </div>
-            <div class="voice-controls"><p id="voiceStatus" class="voice-status" role="status">Voice demo · Hold Mic</p>
-              <button id="cancelListening" class="icon-btn" hidden onclick="cancelVoice()">Cancel listening</button></div>
-            <div id="voiceReview" hidden>
-              <label class="brand-field">Review simulated transcript <input id="voiceTranscript" type="text"></label>
-              <div class="inline-actions">
-                <button class="act-btn" type="button" onclick="confirmVoiceReview()">Use transcript</button>
-                <button class="act-btn" type="button" onclick="clearVoiceReview(true)">Cancel transcript</button>
-              </div>
             </div>
             <p id="storageStatus" role="status"></p>
             <p id="pwaFileStatus" role="status" hidden></p>
@@ -1504,7 +1483,6 @@ function setOrbState(state, label) {
   status.textContent = ui(status.dataset.message);
 }
 function setDevice(mode, cue = true) {
-  endVoice(false);
   document.getElementById('deviceFrame').className = 'device-frame ' + mode;
   document.getElementById('btnDesktop').classList.toggle('active', mode === 'desktop');
   document.getElementById('btnPhone').classList.toggle('active', mode === 'phone');
@@ -1519,8 +1497,6 @@ function setChatOpen(open) {
     roomEntryGeneration++;
     window.pocketOffice?.reset();
     stopRoomTone();
-    endVoice(false);
-    clearVoiceReview();
   }
   document.getElementById('chatCard').hidden = !open;
   document.getElementById('statusText').hidden = !open;
@@ -1594,10 +1570,8 @@ function resetSim(initial = false, nativeState = null) {
     resetDemoPartners?.();
     setGumroadUnlock(false);
   }
-  endVoice(false);
   intakeController?.abort();
   activeBook = 'personal';
-  clearVoiceReview();
   scanned = false; organized = false; stopCues();
   clearTimeout(organizeTimer);
   organizeTimer = undefined;
@@ -1659,38 +1633,38 @@ const I18N = {
   ko:      { status: '원탭 시작 — 설정 불필요', pick: "어떤 프로젝트를 만들고 있나요?", sub: "직접 고른 이야기, 목소리, 자료로 브랜드북을 시작하세요.", g1: "기업 브랜드북", g1s: "계속 업데이트되는 브랜드북으로 디자인, 문구 검토, 제안 발표를 직접 준비하세요", g2: "아티스트", g2s: "활동 이력과 발매작, 창작 방향을 기록하세요", g3: "YouTube 채널", g3s: "콘텐츠, 말투, 시청자층을 기록하세요", g4: '파일 정리 및 정돈', g4s: '미리보기 · 디스크 검증 + 원클릭 실행 취소', goals: '목표', ask: '질문', ph: '또는 직접 질문하세요...' },
   ja:      { status: 'ワンタップ開始 — 設定不要', pick: "作りたいものを選んでください", sub: "自分で選んだ歩み、表現スタイル、背景をもとにブランドブックを作り始めましょう。", g1: "企業向けブランドブック", g1s: "更新できるブランドブックで、デザイン、コピー確認、提案資料を内製化しましょう", g2: "アーティスト", g2s: "活動の歩み、リリース、創作の方向性を記録する", g3: "YouTube チャンネル", g3s: "コンテンツ、語り口、視聴者層を記録する", g4: 'ファイルの整理と片付け', g4s: 'ドライラン確認 · ディスク検証 + ワンクリック元に戻す', goals: '目標', ask: '送信', ph: 'または直接質問...' }
 };
-const workspaceKeys = 'Ask, paste a YouTube video/channel, or drop a file|Offline demo|My book|Sound on|Sound off|Start voice|Voice demo · Hold Mic|Throw everything in|File inspection runs in this browser|Find related files|Choose files|Or drop files here|Try with sample files|Brand Manager|Here’s what I understood|What do you want to do first?|Test an idea|Check a design|Make a brief|Brief a creator|Explore a look|Check a draft|Share brand notes|Tidy my files|Read the book and evidence|Add files or notes|Close|Export (.md)|Working Draft|Ready to Brief|Sample Like Polling pulse · offline demo|Download started|Pocket Bot · Ready for your files|Sample book ready|Your book|Check evidence|Edit answers|Add notes from a file|Tell me with Mic|Next gate|Previous gate|Stop and review|Cancel listening|Review simulated transcript|Use transcript|Cancel transcript'.split('|');
+const workspaceKeys = 'Ask, paste a YouTube video/channel, or drop a file|Offline demo|My book|Sound on|Sound off|Throw everything in|File inspection runs in this browser|Find related files|Choose files|Or drop files here|Try with sample files|Brand Manager|Here’s what I understood|What do you want to do first?|Test an idea|Check a design|Make a brief|Brief a creator|Explore a look|Check a draft|Share brand notes|Tidy my files|Read the book and evidence|Add files or notes|Close|Export (.md)|Working Draft|Ready to Brief|Sample Like Polling pulse · offline demo|Download started|Pocket Bot · Ready for your files|Sample book ready|Your book|Check evidence|Edit answers|Add notes from a file|Next gate|Previous gate'.split('|');
 const workspaceStrings = {
-  it: 'Link o messaggio|Demo non in linea|Il mio manuale|Audio attivo|Audio disattivato|Avvia la voce|Demo vocale · Tieni premuto il microfono|Trascina tutto qui|I documenti vengono analizzati nel browser|Trova documenti correlati|Scegli documenti|Oppure trascinali qui|Prova con i documenti di esempio|Gestione del brand|Ecco cosa ho capito|Da dove vuoi iniziare?|Prova un’idea|Rivedi un design|Prepara un brief|Dai indicazioni a un creator|Esplora uno stile|Rivedi una bozza|Condividi note sul brand|Riordina i documenti|Leggi il manuale e le fonti|Aggiungi documenti o note|Chiudi|Esporta (.md)|Bozza di lavoro|Brief pronto|Dati di esempio Like Polling · Demo non in linea|Scaricamento avviato|Pocket Bot · Pronto per i tuoi documenti|Manuale di esempio pronto|Il tuo manuale|Controlla le prove|Modifica risposte|Aggiungi note da un documento|Parla al microfono|Passo successivo|Passo precedente|Ferma e rivedi|Annulla ascolto|Rivedi trascrizione simulata|Usa trascrizione|Annulla trascrizione',
+  it: 'Link o messaggio|Demo non in linea|Il mio manuale|Audio attivo|Audio disattivato|Trascina tutto qui|I documenti vengono analizzati nel browser|Trova documenti correlati|Scegli documenti|Oppure trascinali qui|Prova con i documenti di esempio|Gestione del brand|Ecco cosa ho capito|Da dove vuoi iniziare?|Prova un’idea|Rivedi un design|Prepara un brief|Dai indicazioni a un creator|Esplora uno stile|Rivedi una bozza|Condividi note sul brand|Riordina i documenti|Leggi il manuale e le fonti|Aggiungi documenti o note|Chiudi|Esporta (.md)|Bozza di lavoro|Brief pronto|Dati di esempio Like Polling · Demo non in linea|Scaricamento avviato|Pocket Bot · Pronto per i tuoi documenti|Manuale di esempio pronto|Il tuo manuale|Controlla le prove|Modifica risposte|Aggiungi note da un documento|Passo successivo|Passo precedente',
   en: workspaceKeys.join('|'),
   'en-GB': workspaceKeys.join('|'),
-  pt: 'Link ou mensagem|Demo offline|Meu guia|Som ligado|Som desligado|Iniciar voz|Demo de voz · Segure o microfone|Jogue tudo aqui|A análise de arquivos é feita neste navegador|Buscar arquivos relacionados|Escolher arquivos|Ou solte os arquivos aqui|Testar com arquivos de exemplo|Gestor de marca|Foi isso que entendi|O que você quer fazer primeiro?|Testar uma ideia|Avaliar um design|Criar um briefing|Orientar um criador|Explorar um visual|Revisar um texto|Compartilhar notas|Organizar meus arquivos|Ler o guia e as fontes|Adicionar arquivos ou notas|Fechar|Exportar (.md)|Rascunho de trabalho|Pronto para compartilhar|Sinal de exemplo do Like Polling · demo offline|Download iniciado|Pocket Bot · Pronto para seus arquivos|Guia de exemplo pronto|Seu guia|Ver evidências|Editar respostas|Adicionar notas de um arquivo|Usar o microfone|Próxima etapa|Etapa anterior|Parar e revisar|Cancelar escuta|Revisar transcrição simulada|Usar transcrição|Cancelar transcrição',
-  'pt-PT': 'Ligação ou mensagem|Demonstração offline|O meu guia|Som ligado|Som desligado|Iniciar voz|Voz de teste · Prima o microfone|Coloque tudo aqui|A análise de ficheiros é feita neste navegador|Procurar ficheiros relacionados|Escolher ficheiros|Ou largue os ficheiros aqui|Experimentar com ficheiros de exemplo|Gestor de marca|Foi isto que entendi|O que quer fazer primeiro?|Testar uma ideia|Avaliar um design|Criar um briefing|Orientar um criador|Explorar um visual|Rever um texto|Partilhar notas|Organizar os meus ficheiros|Ler o guia e as fontes|Adicionar ficheiros ou notas|Fechar|Exportar (.md)|Rascunho de trabalho|Pronto a partilhar|Sinal de exemplo do Like Polling · demonstração offline|Transferência iniciada|Pocket Bot · Pronto para os seus ficheiros|Guia de exemplo pronto|O seu guia|Ver evidências|Editar respostas|Adicionar notas de um ficheiro|Usar o microfone|Próxima etapa|Etapa anterior|Parar e rever|Cancelar escuta|Rever transcrição simulada|Usar transcrição|Cancelar transcrição',
-  es: 'Enlace o mensaje|Demo sin conexión|Mi guía|Sonido activado|Sonido desactivado|Iniciar voz|Demo de voz · Mantén pulsado el micro|Ponlo todo aquí|Los archivos se analizan en este navegador|Buscar archivos relacionados|Elegir archivos|O suelta aquí los archivos|Probar con archivos de ejemplo|Gestor de marca|Esto es lo que entendí|¿Qué quieres hacer primero?|Probar una idea|Evaluar un diseño|Preparar un encargo|Guiar a un creador|Explorar un estilo|Revisar un borrador|Compartir notas|Ordenar mis archivos|Leer la guía y las fuentes|Añadir archivos o notas|Cerrar|Exportar (.md)|Borrador de trabajo|Listo para compartir|Señal de ejemplo de Like Polling · demo sin conexión|Descarga iniciada|Pocket Bot · Listo para recibir tus archivos|Guía de ejemplo lista|Tu guía|Ver pruebas|Editar respuestas|Añadir notas de un archivo|Usar el micrófono|Etapa siguiente|Etapa anterior|Parar y revisar|Cancelar escucha|Revisar transcripción simulada|Usar transcripción|Cancelar transcripción',
-  fr: 'Lien ou message|Démo hors ligne|Mon guide|Son activé|Son coupé|Démarrer la voix|Démo vocale · Maintenez le micro|Déposez tout ici|Les fichiers sont analysés dans ce navigateur|Chercher les fichiers associés|Choisir des fichiers|Ou déposez vos fichiers ici|Essayer des fichiers d’exemple|Gestion de marque|Voici ce que j’ai compris|Que voulez-vous faire d’abord ?|Tester une idée|Évaluer un design|Créer un brief|Briefer un créateur|Explorer un style|Vérifier un texte|Partager des notes|Ranger mes fichiers|Lire le guide et les sources|Ajouter des fichiers ou notes|Fermer|Exporter (.md)|Brouillon de travail|Prêt à partager|Exemple de signal Like Polling · démo hors ligne|Téléchargement lancé|Pocket Bot · Prêt pour vos fichiers|Guide d’exemple prêt|Votre guide|Voir les preuves|Modifier les réponses|Ajouter des notes d’un fichier|Utiliser le micro|Étape suivante|Étape précédente|Arrêter et vérifier|Annuler l’écoute|Vérifier la transcription simulée|Utiliser la transcription|Annuler la transcription',
-  de: 'Link oder Nachricht|Offline-Demo|Mein Handbuch|Ton an|Ton aus|Sprache starten|Sprachdemo · Mikro gedrückt halten|Alles hier ablegen|Dateien werden in diesem Browser geprüft|Passende Dateien finden|Dateien auswählen|Oder Dateien hier ablegen|Mit Beispieldateien testen|Markenmanager|Das habe ich verstanden|Was willst du zuerst tun?|Eine Idee testen|Ein Design prüfen|Briefing erstellen|Creator briefen|Einen Look erkunden|Entwurf prüfen|Notizen teilen|Dateien ordnen|Handbuch und Quellen lesen|Dateien oder Notizen hinzufügen|Schließen|Exportieren (.md)|Arbeitsentwurf|Bereit zum Briefing|Like-Polling-Beispielsignal · Offline-Demo|Download gestartet|Pocket Bot · Bereit für deine Dateien|Beispielhandbuch bereit|Dein Handbuch|Nachweise ansehen|Antworten ändern|Notizen aus Datei hinzufügen|Mikro verwenden|Nächste Stufe|Vorige Stufe|Anhalten und prüfen|Zuhören abbrechen|Beispieltranskript prüfen|Transkript verwenden|Transkript verwerfen',
-  ru: 'Ссылка или сообщение|Офлайн-демо|Мой брендбук|Звук включён|Звук выключен|Включить голос|Голосовое демо · Удерживайте микрофон|Добавьте всё сюда|Файлы анализируются в этом браузере|Найти связанные файлы|Выбрать файлы|Или перетащите файлы сюда|Попробовать примеры|Менеджер бренда|Вот что я понял|С чего хотите начать?|Проверить идею|Оценить дизайн|Создать бриф|Подготовить бриф автору|Подобрать стиль|Проверить черновик|Поделиться заметками|Упорядочить файлы|Читать брендбук и источники|Добавить файлы или заметки|Закрыть|Скачать (.md)|Рабочий черновик|Бриф готов|Пример сигнала Like Polling · офлайн-демо|Скачивание началось|Pocket Bot · Готов принять ваши файлы|Брендбук-пример готов|Ваш брендбук|Посмотреть данные|Изменить ответы|Добавить заметки из файла|Использовать микрофон|Следующий этап|Предыдущий этап|Остановить и проверить|Отменить прослушивание|Проверить пробную расшифровку|Использовать расшифровку|Отменить расшифровку',
-  uk: 'Посилання або повідомлення|Офлайн-демо|Мій брендбук|Звук увімкнено|Звук вимкнено|Увімкнути голос|Голосове демо · Утримуйте мікрофон|Додайте все сюди|Файли аналізуються в цьому браузері|Знайти пов’язані файли|Вибрати файли|Або перетягніть файли сюди|Спробувати приклади|Менеджер бренду|Ось що я зрозумів|З чого хочете почати?|Перевірити ідею|Оцінити дизайн|Створити бриф|Підготувати бриф автору|Дослідити стиль|Перевірити чернетку|Поділитися нотатками|Упорядкувати файли|Читати брендбук і джерела|Додати файли чи нотатки|Закрити|Експорт (.md)|Робоча чернетка|Бриф готовий|Зразок сигналу Like Polling · офлайн-демо|Завантаження почалося|Pocket Bot · Готовий прийняти файли|Приклад брендбука готовий|Ваш брендбук|Переглянути дані|Редагувати відповіді|Додати нотатки з файлу|Використати мікрофон|Наступний етап|Попередній етап|Зупинити й перевірити|Скасувати прослуховування|Перевірити пробний запис|Використати текст запису|Скасувати текст запису',
-  zh: '链接或消息|离线演示|我的手册|开启声音|关闭声音|开始语音|语音演示 · 按住麦克风|把资料放这里|文件在此浏览器中分析|查找相关文件|选择文件|或拖放文件到这里|用示例文件试用|品牌管理|这是我了解到的|你想先做什么？|测试创意|检查设计|制作简报|给创作者写简报|探索视觉风格|检查草稿|分享品牌笔记|整理文件|查看手册和依据|添加文件或笔记|关闭|导出 (.md)|工作草稿|简报就绪|Like Polling 信号示例 · 离线演示|下载已开始|Pocket Bot · 已就绪，可添加文件|示例手册就绪|你的手册|查看依据|编辑回答|从文件添加笔记|使用麦克风|下一阶段|上一阶段|停止并查看|取消收听|查看模拟转写|使用转写|取消转写',
-  hi: 'लिंक या संदेश|ऑफ़लाइन डेमो|मेरी गाइड|ध्वनि चालू|ध्वनि बंद|आवाज़ शुरू करें|आवाज़ का डेमो · माइक दबाए रखें|सब कुछ यहाँ डालें|फ़ाइलों का विश्लेषण इसी ब्राउज़र में होता है|संबंधित फ़ाइलें खोजें|फ़ाइलें चुनें|या फ़ाइलें यहाँ छोड़ें|नमूना फ़ाइलों से आज़माएँ|ब्रैंड प्रबंधक|मैंने यह समझा|पहले क्या करना चाहेंगे?|आइडिया जाँचें|डिज़ाइन जाँचें|ब्रीफ़ बनाएँ|क्रिएटर को ब्रीफ़ दें|नया लुक देखें|मसौदा जाँचें|ब्रैंड नोट साझा करें|फ़ाइलें व्यवस्थित करें|गाइड और स्रोत पढ़ें|फ़ाइलें या नोट जोड़ें|बंद करें|निर्यात (.md)|कार्य मसौदा|ब्रीफ़ तैयार|Like Polling का नमूना संकेत · ऑफ़लाइन डेमो|डाउनलोड शुरू हुआ|Pocket Bot · आपकी फ़ाइलों के लिए तैयार|नमूना गाइड तैयार|आपकी गाइड|सबूत देखें|जवाब बदलें|फ़ाइल से नोट जोड़ें|माइक इस्तेमाल करें|अगला चरण|पिछला चरण|रोकें और जाँचें|सुनना रद्द करें|नमूना लिखित रिकॉर्ड देखें|लिखित रिकॉर्ड इस्तेमाल करें|लिखित रिकॉर्ड रद्द करें',
-  ko: '링크 또는 메시지|오프라인 데모|내 브랜드북|소리 켜짐|소리 꺼짐|음성 시작|음성 데모 · 마이크 길게 누르기|자료를 모두 넣어 보세요|파일은 이 브라우저에서 분석됩니다|관련 파일 찾기|파일 선택|또는 여기에 파일 놓기|샘플 파일로 체험하기|브랜드 관리자|이렇게 이해했어요|무엇부터 할까요?|아이디어 테스트|디자인 확인|브리프 만들기|크리에이터 브리프|스타일 찾아보기|초안 확인|브랜드 노트 공유|파일 정리|브랜드북과 출처 읽기|파일 또는 노트 추가|닫기|내보내기 (.md)|작업 초안|브리프 준비 완료|Like Polling 샘플 신호 · 오프라인 데모|다운로드 시작|Pocket Bot · 파일을 받을 준비가 됐어요|샘플 브랜드북 준비 완료|내 브랜드북|근거 확인|답변 수정|파일에서 노트 추가|마이크 사용|다음 단계|이전 단계|중지하고 검토|듣기 취소|모의 음성 기록 검토|음성 기록 사용|음성 기록 취소',
-  ja: 'リンクやメッセージ|オフラインデモ|マイブランドブック|サウンドオン|サウンドオフ|音声入力を開始|音声デモ · マイクを長押し|資料をここにまとめる|ファイルはこのブラウザーで解析されます|関連ファイルを探す|ファイルを選ぶ|またはここにドロップ|サンプルで試す|ブランド管理|このように理解しました|何から始めますか？|アイデアを試す|デザインを確認|ブリーフを作る|クリエイター向けブリーフ|スタイルを探す|下書きを確認|ブランドメモを共有|ファイルを整理|ブランドブックと出典を読む|ファイルやメモを追加|閉じる|書き出す (.md)|作業中の下書き|ブリーフ準備完了|Like Polling のサンプル情報 · オフラインデモ|ダウンロード開始|Pocket Bot · ファイルを追加できます|サンプル準備完了|ブランドブック|根拠を確認|回答を編集|ファイルからメモを追加|マイクを使う|次の段階|前の段階|停止して確認|音声入力を取り消す|デモ文字起こしを確認|文字起こしを使う|文字起こしを取り消す'
+  pt: 'Link ou mensagem|Demo offline|Meu guia|Som ligado|Som desligado|Jogue tudo aqui|A análise de arquivos é feita neste navegador|Buscar arquivos relacionados|Escolher arquivos|Ou solte os arquivos aqui|Testar com arquivos de exemplo|Gestor de marca|Foi isso que entendi|O que você quer fazer primeiro?|Testar uma ideia|Avaliar um design|Criar um briefing|Orientar um criador|Explorar um visual|Revisar um texto|Compartilhar notas|Organizar meus arquivos|Ler o guia e as fontes|Adicionar arquivos ou notas|Fechar|Exportar (.md)|Rascunho de trabalho|Pronto para compartilhar|Sinal de exemplo do Like Polling · demo offline|Download iniciado|Pocket Bot · Pronto para seus arquivos|Guia de exemplo pronto|Seu guia|Ver evidências|Editar respostas|Adicionar notas de um arquivo|Próxima etapa|Etapa anterior',
+  'pt-PT': 'Ligação ou mensagem|Demonstração offline|O meu guia|Som ligado|Som desligado|Coloque tudo aqui|A análise de ficheiros é feita neste navegador|Procurar ficheiros relacionados|Escolher ficheiros|Ou largue os ficheiros aqui|Experimentar com ficheiros de exemplo|Gestor de marca|Foi isto que entendi|O que quer fazer primeiro?|Testar uma ideia|Avaliar um design|Criar um briefing|Orientar um criador|Explorar um visual|Rever um texto|Partilhar notas|Organizar os meus ficheiros|Ler o guia e as fontes|Adicionar ficheiros ou notas|Fechar|Exportar (.md)|Rascunho de trabalho|Pronto a partilhar|Sinal de exemplo do Like Polling · demonstração offline|Transferência iniciada|Pocket Bot · Pronto para os seus ficheiros|Guia de exemplo pronto|O seu guia|Ver evidências|Editar respostas|Adicionar notas de um ficheiro|Próxima etapa|Etapa anterior',
+  es: 'Enlace o mensaje|Demo sin conexión|Mi guía|Sonido activado|Sonido desactivado|Ponlo todo aquí|Los archivos se analizan en este navegador|Buscar archivos relacionados|Elegir archivos|O suelta aquí los archivos|Probar con archivos de ejemplo|Gestor de marca|Esto es lo que entendí|¿Qué quieres hacer primero?|Probar una idea|Evaluar un diseño|Preparar un encargo|Guiar a un creador|Explorar un estilo|Revisar un borrador|Compartir notas|Ordenar mis archivos|Leer la guía y las fuentes|Añadir archivos o notas|Cerrar|Exportar (.md)|Borrador de trabajo|Listo para compartir|Señal de ejemplo de Like Polling · demo sin conexión|Descarga iniciada|Pocket Bot · Listo para recibir tus archivos|Guía de ejemplo lista|Tu guía|Ver pruebas|Editar respuestas|Añadir notas de un archivo|Etapa siguiente|Etapa anterior',
+  fr: 'Lien ou message|Démo hors ligne|Mon guide|Son activé|Son coupé|Déposez tout ici|Les fichiers sont analysés dans ce navigateur|Chercher les fichiers associés|Choisir des fichiers|Ou déposez vos fichiers ici|Essayer des fichiers d’exemple|Gestion de marque|Voici ce que j’ai compris|Que voulez-vous faire d’abord ?|Tester une idée|Évaluer un design|Créer un brief|Briefer un créateur|Explorer un style|Vérifier un texte|Partager des notes|Ranger mes fichiers|Lire le guide et les sources|Ajouter des fichiers ou notes|Fermer|Exporter (.md)|Brouillon de travail|Prêt à partager|Exemple de signal Like Polling · démo hors ligne|Téléchargement lancé|Pocket Bot · Prêt pour vos fichiers|Guide d’exemple prêt|Votre guide|Voir les preuves|Modifier les réponses|Ajouter des notes d’un fichier|Étape suivante|Étape précédente',
+  de: 'Link oder Nachricht|Offline-Demo|Mein Handbuch|Ton an|Ton aus|Alles hier ablegen|Dateien werden in diesem Browser geprüft|Passende Dateien finden|Dateien auswählen|Oder Dateien hier ablegen|Mit Beispieldateien testen|Markenmanager|Das habe ich verstanden|Was willst du zuerst tun?|Eine Idee testen|Ein Design prüfen|Briefing erstellen|Creator briefen|Einen Look erkunden|Entwurf prüfen|Notizen teilen|Dateien ordnen|Handbuch und Quellen lesen|Dateien oder Notizen hinzufügen|Schließen|Exportieren (.md)|Arbeitsentwurf|Bereit zum Briefing|Like-Polling-Beispielsignal · Offline-Demo|Download gestartet|Pocket Bot · Bereit für deine Dateien|Beispielhandbuch bereit|Dein Handbuch|Nachweise ansehen|Antworten ändern|Notizen aus Datei hinzufügen|Nächste Stufe|Vorige Stufe',
+  ru: 'Ссылка или сообщение|Офлайн-демо|Мой брендбук|Звук включён|Звук выключен|Добавьте всё сюда|Файлы анализируются в этом браузере|Найти связанные файлы|Выбрать файлы|Или перетащите файлы сюда|Попробовать примеры|Менеджер бренда|Вот что я понял|С чего хотите начать?|Проверить идею|Оценить дизайн|Создать бриф|Подготовить бриф автору|Подобрать стиль|Проверить черновик|Поделиться заметками|Упорядочить файлы|Читать брендбук и источники|Добавить файлы или заметки|Закрыть|Скачать (.md)|Рабочий черновик|Бриф готов|Пример сигнала Like Polling · офлайн-демо|Скачивание началось|Pocket Bot · Готов принять ваши файлы|Брендбук-пример готов|Ваш брендбук|Посмотреть данные|Изменить ответы|Добавить заметки из файла|Следующий этап|Предыдущий этап',
+  uk: 'Посилання або повідомлення|Офлайн-демо|Мій брендбук|Звук увімкнено|Звук вимкнено|Додайте все сюди|Файли аналізуються в цьому браузері|Знайти пов’язані файли|Вибрати файли|Або перетягніть файли сюди|Спробувати приклади|Менеджер бренду|Ось що я зрозумів|З чого хочете почати?|Перевірити ідею|Оцінити дизайн|Створити бриф|Підготувати бриф автору|Дослідити стиль|Перевірити чернетку|Поділитися нотатками|Упорядкувати файли|Читати брендбук і джерела|Додати файли чи нотатки|Закрити|Експорт (.md)|Робоча чернетка|Бриф готовий|Зразок сигналу Like Polling · офлайн-демо|Завантаження почалося|Pocket Bot · Готовий прийняти файли|Приклад брендбука готовий|Ваш брендбук|Переглянути дані|Редагувати відповіді|Додати нотатки з файлу|Наступний етап|Попередній етап',
+  zh: '链接或消息|离线演示|我的手册|开启声音|关闭声音|把资料放这里|文件在此浏览器中分析|查找相关文件|选择文件|或拖放文件到这里|用示例文件试用|品牌管理|这是我了解到的|你想先做什么？|测试创意|检查设计|制作简报|给创作者写简报|探索视觉风格|检查草稿|分享品牌笔记|整理文件|查看手册和依据|添加文件或笔记|关闭|导出 (.md)|工作草稿|简报就绪|Like Polling 信号示例 · 离线演示|下载已开始|Pocket Bot · 已就绪，可添加文件|示例手册就绪|你的手册|查看依据|编辑回答|从文件添加笔记|下一阶段|上一阶段',
+  hi: 'लिंक या संदेश|ऑफ़लाइन डेमो|मेरी गाइड|ध्वनि चालू|ध्वनि बंद|सब कुछ यहाँ डालें|फ़ाइलों का विश्लेषण इसी ब्राउज़र में होता है|संबंधित फ़ाइलें खोजें|फ़ाइलें चुनें|या फ़ाइलें यहाँ छोड़ें|नमूना फ़ाइलों से आज़माएँ|ब्रैंड प्रबंधक|मैंने यह समझा|पहले क्या करना चाहेंगे?|आइडिया जाँचें|डिज़ाइन जाँचें|ब्रीफ़ बनाएँ|क्रिएटर को ब्रीफ़ दें|नया लुक देखें|मसौदा जाँचें|ब्रैंड नोट साझा करें|फ़ाइलें व्यवस्थित करें|गाइड और स्रोत पढ़ें|फ़ाइलें या नोट जोड़ें|बंद करें|निर्यात (.md)|कार्य मसौदा|ब्रीफ़ तैयार|Like Polling का नमूना संकेत · ऑफ़लाइन डेमो|डाउनलोड शुरू हुआ|Pocket Bot · आपकी फ़ाइलों के लिए तैयार|नमूना गाइड तैयार|आपकी गाइड|सबूत देखें|जवाब बदलें|फ़ाइल से नोट जोड़ें|अगला चरण|पिछला चरण',
+  ko: '링크 또는 메시지|오프라인 데모|내 브랜드북|소리 켜짐|소리 꺼짐|자료를 모두 넣어 보세요|파일은 이 브라우저에서 분석됩니다|관련 파일 찾기|파일 선택|또는 여기에 파일 놓기|샘플 파일로 체험하기|브랜드 관리자|이렇게 이해했어요|무엇부터 할까요?|아이디어 테스트|디자인 확인|브리프 만들기|크리에이터 브리프|스타일 찾아보기|초안 확인|브랜드 노트 공유|파일 정리|브랜드북과 출처 읽기|파일 또는 노트 추가|닫기|내보내기 (.md)|작업 초안|브리프 준비 완료|Like Polling 샘플 신호 · 오프라인 데모|다운로드 시작|Pocket Bot · 파일을 받을 준비가 됐어요|샘플 브랜드북 준비 완료|내 브랜드북|근거 확인|답변 수정|파일에서 노트 추가|다음 단계|이전 단계',
+  ja: 'リンクやメッセージ|オフラインデモ|マイブランドブック|サウンドオン|サウンドオフ|資料をここにまとめる|ファイルはこのブラウザーで解析されます|関連ファイルを探す|ファイルを選ぶ|またはここにドロップ|サンプルで試す|ブランド管理|このように理解しました|何から始めますか？|アイデアを試す|デザインを確認|ブリーフを作る|クリエイター向けブリーフ|スタイルを探す|下書きを確認|ブランドメモを共有|ファイルを整理|ブランドブックと出典を読む|ファイルやメモを追加|閉じる|書き出す (.md)|作業中の下書き|ブリーフ準備完了|Like Polling のサンプル情報 · オフラインデモ|ダウンロード開始|Pocket Bot · ファイルを追加できます|サンプル準備完了|ブランドブック|根拠を確認|回答を編集|ファイルからメモを追加|次の段階|前の段階'
 };
 const workspaceLocales = Object.fromEntries(Object.entries(workspaceStrings).map(([code, row]) =>
   [code, Object.fromEntries(row.split('|').map((value, i) => [workspaceKeys[i], value]))]));
-const panelKeys = 'GO|OPTIMIZE|REDESIGN|Pass|Fail|Yes|No|High|Low|Brain:|Knowledge:|Your Brand Book|Your book is ready|References saved|Simulated permission · no folders scanned.|Hands-free Mic|Close chat|Use sample draft|Simulate moves|Undo simulation|Enterprise mode|Check & draft copy|Choose a draft'.split('|');
+const panelKeys = 'GO|OPTIMIZE|REDESIGN|Pass|Fail|Yes|No|High|Low|Brain:|Knowledge:|Your Brand Book|Your book is ready|References saved|Simulated permission · no folders scanned.|Close chat|Use sample draft|Simulate moves|Undo simulation|Enterprise mode|Check & draft copy|Choose a draft'.split('|');
 const panelStrings = {
-  pt: 'AVANÇAR|AJUSTAR|REFAZER|Passou|Falhou|Sim|Não|Alto|Baixo|Cérebro:|Conhecimento:|Seu guia de marca|Seu guia está pronto|Referências salvas|Permissão simulada · nenhuma pasta foi lida.|Microfone sem as mãos|Fechar conversa|Usar texto de exemplo|Simular mudanças|Desfazer simulação|Modo avançado|Revisar e sugerir texto|Escolher um texto',
-  'pt-PT': 'AVANÇAR|AJUSTAR|REFAZER|Passou|Falhou|Sim|Não|Alto|Baixo|Cérebro:|Conhecimento:|O seu guia de marca|O seu guia está pronto|Referências guardadas|Permissão simulada · nenhuma pasta foi lida.|Microfone mãos-livres|Fechar conversa|Usar texto de exemplo|Simular mudanças|Anular simulação|Modo avançado|Rever e sugerir texto|Escolher um texto',
-  es: 'AVANZAR|AJUSTAR|REHACER|Aprobado|Fallido|Sí|No|Alto|Bajo|Cerebro:|Conocimiento:|Tu guía de marca|Tu guía está lista|Referencias guardadas|Permiso simulado · no se leyó ninguna carpeta.|Micrófono manos libres|Cerrar chat|Usar borrador de ejemplo|Simular movimientos|Deshacer simulación|Modo avanzado|Revisar y sugerir texto|Elegir un borrador',
-  fr: 'AVANCER|AJUSTER|REFAIRE|Réussi|Échoué|Oui|Non|Haut|Bas|Cerveau :|Connaissances :|Votre guide de marque|Votre guide est prêt|Références enregistrées|Autorisation simulée · aucun dossier parcouru.|Micro mains libres|Fermer le chat|Utiliser un exemple|Simuler le déplacement|Annuler la simulation|Mode avancé|Vérifier et suggérer un texte|Choisir un brouillon',
-  de: 'WEITER|ANPASSEN|ÜBERARBEITEN|Bestanden|Nicht bestanden|Ja|Nein|Hoch|Niedrig|Gehirn:|Wissen:|Dein Markenhandbuch|Dein Handbuch ist bereit|Referenzen gespeichert|Simulierte Freigabe · keine Ordner durchsucht.|Freisprechmikro|Chat schließen|Beispielentwurf verwenden|Verschieben simulieren|Simulation rückgängig|Erweiterter Modus|Text prüfen und vorschlagen|Entwurf auswählen',
-  ru: 'ПРОДОЛЖИТЬ|УЛУЧШИТЬ|ПЕРЕДЕЛАТЬ|Пройдено|Не пройдено|Да|Нет|Высокий|Низкий|Мозг:|Знания:|Ваш брендбук|Ваш брендбук готов|Материалы сохранены|Пробный доступ · папки не прочитаны.|Микрофон без рук|Закрыть чат|Взять пример текста|Имитировать перенос|Отменить имитацию|Расширенный режим|Проверить и предложить текст|Выбрать черновик',
-  uk: 'ДАЛІ|ПОКРАЩИТИ|ПЕРЕРОБИТИ|Пройдено|Не пройдено|Так|Ні|Високий|Низький|Мозок:|Знання:|Ваш брендбук|Ваш брендбук готовий|Матеріали збережено|Пробний доступ · папки не прочитано.|Мікрофон без рук|Закрити чат|Взяти зразок тексту|Імітувати переміщення|Скасувати імітацію|Розширений режим|Перевірити й запропонувати текст|Обрати чернетку',
-  zh: '继续|调整|重做|通过|未通过|是|否|高|低|大脑：|知识：|你的品牌手册|你的手册已就绪|参考资料已保存|模拟授权 · 未扫描文件夹。|免提麦克风|关闭聊天|使用示例草稿|模拟移动|撤销模拟|高级模式|检查并建议文案|选择草稿',
-  hi: 'आगे बढ़ें|सुधारें|फिर बनाएँ|पास|फ़ेल|हाँ|नहीं|ज़्यादा|कम|दिमाग:|जानकारी:|आपकी ब्रैंड गाइड|आपकी गाइड तैयार है|संदर्भ सहेजे गए|नकली अनुमति · कोई फ़ोल्डर नहीं पढ़ा गया।|हैंड्स-फ़्री माइक|चैट बंद करें|नमूना मसौदा इस्तेमाल करें|फ़ाइल हटाए बिना बदलाव आज़माएँ|डेमो वापस लें|उन्नत मोड|जाँचें और मसौदा सुझाएँ|मसौदा चुनें',
-  ko: '진행|개선|재설계|통과|실패|예|아니요|높음|낮음|두뇌:|지식:|내 브랜드북|브랜드북 준비 완료|참고 자료 저장 완료|모의 권한 · 폴더를 읽지 않았어요.|핸즈프리 마이크|채팅 닫기|샘플 초안 사용|이동 시뮬레이션|시뮬레이션 취소|고급 모드|검토하고 문구 제안|초안 선택',
-  ja: '進める|調整する|作り直す|合格|不合格|はい|いいえ|高い|低い|頭脳：|知識：|あなたのブランドブック|ブランドブックの準備完了|参考資料を保存しました|許可はシミュレーションです。フォルダーは読み取りません。|ハンズフリーマイク|チャットを閉じる|サンプルの下書きを使う|移動を試す|シミュレーションを取り消す|詳細モード|文章を確認して提案|下書きを選ぶ'
+  pt: 'AVANÇAR|AJUSTAR|REFAZER|Passou|Falhou|Sim|Não|Alto|Baixo|Cérebro:|Conhecimento:|Seu guia de marca|Seu guia está pronto|Referências salvas|Permissão simulada · nenhuma pasta foi lida.|Fechar conversa|Usar texto de exemplo|Simular mudanças|Desfazer simulação|Modo avançado|Revisar e sugerir texto|Escolher um texto',
+  'pt-PT': 'AVANÇAR|AJUSTAR|REFAZER|Passou|Falhou|Sim|Não|Alto|Baixo|Cérebro:|Conhecimento:|O seu guia de marca|O seu guia está pronto|Referências guardadas|Permissão simulada · nenhuma pasta foi lida.|Fechar conversa|Usar texto de exemplo|Simular mudanças|Anular simulação|Modo avançado|Rever e sugerir texto|Escolher um texto',
+  es: 'AVANZAR|AJUSTAR|REHACER|Aprobado|Fallido|Sí|No|Alto|Bajo|Cerebro:|Conocimiento:|Tu guía de marca|Tu guía está lista|Referencias guardadas|Permiso simulado · no se leyó ninguna carpeta.|Cerrar chat|Usar borrador de ejemplo|Simular movimientos|Deshacer simulación|Modo avanzado|Revisar y sugerir texto|Elegir un borrador',
+  fr: 'AVANCER|AJUSTER|REFAIRE|Réussi|Échoué|Oui|Non|Haut|Bas|Cerveau :|Connaissances :|Votre guide de marque|Votre guide est prêt|Références enregistrées|Autorisation simulée · aucun dossier parcouru.|Fermer le chat|Utiliser un exemple|Simuler le déplacement|Annuler la simulation|Mode avancé|Vérifier et suggérer un texte|Choisir un brouillon',
+  de: 'WEITER|ANPASSEN|ÜBERARBEITEN|Bestanden|Nicht bestanden|Ja|Nein|Hoch|Niedrig|Gehirn:|Wissen:|Dein Markenhandbuch|Dein Handbuch ist bereit|Referenzen gespeichert|Simulierte Freigabe · keine Ordner durchsucht.|Chat schließen|Beispielentwurf verwenden|Verschieben simulieren|Simulation rückgängig|Erweiterter Modus|Text prüfen und vorschlagen|Entwurf auswählen',
+  ru: 'ПРОДОЛЖИТЬ|УЛУЧШИТЬ|ПЕРЕДЕЛАТЬ|Пройдено|Не пройдено|Да|Нет|Высокий|Низкий|Мозг:|Знания:|Ваш брендбук|Ваш брендбук готов|Материалы сохранены|Пробный доступ · папки не прочитаны.|Закрыть чат|Взять пример текста|Имитировать перенос|Отменить имитацию|Расширенный режим|Проверить и предложить текст|Выбрать черновик',
+  uk: 'ДАЛІ|ПОКРАЩИТИ|ПЕРЕРОБИТИ|Пройдено|Не пройдено|Так|Ні|Високий|Низький|Мозок:|Знання:|Ваш брендбук|Ваш брендбук готовий|Матеріали збережено|Пробний доступ · папки не прочитано.|Закрити чат|Взяти зразок тексту|Імітувати переміщення|Скасувати імітацію|Розширений режим|Перевірити й запропонувати текст|Обрати чернетку',
+  zh: '继续|调整|重做|通过|未通过|是|否|高|低|大脑：|知识：|你的品牌手册|你的手册已就绪|参考资料已保存|模拟授权 · 未扫描文件夹。|关闭聊天|使用示例草稿|模拟移动|撤销模拟|高级模式|检查并建议文案|选择草稿',
+  hi: 'आगे बढ़ें|सुधारें|फिर बनाएँ|पास|फ़ेल|हाँ|नहीं|ज़्यादा|कम|दिमाग:|जानकारी:|आपकी ब्रैंड गाइड|आपकी गाइड तैयार है|संदर्भ सहेजे गए|नकली अनुमति · कोई फ़ोल्डर नहीं पढ़ा गया।|चैट बंद करें|नमूना मसौदा इस्तेमाल करें|फ़ाइल हटाए बिना बदलाव आज़माएँ|डेमो वापस लें|उन्नत मोड|जाँचें और मसौदा सुझाएँ|मसौदा चुनें',
+  ko: '진행|개선|재설계|통과|실패|예|아니요|높음|낮음|두뇌:|지식:|내 브랜드북|브랜드북 준비 완료|참고 자료 저장 완료|모의 권한 · 폴더를 읽지 않았어요.|채팅 닫기|샘플 초안 사용|이동 시뮬레이션|시뮬레이션 취소|고급 모드|검토하고 문구 제안|초안 선택',
+  ja: '進める|調整する|作り直す|合格|不合格|はい|いいえ|高い|低い|頭脳：|知識：|あなたのブランドブック|ブランドブックの準備完了|参考資料を保存しました|許可はシミュレーションです。フォルダーは読み取りません。|チャットを閉じる|サンプルの下書きを使う|移動を試す|シミュレーションを取り消す|詳細モード|文章を確認して提案|下書きを選ぶ'
 };
 for (const [code, row] of Object.entries(panelStrings)) {
   row.split('|').forEach((value, index) => { workspaceLocales[code][panelKeys[index]] = value; });
@@ -1817,42 +1791,22 @@ Object.assign(workspaceLocales.pt, {
   'Is it easy to find?': 'É fácil de encontrar?',
   'Does it feel like your brand?': 'Parece com a sua marca?',
   'Recognizable cues match (yes/no)': 'Os elementos da marca combinam?',
-  'Hands-free demo': 'Demo sem as mãos',
-  'Listening demo': 'Demo escutando',
   'Markdown (.md)': 'Markdown (.md)'
 });
-const voiceKeys = 'Tap Mic to dictate|Tap the mic on your keyboard, then talk.|Press your Mac’s Dictation key (F5, or Fn twice), then talk.|Press Windows + H, then talk.|Use your system dictation, then talk.'.split('|');
-const voiceStrings = {
-  it: 'Tocca il microfono per dettare|Tocca il microfono della tastiera e parla.|Premi il tasto Dettatura del Mac (F5 o due volte Fn), poi parla.|Premi Windows + H, poi parla.|Usa la dettatura di sistema e parla.',
-  pt: 'Toque no Mic para ditar|Toque no microfone do teclado e fale.|Pressione a tecla de Ditado do Mac (F5 ou Fn duas vezes) e fale.|Pressione Windows + H e fale.|Use o ditado do sistema e fale.',
-  'pt-PT': 'Toque no Mic para ditar|Toque no microfone do teclado e fale.|Prima a tecla de Ditado do Mac (F5 ou Fn duas vezes) e fale.|Prima Windows + H e fale.|Use o ditado do sistema e fale.',
-  es: 'Toca Mic para dictar|Toca el micrófono del teclado y habla.|Pulsa la tecla de Dictado del Mac (F5 o Fn dos veces) y habla.|Pulsa Windows + H y habla.|Usa el dictado del sistema y habla.',
-  fr: 'Touchez Mic pour dicter|Touchez le micro du clavier, puis parlez.|Appuyez sur la touche Dictée du Mac (F5 ou deux fois Fn), puis parlez.|Appuyez sur Windows + H, puis parlez.|Utilisez la dictée du système, puis parlez.',
-  de: 'Zum Diktieren auf Mic tippen|Tippe auf das Mikrofon der Tastatur und sprich.|Drücke die Diktiertaste am Mac (F5 oder zweimal Fn) und sprich.|Drücke Windows + H und sprich.|Nutze die Systemdiktierfunktion und sprich.',
-  ru: 'Нажмите Mic, чтобы диктовать|Нажмите микрофон на клавиатуре и говорите.|Нажмите клавишу диктовки на Mac (F5 или дважды Fn) и говорите.|Нажмите Windows + H и говорите.|Включите системную диктовку и говорите.',
-  uk: 'Натисніть Mic, щоб диктувати|Торкніться мікрофона на клавіатурі й говоріть.|Натисніть клавішу диктування на Mac (F5 або двічі Fn) і говоріть.|Натисніть Windows + H і говоріть.|Увімкніть системне диктування й говоріть.',
-  zh: '点 Mic 听写|点键盘上的麦克风，然后说话。|按 Mac 的听写键（F5，或连按两次 Fn），然后说话。|按 Windows + H，然后说话。|使用系统听写，然后说话。',
-  hi: 'बोलकर लिखने के लिए Mic दबाएँ|कीबोर्ड पर माइक दबाएँ, फिर बोलें।|Mac की डिक्टेशन कुंजी (F5, या Fn दो बार) दबाएँ, फिर बोलें।|Windows + H दबाएँ, फिर बोलें।|सिस्टम डिक्टेशन इस्तेमाल करें, फिर बोलें।',
-  ko: 'Mic를 눌러 받아쓰기|키보드의 마이크를 누른 뒤 말하세요.|Mac 받아쓰기 키(F5 또는 Fn 두 번)를 누른 뒤 말하세요.|Windows + H를 누른 뒤 말하세요.|시스템 받아쓰기를 켠 뒤 말하세요.',
-  ja: 'Mic を押して音声入力|キーボードのマイクをタップして話してください。|Mac の音声入力キー（F5、または Fn を2回）を押して話してください。|Windows + H を押して話してください。|システムの音声入力を使って話してください。'
-};
-for (const [code, row] of Object.entries(voiceStrings)) {
-  Object.assign(workspaceLocales[code], Object.fromEntries(row.split('|').map((value, i) => [voiceKeys[i], value])));
-}
-const dropKeys = 'Scan Folder|Pick Files|Watch Downloads + Desktop|Watching Downloads + Desktop|Originals untouched · 1-Click Undo|Copy|Open Folder|Share|Undo|Copied.|Select the text to copy it.|Undone. Your originals are as they were.|Set aside duplicates|Sort into folders|Gather the text|Make a file list|Plan the folders|Your text is ready|Files: {n}|Sorted files: {n}|Listed files: {n}|Planned files: {n}|Set aside files: {n}|Could not read those files. The originals were not changed.|Could not finish. Your originals are unchanged.|Could not undo. A file changed since this job ran.|Could not open the folder.|Could not watch those folders.|File|Folder|Bytes|Dictate'.split('|');
+const dropKeys = 'Scan Folder|Pick Files|Watch Downloads + Desktop|Watching Downloads + Desktop|Originals untouched · 1-Click Undo|Copy|Open Folder|Share|Undo|Copied.|Select the text to copy it.|Undone. Your originals are as they were.|Set aside duplicates|Sort into folders|Gather the text|Make a file list|Plan the folders|Your text is ready|Files: {n}|Sorted files: {n}|Listed files: {n}|Planned files: {n}|Set aside files: {n}|Could not read those files. The originals were not changed.|Could not finish. Your originals are unchanged.|Could not undo. A file changed since this job ran.|Could not open the folder.|Could not watch those folders.|File|Folder|Bytes'.split('|');
 const dropStrings = {
-  it: 'Scansiona cartella|Scegli documenti|Monitora Download e Scrivania|Monitoraggio di Download e Scrivania|Originali intatti · Annulla con un clic|Copia|Apri cartella|Condividi|Annulla|Copiato.|Seleziona il testo da copiare.|Operazione annullata. Gli originali sono intatti.|Metti da parte i duplicati|Ordina in cartelle|Raccogli il testo|Crea un elenco di documenti|Progetta le cartelle|Il testo è pronto|Documenti: {n}|Documenti ordinati: {n}|Documenti in elenco: {n}|Documenti da ordinare: {n}|Documenti messi da parte: {n}|Impossibile leggere i documenti. Gli originali sono intatti.|Impossibile completare. Gli originali sono intatti.|Impossibile annullare. Un documento è cambiato nel frattempo.|Impossibile aprire la cartella.|Impossibile monitorare le cartelle.|Documento|Cartella|Dimensione in byte|Detta',
-  pt: 'Escanear pasta|Escolher arquivos|Vigiar Downloads + Área de Trabalho|Vigiando Downloads + Área de Trabalho|Originais intactos · Desfazer com 1 clique|Copiar|Abrir pasta|Compartilhar|Desfazer|Copiado.|Selecione o texto para copiar.|Desfeito. Seus originais estão como antes.|Separar duplicados|Organizar em pastas|Juntar o texto|Criar lista de arquivos|Planejar as pastas|Seu texto está pronto|Arquivos: {n}|Arquivos organizados: {n}|Arquivos listados: {n}|Arquivos planejados: {n}|Arquivos separados: {n}|Não foi possível ler esses arquivos. Os originais não foram alterados.|Não foi possível concluir. Seus originais não foram alterados.|Não foi possível desfazer. Um arquivo mudou depois desta tarefa.|Não foi possível abrir a pasta.|Não foi possível vigiar essas pastas.|Arquivo|Pasta|Tamanho (bytes)|Ditar',
-  'pt-PT': 'Analisar pasta|Escolher ficheiros|Vigiar Transferências + Ambiente de Trabalho|A vigiar Transferências + Ambiente de Trabalho|Originais intactos · Anular com 1 clique|Copiar|Abrir pasta|Partilhar|Anular|Copiado.|Selecione o texto para o copiar.|Anulado. Os seus originais estão como antes.|Separar duplicados|Organizar em pastas|Reunir o texto|Criar lista de ficheiros|Planear as pastas|O seu texto está pronto|Ficheiros: {n}|Ficheiros organizados: {n}|Ficheiros listados: {n}|Ficheiros planeados: {n}|Ficheiros separados: {n}|Não foi possível ler esses ficheiros. Os originais não foram alterados.|Não foi possível concluir. Os seus originais não foram alterados.|Não foi possível anular. Um ficheiro mudou depois desta tarefa.|Não foi possível abrir a pasta.|Não foi possível vigiar essas pastas.|Ficheiro|Pasta|Tamanho (bytes)|Ditar',
-  es: 'Escanear carpeta|Elegir archivos|Vigilar Descargas + Escritorio|Vigilando Descargas + Escritorio|Originales intactos · Deshacer en 1 clic|Copiar|Abrir carpeta|Compartir|Deshacer|Copiado.|Selecciona el texto para copiarlo.|Deshecho. Tus originales están como antes.|Apartar duplicados|Ordenar en carpetas|Reunir el texto|Crear lista de archivos|Planificar las carpetas|Tu texto está listo|Archivos: {n}|Archivos ordenados: {n}|Archivos listados: {n}|Archivos planificados: {n}|Archivos apartados: {n}|No se pudieron leer esos archivos. Los originales no se han cambiado.|No se pudo terminar. Tus originales no se han cambiado.|No se pudo deshacer. Un archivo cambió después de esta tarea.|No se pudo abrir la carpeta.|No se pudieron vigilar esas carpetas.|Archivo|Carpeta|Tamaño (bytes)|Dictar',
-  fr: 'Analyser un dossier|Choisir des fichiers|Surveiller Téléchargements + Bureau|Surveillance de Téléchargements + Bureau|Originaux intacts · Annulation en 1 clic|Copier|Ouvrir le dossier|Partager|Annuler|Copié.|Sélectionnez le texte pour le copier.|Annulé. Vos originaux sont comme avant.|Mettre les doublons de côté|Ranger dans des dossiers|Rassembler le texte|Créer la liste des fichiers|Prévoir les dossiers|Votre texte est prêt|Fichiers : {n}|Fichiers rangés : {n}|Fichiers listés : {n}|Fichiers prévus : {n}|Fichiers mis de côté : {n}|Impossible de lire ces fichiers. Les originaux n’ont pas été modifiés.|Impossible de terminer. Vos originaux sont inchangés.|Annulation impossible. Un fichier a changé depuis cette tâche.|Impossible d’ouvrir le dossier.|Impossible de surveiller ces dossiers.|Fichier|Dossier|Taille (octets)|Dicter',
-  de: 'Ordner scannen|Dateien wählen|Downloads + Desktop überwachen|Downloads + Desktop werden überwacht|Originale unberührt · Rückgängig mit 1 Klick|Kopieren|Ordner öffnen|Teilen|Rückgängig|Kopiert.|Markiere den Text, um ihn zu kopieren.|Rückgängig gemacht. Deine Originale sind wie vorher.|Duplikate beiseitelegen|In Ordner sortieren|Text zusammenfassen|Dateiliste erstellen|Ordner planen|Dein Text ist fertig|Dateien: {n}|Sortierte Dateien: {n}|Gelistete Dateien: {n}|Geplante Dateien: {n}|Beiseitegelegte Dateien: {n}|Diese Dateien konnten nicht gelesen werden. Die Originale wurden nicht geändert.|Konnte nicht abgeschlossen werden. Deine Originale sind unverändert.|Rückgängig nicht möglich. Eine Datei wurde seitdem geändert.|Der Ordner konnte nicht geöffnet werden.|Diese Ordner konnten nicht überwacht werden.|Datei|Ordner|Größe (Byte)|Diktieren',
-  ru: 'Сканировать папку|Выбрать файлы|Следить за «Загрузками» и рабочим столом|Слежу за «Загрузками» и рабочим столом|Оригиналы не тронуты · отмена в 1 клик|Копировать|Открыть папку|Поделиться|Отменить|Скопировано.|Выделите текст, чтобы скопировать.|Отменено. Оригиналы как прежде.|Отложить дубликаты|Разложить по папкам|Собрать текст|Составить список файлов|Спланировать папки|Ваш текст готов|Файлы: {n}|Разложено файлов: {n}|Файлов в списке: {n}|Файлов в плане: {n}|Отложено файлов: {n}|Не удалось прочитать эти файлы. Оригиналы не изменены.|Не удалось завершить. Оригиналы не изменены.|Не удалось отменить. Файл изменился после задания.|Не удалось открыть папку.|Не удалось следить за этими папками.|Файл|Папка|Размер (байт)|Диктовать',
-  uk: 'Сканувати теку|Вибрати файли|Стежити за «Завантаженнями» та робочим столом|Стежу за «Завантаженнями» та робочим столом|Оригінали не змінені · скасування в 1 клік|Копіювати|Відкрити теку|Поділитися|Скасувати|Скопійовано.|Виділіть текст, щоб скопіювати.|Скасовано. Оригінали як раніше.|Відкласти дублікати|Розкласти по теках|Зібрати текст|Скласти список файлів|Спланувати теки|Ваш текст готовий|Файли: {n}|Розкладено файлів: {n}|Файлів у списку: {n}|Файлів у плані: {n}|Відкладено файлів: {n}|Не вдалося прочитати ці файли. Оригінали не змінені.|Не вдалося завершити. Оригінали не змінені.|Не вдалося скасувати. Файл змінився після завдання.|Не вдалося відкрити теку.|Не вдалося стежити за цими теками.|Файл|Тека|Розмір (байт)|Диктувати',
-  zh: '扫描文件夹|选择文件|监视“下载”和桌面|正在监视“下载”和桌面|原文件不受影响 · 一键撤销|复制|打开文件夹|分享|撤销|已复制。|请选中文本进行复制。|已撤销。原文件保持原样。|移开重复文件|分类到文件夹|汇总文字|生成文件清单|规划文件夹|文字已备好|文件：{n}|已分类文件：{n}|清单文件：{n}|规划文件：{n}|移开文件：{n}|无法读取这些文件。原文件未更改。|无法完成。原文件未更改。|无法撤销。文件在此任务后已更改。|无法打开文件夹。|无法监视这些文件夹。|文件|文件夹|字节数|听写',
-  hi: 'फ़ोल्डर स्कैन करें|फ़ाइलें चुनें|डाउनलोड + डेस्कटॉप पर नज़र रखें|डाउनलोड + डेस्कटॉप पर नज़र है|मूल फ़ाइलें सुरक्षित · 1 क्लिक में पूर्ववत|कॉपी करें|फ़ोल्डर खोलें|साझा करें|पूर्ववत करें|कॉपी हो गया।|कॉपी करने के लिए टेक्स्ट चुनें।|पूर्ववत हो गया। मूल फ़ाइलें पहले जैसी हैं।|डुप्लिकेट अलग रखें|फ़ोल्डरों में लगाएँ|टेक्स्ट इकट्ठा करें|फ़ाइल सूची बनाएँ|फ़ोल्डर योजना बनाएँ|आपका टेक्स्ट तैयार है|फ़ाइलें: {n}|लगाई गई फ़ाइलें: {n}|सूचीबद्ध फ़ाइलें: {n}|योजना में फ़ाइलें: {n}|अलग रखी फ़ाइलें: {n}|ये फ़ाइलें पढ़ी नहीं जा सकीं। मूल फ़ाइलें नहीं बदलीं।|काम पूरा नहीं हुआ। मूल फ़ाइलें नहीं बदलीं।|पूर्ववत नहीं हो सका। इस काम के बाद कोई फ़ाइल बदली है।|फ़ोल्डर नहीं खुल सका।|इन फ़ोल्डरों पर नज़र नहीं रखी जा सकी।|फ़ाइल|फ़ोल्डर|बाइट|बोलकर लिखें',
-  ko: '폴더 스캔|파일 선택|다운로드 + 바탕 화면 감시|다운로드 + 바탕 화면 감시 중|원본 그대로 · 클릭 한 번으로 실행 취소|복사|폴더 열기|공유|실행 취소|복사했습니다.|복사할 텍스트를 선택하세요.|실행 취소했습니다. 원본은 그대로입니다.|중복 파일 따로 두기|폴더별로 정리|텍스트 모으기|파일 목록 만들기|폴더 계획 세우기|텍스트가 준비됐습니다|파일: {n}|정리한 파일: {n}|목록 파일: {n}|계획한 파일: {n}|따로 둔 파일: {n}|파일을 읽지 못했습니다. 원본은 변경되지 않았습니다.|완료하지 못했습니다. 원본은 변경되지 않았습니다.|실행 취소하지 못했습니다. 작업 후 파일이 변경됐습니다.|폴더를 열지 못했습니다.|폴더를 감시하지 못했습니다.|파일|폴더|바이트|받아쓰기',
-  ja: 'フォルダをスキャン|ファイルを選択|ダウンロード + デスクトップを監視|ダウンロード + デスクトップを監視中|元ファイルはそのまま · ワンクリックで元に戻す|コピー|フォルダを開く|共有|元に戻す|コピーしました。|テキストを選択してコピーしてください。|元に戻しました。元ファイルは以前のままです。|重複ファイルをよける|フォルダに仕分け|テキストをまとめる|ファイル一覧を作成|フォルダ分けを計画|テキストができました|ファイル：{n}|仕分けたファイル：{n}|一覧のファイル：{n}|計画したファイル：{n}|よけたファイル：{n}|ファイルを読み込めませんでした。元ファイルは変更されていません。|完了できませんでした。元ファイルは変更されていません。|元に戻せませんでした。作業後にファイルが変更されています。|フォルダを開けませんでした。|フォルダを監視できませんでした。|ファイル|フォルダ|バイト|音声入力'
+  it: 'Scansiona cartella|Scegli documenti|Monitora Download e Scrivania|Monitoraggio di Download e Scrivania|Originali intatti · Annulla con un clic|Copia|Apri cartella|Condividi|Annulla|Copiato.|Seleziona il testo da copiare.|Operazione annullata. Gli originali sono intatti.|Metti da parte i duplicati|Ordina in cartelle|Raccogli il testo|Crea un elenco di documenti|Progetta le cartelle|Il testo è pronto|Documenti: {n}|Documenti ordinati: {n}|Documenti in elenco: {n}|Documenti da ordinare: {n}|Documenti messi da parte: {n}|Impossibile leggere i documenti. Gli originali sono intatti.|Impossibile completare. Gli originali sono intatti.|Impossibile annullare. Un documento è cambiato nel frattempo.|Impossibile aprire la cartella.|Impossibile monitorare le cartelle.|Documento|Cartella|Dimensione in byte',
+  pt: 'Escanear pasta|Escolher arquivos|Vigiar Downloads + Área de Trabalho|Vigiando Downloads + Área de Trabalho|Originais intactos · Desfazer com 1 clique|Copiar|Abrir pasta|Compartilhar|Desfazer|Copiado.|Selecione o texto para copiar.|Desfeito. Seus originais estão como antes.|Separar duplicados|Organizar em pastas|Juntar o texto|Criar lista de arquivos|Planejar as pastas|Seu texto está pronto|Arquivos: {n}|Arquivos organizados: {n}|Arquivos listados: {n}|Arquivos planejados: {n}|Arquivos separados: {n}|Não foi possível ler esses arquivos. Os originais não foram alterados.|Não foi possível concluir. Seus originais não foram alterados.|Não foi possível desfazer. Um arquivo mudou depois desta tarefa.|Não foi possível abrir a pasta.|Não foi possível vigiar essas pastas.|Arquivo|Pasta|Tamanho (bytes)',
+  'pt-PT': 'Analisar pasta|Escolher ficheiros|Vigiar Transferências + Ambiente de Trabalho|A vigiar Transferências + Ambiente de Trabalho|Originais intactos · Anular com 1 clique|Copiar|Abrir pasta|Partilhar|Anular|Copiado.|Selecione o texto para o copiar.|Anulado. Os seus originais estão como antes.|Separar duplicados|Organizar em pastas|Reunir o texto|Criar lista de ficheiros|Planear as pastas|O seu texto está pronto|Ficheiros: {n}|Ficheiros organizados: {n}|Ficheiros listados: {n}|Ficheiros planeados: {n}|Ficheiros separados: {n}|Não foi possível ler esses ficheiros. Os originais não foram alterados.|Não foi possível concluir. Os seus originais não foram alterados.|Não foi possível anular. Um ficheiro mudou depois desta tarefa.|Não foi possível abrir a pasta.|Não foi possível vigiar essas pastas.|Ficheiro|Pasta|Tamanho (bytes)',
+  es: 'Escanear carpeta|Elegir archivos|Vigilar Descargas + Escritorio|Vigilando Descargas + Escritorio|Originales intactos · Deshacer en 1 clic|Copiar|Abrir carpeta|Compartir|Deshacer|Copiado.|Selecciona el texto para copiarlo.|Deshecho. Tus originales están como antes.|Apartar duplicados|Ordenar en carpetas|Reunir el texto|Crear lista de archivos|Planificar las carpetas|Tu texto está listo|Archivos: {n}|Archivos ordenados: {n}|Archivos listados: {n}|Archivos planificados: {n}|Archivos apartados: {n}|No se pudieron leer esos archivos. Los originales no se han cambiado.|No se pudo terminar. Tus originales no se han cambiado.|No se pudo deshacer. Un archivo cambió después de esta tarea.|No se pudo abrir la carpeta.|No se pudieron vigilar esas carpetas.|Archivo|Carpeta|Tamaño (bytes)',
+  fr: 'Analyser un dossier|Choisir des fichiers|Surveiller Téléchargements + Bureau|Surveillance de Téléchargements + Bureau|Originaux intacts · Annulation en 1 clic|Copier|Ouvrir le dossier|Partager|Annuler|Copié.|Sélectionnez le texte pour le copier.|Annulé. Vos originaux sont comme avant.|Mettre les doublons de côté|Ranger dans des dossiers|Rassembler le texte|Créer la liste des fichiers|Prévoir les dossiers|Votre texte est prêt|Fichiers : {n}|Fichiers rangés : {n}|Fichiers listés : {n}|Fichiers prévus : {n}|Fichiers mis de côté : {n}|Impossible de lire ces fichiers. Les originaux n’ont pas été modifiés.|Impossible de terminer. Vos originaux sont inchangés.|Annulation impossible. Un fichier a changé depuis cette tâche.|Impossible d’ouvrir le dossier.|Impossible de surveiller ces dossiers.|Fichier|Dossier|Taille (octets)',
+  de: 'Ordner scannen|Dateien wählen|Downloads + Desktop überwachen|Downloads + Desktop werden überwacht|Originale unberührt · Rückgängig mit 1 Klick|Kopieren|Ordner öffnen|Teilen|Rückgängig|Kopiert.|Markiere den Text, um ihn zu kopieren.|Rückgängig gemacht. Deine Originale sind wie vorher.|Duplikate beiseitelegen|In Ordner sortieren|Text zusammenfassen|Dateiliste erstellen|Ordner planen|Dein Text ist fertig|Dateien: {n}|Sortierte Dateien: {n}|Gelistete Dateien: {n}|Geplante Dateien: {n}|Beiseitegelegte Dateien: {n}|Diese Dateien konnten nicht gelesen werden. Die Originale wurden nicht geändert.|Konnte nicht abgeschlossen werden. Deine Originale sind unverändert.|Rückgängig nicht möglich. Eine Datei wurde seitdem geändert.|Der Ordner konnte nicht geöffnet werden.|Diese Ordner konnten nicht überwacht werden.|Datei|Ordner|Größe (Byte)',
+  ru: 'Сканировать папку|Выбрать файлы|Следить за «Загрузками» и рабочим столом|Слежу за «Загрузками» и рабочим столом|Оригиналы не тронуты · отмена в 1 клик|Копировать|Открыть папку|Поделиться|Отменить|Скопировано.|Выделите текст, чтобы скопировать.|Отменено. Оригиналы как прежде.|Отложить дубликаты|Разложить по папкам|Собрать текст|Составить список файлов|Спланировать папки|Ваш текст готов|Файлы: {n}|Разложено файлов: {n}|Файлов в списке: {n}|Файлов в плане: {n}|Отложено файлов: {n}|Не удалось прочитать эти файлы. Оригиналы не изменены.|Не удалось завершить. Оригиналы не изменены.|Не удалось отменить. Файл изменился после задания.|Не удалось открыть папку.|Не удалось следить за этими папками.|Файл|Папка|Размер (байт)',
+  uk: 'Сканувати теку|Вибрати файли|Стежити за «Завантаженнями» та робочим столом|Стежу за «Завантаженнями» та робочим столом|Оригінали не змінені · скасування в 1 клік|Копіювати|Відкрити теку|Поділитися|Скасувати|Скопійовано.|Виділіть текст, щоб скопіювати.|Скасовано. Оригінали як раніше.|Відкласти дублікати|Розкласти по теках|Зібрати текст|Скласти список файлів|Спланувати теки|Ваш текст готовий|Файли: {n}|Розкладено файлів: {n}|Файлів у списку: {n}|Файлів у плані: {n}|Відкладено файлів: {n}|Не вдалося прочитати ці файли. Оригінали не змінені.|Не вдалося завершити. Оригінали не змінені.|Не вдалося скасувати. Файл змінився після завдання.|Не вдалося відкрити теку.|Не вдалося стежити за цими теками.|Файл|Тека|Розмір (байт)',
+  zh: '扫描文件夹|选择文件|监视“下载”和桌面|正在监视“下载”和桌面|原文件不受影响 · 一键撤销|复制|打开文件夹|分享|撤销|已复制。|请选中文本进行复制。|已撤销。原文件保持原样。|移开重复文件|分类到文件夹|汇总文字|生成文件清单|规划文件夹|文字已备好|文件：{n}|已分类文件：{n}|清单文件：{n}|规划文件：{n}|移开文件：{n}|无法读取这些文件。原文件未更改。|无法完成。原文件未更改。|无法撤销。文件在此任务后已更改。|无法打开文件夹。|无法监视这些文件夹。|文件|文件夹|字节数',
+  hi: 'फ़ोल्डर स्कैन करें|फ़ाइलें चुनें|डाउनलोड + डेस्कटॉप पर नज़र रखें|डाउनलोड + डेस्कटॉप पर नज़र है|मूल फ़ाइलें सुरक्षित · 1 क्लिक में पूर्ववत|कॉपी करें|फ़ोल्डर खोलें|साझा करें|पूर्ववत करें|कॉपी हो गया।|कॉपी करने के लिए टेक्स्ट चुनें।|पूर्ववत हो गया। मूल फ़ाइलें पहले जैसी हैं।|डुप्लिकेट अलग रखें|फ़ोल्डरों में लगाएँ|टेक्स्ट इकट्ठा करें|फ़ाइल सूची बनाएँ|फ़ोल्डर योजना बनाएँ|आपका टेक्स्ट तैयार है|फ़ाइलें: {n}|लगाई गई फ़ाइलें: {n}|सूचीबद्ध फ़ाइलें: {n}|योजना में फ़ाइलें: {n}|अलग रखी फ़ाइलें: {n}|ये फ़ाइलें पढ़ी नहीं जा सकीं। मूल फ़ाइलें नहीं बदलीं।|काम पूरा नहीं हुआ। मूल फ़ाइलें नहीं बदलीं।|पूर्ववत नहीं हो सका। इस काम के बाद कोई फ़ाइल बदली है।|फ़ोल्डर नहीं खुल सका।|इन फ़ोल्डरों पर नज़र नहीं रखी जा सकी।|फ़ाइल|फ़ोल्डर|बाइट',
+  ko: '폴더 스캔|파일 선택|다운로드 + 바탕 화면 감시|다운로드 + 바탕 화면 감시 중|원본 그대로 · 클릭 한 번으로 실행 취소|복사|폴더 열기|공유|실행 취소|복사했습니다.|복사할 텍스트를 선택하세요.|실행 취소했습니다. 원본은 그대로입니다.|중복 파일 따로 두기|폴더별로 정리|텍스트 모으기|파일 목록 만들기|폴더 계획 세우기|텍스트가 준비됐습니다|파일: {n}|정리한 파일: {n}|목록 파일: {n}|계획한 파일: {n}|따로 둔 파일: {n}|파일을 읽지 못했습니다. 원본은 변경되지 않았습니다.|완료하지 못했습니다. 원본은 변경되지 않았습니다.|실행 취소하지 못했습니다. 작업 후 파일이 변경됐습니다.|폴더를 열지 못했습니다.|폴더를 감시하지 못했습니다.|파일|폴더|바이트',
+  ja: 'フォルダをスキャン|ファイルを選択|ダウンロード + デスクトップを監視|ダウンロード + デスクトップを監視中|元ファイルはそのまま · ワンクリックで元に戻す|コピー|フォルダを開く|共有|元に戻す|コピーしました。|テキストを選択してコピーしてください。|元に戻しました。元ファイルは以前のままです。|重複ファイルをよける|フォルダに仕分け|テキストをまとめる|ファイル一覧を作成|フォルダ分けを計画|テキストができました|ファイル：{n}|仕分けたファイル：{n}|一覧のファイル：{n}|計画したファイル：{n}|よけたファイル：{n}|ファイルを読み込めませんでした。元ファイルは変更されていません。|完了できませんでした。元ファイルは変更されていません。|元に戻せませんでした。作業後にファイルが変更されています。|フォルダを開けませんでした。|フォルダを監視できませんでした。|ファイル|フォルダ|バイト'
 };
 for (const [code, row] of Object.entries(dropStrings)) {
   row.split('|').forEach((value, i) => { workspaceLocales[code][dropKeys[i]] ??= value; });
@@ -1895,26 +1849,26 @@ for (const [code, row] of Object.entries(audioDropStrings)) {
   row.split('|').forEach((value, i) => { workspaceLocales[code][audioDropKeys[i]] = value; });
 }
 dropKeys.push(...audioDropKeys);
-for (const [code, offline, mic, stop] of [
-  ['pt-PT', 'Sem ligação', 'Micro', 'Parar'],
-  ['pt', 'Sem conexão', 'Microfone', 'Parar'],
-  ['es', 'Sin conexión', 'Micrófono', 'Parar']
-]) Object.assign(workspaceLocales[code], {Offline: offline, Mic: mic, Stop: stop});
-const settingsKeys = "Settings|Language|Memory|Spoken voice · Off|Spoken voice · On|Earlier messages|Room tone|Stop".split('|');
+for (const [code, offline] of [
+  ['pt-PT', 'Sem ligação'],
+  ['pt', 'Sem conexão'],
+  ['es', 'Sin conexión']
+]) Object.assign(workspaceLocales[code], {Offline: offline});
+const settingsKeys = "Settings|Language|Memory|Earlier messages|Room tone".split('|');
 const settingsStrings = {
-  it: 'Impostazioni|Lingua|Memoria|Voce · Disattivata|Voce · Attiva|Messaggi precedenti|Suono della stanza|Ferma',
-  "en-GB": "Settings|Language|Memory|Spoken voice · Off|Spoken voice · On|Earlier messages|Room tone|Stop",
-  "pt-PT": "Definições|Idioma|Memória|Voz falada · Desligada|Voz falada · Ligada|Mensagens anteriores|Som ambiente|Parar",
-  "pt": "Configurações|Idioma|Memória|Voz falada · Desativada|Voz falada · Ativada|Mensagens anteriores|Som ambiente|Parar",
-  "es": "Ajustes|Idioma|Memoria|Voz hablada · Desactivada|Voz hablada · Activada|Mensajes anteriores|Sonido ambiente|Detener",
-  "fr": "Paramètres|Langue|Mémoire|Voix parlée · Désactivée|Voix parlée · Activée|Messages précédents|Ambiance sonore|Arrêter",
-  "de": "Einstellungen|Sprache|Speicher|Sprachausgabe · Aus|Sprachausgabe · An|Frühere Nachrichten|Raumklang|Stopp",
-  "ru": "Настройки|Язык|Память|Озвучивание · Выкл.|Озвучивание · Вкл.|Предыдущие сообщения|Фоновый звук|Остановить",
-  "uk": "Налаштування|Мова|Пам’ять|Озвучення · Вимкнено|Озвучення · Увімкнено|Попередні повідомлення|Фоновий звук|Зупинити",
-  "zh": "设置|语言|记忆|语音朗读 · 关闭|语音朗读 · 开启|较早的消息|环境音|停止",
-  "hi": "सेटिंग्स|भाषा|स्मृति|बोलकर जवाब · बंद|बोलकर जवाब · चालू|पिछले संदेश|परिवेश ध्वनि|रोकें",
-  "ko": "설정|언어|기억|음성 읽기 · 꺼짐|음성 읽기 · 켜짐|이전 메시지|환경음|중지",
-  "ja": "設定|言語|メモリー|音声読み上げ · オフ|音声読み上げ · オン|以前のメッセージ|環境音|停止",
+  it: 'Impostazioni|Lingua|Memoria|Messaggi precedenti|Suono della stanza',
+  "en-GB": "Settings|Language|Memory|Earlier messages|Room tone",
+  "pt-PT": "Definições|Idioma|Memória|Mensagens anteriores|Som ambiente",
+  "pt": "Configurações|Idioma|Memória|Mensagens anteriores|Som ambiente",
+  "es": "Ajustes|Idioma|Memoria|Mensajes anteriores|Sonido ambiente",
+  "fr": "Paramètres|Langue|Mémoire|Messages précédents|Ambiance sonore",
+  "de": "Einstellungen|Sprache|Speicher|Frühere Nachrichten|Raumklang",
+  "ru": "Настройки|Язык|Память|Предыдущие сообщения|Фоновый звук",
+  "uk": "Налаштування|Мова|Пам’ять|Попередні повідомлення|Фоновий звук",
+  "zh": "设置|语言|记忆|较早的消息|环境音",
+  "hi": "सेटिंग्स|भाषा|स्मृति|पिछले संदेश|परिवेश ध्वनि",
+  "ko": "설정|언어|기억|이전 메시지|환경음",
+  "ja": "設定|言語|メモリー|以前のメッセージ|環境音",
 };
 const organizerKeys = "Added files|Sample files|Try a simulated move or undo. Nothing on this device is moved.|Simulate moves|Undo simulation|Previewing file cleanup|Move simulation complete|Simulated move|Preview|{n} simulated {move} complete.|Ready to simulate {n} {move}.|Simulating moves…|Simulation undone|Simulation undone. The row is back in preview.|Simulation undone. All {n} rows are back in preview.|Undoing the simulation…|No completed moves to undo in this simulation.|Choose a folder to preview moves. Files only move after you confirm.|Choose folder|Move files|Undo last moves|{n} name conflicts left untouched.|Duplicate files · review first|Move to Trash|{n} moves ready to preview.|No moves to suggest.|Could not finish this local action.|Apply the previewed moves? You can undo the last batch here.|Moving files…|{n} files moved. Undo is available here.|{n} files restored.|No moves to undo.|Could not undo the moves. No files were overwritten.|Move {name} to the system Trash?|Moved to system Trash. Choose the folder again to refresh the preview.".split('|');
 const organizerStrings = {
@@ -1966,8 +1920,6 @@ function localizeWorkspace(root = document.querySelector('#chatCard')) {
 }
 
 function setLang(code, cue = true) {
-  endVoice(false);
-  clearVoiceReview();
   curLang = pocketLanguage.normalize(code) || 'en';
   if (cue) {
     try { pocketLanguage.remember(window.localStorage, curLang); } catch {}
@@ -1999,7 +1951,6 @@ function setLang(code, cue = true) {
   }
   const orbStatus = document.getElementById('statusText');
   if (orbStatus?.dataset.message) orbStatus.textContent = ui(orbStatus.dataset.message);
-  renderVoiceState();
   if (cue) playCue('tap');
 }
 
@@ -2236,8 +2187,6 @@ function contextTypesFor(goal) {
 }
 
 function showBrandWorkspace(goal, html, view = 'workspace') {
-  endVoice(false);
-  clearVoiceReview();
   const stream = document.getElementById('chatStream');
   stream.querySelector('.brand-workspace')?.remove();
   document.getElementById('chatCard').dataset.view = view;
@@ -3244,8 +3193,6 @@ function changeDecisionGate(goal, offset) {
 function closeDecisionGoal() {
   const workspace = document.querySelector('[data-book]');
   if (!workspace) return;
-  endVoice(false);
-  clearVoiceReview();
   clearBookCards();
   for (const panel of workspace.querySelectorAll('[data-decision-output], .brand-output, .b2b-output')) panel.replaceChildren();
   delete workspace.dataset.decision;
@@ -3256,8 +3203,6 @@ function closeDecisionGoal() {
 }
 
 function startBookTask(workspace, type, title) {
-  endVoice(false);
-  clearVoiceReview();
   clearBookCards();
   if (!workspace.dataset.task) workspace.dataset.taskScroll = document.getElementById('chatStream').scrollTop;
   for (const panel of workspace.querySelectorAll('[data-decision-output], .brand-output, .b2b-output')) panel.replaceChildren();
@@ -3328,7 +3273,7 @@ function renderDecisionGoal(workspace) {
       <p class="decision-verdict"><strong>${doc.readiness}</strong> — <span data-brief-reason>${escapeHtml(doc.reason)}</span></p><h3>${doc.title}</h3>
       <p role="status" data-brief-progress="${doc.completeCount},${doc.quoteCount}">${escapeHtml(briefProgress(doc.completeCount, doc.quoteCount))}</p>
       <div class="inline-actions"><button class="act-btn" onclick="exportDecisionBrief('${goal}', '${mode}')">Export (.md)</button>${closeTask}</div>
-      <div class="inline-actions">${taskSource}<button class="act-btn" data-voice-toggle="Tell me with Mic" onclick="toggleBornVoice()">Tell me with Mic</button></div>
+      <div class="inline-actions">${taskSource}</div>
       <details><summary>Edit answers</summary>
         <form onsubmit="event.preventDefault(); saveBriefAnswers(this)">
           ${fields.map(key => `<label class="brand-field">${enterprise ? key : briefPrompts[key] || key}<input name="${key}" value="${escapeHtml(context.values(key)[0] || '')}"></label>`).join('')}
@@ -3365,7 +3310,7 @@ function renderDecisionGoal(workspace) {
         ${gate.inputs.some(([key]) => !choiceKeys.includes(key)) ? `<details ${!choiceKeys.length ? 'open' : ''}><summary>Add test notes or numbers</summary>
           ${gate.inputs.filter(([key]) => !choiceKeys.includes(key)).map(entry).join('')}<button class="act-btn">Update check</button></details>` : ''}
       </form>
-      <div class="inline-actions">${taskSource}<button class="act-btn" data-voice-toggle="Tell me with Mic" onclick="toggleBornVoice()">Tell me with Mic</button></div>
+      <div class="inline-actions">${taskSource}</div>
       <details><summary>Check evidence</summary>${decisionRows(report.rows.filter(([, value]) => value !== 'Not supplied').map(([label, value]) => [labelFor(label), value]))}</details>
     </section>`;
   }
@@ -3901,7 +3846,6 @@ function openB2bTool(goal, type, button) {
         </label>
         <div class="inline-actions">
           <label class="act-btn source-picker">Choose a draft<input type="file" accept=".txt,.md,text/plain,text/markdown" aria-label="Choose a draft" onchange="reviewCopyFile(this.form, this.files[0])"></label>
-          <button type="button" class="act-btn" data-voice-toggle="Tell me with Mic" onclick="toggleBornVoice()">Tell me with Mic</button>
           <button type="button" class="act-btn" onclick="loadSampleB2bCopy(this.form)">Use sample draft</button>
           <button type="submit" class="act-btn primary">Check &amp; draft copy</button>
         </div>
@@ -4401,8 +4345,6 @@ function startChatOnboarding(editionId = currentPartner?.id) {
 }
 
 function sendInput(starter) {
-  endVoice(false);
-  clearVoiceReview();
   const inp = document.getElementById('chatInput'), text = starter || inp.value.trim();
   if (!text) return;
   if (!starter) {
@@ -4590,7 +4532,6 @@ function addThreadMessage(goal, role, text, save = true, analytics, audio) {
     else if (analytics) message.scrollIntoView({block: 'nearest', behavior: 'instant'});
     else stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
     playOfficeCue('reply', roomSound?.reply, {text});
-    speakPartnerReply(text);
   }
 }
 
@@ -4649,232 +4590,13 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
   return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
 }
 
-const voiceSamples = {
-  it: ['IT', 'Cosa dovrei inserire nel mio manuale del brand?', 'Usa la storia dell’azienda e la presentazione più recente nella cartella Documenti.'],
-  en: ['EN', 'What should go into my Brand Book?', 'Use the company history and the latest pitch deck from Documents.'],
-  'en-GB': ['UK', 'Can you help organise my Brand Book?', 'Use the brand history and the latest presentation from Documents.'],
-  pt: ['BR', 'O que devo incluir no meu guia de marca?', 'Use a história da empresa e a apresentação mais recente da pasta Documentos.'],
-  'pt-PT': ['PT', 'O que devo incluir no meu guia de marca?', 'Usa a história da empresa e a apresentação mais recente da pasta Documentos.'],
-  es: ['ES', '¿Qué debería incluir en mi manual de marca?', 'Usa la historia de la empresa y la última presentación de Documentos.'],
-  fr: ['FR', 'Que faut-il inclure dans mon guide de marque ?', 'Utilise l’histoire de l’entreprise et la dernière présentation du dossier Documents.'],
-  de: ['DE', 'Was gehört in mein Markenhandbuch?', 'Nutze die Firmengeschichte und die neueste Präsentation aus dem Ordner Dokumente.'],
-  ru: ['RU', 'Что стоит включить в мой брендбук?', 'Используй историю компании и последнюю презентацию из папки «Документы».'],
-  uk: ['UA', 'Що варто додати до мого брендбука?', 'Використай історію компанії та останню презентацію з папки «Документи».'],
-  zh: ['ZH', '我的品牌手册应该包含哪些内容？', '请使用文档文件夹里的公司历史和最新演示文稿。'],
-  hi: ['HI', 'मुझे अपनी ब्रांड बुक में क्या शामिल करना चाहिए?', 'दस्तावेज़ फ़ोल्डर से कंपनी का इतिहास और सबसे नई प्रस्तुति इस्तेमाल करें।'],
-  ko: ['KO', '브랜드북에 어떤 내용을 넣어야 하나요?', '문서 폴더에 있는 회사 연혁과 최신 발표 자료를 사용해 주세요.'],
-  ja: ['JA', 'ブランドブックには何を入れればいいですか？', '書類フォルダの会社沿革と最新のプレゼン資料を使ってください。']
-};
-const bornVoiceSamples = {
-  it: 'Abbiamo iniziato con un piccolo progetto pilota. Vogliamo aiutare chi è alle prime armi.',
-  en: 'We started with a small community pilot. We want to make it easier for beginners to get started.',
-  'en-GB': 'We started with a small community pilot. We want to make it easier for beginners to get started.',
-  pt: 'Começamos com um pequeno projeto-piloto na comunidade. Queremos facilitar os primeiros passos de quem está começando.',
-  'pt-PT': 'Começámos com um pequeno projeto-piloto na comunidade. Queremos facilitar os primeiros passos de quem está a começar.',
-  es: 'Empezamos con una pequeña prueba en la comunidad. Queremos facilitar los primeros pasos a quienes empiezan.',
-  fr: 'Nous avons commencé par un petit projet pilote dans la communauté. Nous voulons aider les débutants à se lancer.',
-  de: 'Wir haben mit einem kleinen Pilotprojekt in der Gemeinschaft begonnen. Wir wollen Anfängern den Einstieg erleichtern.',
-  ru: 'Мы начали с небольшого пилотного проекта в сообществе. Хотим помочь новичкам сделать первые шаги.',
-  uk: 'Ми почали з невеликого пілотного проєкту в спільноті. Хочемо допомогти новачкам зробити перші кроки.',
-  zh: '我们从一个小型社区试点开始，希望帮助初学者更轻松地入门。',
-  hi: 'हमने समुदाय में एक छोटे पायलट प्रोजेक्ट से शुरुआत की। हम नए लोगों के लिए शुरुआत आसान बनाना चाहते हैं।',
-  ko: '작은 커뮤니티 시범 프로젝트로 시작했어요. 초보자가 더 쉽게 시작하도록 돕고 싶어요.',
-  ja: '地域の小さな試験プロジェクトから始めました。初心者が気軽に始められるようにしたいです。'
-};
-const voiceIdleText = 'Voice demo · Hold Mic';
-const voiceMic = document.getElementById('micBtn');
-const voiceStatus = document.getElementById('voiceStatus');
-const voiceOrb = document.getElementById('orbWrap');
-const voiceTapMax = 180, voiceDoubleTapWindow = 300;
-let voiceSession = null;
-let voiceTapTimer;
-let voiceReview;
-let focusedEditorField;
-
-document.addEventListener('focusin', event => {
-  if (event.target.matches('.brand-workspace[data-editor] input[type=text], .brand-workspace[data-editor] textarea')) {
-    focusedEditorField = event.target;
-  }
-  else if (event.target.id === 'chatInput') focusedEditorField = undefined;
-});
-
-function voiceSampleFor(locale, forFiles) {
-  const key = Object.hasOwn(voiceSamples, locale) ? locale : 'en';
-  const [label, chat, files] = voiceSamples[key];
-  return {label, language: key.split('-')[0], transcript: forFiles ? files : chat};
-}
-
-function renderVoiceState() {
-  const active = voiceSession && voiceSession.mode !== 'waiting' && voiceSession.live !== false;
-  voiceOrb.toggleAttribute('data-listening', !!active);
-  voiceMic.setAttribute('aria-pressed', String(!!active));
-  const locked = voiceSession?.mode === 'locked' || voiceSession?.mode === 'finishing';
-  voiceMic.textContent = ui(locked ? 'Stop' : 'Mic');
-  document.getElementById('cancelListening').hidden = !active;
-  document.querySelectorAll('[data-voice-toggle]').forEach(button => {
-    button.textContent = locked ? 'Stop and review' : button.dataset.voiceToggle;
-  });
-  voiceStatus.toggleAttribute('data-idle', !active);
-  if (!active) {
-    voiceStatus.removeAttribute('data-stt-language');
-    voiceStatus.textContent = usesOsDictation() ? ui('Tap Mic to dictate') : voiceIdleText;
-    return;
-  }
-  const {label, language} = voiceSession.sample;
-  voiceStatus.setAttribute('data-stt-language', language);
-  voiceStatus.textContent = ui(locked ? 'Hands-free demo' : 'Listening demo') + ' (' + label + ')';
-}
-
-function startVoice(mode, pointerId) {
-  globalThis.stopPartnerSpeech?.();
-  if (usesOsDictation()) return window.pocketDrop.dictate();
-  if (voiceSession || !voiceMic.getClientRects().length) return;
-  clearVoiceReview();
-  const born = document.querySelector('#chatStream > [data-born]');
-  if (born?.hasAttribute('aria-busy')) return;
-  const field = focusedEditorField?.isConnected ? focusedEditorField : null;
-  const workspace = document.querySelector('[data-book]');
-  voiceSession = {mode, pointerId, born, workspace, startedAt: performance.now(),
-    target: field || document.getElementById('chatInput'), sample: voiceSampleFor(curLang, field?.name === 'fileDirections')};
-  renderVoiceState();
-  playCue('tap');
-}
-
-function endVoice(transcribe) {
-  if (!voiceSession) return;
-  const session = voiceSession;
-  const {target, sample, born, workspace} = session;
-  clearTimeout(voiceTapTimer);
-  voiceSession = null;
-  renderVoiceState();
-  if (!transcribe) return;
-  voiceReview = {target, born, workspace};
-  const preview = document.getElementById('voiceTranscript');
-  preview.value = born ? (bornVoiceSamples[curLang] || bornVoiceSamples.en) :
-    workspace?.dataset.task === 'copy' ? sampleB2bCopy :
-    ['creative','creator'].includes(workspace?.dataset.decision) && curLang.startsWith('en')
-      ? 'We want to make a short introduction. It’s for first-time viewers. We’ll share it on YouTube.' : sample.transcript;
-  document.getElementById('voiceReview').hidden = false;
-}
-
-function clearVoiceReview(restoreFocus = false) {
-  if (restoreFocus && voiceReview?.target.isConnected) voiceReview.target.focus();
-  voiceReview = undefined;
-  document.getElementById('voiceReview').hidden = true;
-}
-
-function confirmVoiceReview() {
-  if (!voiceReview) return;
-  const text = document.getElementById('voiceTranscript').value.trim();
-  if (!text) return;
-  const {target, born, workspace} = voiceReview;
-  clearVoiceReview();
-  if (born) {
-    if (born.isConnected) {
-      addThreadMessage(born.dataset.goal, 'user', text);
-      finishBorn(born, [], [], [], [text]);
-    }
-    return;
-  }
-  if (!target.isConnected) return;
-  if (workspace?.isConnected && workspace.dataset.task === 'copy') {
-    reviewSuppliedCopy(workspace.querySelector('.b2b-output form'), text);
-    return;
-  }
-  if (workspace?.isConnected && workspace.dataset.decision) {
-    if (!submitDecisionInput(workspace, text)) addThreadMessage(workspace.dataset.goal, 'bot', 'I couldn’t match that to this task. Add a short note or choose an answer above.');
-    return;
-  }
-  target.value = [target.value.trimEnd(), text].filter(Boolean).join(' ');
-  target.dispatchEvent(new Event('input', {bubbles: true}));
-  target.focus();
-  playCue('absorb');
-}
-
-function releaseVoiceHold() {
-  if (performance.now() - voiceSession.startedAt >= voiceTapMax) return endVoice(true);
-  voiceSession.mode = 'waiting';
-  renderVoiceState();
-  voiceTapTimer = setTimeout(() => endVoice(false), voiceDoubleTapWindow);
-}
-
-function lockVoice() {
-  clearTimeout(voiceTapTimer);
-  voiceSession.mode = 'locked';
-  voiceSession.pointerId = null;
-  renderVoiceState();
-}
-
-function toggleBornVoice() {
-  if (voiceSession?.mode === 'locked') endVoice(true);
-  else {
-    endVoice(false);
-    startVoice('locked');
-  }
-}
-
-function usesOsDictation() {
-  return pocketBridge.available || !!window.pocketPwa;
-}
-
-function cancelVoice() {
-  if (voiceSession) endVoice(false);
-}
-
-voiceMic.addEventListener('pointerdown', event => {
-  if (usesOsDictation() || event.button !== 0 || !event.isPrimary) return;
-  event.preventDefault();
-  if (voiceSession?.mode === 'waiting') lockVoice();
-  else if (voiceSession?.mode === 'locked') {
-    voiceSession.mode = 'finishing';
-    voiceSession.pointerId = event.pointerId;
-  } else startVoice('pointer', event.pointerId);
-  voiceMic.setPointerCapture(event.pointerId);
-});
-
-voiceMic.addEventListener('pointerup', event => {
-  if (voiceSession?.pointerId !== event.pointerId) return;
-  if (voiceSession.mode === 'pointer') releaseVoiceHold();
-  else if (voiceSession.mode === 'finishing') endVoice(true);
-});
-
-function cancelVoicePointer(event) {
-  if (voiceSession?.pointerId === event.pointerId &&
-      (voiceSession.mode === 'pointer' || voiceSession.mode === 'finishing')) endVoice(false);
-}
-voiceMic.addEventListener('pointercancel', cancelVoicePointer);
-voiceMic.addEventListener('lostpointercapture', cancelVoicePointer);
-voiceMic.addEventListener('click', event => {
-  if (usesOsDictation()) return window.pocketDrop.dictate();
-  if (event.detail !== 0) return;
-  if (voiceSession?.mode === 'locked') endVoice(true);
-  else startVoice('locked');
-});
-
 document.addEventListener('keydown', event => {
-  if (document.documentElement.classList.contains('pocket-locked')) return;
-  if (event.key === 'Escape') globalThis.stopPartnerSpeech?.();
-  if (event.key === 'Escape' && (voiceSession || voiceReview)) {
+  if (document.documentElement.classList.contains('pocket-locked') || !document.getElementById('chatCard').hidden) return;
+  if (event.code === 'Space' && event.ctrlKey && !event.altKey && !event.metaKey) {
     event.preventDefault();
-    cancelVoice();
-    clearVoiceReview(true);
-  } else if (event.code === 'Space' && event.ctrlKey && !event.altKey && !event.metaKey) {
-    event.preventDefault();
-    if (!event.repeat) {
-      if (!voiceMic.getClientRects().length) toggleChat();
-      else if (voiceSession?.mode === 'waiting') lockVoice();
-      else if (voiceSession?.mode === 'locked') endVoice(true);
-      else startVoice('keyboard');
-    }
+    if (!event.repeat) toggleChat();
   }
 });
-document.addEventListener('keyup', event => {
-  if (event.code === 'Space' && voiceSession?.mode === 'keyboard') {
-    event.preventDefault();
-    releaseVoiceHold();
-  }
-});
-window.addEventListener('blur', () => endVoice(false));
 const syncViewportHeight = () => {
   document.body.style.setProperty('--view-height', Math.min(window.innerHeight, window.visualViewport?.height ?? window.innerHeight) + 'px');
 };
@@ -5005,10 +4727,6 @@ if (window.pocketPwa) {
     startChatOnboarding(card.id);
   });
 } else startPocketBot(startPocketUpdater);
-if (usesOsDictation()) {
-  voiceStatus.textContent = ui('Tap Mic to dictate');
-  voiceMic.title = ui('Dictate') + ' · Ctrl+Space';
-}
 </script>
 </body>
 </html>
