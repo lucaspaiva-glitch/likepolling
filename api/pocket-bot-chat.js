@@ -64,28 +64,43 @@ const COUNTRY_ALIASES = { BR: ['Brasil'], GB: ['UK', 'Britain', 'Great Britain']
 const LOCALE_COUNTRY = { 'en-GB': 'GB', pt: 'BR', 'pt-PT': 'PT', es: 'ES', fr: 'FR', de: 'DE', ru: 'RU', uk: 'UA', zh: 'CN', hi: 'IN', ko: 'KR', ja: 'JP' };
 const TRANSLATED_LANGS = new Set(['en', 'pt', 'pt-PT', 'es', 'de', 'ru', 'uk', 'ko', 'ja', 'fr', 'zh', 'hi']);
 const NO_YOUTUBE = new Set(['RU', 'CN']);
+const REGION_LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+const UNSUPPORTED_REGIONS = REGION_LETTERS.flatMap((a) => REGION_LETTERS.map((b) => a + b)).filter((cc) => !MAIN.includes(cc));
+const unsupportedCountryPatterns = new Map();
+const normalizeGroundingText = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const countryPattern = (names) => new RegExp('(?:^|[^\\p{L}\\p{N}])(?:' + names
+  .map((name) => normalizeGroundingText(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?=$|[^\\p{L}\\p{N}])', 'u');
+
+function hasUnsupportedCountry(text, locale) {
+  const lang = locale || 'en';
+  if (!unsupportedCountryPatterns.has(lang)) {
+    const displays = [...new Set(['en', lang])].map((language) => new Intl.DisplayNames([language], {type: 'region', fallback: 'none'}));
+    const names = new Set(UNSUPPORTED_REGIONS.flatMap((code) => displays.map((display) => display.of(code))).filter(Boolean));
+    unsupportedCountryPatterns.set(lang, countryPattern([...names]));
+  }
+  return unsupportedCountryPatterns.get(lang).test(text);
+}
 
 function groundingCountries(message, locale) {
   const english = new Intl.DisplayNames(['en'], {type: 'region'});
   const local = new Intl.DisplayNames([locale || 'en'], {type: 'region'});
-  const normalize = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  const text = normalize(message);
+  const text = normalizeGroundingText(message);
   const matches = [];
   for (const country of MAIN) {
     const aliases = [english.of(country), local.of(country), ...(COUNTRY_ALIASES[country] || [])];
-    const pattern = aliases.map((name) => normalize(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-    const name = new RegExp('(?:^|[^\\p{L}\\p{N}])(?:' + pattern + ')(?=$|[^\\p{L}\\p{N}])', 'u').exec(text);
+    const name = countryPattern(aliases).exec(text);
     const code = new RegExp('\\b' + country + '\\b').exec(message);
     if (name || code) matches.push({country, index: Math.min(name?.index ?? Infinity, code?.index ?? Infinity)});
   }
-  return matches.length ? matches.sort((a, b) => a.index - b.index).map(({country}) => country)
-    : [LOCALE_COUNTRY[locale] || 'US'];
+  if (matches.length) return matches.sort((a, b) => a.index - b.index).map(({country}) => country);
+  return hasUnsupportedCountry(text, locale) ? [] : [LOCALE_COUNTRY[locale] || 'US'];
 }
 
 function groundingPlan(message, locale) {
-  const text = message.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const text = normalizeGroundingText(message);
   if (/\b(?:headlines?|news|noticias|manchetes|titulares|actualites|nachrichten)\b/.test(text)) {
     const countries = groundingCountries(message, locale).slice(0, 2);
+    if (!countries.length) return [];
     const translation = TRANSLATED_LANGS.has(locale) ? locale : 'en';
     const lang = locale.startsWith('pt') ? 'pt' : locale === 'es' ? 'es' : 'en';
     const category = !/\byoutube\b/.test(text) && /\b(?:creators?|criadores|creadores)\b/.test(text)
@@ -121,7 +136,7 @@ function groundingFreshness(timestamp, now, feed) {
 }
 
 function groundingPriority(message) {
-  const text = message.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const text = normalizeGroundingText(message);
   return [
     ['per_person', /\b(?:per (?:capita|person)|por pessoa)\b/],
     ['growth', /\b(?:growth|crescimento|crecimiento)\b/],

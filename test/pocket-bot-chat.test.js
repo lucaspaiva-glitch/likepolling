@@ -113,6 +113,21 @@ test('YouTube headlines include the YouTuber coverage stored as creators', async
   assert.deepEqual(records.map(({title}) => title), ['YouTuber wins an award', 'YouTube changes its player']);
 });
 
+test('named untracked countries never silently ground chat with US data', async () => {
+  for (const [message, locale] of [
+    ['YouTube charts in Australia', 'en'],
+    ['What are the headlines in Canada?', 'en'],
+    ['What is the GDP of New Zealand?', 'en'],
+    ['Manchetes da Suécia', 'pt-PT'],
+  ]) {
+    assert.deepEqual((await ground(message, [], locale)).calls, [], message);
+  }
+  const mixed = await ground('YouTube charts in Australia and Japan', []);
+  assert.ok(mixed.calls.length && mixed.calls.every(({params}) => params.get('country_code') === 'in.(JP)'));
+  const unspecified = await ground('YouTube charts', []);
+  assert.ok(unspecified.calls.length && unspecified.calls.every(({params}) => params.get('country_code') === 'in.(US)'));
+});
+
 test('macro selects the latest observation for all six WB indicators, dates it separately, and bounds countries', async () => {
   const {calls, records} = await ground('World Bank indicators for Brazil, Portugal and Germany', (_, params) => {
     const index = WB.findIndex(([id]) => params.get('indicator') === 'eq.' + id);
