@@ -110,6 +110,20 @@ test('Arnold recognizes natural pricing and shipping synonyms', async () => {
   assert.match(orders, /Profit per sale: \$22\.00.*Orders needed: 182\/mo/);
 });
 
+const customCalculations = 'Connect to the internet for custom calculations, or enter price, cost, shipping and fee on separate lines.';
+const soapSale = 'I sell soap at $12 each, unit cost is $4, shipping is $2, the fixed fee is $0.50, and packaging costs $0.90. What is my profit per sale?';
+
+test('Offline Arnold declines unit profit when a monetary input was not consumed', async () => {
+  for (const cost of ['$0.90', '$2'])
+    assert.equal(await dispatch('arnold', soapSale.replace('$0.90', cost)), customCalculations);
+});
+
+test('Offline Arnold declines a correction after an unparsed sale', async () => {
+  const send = chat('arnold');
+  assert.equal((await send(soapSale)).text, customCalculations);
+  assert.equal((await send('actually shipping went up to $3.50')).text, customCalculations);
+});
+
 test('A solo cash question does not open an SG1–SG4 scorecard', async () => {
   const output = await dispatch('arnold', 'I’m a solo maker. For product validation, cash on hand is $12,000, monthly receipts are $5,000 and monthly outflows are $7,000. What’s my runway?');
   assert.match(output, /6 months/);
@@ -282,6 +296,11 @@ test('A ceramic mug fits the copy without an ungrammatical slot fill', async () 
   const hook = await dispatch('carlos', 'Write a hook for a ceramic mug.');
   assert.match(hook, /Thinking about trying a ceramic mug\?/);
   assert.doesNotMatch(hook, /next a ceramic mug/);
+});
+
+test('Offline Carlos declines an unsupported jazz open-mic flyer', async () => {
+  assert.equal(await dispatch('carlos', 'We host a jazz open-mic night. Draft a flyer for it.'),
+    'Connect to the internet for custom posts.');
 });
 
 test('Testimonials require actual customer wording', async () => {

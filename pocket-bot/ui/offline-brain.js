@@ -1634,11 +1634,13 @@ const offlineBrain = (() => {
     const currency = /(?:\b(?:usd|eur|gbp|brl|pen|cad|aud|nzd|chf|jpy|cny|inr|mxn|ars|clp|cop|zar|sek|nok|dkk|pln|krw|rub|sgd|hkd|aed)\b|\b(?:reais|real|euros?|d[oó]lares|dollars?|libras|pounds?)\b|r\$|us\$|s\/\.?|[€£¥₹₩₽$])/.source;
     const money = '(' + currency + ')?\\s*' + numeric + '(?:\\s*(' + currency + ')(?!\\s*\\d))?';
     const currencies = new Set();
+    const consumed = new Set();
     const readFrom = (source, ...patterns) => {
       for (const pattern of patterns) {
-        const match = source.match(new RegExp(pattern));
+        const match = source.match(new RegExp(pattern, 'd'));
         if (!match) continue;
         const [, prefix, digits, suffix] = match;
+        if (digits != null) consumed.add(match.indices[2][0]);
         for (const sign of digits == null ? [] : [prefix, suffix].filter(Boolean)) {
           currencies.add(isoCurrency(saleSigns[sign] || sign.toUpperCase()));
         }
@@ -1737,11 +1739,12 @@ const offlineBrain = (() => {
       '\\bcosts?(?: me| us)?\\s*' + money + '(?!' + costScope + ')\\s+(?:' + perItemCost + '|to (?:bake|make|produce)\\b)',
       '\\bcusto(?:\\s+(?:unit[aá]rio|por unidade))?\\s*(?:[eé]|is|de|=|:)?\\s*' + money, money + '\\s+de custo\\b'];
     const shippingPattern = sameLine('\\b(?:' + shippingLabel + '|delivery)\\b\\s*(?:is\\b|runs?\\b|costs?\\b|=|:)?\\s*' + money + '\\s*(?:each\\b|per (?:sale|unit|order)\\b)?');
-    const withoutShipping = text.replace(new RegExp(shippingPattern, 'g'), ' ');
+    const mask = match => match.replace(/[^\r\n]/g, ' ');
+    const withoutShipping = text.replace(new RegExp(shippingPattern, 'g'), mask);
     const scopedCost = '\\b(?:(?:ingredients|materials|production|packaging)(?:\\s+costs?)?|costs?)(?:\\s+(?:is|are|costs?|run|runs|me|us))?\\s*[:=]?\\s*' + money + costScope;
-    const withoutScopedCosts = withoutShipping.replace(new RegExp(scopedCost, 'g'), ' ');
+    const withoutScopedCosts = withoutShipping.replace(new RegExp(scopedCost, 'g'), mask);
     const cogsPattern = sameLine('\\bcogs(?: per unit)?\\b\\s*(?:is\\b|=|:)?\\s*' + money + '(?:\\s+(?:each|per unit)\\b)?');
-    const withoutCosts = [...costPatterns, cogsPattern].reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), ' '), withoutScopedCosts);
+    const withoutCosts = [...costPatterns, cogsPattern].reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), mask), withoutScopedCosts);
     const readSaleInputs = unitContext => ({
       price: labeledAmount('(?:selling |unit )?price') ?? read(itemCharge, sellingFor, itemListPrice, '\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
         '\\b(?:i|we)\\s+(?:sell|charge)\\s+[^,;.!?\\r\\n]+?\\s+(?:at|for)\\s+' + money,
@@ -1767,7 +1770,7 @@ const offlineBrain = (() => {
     const explicitCostUpdate = source => readFrom(source, '^\\s*(?:actually|now|instead)?[\\s,]*(?:(?:my|our|the)\\s+)?(?:item\\s+|unit\\s+|product\\s+)?costs?\\s*(?:(?:is|are)\\b\\s*|[:=]\\s*)?' + money + '(?!\\s*%)');
     const changedAmount = '\\b(?:went (?:up|down)|rose|fell)\\s+to\\s+';
     const saleChange = text.match(new RegExp('^\\s*(?:actually\\s*,?\\s*)?(?:the\\s+)?([\\p{L}\\s-]+?)\\s+' +
-      changedAmount + '(?=' + numeral + '|' + currency + ')(' + money + ')(%)?\\s*[.!?]?\\s*$', 'u'));
+      changedAmount + '(?=' + numeral + '|' + currency + ')(' + money + ')(%)?\\s*[.!?]?\\s*$', 'du'));
     const unparsedSale = () => {
       const message = 'Connect to the internet for custom calculations, or enter price, cost, shipping and fee on separate lines.';
       if (onOfflineFallback) onOfflineFallback(message);
@@ -1862,7 +1865,8 @@ const offlineBrain = (() => {
       const goalPrefix = goalMatch && text.slice(0, goalMatch.index)
         .match(/\b(?:for|in|over|during)\s+(?:this|next|the)\s+(?:year|quarter|week|day)\s*,?\s*(?:(?:my|our|the|i|we)\s+)?$/)?.[0];
       const nonMonthly = goalPrefix || /\b(?:annual(?:ly)?|yearly|quarterly|weekly|daily|(?:per|each|a|this|next|last)\s+(?:year|quarter|week|day))\b|\/\s*(?:yr|year|quarter|wk|week|day)\b/.test(goalMatch?.[0] || '');
-      const newGoal = goalMatch && !nonMonthly ? readFrom(goalMatch[0], ...goalPatterns) : undefined;
+      const parsedGoal = goalMatch && read(...goalPatterns);
+      const newGoal = nonMonthly ? undefined : parsedGoal;
       const prior = state.perSale;
       const revising = prior && (sale.price == null || /\b(?:actually|instead|same|correct|change|update)\b/.test(text));
       if (!perSaleAsk && !revising && newGoal == null && (sale.shipping == null || sale.fee == null)) return;
@@ -1879,6 +1883,11 @@ const offlineBrain = (() => {
       if (cost == null && price != null && (perSaleAsk || newGoal != null))
         return 'What does one item cost you to make or buy?';
       if ([price, cost, shipping, fee].every(value => Number.isFinite(value) && value >= 0) && fee <= 100) {
+        const outsideSale = new RegExp(scopedCost + '|\\b(?:ad spend\\s*(?:is|was|:)?\\s*' + money +
+          '|' + money + '\\s+ad spend|(?:i|we) made\\s+' + money + '\\s+in profit\\s+last (?:month|year|quarter|week))\\b', 'g');
+        const saleText = text.replace(outsideSale, mask);
+        if ([...text.matchAll(new RegExp(money, 'dg'))].some(match =>
+          (match[1] || match[3]) && !consumed.has(match.indices[2][0]) && /\S/.test(saleText[match.indices[2][0]]))) return unparsedSale();
         state.perSale = values;
         if (sale.cost != null && !saleChange) {
           const subject = withoutScopedCosts.match(new RegExp('\\b([\\p{L}-]+)\\s+costs?\\s*(?=' + currency + ')' + money, 'u'));
@@ -1892,18 +1901,21 @@ const offlineBrain = (() => {
         return 'Profit per sale: ' + display(profit) + ' (' + display(cents(price)) + ' price − ' +
           display(cents(cost)) + ' item cost − ' + display(cents(shipping)) + ' shipping − ' +
           display(feeTotal) + ' fees). That’s before any unlisted ' + (unlistedFees ? 'fees, ' : '') + 'costs or refunds.' +
+          (saleText !== text ? ' Separate ad spend, past profit, or batch and period costs aren’t included in this per-sale figure.' : '') +
           (goal > 0 ? profit > 0
             ? ' Monthly profit goal: ' + display(cents(goal)) + '. Orders needed: ' + Math.ceil(cents(goal) / profit) + '/mo.'
             : ' More sales won’t reach your profit goal until each sale makes money.' : '');
       }
     }
     const cashQuestion = isCashQuestion(question);
+    if (!state.perSale && !cashQuestion && !adDecision && !batchAsk && !perSaleAsk &&
+        (movingAmount || !state.unitEconomics && /^\s*(?:actually|instead|correction)\b/.test(text))) return unparsedSale();
     const costCorrection = state.perSale && costUpdate && (/\b(?:costs?|ingredients|production|materials|shipping|delivery|fees?)\b/.test(text)
       || movingAmount || /^(?:actually|instead|now)\b/.test(text) && new RegExp(currency + '\\s*' + numeral).test(text));
     if (!cashQuestion && !adDecision && !batchAsk && (perSaleAsk || costCorrection ||
         /\b(?:cogs|shipping|ship|delivery|etsy|profit (?:goal|target)|target profit)\b/.test(text))) {
       if (costCorrection && movingAmount) {
-        const update = saleChange && changedField(state.perSaleCostSource, readFrom(saleChange[2], money));
+        const update = saleChange && changedField(state.perSaleCostSource, readFrom(saleChange[2].padStart(saleChange.indices[2][1]), money));
         return update && perSaleProfit(update) || unparsedSale();
       }
       const sale = readSaleInputs(true);
@@ -2219,6 +2231,10 @@ const offlineBrain = (() => {
       return 'Connect to the internet for custom posts.';
     const copyish = copyIntent.test(question) || copyChallenge.test(question) || creativeBrief.test(question);
     const currentFacts = Object.fromEntries(Object.entries(copyFacts(question)).filter(([, value]) => value));
+    const draftRequest = text.split(/(?<=[.!?])\s+|\n/).find(part => /\b(?:write|draft|create|compose)\b/.test(part));
+    if (draftRequest && (/\b(?:flyers?|blurbs?|signs?)\b/.test(draftRequest) ||
+          /\bannouncements?\b/.test(draftRequest) && !currentFacts.opening ||
+          !copyish && !personaActions.carlos.offer[0].test(draftRequest))) return 'Connect to the internet for custom posts.';
     const lastBot = [...history].reverse().find(turn => turn.role === 'bot' || turn.role === 'assistant')?.text || '';
     const answeringTopic = /What are we announcing|What(?:’|')s the one thing/.test(lastBot)
       && !copyish && question.trim().length <= 100 && !/[?？]/.test(question);
