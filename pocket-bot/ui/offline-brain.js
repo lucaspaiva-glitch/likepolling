@@ -510,11 +510,11 @@ const offlineBrain = (() => {
       masking: [/\b(?:mask(?:ing|ed)?|mud(?:dy)?|bass)\b|\b(?:120|300)\s*(?:hz|hertz)\b/i, () => 'Loop the phrase on a scratch copy. Compare vocal and bass together in the 120–300 Hz pocket; identify which loses definition, then try a small dynamic dip on the masker. Bypass at matched gain.'],
       mono: [/\b(mono|phase|width|correlation)\b/i, () => 'Fold down to mono at matched loudness. Listen for a vanishing vocal or thinning low end; bypass wideners one by one. Keep low-end fundamentals centered if the fold-down loses weight.'],
       truepeak: [/\b(true peak|dbtp|headroom|ceiling)\b/i, () => 'Check the final bounce with an oversampling true-peak meter. −1 dBTP is a common streaming ceiling, not a universal delivery spec. Back off gain before adding limiting.'],
-      loudness: [/\b(lufs|loudness|normaliz|master)\w*/i, () => 'Measure integrated LUFS over the full bounce and short-term LUFS on the loudest section. −14 LUFS is a common playback reference, not a mastering instruction. Level-match before judging clarity.'],
+      loudness: [/\b(lufs|loudness|normaliz)\w*/i, () => 'Measure integrated LUFS over the full bounce and short-term LUFS on the loudest section. −14 LUFS is a common playback reference, not a mastering instruction. Level-match before judging clarity.'],
       safe: [/\b(scratch|save|export|original|reason)\w*/i, () => 'Save As into Work_scratch; leave the original Reason session and exports untouched. Give the next bounce a new version. Make one move, log the time and setting, then A/B before keeping it.'],
       emotion: [/\b(mood|warm|harsh|emotion|feel)\w*/i, () => 'Separate song mood from mix impression. For a warm, non-harsh result, loop the timestamp that feels sharp, check sibilance or upper mids at matched gain, and change only what you actually hear.'],
       ab: [/\b(compare|a\/b|check|verify|listen)\b/i, () => 'Print two short bounces from the same section: baseline and one changed parameter. Level-match, compare on speakers and in mono, and log the timestamp where the word or transient gets clearer.'],
-      start: [null, () => 'Want a short tune or a cleaner song? Tell me which one.']
+      start: [null, () => 'Connect to the internet for custom mix questions.']
     },
   };
   const cfoIntents = {
@@ -1628,7 +1628,7 @@ const offlineBrain = (() => {
     return [smbPrefix, ...replies].filter(Boolean).join('\n\n');
   }
 
-  function unitEconomics(question, state) {
+  function unitEconomics(question, state, onOfflineFallback) {
     const text = fold(question);
     const numeric = '(' + numeral + ')(?!\\d|[.,]\\d)';
     const currency = /(?:\b(?:usd|eur|gbp|brl|pen|cad|aud|nzd|chf|jpy|cny|inr|mxn|ars|clp|cop|zar|sek|nok|dkk|pln|krw|rub|sgd|hkd|aed)\b|\b(?:reais|real|euros?|d[oó]lares|dollars?|libras|pounds?)\b|r\$|us\$|s\/\.?|[€£¥₹₩₽$])/.source;
@@ -1764,13 +1764,39 @@ const offlineBrain = (() => {
       '\\b(?:gross |profit |target )?margin\\s+(?:of\\s+)?' + numeric + '\\s*%');
     const costUpdate = /\b(?:actually|instead|same|correct(?:ion)?|change|update|now|not|went (?:up|down)|rose|fell)\b/.test(text);
     const plainCost = source => readFrom(source, '\\bcosts?\\s*(?:(?:is|are)\\b\\s*|[:=]\\s*)?' + money + '(?!\\s*%)');
+    const explicitCostUpdate = source => readFrom(source, '^\\s*(?:actually|now|instead)?[\\s,]*(?:(?:my|our|the)\\s+)?(?:item\\s+|unit\\s+|product\\s+)?costs?\\s*(?:(?:is|are)\\b\\s*|[:=]\\s*)?' + money + '(?!\\s*%)');
+    const changedAmount = '\\b(?:went (?:up|down)|rose|fell)\\s+to\\s+';
+    const saleChange = text.match(new RegExp('^\\s*(?:actually\\s*,?\\s*)?(?:the\\s+)?([\\p{L}\\s-]+?)\\s+' +
+      changedAmount + '(?=' + numeral + '|' + currency + ')(' + money + ')(%)?\\s*[.!?]?\\s*$', 'u'));
+    const unparsedSale = () => {
+      const message = 'Connect to the internet for custom calculations, or enter price, cost, shipping and fee on separate lines.';
+      if (onOfflineFallback) onOfflineFallback(message);
+      else return message;
+    };
+    const changedField = (source, amount) => {
+      if (!saleChange || !Number.isFinite(amount) || amount < 0) return;
+      const [, field, , , , , percent] = saleChange;
+      if (percent) return amount <= 100 && /^(?:payment )?fees?$/.test(field) ? {fee: amount} : undefined;
+      if (new RegExp('^(?:' + shippingLabel + '|delivery)$').test(field)) return {shipping: amount};
+      if (/^(?:fixed|flat) fees?$/.test(field)) return {fixedFee: amount};
+      if (/^(?:(?:item|unit|product) )?costs?$/.test(field) || field === source) return {cost: amount};
+      if (/^(?:selling )?price$/.test(field)) return {price: amount};
+    };
+    const missingSaleField = sale => (sale.shipping == null && new RegExp('\\b(?:' + shippingLabel + '|delivery)\\b').test(text)) ||
+      (sale.fee == null && sale.fixedFee == null && /\bfees?\b/.test(text));
     const pricing = state.salePricing;
-    const revisePrice = pricing && costUpdate && /\b(?:price|floor|margin|markup)\b/.test(text);
+    const movingAmount = costUpdate && new RegExp(changedAmount).test(text);
+    const revisePrice = pricing && costUpdate && (/\b(?:price|floor|margin|markup)\b/.test(text) || !state.perSale && movingAmount);
     if (revisePrice || /\bcost[ -]plus\b|\bmark[ -]?up\b/.test(text) || targetMargin != null && /\b(?:price|charge|sell at|sell for)\b/.test(text)) {
-      const sale = readSaleInputs(true);
+      const sale = revisePrice && movingAmount
+        ? saleChange && changedField(undefined, readFrom(saleChange[2], money))
+        : readSaleInputs(true);
+      if (!sale || revisePrice && (missingSaleField(sale) || movingAmount && sale.price != null)) return unparsedSale();
       const {shipping = 0, fee = 0, fixedFee = 0} = {...(revisePrice && pricing), ...Object.fromEntries(
         Object.entries(sale).filter(([, value]) => value != null))};
-      const unitCost = sale.cost ?? (revisePrice ? plainCost(withoutScopedCosts) : undefined);
+      const unitCost = sale.cost ?? (revisePrice ? explicitCostUpdate(withoutScopedCosts) : undefined);
+      if (revisePrice && [unitCost, sale.shipping, sale.fee, sale.fixedFee, markup, targetMargin].every(value => value == null))
+        return unparsedSale();
       const appliedMarkup = markup ?? (revisePrice ? pricing.markup : undefined);
       const appliedMargin = targetMargin ?? (revisePrice ? pricing.margin : undefined);
       const items = '(?:items?|units?|products?|pieces?)';
@@ -1799,7 +1825,7 @@ const offlineBrain = (() => {
       if (exactUnitCost == null && unitCost == null && batchCost == null && withoutScopedCosts !== withoutShipping)
         return 'How many items does that batch or period cost cover? I need the cost per item to work out the price.';
       const cost = exactUnitCost ?? (batchCost != null ? batchCost / batchSize
-        : unitCost ?? labeledAmount('(?:all.in |product |production )?costs?') ?? (revisePrice ? pricing.cost : undefined));
+        : unitCost ?? (revisePrice ? pricing.cost : labeledAmount('(?:all.in |product |production )?costs?')));
       const code = isoCurrency([...currencies][0] || (revisePrice && pricing.currency));
       if (currencies.size > 1 || revisePrice && currencies.size && pricing.currency !== code)
         return 'I can’t price this using costs in different currencies.';
@@ -1854,6 +1880,10 @@ const offlineBrain = (() => {
         return 'What does one item cost you to make or buy?';
       if ([price, cost, shipping, fee].every(value => Number.isFinite(value) && value >= 0) && fee <= 100) {
         state.perSale = values;
+        if (sale.cost != null && !saleChange) {
+          const subject = withoutScopedCosts.match(new RegExp('\\b([\\p{L}-]+)\\s+costs?\\s*(?=' + currency + ')' + money, 'u'));
+          state.perSaleCostSource = amount(subject?.[3])?.value === sale.cost ? subject[1] : undefined;
+        }
         const unlistedFees = values.fee == null && fixedFee == null;
         const cents = value => Math.round(value * 100);
         const display = value => (value / 100).toLocaleString('en-US', {style: 'currency', currency: code});
@@ -1868,23 +1898,26 @@ const offlineBrain = (() => {
       }
     }
     const cashQuestion = isCashQuestion(question);
-    const changedAmount = '\\b(?:went (?:up|down)|rose|fell)\\s+to\\s+' + money;
     const costCorrection = state.perSale && costUpdate && (/\b(?:costs?|ingredients|production|materials|shipping|delivery|fees?)\b/.test(text)
-      || new RegExp(changedAmount).test(text));
+      || movingAmount || /^(?:actually|instead|now)\b/.test(text) && new RegExp(currency + '\\s*' + numeral).test(text));
     if (!cashQuestion && !adDecision && !batchAsk && (perSaleAsk || costCorrection ||
         /\b(?:cogs|shipping|ship|delivery|etsy|profit (?:goal|target)|target profit)\b/.test(text))) {
+      if (costCorrection && movingAmount) {
+        const update = saleChange && changedField(state.perSaleCostSource, readFrom(saleChange[2], money));
+        return update && perSaleProfit(update) || unparsedSale();
+      }
       const sale = readSaleInputs(true);
       if (sale.shipping == null)
         sale.shipping = read('(?:\\bpay\\s+)?' + money + '\\s+(?:to|for)\\s+(?:(?:box|pack)(?:ing)?\\s+and\\s+)?(?:deliver\\w*|ship\\w*)\\b');
+      if (costCorrection && missingSaleField(sale)) return unparsedSale();
       if (sale.cost == null && (perSaleAsk || costCorrection))
         sale.cost = readFrom(withoutScopedCosts, '\\bpay\\s+' + money + '\\s+for\\s+(?:\\w+\\s+){0,3}(?:ingredients|materials|parts)\\b')
-          ?? (withoutScopedCosts === withoutShipping ? plainCost(withoutScopedCosts) : undefined);
-      if (costCorrection && Object.values(sale).every(value => value == null) && !/\b(?:price|sell|target|goal|profit)\b/.test(text))
-        sale.cost = read(changedAmount);
+          ?? (withoutScopedCosts === withoutShipping ? (costCorrection ? explicitCostUpdate : plainCost)(withoutScopedCosts) : undefined);
       if (sale.cost == null && withoutScopedCosts !== withoutShipping && (perSaleAsk || costCorrection))
         return 'How many items does that batch or period cost cover? I need the cost per item to calculate profit.';
       const profit = perSaleProfit(sale);
       if (profit) return profit;
+      if (costCorrection || perSaleAsk && !state.hasExternalPriceContext) return unparsedSale();
       currencies.clear();
     }
     if (cashQuestion && !adDecision && !batchAsk) return;
@@ -2025,6 +2058,9 @@ const offlineBrain = (() => {
   const copyIntent = /\b(?:linkedin|captions?|headlines?|hooks?|\d{1,2}\s*(?:am|pm) post|tomorrow.s post|ready.to.post|(?:write|draft|rewrite|fix|actual) (?:\w+ ){0,4}post|post\b.{0,40}\bfix it|posts?\b|launch plan|marketing plan|ad copy|campaign|one-week|7-day|7 day|plan\b|plano\b|campanha\b|an[úu]ncio\b|crie\b|escrev[ae]\b|escreva\b)\b/i;
   const copyChallenge = /\b(?:actually reading|same startup advice|canned|didn.t write|did not write|not what i asked)\b/i;
 
+  const weekday = /(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/i.source;
+  const weekdayWord = new RegExp('\\b' + weekday + '\\b', 'i');
+
   function copyFacts(question) {
     const brand = /([\p{Lu}][\p{L}\d’'-]*(?:\s+(?:[\p{Lu}][\p{L}\d’'-]*|del|de|da|do)){0,5})(?=\s|[,.!?—–:]|$)/u.source;
     const explicitBrand = question.match(new RegExp(/\b(?:[Ww]ork at|[Rr]un|[Oo]wn|[Ff]ounded|[Ww]e are|[Ii]['’]m with|[Ff]rom|[Cc]alled|[Nn]amed)\s+/.source + brand, 'u'))?.[1];
@@ -2071,11 +2107,11 @@ const offlineBrain = (() => {
       ? priceMatch[0].trim().replace(/[,.\s]+$/, '') : undefined;
     const audience = product && question.match(new RegExp(product.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+for\\s+(?!another client\\b|a new client\\b)([^,.!?\\n]{3,40}?)(?=[,.!?\\n]|$)', 'i'))?.[1]
       || question.match(/\b(?:for|para)\s+((?:remote|night[- ]shift|young|busy|first[- ]time|local|freelance|indie|solo|small|gamers?|students?|nurses?|workers?|creators?)[^,.!?\n]{0,37}?)(?=[,.!?\n]|$)/i)?.[1];
-    let finalProduct = product, finalCity = location ? location[0].toUpperCase() + location.slice(1) : undefined;
+    let finalProduct = product, finalCity = location && !weekdayWord.test(location) ? location[0].toUpperCase() + location.slice(1) : undefined;
     if (/^(?:another|different|a new)\s+(?:client|account)$/i.test(finalProduct || '')) finalProduct = undefined;
     if (!finalCity && finalProduct && !(finalProduct === brief && wantsHookSet(question))) {
       const split = finalProduct.match(/^([\p{Lu}][\p{L}’'-]{2,})\s+(\p{Ll}[^\n]*)$/u);
-      if (split) { finalCity = split[1]; finalProduct = split[2]; }
+      if (split && !weekdayWord.test(split[1])) { finalCity = split[1]; finalProduct = split[2]; }
     }
     const priceKeyword = /pre[çc]o|price|pricing|charging|cost|venda/i.test(question);
     const planContext = /plans?\b|planos?\b|lançamento|campaign|campanha/i.test(question);
@@ -2106,7 +2142,7 @@ const offlineBrain = (() => {
   }
 
   function localCampaignDraft(question, state) {
-    const day = /(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/i.source;
+    const day = weekday;
     const dateChange = question.match(new RegExp('^\\s*(?:change|move|update|replace)\\s+(' + day + ')\\s+(?:to|with)\\s+(' + day + ')\\b', 'i'));
     if (dateChange && state.scheduledCopy && state.scheduledCopy.day.toLowerCase() === dateChange[1].toLowerCase()) {
       const replacement = dateChange[2][0].toUpperCase() + dateChange[2].slice(1).toLowerCase();
@@ -2148,7 +2184,7 @@ const offlineBrain = (() => {
   const creativeBrief = /\bcreative briefs?\b/i;
   const wantsHookSet = question => countedHooks.test(question) || creativeBrief.test(question) && /\bhooks?\b/i.test(question);
 
-  function localDoer({persona, question, items, context = {}, state = {}, history = [], locale, businessContext}) {
+  function localDoer({persona, question, items, context = {}, state = {}, history = [], locale, businessContext, onOfflineFallback}) {
     clearBusinessFacts(state);
     const noteFacts = businessFacts(businessContext);
     const text = fold(question);
@@ -2157,7 +2193,7 @@ const offlineBrain = (() => {
       if (docFacts?.price || items?.some(item => /(?:retail|selling|unit)?\s*price\s*[:=]/i.test(item?.text || '') || /pre[çc]o\s*(?:de venda)?\s*[:=]/i.test(item?.text || ''))) {
         state.hasExternalPriceContext = true;
       }
-      return unitEconomics(question, state);
+      return unitEconomics(question, state, onOfflineFallback);
     }
     if (persona === 'alan') {
       if (/\b(?:(?:marketing|launch|release|promotion|content|social media) plan|(?:plano|plan) de (?:marketing|lancamento|lanzamiento|promocao|promocion)|(?:7|seven)[ -]day\b[^.!?\n]{0,45}\b(?:marketing|promotion|promote|posts?|content|campaign)|(?:marketing|promotion|promote|posts?|content|campaign)\b[^.!?\n]{0,45}\b(?:7|seven)[ -]day)\b/.test(text)) {
@@ -2179,6 +2215,8 @@ const offlineBrain = (() => {
     }
     const campaign = localCampaignDraft(question, state);
     if (campaign) return campaign;
+    if (/\b(?:post|caption|announcement)\b/i.test(question) && weekdayWord.test(question) && !copyFacts(question).opening)
+      return 'Connect to the internet for custom posts.';
     const copyish = copyIntent.test(question) || copyChallenge.test(question) || creativeBrief.test(question);
     const currentFacts = Object.fromEntries(Object.entries(copyFacts(question)).filter(([, value]) => value));
     const lastBot = [...history].reverse().find(turn => turn.role === 'bot' || turn.role === 'assistant')?.text || '';
@@ -2797,7 +2835,8 @@ const offlineBrain = (() => {
           (stingerSeconds(text) != null || !state.lastAudio?.master && requestedCeiling(text) != null))) return 'stinger';
     if (state.lastAudio?.master && requestedCeiling(text) != null &&
         /^(?:now|instead|same|change|set|use|make|try)\b/.test(text)) return 'repair';
-    if (/\b(?:master|mastering|process|processing)\b/.test(text) && /\b(?:wav|audio|track|mix|song|lufs|48\s*k)\b/.test(text)) return 'repair';
+    if (/\b(?:master|process)\s+(?:the|this|my|our|it)\b/.test(text) && /\b(?:wav|audio|track|mix|song|lufs|48\s*k)\b/.test(text) ||
+        /\b(?:mastering|processing)\b/.test(text) && /\bwav\b/.test(text) && (requestedCeiling(question) != null || requestedLoudness(question) != null)) return 'repair';
     if (/\b(?:fix (?:a |my |the |this )?(?:mix|track|song)|clean (?:this|it|(?:my |the |this )?(?:mix|track|song|audio)) up|clean up (?:this|it|(?:my |the |this )?(?:mix|track|song|audio))|master (?:this|it))\b/.test(text)) return 'repair';
     if (/\b(?:de clip|declip|normali[sz]\w*|clipping|corrected wav|fixed wav)\b/.test(text) &&
       /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';

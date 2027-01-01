@@ -14,11 +14,12 @@ const app = readFileSync(join(__dirname, '../index.html'), 'utf8');
 const dispatcher = new vm.Script(app.slice(app.indexOf('function answerBrandQuestion('),
   app.indexOf("document.addEventListener('keydown'")));
 
-function chat(persona, {items = [], state = {}, name = 'Your Project'} = {}) {
+function chat(persona, {items = [], state = {}, name = 'Your Project', onlineReply} = {}) {
   const draft = {items, name: '', thread: [], brainState: {[persona]: state}};
   let result;
   const sandbox = vm.createContext({
-    offlineBrain, currentPartner: {id: persona}, curLang: 'en', navigator: {onLine: false},
+    offlineBrain: onlineReply ? {...offlineBrain, onlineReply} : offlineBrain,
+    currentPartner: {id: persona}, curLang: 'en', navigator: {onLine: Boolean(onlineReply)},
     getBrandDraft: () => draft,
     readBrandContext: () => ({name, facts: {}, text: () => ''}),
     addThreadMessage: (_goal, role, text, _save, analytics, audio) => {
@@ -88,6 +89,20 @@ test('Arnold unseen — candles retain fees, shipping and target after a materia
   const send = chat('arnold');
   assert.match((await send('I sell hand-poured candles at $28 each, wax and jars cost $8.40, shipping is $4.60, payment fee is 3% plus $0.30. How many do I need to sell per month to net $2,500?')).text, /\$13\.86.*Orders needed: 181\/mo/);
   assert.match((await send('actually jars went up to $10.40')).text, /\$11\.86.*Orders needed: 211\/mo/);
+});
+
+test('Offline Arnold updates shipping, not item cost, and refuses an unlabeled change', async () => {
+  const send = chat('arnold');
+  const fallback = 'Connect to the internet for custom calculations, or enter price, cost, shipping and fee on separate lines.';
+  assert.match((await send('I sell hot sauce at $14 each, my unit cost is $3.70, shipping is $2.40, and the fixed fee is $0.81. What is my profit per sale?')).text, /Profit per sale: \$7\.09/);
+  assert.equal((await send('Actually shipping now costs $3.50 each.')).text, fallback);
+  const changed = (await send('actually shipping went up to $3.50')).text;
+  assert.match(changed, /\$5\.99.*\$3\.70 item cost.*\$3\.50 shipping/);
+  assert.doesNotMatch(changed, /\$7\.29/);
+  assert.equal((await send('Actually it went up to $9.00.')).text, fallback);
+  const online = chat('arnold', {onlineReply: async () => 'Which amount changed?',
+    state: {perSale: {price: 14, cost: 3.70, shipping: 3.50, fixedFee: 0.81, currency: 'USD'}}});
+  assert.equal((await online('Actually it went up to $9.00.')).text, 'Which amount changed?');
 });
 
 test('Arnold recognizes natural pricing and shipping synonyms', async () => {
@@ -258,6 +273,11 @@ test('Carlos unseen — sourdough caption preserves the schedule and both sales 
   assert.match(variant, /book fair.*Sunday.*11 a\.m\..*10 Main Street.*25 signed copies only.*no reservations/i);
 });
 
+test('Offline Carlos declines unsupported scheduled posts rather than treating the weekday as a city', async () => {
+  const answer = await dispatch('carlos', 'Write a Facebook post for our Saturday bike clinic for $25, with 12 spots and no walk-ins.');
+  assert.equal(answer, 'Connect to the internet for custom posts.');
+});
+
 test('A ceramic mug fits the copy without an ungrammatical slot fill', async () => {
   const hook = await dispatch('carlos', 'Write a hook for a ceramic mug.');
   assert.match(hook, /Thinking about trying a ceramic mug\?/);
@@ -297,6 +317,12 @@ test('S2 — an explicit chorus gain move takes priority over mastering advice',
   const {text, audio} = await chat('alan')('Give me one reversible chorus gain move. No big mastering guide, please.');
   assert.match(text, /automate the verse bus down 1 dB.*bypass/i);
   assert.doesNotMatch(text, /LUFS|mastering guide|Bible/i);
+  assert.equal(audio, undefined);
+});
+
+test('Offline Alan does not turn a buried bridge vocal question into a LUFS lecture', async () => {
+  const {text, audio} = await chat('alan')('My lead vocal is buried in the bridge of my mix. What should I try before mastering?');
+  assert.equal(text, 'Connect to the internet for custom mix questions.');
   assert.equal(audio, undefined);
 });
 

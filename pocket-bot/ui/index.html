@@ -4572,7 +4572,8 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
         return deliverable.text;
       }
     }
-    const local = offlineBrain.localDoer?.(input);
+    let offlineFallback;
+    const local = offlineBrain.localDoer?.({...input, onOfflineFallback: answer => { offlineFallback = answer; }});
     if (local && (persona === 'arnold' || persona === 'alan')) return local;
     if (persona === 'arnold' && offlineBrain.isCashQuestion?.(original)) {
       return offlineBrain.reply({...input, skipDoer: true});
@@ -4593,7 +4594,7 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
       });
       if (online) return online;
     }
-    return local || offlineBrain.reply({...input, skipDoer: true});
+    return local || offlineFallback || offlineBrain.reply({...input, skipDoer: true});
   };
   const show = answer => addThreadMessage(goal, 'bot', answer, true, analytics, audio);
   return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
