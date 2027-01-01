@@ -1581,7 +1581,7 @@ const offlineBrain = (() => {
     const shippingLabel = 'ship(?:ping)?(?: costs?)?';
     const fixedSaleFee = () => read(sameLine('%\\s*\\+\\s*' + money))
       ?? labeledAmount('(?:(?:fixed|flat|per[- ]sale|per[- ]order) fees?)');
-    const adDecision = /\bads?\b/.test(text) && /\b(?:kill|scale|pause|hold|increase|cut|stop)\b/.test(text);
+    const adDecision = /\b(?:kill|scale|pause|hold|increase|cut|stop)\s+(?:(?:the|my|our|your|this|these|current|next|paid)\s+)*(?:(?:ad|ads)\b|(?:spend|spending)\s+on\s+ads\b)/.test(text);
     if (!adDecision && /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|cogs|shipping|ship|etsy)\b/.test(text)) {
       const price = labeledAmount('(?:selling |unit )?price')
         ?? read(sameLine('\\b(?:i|we)\\s+charg(?:e|ing)\\s+' + money +

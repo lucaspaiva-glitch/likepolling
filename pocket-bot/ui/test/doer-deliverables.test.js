@@ -594,6 +594,13 @@ test('Arnold includes stated shipping and flat fees before recommending ad spend
   assert.match(reply({persona: 'arnold', question: 'Should I pause the ads?', state}), /-\$170\.00/);
 });
 
+test('Arnold keeps unit profit math when the cost-cutting question targets shipping, not ads', () => {
+  const question = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. Should I cut shipping costs before running ads?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /Profit per sale: \$10\.54/);
+  assert.doesNotMatch(result, /KILL —|SCALE —/);
+});
+
 test('Arnold does not turn annual profit goals or sales counts into monthly dollar goals', () => {
   const sale = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. ';
   for (const goal of ['My annual profit goal is $2,000.', 'I want $2,000 profit per year.',
