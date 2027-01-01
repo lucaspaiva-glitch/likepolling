@@ -1817,7 +1817,7 @@ const offlineBrain = (() => {
     state.businessCopyFacts = {};
   }
 
-  const countedHooks = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:different\s+)?hooks?\b/i;
+  const countedHooks = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:different\s+)?(?:(?:tiktok|(?:instagram|facebook)(?:\s+reels?)?|youtube(?:\s+shorts?)?|linkedin|pinterest|snapchat|threads|twitter|x|reels?|shorts?)\s+)?hooks?\b/i;
   const creativeBrief = /\bcreative briefs?\b/i;
   const wantsHookSet = question => countedHooks.test(question) || creativeBrief.test(question) && /\bhooks?\b/i.test(question);
 
@@ -1971,7 +1971,13 @@ const offlineBrain = (() => {
         topic => 'Before you choose ' + subject + ', ask yourself what matters most about ' + topic + '.',
         topic => 'Here’s what to look for: ' + topic + '.'
       ];
+      const launchHooks = /\b(?:drop|launch|release|rollout)\b/i.test(subject) ? [
+        'A first look at ' + subject + ' — here’s what we’ve been working on.',
+        'Curious what’s in ' + subject + '? Let’s take a look.',
+        'Planning to check out ' + subject + '? Here’s where to start.'
+      ] : [];
       const hooks = Array.from({length: count}, (_, i) => {
+        if (i < launchHooks.length) return (i + 1) + '. ' + launchHooks[i];
         const topic = topics[Math.floor(i / angles.length) % topics.length];
         const angle = angles[i % angles.length];
         return (i + 1) + '. ' + (i < topics.length * angles.length ? angle(topic)
@@ -1980,7 +1986,9 @@ const offlineBrain = (() => {
       const brief = needsBrief ? [
         'Creative brief: ' + subject,
         'Goal: Get ' + buyer + ' to take a closer look.',
-        'Message: ' + (facts.benefit || 'Show when ' + subject + ' is useful and why someone would try it.'),
+        'Message: ' + (facts.benefit || (launchHooks.length
+          ? 'Give a sneak peek at ' + subject + ' and tell viewers where to find it.'
+          : 'Show when ' + subject + ' is useful and why someone would try it.')),
         'Proof: ' + (facts.proof || 'Show one real example in a short demo. Don’t promise a result you can’t show.'),
         'Next step: End with one invitation to see or try it. Test the openings with the same offer and count clicks.'
       ].join('\n') : '';

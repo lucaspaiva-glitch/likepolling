@@ -557,6 +557,17 @@ test('Arnold binds each amount to its own label in multiline unit profit questio
   }
 });
 
+test('Carlos counts platform-qualified hooks and keeps each asset about the requested drop', () => {
+  for (const [count, platform] of [[3, 'TikTok'], [5, 'Instagram Reels'], [4, 'YouTube Shorts']]) {
+    const result = reply({persona: 'carlos', question: "Write " + count + " " + platform + " hooks + 1 creative brief for this weekend's drop"});
+    const hooks = result.split('\n').filter(line => /^\d+\. /.test(line));
+    assert.equal(hooks.length, count);
+    assert.ok(hooks.every(hook => /this weekend's drop/.test(hook)));
+    assert.match(result, /^Creative brief: this weekend's drop$/m);
+    assert.match(result, /^Message: .*sneak peek at this weekend's drop/m);
+  }
+});
+
 test('Carlos returns the requested number of hooks plus the requested creative brief', () => {
   const ask = question => reply({persona: 'carlos', question});
   const result = ask('Write 3 hooks and 1 creative brief for meal kits for busy parents.');
