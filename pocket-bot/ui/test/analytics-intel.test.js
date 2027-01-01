@@ -55,6 +55,14 @@ test('Arnold requires an actual refund amount rather than using a positive order
   assert.match(decide(recorded), /-\$15\.00 profit after ads/);
 });
 
+test('Arnold converts percentage fees to money before calculating profit from a saved spreadsheet', () => {
+  const text = 'revenue,cost,fees,ad spend,sales,refund rate,currency\n200,40,20%,20,10,0%,USD';
+  for (const [input, profit] of [[text, /\$100\.00/], [text + '\n100,40,10%,20,10,0%,USD', /\$130\.00/]]) {
+    assert.match(ask('arnold', input).profit, profit);
+    assert.match(adDecision(rememberCsv({label: 'sales.csv', text: input})), new RegExp(profit.source + ' profit after ads'));
+  }
+});
+
 test('Arnold does not use a January refund rate to judge February ad spend', () => {
   const result = ask('arnold', 'Checkout: revenue $100, cost $40, fees $5, February ad spend $20, sales 10, January refund rate 0%');
   assert.equal(result.profit, undefined);

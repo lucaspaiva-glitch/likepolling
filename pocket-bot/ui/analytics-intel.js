@@ -217,6 +217,16 @@ const pocketAnalytics = (() => {
     if (Number.isFinite(n)) return {n, currency: entries[0].currency, periods: entries.flatMap(entry => entry.periods || []), percent: entries.every(entry => entry.percent) || undefined};
   }
 
+  function feeTotal(rows, gross) {
+    if (!rows.some(({values}) => values.fees?.percent)) return totals(rows, 'fees');
+    if (!gross || !rows.every(({values}) => values.fees?.percent)) return;
+    return {
+      n: rows.reduce((sum, {values}) => sum + values.gross.n * values.fees.n / 100, 0),
+      currency: gross.currency,
+      periods: rows.flatMap(({values}) => values.fees.periods || [])
+    };
+  }
+
   function noReportedRefunds(rows, fields, refunds) {
     return !fields.has('refundValue') && (!fields.has('refunds') || refunds === 0)
       && (!fields.has('refundRate') || rows.every(({values}) => values.refundRate?.n === 0));
@@ -243,7 +253,7 @@ const pocketAnalytics = (() => {
       return new Set(labels).size <= 1 && years.size <= 1;
     };
     const unitPrice = gross != null && sales > 0 && compatible('gross', 'sales') ? gross / sales : undefined;
-    if (values.fees?.percent && gross != null) values.fees = {n: gross * n('fees') / 100, currency: code('gross'), periods: values.fees.periods};
+    values.fees = feeTotal(rows, values.gross);
     if (n('refundValue') == null && refunds > 0 && unitPrice != null && compatible('refunds', 'sales')) {
       values.refundValue = {n: refunds * unitPrice, currency: code('gross'), periods: values.refunds?.periods || []};
     }
@@ -384,7 +394,7 @@ const pocketAnalytics = (() => {
 
   function adDecision({name, rows, fields = [...new Set(rows.flatMap(row => Object.keys(row.values)))]}) {
     const gross = totals(rows, 'gross'), net = totals(rows, 'net'), spend = totals(rows, 'spend');
-    const fees = totals(rows, 'fees'), refund = totals(rows, 'refundValue'), refunds = totals(rows, 'refunds');
+    const fees = feeTotal(rows, gross), refund = totals(rows, 'refundValue'), refunds = totals(rows, 'refunds');
     const cogs = totals(rows, 'cogs'), sales = totals(rows, 'sales');
     const noRefunds = noReportedRefunds(rows, new Set(fields), refunds?.n);
     const receipts = net || (gross && fees && (refund || noRefunds) &&
