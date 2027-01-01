@@ -15,13 +15,13 @@ const cases = [
     category: 'Pocket Bot', locale: 'pt-BR', viewport: '412x915',
     message: 'Comprei o Pocket Bot pelo celular. Cadê o instalador pro meu PC com Windows? O que eu toco?',
     icp: 'youtuber', language: 'pt-BR', escalate: false,
-    reply: /Gumroad.*Ver conteúdo.*PC com Windows/s,
+    reply: /likepolling\.com\/pocket-bot\/go.*PC com Windows.*pasta Downloads/s,
   }, {
     name: 'Artist — SmartScreen and local stems',
     category: 'Pocket Bot', locale: 'en',
     message: 'I release music independently. Windows SmartScreen flagged Pocket Bot. Are my local audio stems safe when I organise them?',
     icp: 'artist', language: 'en', escalate: false,
-    reply: /don’t bypass it.*stems stay on your device.*Undo last moves.*Recycle Bin/s,
+    reply: /likepolling\.com\/pocket-bot\/go.*More info → Run anyway.*don’t bypass the warning.*stems stay on your device.*Undo last moves.*Recycle Bin/s,
   }, {
     name: 'Brand owner — offline PDFs and VAT receipt',
     category: 'Billing', locale: 'en',
@@ -152,7 +152,26 @@ test('website PDF and download bugs get website guidance unless Pocket Bot is na
     assert.match(result.draft_reply, /reloading the page.*page link/);
     assert.doesNotMatch(result.draft_reply, /Pocket Bot|Gumroad/);
   }
-  assert.match(triageComplaint({ category: 'Website bug', message: "The Pocket Bot installer won't download." }).draft_reply, /Gumroad receipt email/);
+  assert.match(triageComplaint({ category: 'Website bug', message: "The Pocket Bot installer won't download." }).draft_reply, /likepolling\.com\/pocket-bot\/go/);
+});
+
+test('installer and SmartScreen replies use official edition downloads in English and Portuguese', () => {
+  for (const [locale, message, edition, file] of [
+    ['en', 'Where is the Arnold installer? I have the Gumroad receipt.', 'arnold', 'Arnold-Setup.exe'],
+    ['pt-BR', 'Onde baixo Carlos? Apareceu o SmartScreen.', 'carlos', 'Carlos-Setup.exe'],
+    ['en', 'Where can I download Alan for Windows?', 'alan', 'Alan-Setup.exe'],
+  ]) {
+    const { draft_reply } = triageComplaint({ category: 'Pocket Bot', locale, message });
+    assert.ok(draft_reply.includes('https://www.likepolling.com/pocket-bot/go'));
+    assert.ok(draft_reply.includes(file));
+    assert.ok(draft_reply.includes(`https://www.likepolling.com/releases/pocket-bot/${edition}/windows`));
+    assert.doesNotMatch(draft_reply, /View content|Ver conteúdo/i);
+  }
+  for (const message of ['Where is the installer?', 'Where do I download Arnold and Carlos?', 'How do I download Alan on Android?']) {
+    const { draft_reply } = triageComplaint({ category: 'Pocket Bot', locale: 'en', message });
+    assert.ok(draft_reply.includes('https://www.likepolling.com/pocket-bot/go'));
+    assert.doesNotMatch(draft_reply, /-Setup\.exe/);
+  }
 });
 
 test('local file rollback gets undo help while a code or production rollback escalates', () => {

@@ -84,6 +84,51 @@
   ],
   "redirects": [
     {
+      "source": "/releases/pocket-bot/carlos/windows",
+      "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/Carlos-Setup.exe",
+      "permanent": false
+    },
+    {
+      "source": "/releases/pocket-bot/arnold/windows",
+      "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/Arnold-Setup.exe",
+      "permanent": false
+    },
+    {
+      "source": "/releases/pocket-bot/alan/windows",
+      "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/Alan-Setup.exe",
+      "permanent": false
+    },
+    {
+      "source": "/releases/pocket-bot/carlos/mac",
+      "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/Carlos.dmg",
+      "permanent": false
+    },
+    {
+      "source": "/releases/pocket-bot/arnold/mac",
+      "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/Arnold.dmg",
+      "permanent": false
+    },
+    {
+      "source": "/releases/pocket-bot/alan/mac",
+      "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/Alan.dmg",
+      "permanent": false
+    },
+    {
+      "source": "/releases/pocket-bot/carlos/android",
+      "destination": "/pocket-bot/go?edition=carlos",
+      "permanent": false
+    },
+    {
+      "source": "/releases/pocket-bot/arnold/android",
+      "destination": "/pocket-bot/go?edition=arnold",
+      "permanent": false
+    },
+    {
+      "source": "/releases/pocket-bot/alan/android",
+      "destination": "/pocket-bot/go?edition=alan",
+      "permanent": false
+    },
+    {
       "source": "/releases/pocket-bot/:edition(carlos|arnold|alan)/:file(latest\\.json(?:\\.sig)?)",
       "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/pocket-bot-:edition-:file",
       "permanent": false
