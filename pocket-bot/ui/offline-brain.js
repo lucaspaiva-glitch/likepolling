@@ -713,7 +713,7 @@ const offlineBrain = (() => {
   const deviceTerms = /\b(?:downloads?|descargas?|transferencias|herunterladen|telechargements?|scaricare|scaricati|instal(?:l|a|o|e)\w*)\b/;
   const locationTerms = /\b(?:where|find|missing|gone|onde|cade|nao (?:aparece|esta|encontro|encontrei|acho)|donde|no (?:sale|esta|aparece|encuentro)|ou|wo|dove)\b/;
   const platformQuestion = /^(?:(?:how (?:do|can) i|where (?:do|can) i) (?:install|download)|como (?:instalo|instalar|baixo|baixar|descargo|descargar))(?:\s+(?:it|isso|isto|esto|lo))?[?.!]*$/;
-  const fileQuestion = /\b(?:spreadsheet|export|report|csv|pdf|spreadsheets|exports|reports|files?|songs?|videos?|planilhas?|relatorios?|arquivos?|ficheiros?|hojas de calculo|informes?|archivos?)\b/;
+  const fileQuestion = /\b(?:spreadsheets?|exports?|reports?|documents?|csv|pdf|files?|songs?|videos?|planilhas?|relatorios?|documentos?|arquivos?|ficheiros?|hojas de calculo|informes?|archivos?)\b/;
   const otherBotQuestion = /\b(?:are you|is this|voce e|tu es|eres|esto es|bist du|es-tu|etes-vous|sei)\s+(?:really |the |o |a |el )?(?:chat\s*gpt|open\s*ai|claude|gemini|a browser ai)\b/;
 
   function supportReply({persona, question, locale, platform = 'web'}) {
@@ -780,13 +780,12 @@ const offlineBrain = (() => {
     const text = fold(question).trim().replace(/[.!?]+$/, '');
     const prompts = chatLanguage.prompts[persona];
     const chosen = chatLanguage.normalize(locale);
-    const candidates = [chosen, ...Object.keys(chatLanguage.names)].filter(Boolean);
+    const candidates = chosen ? [chosen] : ['en', 'pt', 'es'];
     for (const code of candidates) {
-      const index = prompts.findIndex(prompt => fold(chatLanguage.translate(code, prompt) || prompt).replace(/[.!?]+$/, '') === text);
+      const index = prompts.findIndex(prompt => fold(chatLanguage.format(code, prompt)).trim().replace(/[.!?]+$/, '') === text);
       if (index !== -1) {
-        const language = code.startsWith('en') ? chosen || code : code;
-        if (!/^(?:en|pt|es)(?:-|$)/.test(language)) return;
-        return starterReplies[persona][index][language.startsWith('pt') ? 1 : language === 'es' ? 2 : 0];
+        if (!/^(?:en|pt|es)(?:-|$)/.test(code)) return null;
+        return starterReplies[persona][index][code.startsWith('pt') ? 1 : code === 'es' ? 2 : 0];
       }
     }
     const definition = text.match(/^[¿\s]*(?:what is|what does|what's|o que e|o que significa|que es|que significa)\s+(?:an?\s+)?(eq|profit margin|margem de lucro|margen de ganancia|cash runway|folego de caixa|autonomia de caja)(?: mean)?$/);
@@ -1853,6 +1852,10 @@ const offlineBrain = (() => {
       }
     }
     const factValue = value => String(value).toLowerCase();
+    const noteProduct = noteFacts.product || noteFacts.type;
+    const draftProduct = facts.product || facts.type;
+    if (noteFacts.price && noteProduct && draftProduct && factValue(noteProduct) !== factValue(draftProduct) &&
+        !Object.hasOwn(baseFacts, 'price') && !Object.hasOwn(rememberedFacts, 'price')) delete facts.price;
     const sameFact = key => currentFacts[key] && facts[key] && factValue(currentFacts[key]) === factValue(facts[key]);
     const differentFact = key => currentFacts[key] && facts[key] && factValue(currentFacts[key]) !== factValue(facts[key]);
     const clearFact = key => {
@@ -2301,13 +2304,13 @@ const offlineBrain = (() => {
 
   function audioIntent(question, state = {}) {
     const text = fold(question);
-    if (/\b(?:master|mastering|process|processing)\b/.test(text) && /\b(?:wav|audio|track|mix|song|lufs|48\s*k)\b/.test(text)) return 'repair';
-    if (/\b(?:de clip|declip|normali[sz]\w*|clipping|corrected wav|fixed wav)\b/.test(text) &&
-      /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';
     if (/\b(?:stinger|jingle|15\s*(?:s|sec|second)s? audio)\b/.test(text) ||
       stingerStyle(question) && (state.stingerRequested || stingerSubject(question)) ||
       /\b(?:bpm|chords|arrangement)\b/.test(text) && /\b(?:produce|create|compose|exact daw)\b/.test(text) ||
       state.stingerRequested && /\b(?:did not make|didn.t make|actually make|produce (?:it|the audio)|make it|bpm)\b/.test(text)) return 'stinger';
+    if (/\b(?:master|mastering|process|processing)\b/.test(text) && /\b(?:wav|audio|track|mix|song|lufs|48\s*k)\b/.test(text)) return 'repair';
+    if (/\b(?:de clip|declip|normali[sz]\w*|clipping|corrected wav|fixed wav)\b/.test(text) &&
+      /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';
   }
 
   function pcmWav(sampleRate, channels, count, sample, gain, dither = false) {

@@ -368,6 +368,24 @@ test('Carlos uses saved business facts in a local draft without replacing the cu
   assert.doesNotMatch(reply({...input, businessContext: ''}), /handmade mugs/i);
 });
 
+test('a revision does not restore a business-note price for a different product', () => {
+  const input = {persona: 'carlos', businessContext: 'We sell handmade mugs at $19.', state: {}};
+  assert.match(localDoer({...input, question: 'Write a LinkedIn post.'}), /\$19/);
+  const changed = localDoer({...input, question: 'Write a LinkedIn post about linen bags.'});
+  assert.match(changed, /linen bags/i);
+  assert.doesNotMatch(changed, /\$19/);
+  const revision = localDoer({...input, question: 'Rewrite it, less corporate.'});
+  assert.match(revision, /linen bags/i);
+  assert.doesNotMatch(revision, /\$19|handmade mugs/i);
+  localDoer({...input, question: '$29'});
+  assert.match(localDoer({...input, question: 'Write a LinkedIn post.'}), /\$29/);
+});
+
+test('Alan creates a stinger when audio processing is the podcast topic', () => {
+  const {audio} = audioDeliverable('Make a stinger for my audio processing podcast.', {});
+  assert.equal(audio.name, 'alan-launch-stinger-15s.wav');
+});
+
 test('editing and clearing a business note updates an existing draft without losing chat facts', () => {
   const state = {};
   const draft = (businessContext, question = 'Write a LinkedIn post.') =>

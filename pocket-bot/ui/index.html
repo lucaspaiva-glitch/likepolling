@@ -4468,17 +4468,17 @@ function dispatchChatInput(text, starter = false) {
     const show = reply => addThreadMessage(goal, 'bot', reply);
     return window.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
   }
+  const brainQuery = pocketBridge.available && nativeBrainChatQuery(text);
+  if (brainQuery) return showNativeBrainChat(brainQuery);
   const wantsLive = !pocketBridge.available || (globalThis.navigator?.onLine === true && pocketBridge.net_fetch_v1 &&
     /\b(?:live|latest|today|current|agora|hoje|en vivo|hoy)\b/i.test(text));
   const publicQuery = wantsLive && webPublicDataQuery(text);
-  if (publicQuery && (!pocketBridge.available || (publicQuery.domain && publicQuery.trend !== 'tech'))) {
+  if (publicQuery && (!pocketBridge.available || publicQuery.domain)) {
     const fetchNative = pocketBridge.available && pocketBridge.net_fetch_v1?.bind(pocketBridge);
     const produce = () => webPublicDataReply(text, publicQuery, fetchNative);
     const show = reply => addThreadMessage(goal, 'bot', reply);
     return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
   }
-  const brainQuery = pocketBridge.available && nativeBrainChatQuery(text);
-  if (brainQuery) return showNativeBrainChat(brainQuery);
   if (/\b(?:what should go into|what should i include in|what belongs in|how (?:do|can) i (?:build|start))\b.*\bbrand book\b/.test(low)) {
     answerBrandQuestion(goal, low, text);
   } else if (workspace?.hasAttribute('data-born') && !/^(?:what|how|who|why|where|when|can|could|does|do|is|are)\b.*\?$/i.test(text)) {

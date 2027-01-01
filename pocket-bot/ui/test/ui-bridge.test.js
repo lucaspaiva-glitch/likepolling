@@ -1577,7 +1577,7 @@ test('browser public-data questions use live figures or say so, never the person
 });
 
 test('connected desktop routes latest tech trends to the installed native data bundle', () => {
-  const input = {value: 'Latest tech trends'};
+  const input = {value: 'Show me the latest tech trends'};
   const requests = [];
   const sandbox = vm.createContext({
     navigator: {onLine: true}, activeBook: 'personal', pocketBridge: {available: true, net_fetch_v1: assert.fail},
@@ -1586,6 +1586,7 @@ test('connected desktop routes latest tech trends to the installed native data b
     document: {getElementById: id => id === 'chatInput' ? input : {dataset: {view: 'chat'}}, querySelector: () => null},
   });
   vm.runInContext(native + appRange('function sendInput(', 'function addThreadMessage(') + `
+    webPublicDataQuery = rejectWeb;
     webPublicDataReply = rejectWeb;
     showNativeBrainChat = ({query, domain, trend}) => requests.push([query, domain, trend]);
     sendInput();

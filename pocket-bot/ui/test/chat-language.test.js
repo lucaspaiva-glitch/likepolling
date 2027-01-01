@@ -163,15 +163,17 @@ test('starter chips in other languages fall through instead of receiving the Eng
   for (const locale of ['fr', 'de', 'it', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
     for (const [persona, prompts] of Object.entries(pocketLanguage.prompts)) {
       for (const prompt of prompts) {
-        assert.equal(quickReply({persona, question: pocketLanguage.translate(locale, prompt), locale}), undefined, locale);
+        assert.equal(quickReply({persona, question: pocketLanguage.format(locale, prompt), locale}), null, locale);
       }
+      assert.equal(quickReply({persona, question: prompts[0], locale}), undefined, locale);
     }
   }
 });
 
 test('file and export questions do not get app-install support', () => {
   for (const question of ['How do I download my spreadsheet?', 'Where can I download the report from Pocket Bot?',
-    'Como baixo minha planilha?', '¿Cómo descargar mi archivo?', 'Where can I download the export?']) {
+    'Como baixo minha planilha?', '¿Cómo descargar mi archivo?', 'Where can I download the export?',
+    'How do I download my document from the app?']) {
     assert.equal(supportReply({persona: 'arnold', question, platform: 'windows'}), undefined, question);
   }
   assert.match(supportReply({persona: 'arnold', question: 'How do I download Pocket Bot?', platform: 'windows'}), /Downloads/);
