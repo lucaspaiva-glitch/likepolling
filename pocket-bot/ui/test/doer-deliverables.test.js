@@ -451,6 +451,17 @@ test('Alan cleans an attached WAV for natural cleanup requests', async () => {
   }
 });
 
+test('Alan makes a new tune rather than mastering the reference when creation is explicit', async () => {
+  const {attachedAudioDeliverable, rememberAudio} = require('../offline-brain.js');
+  const state = {};
+  rememberAudio([{name: 'reference.wav', arrayBuffer: async () => highResWav({})}], state);
+  for (const type of ['stinger', 'jingle', 'short tune']) {
+    const result = await attachedAudioDeliverable('Create a ' + type + ' using this as a reference and make it cleaner.', state);
+    assert.equal(result.audio.name, 'alan-launch-stinger-15s.wav');
+    assert.equal(state.lastAudio.master, undefined);
+  }
+});
+
 test('Alan can inspect six-channel WAVs but asks for mono or stereo to master them', async t => {
   const {attachedAudioDeliverable, analyzeAudio, rememberAudio} = require('../offline-brain.js');
   const arrayBuffer = t.mock.fn(async () => highResWav({channels: 6, bits: 24, tag: 1, extensible: true}));

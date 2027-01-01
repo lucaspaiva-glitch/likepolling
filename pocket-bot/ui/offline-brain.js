@@ -2406,9 +2406,10 @@ const offlineBrain = (() => {
 
   function audioIntent(question, state = {}) {
     const text = fold(question);
-    if (state.audioAttachmentCount && /\b(?:make (?:this|it|(?:my |the |this )?(?:mix|track|song|audio)) (?:sound )?cleaner|cleaner (?:song|track|audio)|clean (?:this|it) up)\b/.test(text)) return 'repair';
     if (/\b(?:stinger|jingle|15\s*(?:s|sec|second)s? audio)\b/.test(text) ||
-      stingerStyle(question) && (state.stingerRequested || stingerSubject(question)) ||
+      /\b(?:make|write|produce|create|compose)\s+(?:(?:me|us)\s+)?(?:an?\s+)?(?:short\s+)?tune\b/.test(text)) return 'stinger';
+    if (state.audioAttachmentCount && /\b(?:make (?:this|it|(?:my |the |this )?(?:mix|track|song|audio)) (?:sound )?cleaner|cleaner (?:song|track|audio)|clean (?:this|it) up)\b/.test(text)) return 'repair';
+    if (stingerStyle(question) && (state.stingerRequested || stingerSubject(question)) ||
       /\b(?:bpm|chords|arrangement)\b/.test(text) && /\b(?:produce|create|compose|exact daw)\b/.test(text) ||
       state.stingerRequested && /\b(?:did not make|didn.t make|actually make|produce (?:it|the audio)|make it|bpm)\b/.test(text)) return 'stinger';
     if (/\b(?:master|mastering|process|processing)\b/.test(text) && /\b(?:wav|audio|track|mix|song|lufs|48\s*k)\b/.test(text)) return 'repair';
