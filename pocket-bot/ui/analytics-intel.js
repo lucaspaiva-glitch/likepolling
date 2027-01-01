@@ -271,14 +271,20 @@ const pocketAnalytics = (() => {
       r.notes.push('Reporting period mismatch: ' + [...mismatches].join(', ') + '; cross-period calculations were left out.');
       return verdict(r, 'FIX NEXT', 'Provide figures for the same reporting period before comparing them.');
     }
-    if (net != null && cogs != null && n('spend') != null && sales > 0 && compatible('gross', 'cogs', 'spend', 'sales')) {
+    const profitCosts = ['cogs', ...(fields.has('spend') ? ['spend'] : [])];
+    if (net != null && profitCosts.every(id => values[id]) && profitCosts.some(id => code(id) !== netCode)) {
+      r.missing.push('net revenue, COGS and any ad spend in the same currency');
+      return verdict(r, 'FIX NEXT', 'Provide figures in the same currency to establish net profit.');
+    }
+    if (net != null && same('cogs', 'spend') && netCode === code('cogs') && sales > 0 && compatible('gross', 'cogs', 'spend', 'sales')) {
       const profit = net - cogs - n('spend');
       const kept = sales - (refunds || 0);
       const contribution = sales > 0 ? (net - cogs) / sales : 0;
       const breakEvenUnits = contribution > 0 ? Math.ceil(n('spend') / contribution) : undefined;
-      const money = amount => cash(amount, code('gross'));
-      r.profit = 'Net profit after ads: ' + money(profit) + ' (' + pct(rate(profit, gross)) + ' of gross). CAC: ' + money(n('spend') / Math.max(kept, 1)) + ' per net sale.'
-        + (breakEvenUnits != null ? ' Break-even: ' + breakEvenUnits + ' net units at ' + money(unitPrice) + ' each.' : ' Break-even is not reachable at this contribution margin.');
+      const money = amount => cash(amount, netCode);
+      const profitShare = netCode === code('gross') ? pct(rate(profit, gross)) : undefined;
+      r.profit = 'Net profit after ads: ' + money(profit) + (profitShare ? ' (' + profitShare + ' of gross)' : '') + '. CAC: ' + money(n('spend') / Math.max(kept, 1)) + ' per net sale.'
+        + (breakEvenUnits != null ? ' Break-even: ' + breakEvenUnits + ' net units' + (unitPrice != null && netCode === code('gross') ? ' at ' + money(unitPrice) + ' each' : '') + '.' : ' Break-even is not reachable at this contribution margin.');
       r.missing = r.missing.filter(entry => entry !== 'sales or signups and nonzero checkout clicks or views'
         && entry !== 'fixed/ad costs and positive unit contribution in the same currency');
       if (profit > 0) return verdict(r, 'KEEP', 'Net profit after ads was ' + money(profit) + '; keep this checkout as the control and raise spend only after margin holds.');

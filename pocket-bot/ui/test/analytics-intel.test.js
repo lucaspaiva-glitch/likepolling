@@ -17,6 +17,19 @@ test('Arnold reports net profit for a ten-row spreadsheet with cost but no refun
   assert.equal(ask('arnold', incomplete).profit, undefined);
 });
 
+test('Arnold does not recommend scaling ads based on profit across currencies', () => {
+  for (const text of [
+    'revenue,cost,fees,ad spend,sales\n$100,€40,$5,$20,10',
+    'revenue,cost,fees,ad spend,sales\n$100,$40,$5,€20,10',
+    'net revenue,cost,ad spend,sales\n€95,$40,$20,10'
+  ]) {
+    const result = ask('arnold', text);
+    assert.equal(result.profit, undefined);
+    assert.equal(result.decision, 'FIX NEXT');
+    assert.match(formatText(result), /Missing inputs: .*net revenue, COGS and any ad spend in the same currency/);
+  }
+});
+
 test('Carlos ranks Instagram outcome, hook, depth, intent and net growth from pasted numbers', () => {
   const result = ask('carlos', 'Instagram Reel: link clicks 42, profile visits 310, 3s hold 68%, avg % viewed 74%, avg watch 18s, saves 95, shares 60, reach 4200, followers gained 38, lost 5');
   assert.equal(result.source, 'Instagram Insights');
