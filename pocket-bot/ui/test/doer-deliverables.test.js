@@ -576,6 +576,17 @@ test('Arnold uses the quoted price on a batch of sales for the ad decision', () 
   assert.match(result, /SCALE —/);
 });
 
+test('Arnold includes stated shipping and flat fees before recommending ad spend', () => {
+  const question = 'I sold 100 units at $24 each, unit cost is $7.50, shipping is $12, ad spend is $300, 0 refunds, and Etsy takes 5% + $2. Should I scale the ads?';
+  const state = {};
+  const result = reply({persona: 'arnold', question, state});
+  assert.match(result, /^NO — net profit after ads was -\$170\.00\./);
+  assert.match(result, /Fees: \$320\.00/);
+  assert.match(result, /Shipping: \$1,200\.00/);
+  assert.match(result, /KILL —/);
+  assert.match(reply({persona: 'arnold', question: 'Should I pause the ads?', state}), /-\$170\.00/);
+});
+
 test('Arnold does not turn annual profit goals or sales counts into monthly dollar goals', () => {
   const sale = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. ';
   for (const goal of ['My annual profit goal is $2,000.', 'I want $2,000 profit per year.',

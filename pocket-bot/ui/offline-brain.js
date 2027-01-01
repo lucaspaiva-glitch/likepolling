@@ -1574,19 +1574,22 @@ const offlineBrain = (() => {
     };
     const read = (...patterns) => readFrom(text, ...patterns);
     const sameLine = pattern => pattern.replaceAll('\\s', '[^\\S\\r\\n]');
+    const labeledAmount = label => read(
+      sameLine('\\b' + label + '\\b\\s*(?:is\\b|=|:)\\s*' + money),
+      sameLine('(?<![\\w.,-])' + money + '\\s+' + label + '\\b'),
+      sameLine('\\b' + label + '\\b\\s+' + money));
+    const shippingLabel = 'ship(?:ping)?(?: costs?)?';
+    const fixedSaleFee = () => read(sameLine('%\\s*\\+\\s*' + money))
+      ?? labeledAmount('(?:(?:fixed|flat|per[- ]sale|per[- ]order) fees?)');
     const adDecision = /\bads?\b/.test(text) && /\b(?:kill|scale|pause|hold|increase|cut|stop)\b/.test(text);
     if (!adDecision && /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|cogs|shipping|ship|etsy)\b/.test(text)) {
-      const labeledAmount = label => read(
-        sameLine('\\b' + label + '\\b\\s*(?:is\\b|=|:)\\s*' + money),
-        sameLine('(?<![\\w.,-])' + money + '\\s+' + label + '\\b'),
-        sameLine('\\b' + label + '\\b\\s+' + money));
       const price = labeledAmount('(?:selling |unit )?price')
         ?? read(sameLine('\\b(?:i|we)\\s+charg(?:e|ing)\\s+' + money))
         ?? read(sameLine('(?:^\\s*|[.!?]\\s+|\\b(?:sell|selling)\\b[^,;.!?\\r\\n]*?\\s+for\\s+)(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)'));
       const cost = labeledAmount('(?:cogs|unit cost|cost per unit)');
-      const shipping = labeledAmount('ship(?:ping)?');
+      const shipping = labeledAmount(shippingLabel);
       const fee = read(numeric + '\\s*%');
-      const fixedFee = read('%\\s*\\+\\s*' + money);
+      const fixedFee = fixedSaleFee();
       if (price == null && [cost, shipping, fee].every(Number.isFinite)) {
         return 'What do you charge for one sale? I need the selling price to work out your profit.';
       }
@@ -1649,15 +1652,17 @@ const offlineBrain = (() => {
         '(?<![\\d.,-])' + numeric + '\\s+reembolsos?\\b', '\\breembolsos?\\s*[:=]?\\s*' + numeric + '(?!\\s*%)',
         '(?<![\\d.,-])' + numeric + '\\s+devoluc(?:ao|oes)\\b', '\\bdevoluc(?:ao|oes)\\s*[:=]?\\s*' + numeric + '(?!\\s*%)', '(?<![\\d.,-])' + numeric + '\\s+(?:estornos?|chargebacks?)\\b', '\\bestornos?\\s*[:=]?\\s*' + numeric + '(?!\\s*%)'),
       fee: read('\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b',
-        '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b'),
+        '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b',
+        '\\b(?:etsy(?: takes| charges)?|fees?)\\s*[:=]?\\s*' + numeric + '\\s*%'),
     };
+    const saleCosts = {shipping: labeledAmount(shippingLabel), fixedFee: fixedSaleFee()};
     const active = state.unitEconomics;
     const csvReference = /\b(?:csv|(?:that|the|this) (?:spreadsheet|export|file))\b/.test(text);
     const csvDecision = state.lastCsv && (csvReference && /\b(?:ads?|kill|scale|decision|tomorrow)\b/.test(text) ||
       adDecision && state.arnoldDecisionSource !== 'manual');
     if (inputs.fee == null && (active || csvDecision || inputs.cost != null && inputs.ads != null)) inputs.fee =
       read('^\\s*' + numeric + '\\s*%[?\\s]*$', '(?:^|[,;])\\s*' + numeric + '\\s*%(?:[.,;!?]|$)');
-    const parsed = Object.fromEntries(Object.entries(inputs).filter(([, value]) => value !== undefined));
+    const parsed = Object.fromEntries(Object.entries({...inputs, ...saleCosts}).filter(([, value]) => value !== undefined));
     const hasFigures = Object.keys(parsed).length > 0;
     const netOnly = /\bnet revenue\b/.test(text) &&
       !/\b(?:profit\w*|margin|cac|break[ -]even|scale|kill|making money)\b/.test(text);
@@ -1710,15 +1715,17 @@ const offlineBrain = (() => {
       missing.map(key => ({cost: 'custo por unidade', ads: 'gasto com anúncios', units: 'unidades vendidas', price: 'preço de venda', refunds: 'número de devoluções (zero se não houve)', fee: 'percentual de taxas (zero se não houve)'})[key]).join(', ') + '.';
     if (missing.length) return 'FIX — I can’t tell whether this makes money yet. I’m missing: ' +
       missing.map(key => ({cost: 'cost per unit', ads: 'ad spend', units: 'units sold', price: 'selling price', refunds: 'refund count (zero if none)', fee: 'fee percentage (zero if none)'})[key]).join(', ') + '.';
-    const {cost, ads, units, price, refunds, fee} = values;
+    const {cost, ads, units, price, refunds, fee, shipping = 0, fixedFee = 0} = values;
     if (!Object.values(values).every(value => Number.isFinite(value) && value >= 0) || !Number.isSafeInteger(units) ||
         !Number.isSafeInteger(refunds) || refunds > units || fee > 100) return 'FIX — Check the inputs: refunds cannot exceed units sold, counts must be whole numbers, and fees must be 0–100%.';
     const pct = (numerator, denominator) => denominator > 0 ? (100 * numerator / denominator).toFixed(2) + '%' : 'n/a';
-    const gross = units * cents(price), refunded = refunds * cents(price), fees = Math.round(gross * fee / 100);
+    const gross = units * cents(price), refunded = refunds * cents(price);
+    const fees = Math.round(gross * fee / 100) + units * cents(fixedFee);
+    const shippingTotal = units * cents(shipping);
     const net = gross - refunded - fees, cogs = units * cents(cost), adSpend = cents(ads);
     if (hasFigures) state.arnoldDecisionSource = 'manual';
-    const profit = net - cogs - adSpend, kept = units - refunds;
-    const contribution = cents(price) - cents(cost) - Math.round(cents(price) * fee / 100);
+    const profit = net - cogs - shippingTotal - adSpend, kept = units - refunds;
+    const contribution = cents(price) - cents(cost) - cents(shipping) - Math.round(cents(price) * fee / 100) - cents(fixedFee);
     const breakEven = contribution > 0 ? Math.ceil(adSpend / contribution) : null;
     const decision = profit <= 0 ? 'KILL — pause ads; this run did not make money.'
       : profit < gross * 0.1 ? 'FIX — hold the current ad budget; do not scale until refunds or acquisition costs fall.'
@@ -1731,7 +1738,7 @@ const offlineBrain = (() => {
         profit > 0 ? 'SIM — você lucrou ' + dollar(profit) + ' depois dos anúncios.' : 'NÃO — o lucro líquido depois dos anúncios foi ' + dollar(profit) + '.',
         'Receita bruta: ' + dollar(gross) + ' (' + units + ' × ' + dollar(cents(price)) + ').',
         'Reembolsos: ' + dollar(refunded) + ' (' + refunds + ' · ' + pct(refunds, units) + '). Taxas: ' + dollar(fees) + ' (' + fee + '% do bruto).',
-        'Receita líquida: ' + dollar(net) + '. Custo dos produtos: ' + dollar(cogs) + '. Gasto com anúncios: ' + dollar(adSpend) + '. Lucro líquido: ' + dollar(profit) + '.',
+        'Receita líquida: ' + dollar(net) + '. Custo dos produtos: ' + dollar(cogs) + (shippingTotal ? '. Frete: ' + dollar(shippingTotal) : '') + '. Gasto com anúncios: ' + dollar(adSpend) + '. Lucro líquido: ' + dollar(profit) + '.',
         'Margem líquida: ' + pct(profit, gross) + ' do bruto (' + pct(profit, net) + ' da receita líquida).',
         'CAC: ' + (kept > 0 ? dollar(adSpend / kept) : 'n/a') + ' por venda líquida; ' + (units > 0 ? dollar(adSpend / units) : 'n/a') + ' por venda bruta.',
         'Contribuição por unidade: ' + dollar(contribution) + '. Ponto de equilíbrio: ' + (breakEven == null ? 'fora de alcance com esta contribuição' :
@@ -1743,7 +1750,7 @@ const offlineBrain = (() => {
       profit > 0 ? 'YES — you made ' + dollar(profit) + ' after ads.' : 'NO — net profit after ads was ' + dollar(profit) + '.',
       'Gross revenue: ' + dollar(gross) + ' (' + units + ' × ' + dollar(cents(price)) + ').',
       'Refunds: ' + dollar(refunded) + ' (' + refunds + ' · ' + pct(refunds, units) + '). Fees: ' + dollar(fees) + ' (' + fee + '% of gross).',
-      'Net revenue: ' + dollar(net) + '. Product cost: ' + dollar(cogs) + '. Ad spend: ' + dollar(adSpend) + '. Net profit: ' + dollar(profit) + '.',
+      'Net revenue: ' + dollar(net) + '. Product cost: ' + dollar(cogs) + (shippingTotal ? '. Shipping: ' + dollar(shippingTotal) : '') + '. Ad spend: ' + dollar(adSpend) + '. Net profit: ' + dollar(profit) + '.',
       'Net margin: ' + pct(profit, gross) + ' of gross (' + pct(profit, net) + ' of net revenue).',
       'Ad cost per buyer: ' + (kept > 0 ? dollar(adSpend / kept) : 'n/a') + ' after refunds; ' + (units > 0 ? dollar(adSpend / units) : 'n/a') + ' before refunds.',
       'Profit per sale before ads: ' + dollar(contribution) + '. Sales needed to cover costs: ' + (breakEven == null ? 'none will cover costs at this price' :
