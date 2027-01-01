@@ -594,6 +594,14 @@ test('Arnold includes stated shipping and flat fees before recommending ad spend
   assert.match(reply({persona: 'arnold', question: 'Should I pause the ads?', state}), /-\$170\.00/);
 });
 
+test('Arnold answers a batch-profit question with shipping, refunds, and ad spend', () => {
+  const question = 'I sold 100 units, $24 price, $7.50 COGS per unit, shipping costs $4.20 each, Etsy takes 6.5% + $0.20, $200 ad spend and 5 refunds. What was my total profit?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /^YES — you made \$734\.00 after ads\./);
+  assert.match(result, /Refunds: \$120\.00/);
+  assert.match(result, /Shipping: \$420\.00\. Ad spend: \$200\.00/);
+});
+
 test('Arnold keeps unit profit math when the cost-cutting question targets shipping, not ads', () => {
   const question = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. Should I cut shipping costs before running ads?';
   const result = reply({persona: 'arnold', question});

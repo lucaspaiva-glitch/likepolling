@@ -1582,7 +1582,7 @@ const offlineBrain = (() => {
     const fixedSaleFee = () => read(sameLine('%\\s*\\+\\s*' + money))
       ?? labeledAmount('(?:(?:fixed|flat|per[- ]sale|per[- ]order) fees?)');
     const adDecision = /\b(?:kill|scale|pause|hold|increase|cut|stop)\s+(?:(?:the|my|our|your|this|these|current|next|paid)\s+)*(?:(?:ad|ads)\b|(?:spend|spending)\s+on\s+ads\b)/.test(text);
-    if (!adDecision && /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|cogs|shipping|ship|etsy)\b/.test(text)) {
+    function perSaleProfit() {
       const price = labeledAmount('(?:selling |unit )?price')
         ?? read(sameLine('\\b(?:i|we)\\s+charg(?:e|ing)\\s+' + money +
           '(?!\\s+(?:(?:for|in|toward)\\s+)?(?:(?:the|a|an|my|our)\\s+)?(?:shipping|delivery|postage|fees?|handling|tax(?:es)?)\\b)'))
@@ -1623,7 +1623,6 @@ const offlineBrain = (() => {
             ? ' Monthly profit goal: ' + display(cents(goal)) + '. Orders needed: ' + Math.ceil(cents(goal) / profit) + '/mo.'
             : ' More sales won’t reach your profit goal until each sale makes money.' : '');
       }
-      currencies.clear();
     }
     const adLabel = '(?:ads|ad spend|ad budget|an[úu]ncios?|anunsios?|gasto com an[úu]ncios?|gasto em an[úu]ncios?|publicidade)';
     const adMoney = sameLine(money);
@@ -1634,7 +1633,7 @@ const offlineBrain = (() => {
     const refundAmount = /\bnet revenue\b/.test(text) ? read('\\brefunds?(?: amount)?\\s*[:=]?\\s*(?=' + currency + ')' + money,
       '(?=' + currency + ')' + money + '\\s+(?:in )?refunds?\\b') : undefined;
     const inputs = {
-      cost: read(...costPatterns),
+      cost: read(...costPatterns) ?? labeledAmount('(?:cogs|unit cost|cost per unit)'),
       ads: read('\\b' + adLabel + '\\b[^\\S\\r\\n]*(?:(?:is|was|to|of)\\b[^\\S\\r\\n]*)?(?:[:=]\\s*|[^\\S\\r\\n]*)' + adMoney,
         '\\bspent[^\\S\\r\\n]+' + adMoney + '[^\\S\\r\\n]+on[^\\S\\r\\n]+[^,;.!?\r\n]*?\\bads\\b',
         adMoney + '[^\\S\\r\\n]+(?:on )?' + adLabel + '\\b',
@@ -1647,7 +1646,7 @@ const offlineBrain = (() => {
         '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
         '\\b(?:charging|priced at|retailing at)\\s*' + money,
         '\\bpre[çc]o(?:\\s+de venda)?\\s*(?:[eé]|is|de|=|:)?\\s*' + money,
-        '\\bsell(?:ing)?\\s+[^,;.!?\r\n]+?\\s+at\\s+' + money, '@\\s*' + money) ?? readFrom(withoutCost,
+        '\\bsell(?:ing)?\\s+[^,;.!?\r\n]+?\\s+at\\s+' + money, '@\\s*' + money) ?? labeledAmount('(?:selling |unit )?price') ?? readFrom(withoutCost,
         '(?<![\\w.,-])' + money + '\\s+per unit\\b',
         '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b', money + '\\s+cada\\b', '\\bpor\\s+' + money, '\\bvendas?\\s+de\\s*' + money, '\\b(?:pedidos?|encomendas?|unidades?|vendas?)\\s+a\\s*' + money),
       refunds: refundAmount != null ? undefined : read('(?<![\\d.,-])' + numeric + '\\s+refunds?\\b',
@@ -1658,6 +1657,15 @@ const offlineBrain = (() => {
         '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b',
         '\\b(?:etsy(?: takes| charges)?|fees?)\\s*[:=]?\\s*' + numeric + '\\s*%'),
     };
+    const batchProfit = (inputs.units != null || inputs.ads != null) && (inputs.ads != null || inputs.refunds != null);
+    if (!adDecision && !batchProfit && /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|cogs|shipping|ship|etsy)\b/.test(text)) {
+      const batchCurrencies = [...currencies];
+      currencies.clear();
+      const profit = perSaleProfit();
+      if (profit) return profit;
+      currencies.clear();
+      for (const code of batchCurrencies) currencies.add(code);
+    }
     const saleCosts = {shipping: labeledAmount(shippingLabel), fixedFee: fixedSaleFee()};
     const active = state.unitEconomics;
     const csvReference = /\b(?:csv|(?:that|the|this) (?:spreadsheet|export|file))\b/.test(text);
