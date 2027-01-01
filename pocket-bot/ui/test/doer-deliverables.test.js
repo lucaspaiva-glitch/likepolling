@@ -424,7 +424,7 @@ test('Alan refuses mobile WAVs above the raw size or frame ceiling and enforces 
   const state = {};
   const overSize = t.mock.fn();
   const buffer = highResWav({bits: 16, tag: 1, frames: 30_000_001, fill: false});
-  const message = 'This 96 kHz file is over the mobile memory limit (5 min max at 96 kHz on phone). Trim it under 5 min, bounce at 48 kHz, or run it on desktop.';
+  const message = 'This song file is too large for phone memory. Try trimming it under 5 minutes, saving a smaller copy, or using a computer.';
   for (const file of [
     {name: 'big.wav', size: 150_000_001, arrayBuffer: overSize},
     {name: 'long.wav', size: buffer.byteLength, arrayBuffer: async () => buffer}
@@ -438,6 +438,17 @@ test('Alan refuses mobile WAVs above the raw size or frame ceiling and enforces 
   await state.pendingAudio;
   assert.match(audioDeliverable('master this', state).text, /over the size limit/);
   assert.equal(overSize.mock.callCount(), 0);
+});
+
+test('Alan cleans an attached WAV for natural cleanup requests', async () => {
+  const {attachedAudioDeliverable, rememberAudio} = require('../offline-brain.js');
+  const state = {stingerRequested: true};
+  rememberAudio([{name: 'take.wav', arrayBuffer: async () => highResWav()}], state);
+  for (const question of ['Make this cleaner', 'make it cleaner', 'clean it up', 'I want a cleaner song']) {
+    const {text, audio} = await attachedAudioDeliverable(question, state);
+    assert.match(text, /your download is ready/);
+    assert.equal(audio.name, 'take_AlanMaster_24bit_96k.wav');
+  }
 });
 
 test('Alan can inspect six-channel WAVs but asks for mono or stereo to master them', async t => {
@@ -516,7 +527,7 @@ test('Alan decodes the newest attachment, ignores an older decode and never reus
   assert.equal(closed, 3);
   rememberAudio([file('first.mp3', 2), file('second.ogg', 2)], state);
   assert.deepEqual(audioDeliverable('Clean this up', state), {text: oneTrack});
-  assert.equal(oneTrack, "I process one track at a time right now — send your bounced mix or one track and I'll clean it up.");
+  assert.equal(oneTrack, "I clean one song at a time right now — send your finished track or one audio file and I'll clean it up.");
 });
 
 test('Arnold calculates profit per item from a price, shipping and a percentage plus flat fee', () => {

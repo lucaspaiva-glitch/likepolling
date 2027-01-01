@@ -2383,6 +2383,7 @@ const offlineBrain = (() => {
 
   function audioIntent(question, state = {}) {
     const text = fold(question);
+    if (state.audioAttachmentCount && /\b(?:make (?:this|it|(?:my |the |this )?(?:mix|track|song|audio)) (?:sound )?cleaner|cleaner (?:song|track|audio))\b/.test(text)) return 'repair';
     if (/\b(?:stinger|jingle|15\s*(?:s|sec|second)s? audio)\b/.test(text) ||
       stingerStyle(question) && (state.stingerRequested || stingerSubject(question)) ||
       /\b(?:bpm|chords|arrangement)\b/.test(text) && /\b(?:produce|create|compose|exact daw)\b/.test(text) ||
@@ -2750,9 +2751,9 @@ const offlineBrain = (() => {
     return {...pcmWav(rate, 1, length, i => samples[i], peakTarget / peak), name: 'alan-launch-stinger-15s.wav'};
   }
 
-  const oneTrack = "I process one track at a time right now — send your bounced mix or one track and I'll clean it up.";
+  const oneTrack = "I clean one song at a time right now — send your finished track or one audio file and I'll clean it up.";
   const isAudioFile = file => /^audio\//i.test(file.type || '') || /\.(wav|mp3|m4a|ogg|flac)$/i.test(file.name);
-  const mobileMemoryLimit = 'This 96 kHz file is over the mobile memory limit (5 min max at 96 kHz on phone). Trim it under 5 min, bounce at 48 kHz, or run it on desktop.';
+  const mobileMemoryLimit = 'This song file is too large for phone memory. Try trimming it under 5 minutes, saving a smaller copy, or using a computer.';
   class AudioSizeError extends Error {}
 
   function attachmentLimits(mobile) {
