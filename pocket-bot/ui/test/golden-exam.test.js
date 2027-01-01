@@ -67,6 +67,39 @@ test('A4 review regression — household deficits cannot replace business cash f
   }
 });
 
+test('A3 review regression — an explicit per-unit cost is not divided by its batch size', () => {
+  for (const details of ['$20 cost per unit across 100 units.', 'My total cost is $20 per unit for 100 units.',
+    'My total cost per unit across 100 units is $20.']) {
+    assert.match(ask('arnold', details + ' What should I charge with 20% markup?'), /\$24\.00 per sale/);
+  }
+});
+
+test('A3 review regression — a bundle selling price is not a batch cost', () => {
+  const details = 'The selling price is $40 for 2 units. ';
+  const question = 'What should I charge with 20% markup?';
+  assert.match(ask('arnold', details + 'My unit cost is $12. ' + question), /\$14\.40 per sale/);
+  assert.match(ask('arnold', details + question), /What does one sale cost you/);
+});
+
+test('A3 review regression — use the quantity covered by the cost, not sales volume', () => {
+  for (const details of ['I am selling 50 units from a $2,000 batch of 100.',
+    'I am selling 50 units. Total production cost is $2,000 for 100 units.',
+    'I am selling 50 units. It costs $2,000 to produce 100 units.']) {
+    assert.match(ask('arnold', details + ' What should I charge with 20% markup?'), /\$24\.00 per sale/);
+  }
+  assert.match(ask('arnold', 'I sell 50 units. Total cost is $2,000. What should I charge with 20% markup?'),
+    /How many units does that total cost cover/);
+});
+
+test('A4 review regression — a gross-margin question does not erase saved runway inputs', () => {
+  const options = {state: {}};
+  const runway = 'What is my runway?';
+  assert.match(ask('arnold', 'Cash on hand $12,000, monthly receipts $5,000 and monthly outflows $7,000. ' + runway, options), /= 6 months/);
+  assert.match(ask('arnold', 'Gross margin on monthly revenue $6,000 and monthly COGS $3,000?', options), /gross margin is 50%/);
+  assert.match(ask('arnold', runway, options), /= 6 months/);
+  assert.match(ask('arnold', 'Monthly revenue $6,000, monthly COGS $3,000 and monthly operating expenses $4,000. ' + runway, options), /= 12 months/);
+});
+
 test('A5 review regression — a month and a quarter are recognized as different reporting periods', () => {
   const details = 'Cash on hand $12,000, receipts $5,000 a month, cash outflows $7,000 ';
   const output = ask('arnold', details + 'a quarter. What is my runway?');

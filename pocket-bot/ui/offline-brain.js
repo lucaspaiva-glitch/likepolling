@@ -1676,16 +1676,30 @@ const offlineBrain = (() => {
     if (/\bcost[ -]plus\b|\bmark[ -]?up\b/.test(text) || targetMargin != null && /\b(?:price|charge|sell at|sell for)\b/.test(text)) {
       const {cost: unitCost, shipping = 0, fee = 0, fixedFee = 0} = readSaleInputs(true);
       const items = '(?:items?|units?|products?|pieces?)';
-      const batchSize = read('\\bbatch of\\s+' + numeric, '(?<![$€£\\w.,-])' + numeric + '\\s+' + items + '\\b');
-      const batchCost = labeledAmount('(?:total|batch|monthly|quarterly|annual)(?: (?:batch|production|manufacturing))? costs?')
-        ?? read(
-          money + '\\s+(?:for\\s+(?:(?:a|the)\\s+)?|to (?:make|produce)\\s+)(?:batch\\b|' + numeral + '\\s+' + items + '\\b)',
-          money + '\\s+batch\\s+of\\b',
-          '\\bbatch of\\s+' + numeral + '(?:\\s+' + items + ')?\\s+costs?\\s+' + money);
-      if (batchCost != null && (!Number.isInteger(batchSize) || batchSize <= 0))
+      const costLabel = '(?:(?:total|batch|monthly|quarterly|annual)\\s+)+(?:batch |production |manufacturing )?costs?';
+      const costJoin = '\\s*(?:(?:is|are|runs?)\\b|[=:])?\\s*';
+      const perItem = '(?:each|per\\s+' + items + ')\\b';
+      const quantity = '(?:\\bbatch of\\s+' + numeral + '(?:\\s+' + items + ')?|' + numeral + '\\s+' + items + ')\\b';
+      const exactUnitCost = read(
+        '\\b' + costLabel + costJoin + money + '\\s+' + perItem,
+        money + '\\s+' + costLabel + '\\s+' + perItem,
+        '\\b' + costLabel + '\\s+' + perItem + '(?:\\s+(?:for|across)\\s+' + quantity + ')?' + costJoin + money)
+        ?? labeledAmount('(?:cogs per unit|unit cost|cost per (?:kit|unit|item))');
+      const batchQuantity = '(?<quantity>' + quantity + ')';
+      const totalAmount = '(?<cost>' + money + ')';
+      const total = exactUnitCost == null ? [
+        '\\b' + costLabel + costJoin + totalAmount + '\\s+(?:for|across)\\s+(?:(?:a|the)\\s+)?' + batchQuantity,
+        '\\bcosts?(?: me| us)?' + costJoin + totalAmount + '\\s+to (?:make|produce)\\s+' + batchQuantity,
+        totalAmount + '\\s+(?=batch of\\b)' + batchQuantity,
+        batchQuantity + '\\s+costs?' + costJoin + totalAmount,
+      ].map(pattern => text.match(new RegExp(pattern))).find(Boolean)?.groups : undefined;
+      const batchCost = total ? readFrom(total.cost, money)
+        : exactUnitCost == null ? labeledAmount(costLabel) : undefined;
+      const batchSize = amount(total?.quantity.match(new RegExp(numeral))?.[0])?.value;
+      if (batchCost != null && (!Number.isSafeInteger(batchSize) || batchSize <= 0))
         return 'How many units does that total cost cover? I need a positive unit count to work out the per-sale price.';
-      const cost = batchCost != null ? batchCost / batchSize
-        : unitCost ?? labeledAmount('(?:all.in |product |production )?costs?');
+      const cost = exactUnitCost ?? (batchCost != null ? batchCost / batchSize
+        : unitCost ?? labeledAmount('(?:all.in |product |production )?costs?'));
       if (currencies.size > 1) return 'I can’t price this using costs in different currencies.';
       if (cost == null) return 'What does one sale cost you before percentage fees?';
       if (markup != null && targetMargin != null) return 'Markup and margin are different. Which one should the price target?';
@@ -2386,10 +2400,10 @@ const offlineBrain = (() => {
     }
     const applyUpdate = update => {
       const cashFlow = update.receipts || update.outflows;
-      const operating = update.revenue || update.cogs || update.cogsPct || update.burn;
+      const operating = update.revenue && update.burn;
       return {
         ...(operating && !cashFlow && {receipts: null, outflows: null}),
-        ...((cashFlow || operating) && {deficit: null}),
+        ...((cashFlow || update.revenue || update.cogs || update.cogsPct || update.burn) && {deficit: null}),
         ...((update.personalIn || update.personalOut) && {personalBurn: null}),
         ...update,
       };
