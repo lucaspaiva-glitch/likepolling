@@ -528,3 +528,85 @@ test('keeps metadata-only status for inaccessible video and logs Gemini errors w
   assert.equal(warning.mock.calls[1].arguments[1].reason, 'video_unavailable');
   assert.equal(warning.mock.calls[2].arguments[1].reason, 'empty_output');
 });
+
+for (const [text, finishReason, reason] of [
+  ['VIDEO_UNAVAILABLE.', 'STOP', 'video_unavailable'],
+  ['video_unavailable!', 'STOP', 'video_unavailable'],
+  ['The speaker begins by explaining', 'MAX_TOKENS', 'incomplete_output'],
+]) {
+  test(`does not return Gemini output "${text}" with finish reason ${finishReason} as a transcript`, async t => {
+    const warning = t.mock.method(console, 'warn', () => {});
+    const handler = createYouTubeHandler({env: {VERCEL: '1', GEMINI_API_KEY: 'test-key'}, fetchImpl: async url => {
+      if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+      if (!url.startsWith('https://generativelanguage.googleapis.com/')) return new Response(null, {status: 429});
+      return Response.json({candidates: [{finishReason, content: {parts: [{text}]}}]});
+    }});
+    const {body} = await send(handler, 'GET', videoUrl);
+    assert.equal(body.transcriptStatus, 'none');
+    assert.equal(body.transcriptSource, undefined);
+    assert.equal(body.transcriptExcerpt, '');
+    assert.equal(warning.mock.callCount(), 3);
+    for (const {arguments: [event, details]} of warning.mock.calls) {
+      assert.equal(event, 'pocket_bot_youtube_gemini');
+      assert.equal(details.reason, reason);
+      assert.equal(details.finishReason, finishReason);
+    }
+  });
+}
+
+test('uses the full caption budget when the requesting IP has exhausted Gemini quota', async t => {
+  let time = 0;
+  let geminiCalls = 0;
+  let iosStartedAt;
+  let slow = false;
+  const timeouts = new WeakMap();
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    const signal = new AbortController().signal;
+    timeouts.set(signal, ms);
+    return signal;
+  });
+  const player = client => ({captionTracks: [
+    {baseUrl: origin + '/api/timedtext?client=' + client, languageCode: 'en'},
+  ]});
+  const handler = createYouTubeHandler({env: {GEMINI_API_KEY: 'test-key'}, now: () => time, fetchImpl: async (url, opts) => {
+    if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+    if (url.startsWith('https://generativelanguage.googleapis.com/')) {
+      geminiCalls++;
+      return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text: 'Gemini excerpt.'}]}}]});
+    }
+    if (!slow) return new Response(null, {status: 404});
+    const spend = ms => {
+      const timeout = timeouts.get(opts.signal);
+      time += Math.min(ms, timeout);
+      if (ms >= timeout) throw new DOMException('timed out', 'TimeoutError');
+    };
+    if (url === videoUrl) {
+      spend(2700);
+      return new Response(page({captions: {playerCaptionsTracklistRenderer: player('WEB')}}));
+    }
+    if (url.includes('/youtubei/v1/player')) {
+      const client = JSON.parse(opts.body).context.client.clientName;
+      if (client === 'IOS') iosStartedAt = time;
+      spend(client === 'IOS' ? 300 : 2700);
+      return Response.json({captions: {playerCaptionsTracklistRenderer: player(client)}});
+    }
+    if (url.includes('client=IOS')) {
+      spend(300);
+      return Response.json({events: [{segs: [{utf8: 'iOS captions after twelve seconds.'}]}]});
+    }
+    spend(2100);
+    return new Response(null, {status: 429});
+  }});
+  const request = {socket: {remoteAddress: '192.0.2.1'}};
+  for (let i = 0; i < 6; i++) {
+    assert.equal((await send(handler, 'GET', videoUrl, request)).body.transcriptSource, 'gemini_video');
+  }
+  slow = true;
+  const {body} = await send(handler, 'GET', videoUrl, request);
+  assert.equal(geminiCalls, 6);
+  assert.equal(iosStartedAt, 13800);
+  assert.equal(time, 14400);
+  assert.equal(body.transcriptStatus, 'ok');
+  assert.equal(body.transcriptSource, 'captions');
+  assert.equal(body.transcriptExcerpt, 'iOS captions after twelve seconds.');
+});
