@@ -100,6 +100,22 @@ const pocketLanguage = (() => {
     ja: '{bot} を開く|{bot} がやってきました！さあ始めましょう。|コードを貼り付け|購入済み？ボットを見つける|領収書メールを開いてコードをコピー。見つからなければ迷惑メールも確認してください。|ホーム画面に追加|Dockに追加',
   };
   const purchaseKeys = purchaseCopy.en.split('|');
+  const windowsWarning = 'Only for an official Pocket Bot installer you already have: if Windows asks, click More info → Run anyway.';
+  const windowsWarnings = {
+    pt: 'Só para um instalador oficial do Pocket Bot que você já baixou: se o Windows perguntar, clique em Mais informações → Executar assim mesmo.',
+    'pt-PT': 'Só para um instalador oficial do Pocket Bot que já tenhas descarregado: se o Windows perguntar, clica em Mais informações → Executar mesmo assim.',
+    es: 'Solo para un instalador oficial de Pocket Bot que ya tengas: si Windows te pregunta, pulsa Más información → Ejecutar de todas formas.',
+    fr: 'Seulement si tu as déjà le programme d’installation officiel de Pocket Bot : si Windows te le demande, clique sur Informations complémentaires → Exécuter quand même.',
+    de: 'Nur für das offizielle Pocket Bot-Installationsprogramm, das du schon hast: Wenn Windows nachfragt, klicke auf Weitere Informationen → Trotzdem ausführen.',
+    it: 'Solo se hai già il programma di installazione ufficiale di Pocket Bot: se Windows lo chiede, fai clic su Ulteriori informazioni → Esegui comunque.',
+    ru: 'Только для официального установщика Pocket Bot, который у тебя уже есть: если Windows спросит, нажми Подробнее → Выполнить в любом случае.',
+    uk: 'Лише для офіційного інсталятора Pocket Bot, який у тебе вже є: якщо Windows запитає, натисни Докладніше → Виконати в будь-якому разі.',
+    zh: '仅适用于你已有的 Pocket Bot 官方安装包：如果 Windows 提示，请点击“更多信息”→“仍要运行”。',
+    hi: 'सिर्फ़ उस आधिकारिक Pocket Bot इंस्टॉलर के लिए जो आपके पास पहले से है: अगर Windows पूछे, तो अधिक जानकारी → फिर भी चलाएँ पर क्लिक करें।',
+    ko: '이미 받은 공식 Pocket Bot 설치 파일에만 해당해요. Windows가 확인을 요청하면 추가 정보 → 실행을 누르세요.',
+    ja: 'すでに持っている公式 Pocket Bot インストーラーに限り、Windows に確認されたら「詳細情報」→「実行」をクリックしてください。',
+  };
+  for (const locale of Object.keys(names)) copy[locale][windowsWarning] = windowsWarnings[locale] || windowsWarning;
   for (const [locale, labels] of Object.entries({...purchaseCopy, 'en-GB': purchaseCopy.en})) {
     labels.split('|').forEach((label, index) => { copy[locale][purchaseKeys[index]] = label; });
   }

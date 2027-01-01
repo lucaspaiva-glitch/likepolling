@@ -526,9 +526,9 @@ const offlineBrain = (() => {
       role: ['I’m Carlos. Bring a buyer, an offer, a brief, a rough cut, a brand book, a deck or a trend idea. I’ll shape the creative direction, cut what distracts, write the hook and set one buyer test. I won’t publish or spend for you.',
         'Sou o Carlos. Traga um comprador, uma oferta, um briefing, um corte bruto, um guia de marca, uma apresentação ou uma ideia de tendência. Eu ajudo a definir a direção criativa, cortar distrações, escrever o gancho e propor um teste com compradores. Não publico nem gasto por você.',
         'Soy Carlos. Dame un comprador, una oferta, un brief, un montaje preliminar, un manual de marca, una presentación o una idea de tendencia. Te ayudo a definir la dirección creativa, quitar lo que distrae, escribir el gancho y preparar una prueba con compradores. No publico ni gasto por ti.'],
-      value: ['A free chatbot is fine for brainstorming. I turn creative direction and buyer objections into a brand-book decision, one hook and an actual test: keep the offer and CTA fixed, change the opening, count qualified clicks.',
-        'Um chatbot grátis serve para ideias. Eu transformo direção criativa e objeções em uma decisão de marca, um gancho e um teste real: mantenha a oferta e a chamada, mude a abertura e conte cliques qualificados.',
-        'Un chatbot gratis sirve para generar ideas. Yo convierto la dirección creativa y las objeciones en una decisión de marca, un gancho y una prueba real: mantén la oferta y la llamada a la acción, cambia la apertura y cuenta clics cualificados.'],
+      value: ['A free chatbot is fine for ideas. I help you write an opening worth reading and see whether it gets people to check out your offer.',
+        'Um chatbot grátis serve para ideias. Eu ajudo você a escrever uma abertura interessante e ver se ela faz as pessoas olharem sua oferta.',
+        'Un chatbot gratis sirve para sacar ideas. Te ayudo a escribir un inicio que enganche y ver si consigue que la gente mire tu oferta.'],
       creativeDomain: ['Keep the rough voice memo. Open on a close-up of hands making the work while the real voice comes in. Cut the glossy montage: the maker’s voice and one visible detail show what the studio cares about better than a reel of polish.',
         'Abra com mãos fazendo o trabalho, em plano fechado, junto da voz real de quem fez. Corte a montagem polida: uma ação e uma voz de verdade mostram o lado humano da marca sem precisar anunciar luxo.',
         'Abre con un primer plano de las manos trabajando y la voz real de quien lo hizo. Corta el montaje pulido: una acción y una voz de verdad muestran el lado humano de la marca sin vender lujo.'],
@@ -709,10 +709,12 @@ const offlineBrain = (() => {
       'Abre Pocket Bot aquí mismo en tu navegador. No necesitas buscar nada en Descargas.',
     ],
   };
-  const appTerms = /\b(?:app|aplicativo|aplicacion|pocket bot|installer|instalador|installationsdatei)\b/;
+  const appTerms = /\b(?:app|aplicativo|aplicacion|programa|program|pocket bot|installer|instalador|installationsdatei)\b/;
   const deviceTerms = /\b(?:downloads?|descargas?|transferencias|herunterladen|telechargements?|scaricare|scaricati|instal(?:l|a|o|e)\w*)\b/;
   const locationTerms = /\b(?:where|find|missing|gone|onde|cade|nao (?:aparece|esta|encontro|encontrei|acho)|donde|no (?:sale|esta|aparece|encuentro)|ou|wo|dove)\b/;
   const platformQuestion = /^(?:(?:how (?:do|can) i|where (?:do|can) i) (?:install|download)|como (?:instalo|instalar|baixo|baixar|descargo|descargar))(?:\s+(?:it|isso|isto|esto|lo))?[?.!]*$/;
+  const deviceSetup = /\b(?:install\w*|download\w*|instal\w*|baix\w*|descarg\w*)\b.*\b(?:windows|pc|mac(?:os|book)?|iphone|ipad|android|linux)\b/;
+  const missingBotDownload = /\b(?:you|voce|te|tu)\b.*\b(?:downloads?|descargas?|transferencias)\b|\b(?:te|ti)\b.*\b(?:descargas?|downloads?)\b/;
   const fileQuestion = /\b(?:spreadsheets?|exports?|reports?|documents?|csv|pdf|files?|songs?|videos?|planilhas?|relatorios?|documentos?|arquivos?|ficheiros?|hojas de calculo|informes?|archivos?)\b/;
   const otherBotQuestion = /\b(?:are you|is this|voce e|tu es|eres|esto es|bist du|es-tu|etes-vous|sei)\s+(?:really |the |o |a |el )?(?:chat\s*gpt|open\s*ai|claude|gemini|a browser ai)\b/;
 
@@ -720,7 +722,8 @@ const offlineBrain = (() => {
     if (typeof question !== 'string' || !question.trim() || question.length > 4000 || INJECTION.test(question)) return;
     const text = fold(question.trim());
     const install = !fileQuestion.test(text) &&
-      ((appTerms.test(text) && (locationTerms.test(text) || deviceTerms.test(text))) || platformQuestion.test(text));
+      ((appTerms.test(text) && (locationTerms.test(text) || deviceTerms.test(text))) ||
+        platformQuestion.test(text) || deviceSetup.test(text) || (locationTerms.test(text) && missingBotDownload.test(text)));
     const kind = otherBotQuestion.test(text);
     const identity = isIdentityQuestion(question);
     if (!install && !kind && !identity) return;
@@ -899,7 +902,7 @@ const offlineBrain = (() => {
   }
 
   const privateWorkflow = [
-    '€5 one-time, no subscription. Tools on this device work without internet. Online chat can send your messages and details from your spreadsheets or songs to Gemini.',
+    '€5 once, no subscription. The tools work without internet. If you use online chat, it can send your messages and details from your spreadsheets or songs over the internet.',
     '€5 uma única vez, sem assinatura. Este fluxo funciona offline no seu aparelho; suas perguntas e arquivos ficam nele.',
     '5 € una sola vez, sin suscripción. Este flujo funciona sin conexión en tu dispositivo; tus preguntas y archivos se quedan ahí.'
   ];
@@ -1686,12 +1689,12 @@ const offlineBrain = (() => {
       profit > 0 ? 'YES — you made ' + dollar(profit) + ' after ads.' : 'NO — net profit after ads was ' + dollar(profit) + '.',
       'Gross revenue: ' + dollar(gross) + ' (' + units + ' × ' + dollar(cents(price)) + ').',
       'Refunds: ' + dollar(refunded) + ' (' + refunds + ' · ' + pct(refunds, units) + '). Fees: ' + dollar(fees) + ' (' + fee + '% of gross).',
-      'Net revenue: ' + dollar(net) + '. COGS: ' + dollar(cogs) + '. Ad spend: ' + dollar(adSpend) + '. Net profit: ' + dollar(profit) + '.',
+      'Net revenue: ' + dollar(net) + '. Product cost: ' + dollar(cogs) + '. Ad spend: ' + dollar(adSpend) + '. Net profit: ' + dollar(profit) + '.',
       'Net margin: ' + pct(profit, gross) + ' of gross (' + pct(profit, net) + ' of net revenue).',
-      'CAC: ' + (kept > 0 ? dollar(adSpend / kept) : 'n/a') + ' per net sale; ' + (units > 0 ? dollar(adSpend / units) : 'n/a') + ' per gross sale.',
-      'Unit contribution: ' + dollar(contribution) + '. Break-even: ' + (breakEven == null ? 'not reachable at this contribution' :
-        breakEven + ' net units (' + dollar(breakEven * cents(price)) + ' in sales before fees, assuming no additional returns)') + '.',
-      'COGS includes refunded units; each sale is treated as one acquired customer.', decision,
+      'Ad cost per buyer: ' + (kept > 0 ? dollar(adSpend / kept) : 'n/a') + ' after refunds; ' + (units > 0 ? dollar(adSpend / units) : 'n/a') + ' before refunds.',
+      'Profit per sale before ads: ' + dollar(contribution) + '. Sales needed to cover costs: ' + (breakEven == null ? 'none will cover costs at this price' :
+        breakEven + ' (' + dollar(breakEven * cents(price)) + ' in sales before fees, assuming no additional returns)') + '.',
+      'Product cost includes refunded items. Each sale counts as one buyer.', decision,
     ].join('\n');
   }
 
@@ -2559,13 +2562,13 @@ const offlineBrain = (() => {
       if (/\b(?:master\w*|lufs|true.peak|club|loud|streaming|tiktok|reels|48\s*k(?:hz)?)\b/i.test(question)) {
         const audio = masterWav(lastWav, question);
         const meter = ({estimatedLufs, truePeakDbtp, clippedSamples}) => [
-          estimatedLufs == null ? 'integrated LUFS unavailable' : estimatedLufs.toFixed(2) + ' LUFS',
-          truePeakDbtp == null ? 'silent true peak' : truePeakDbtp.toFixed(2) + ' dBTP',
+          estimatedLufs == null ? 'overall loudness unavailable' : 'overall loudness ' + estimatedLufs.toFixed(2) + ' dB',
+          truePeakDbtp == null ? 'peak level: silence' : 'peak level ' + truePeakDbtp.toFixed(2) + ' dB',
           clippedSamples + ' clipped samples'
         ].join(' · ');
         return {audio, text: 'Before: ' + meter(audio.before) + '\nAfter: ' + meter(audio.after) +
-          '\n48 kHz · 16-bit PCM. Targets: ' + audio.targetLufs + ' LUFS, ceiling ' + audio.ceiling +
-          ' dBTP. When they conflict, the peak ceiling takes priority.' +
+          '\nClean audio file. Loudness target: ' + audio.targetLufs + ' dB. Peak limit: ' + audio.ceiling +
+          ' dB. If both targets can’t be met, the peak limit wins.' +
           (audio.severe ? '\nWarning: over 1% clipped; some detail cannot be recovered. Use the original recording if available.' : '')};
       }
       const audio = repairWav(lastWav);

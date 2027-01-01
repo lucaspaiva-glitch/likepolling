@@ -36,6 +36,9 @@ html[data-edition] .office-room .chat-stream {
   z-index: 1;
   background: transparent;
 }
+html[data-edition] .office-room .chat-stream::-webkit-scrollbar { width: 6px; }
+html[data-edition] .office-room .chat-stream::-webkit-scrollbar-track { background: #f5f2eb; }
+html[data-edition] .office-room .chat-stream::-webkit-scrollbar-thumb { background: #141414; }
 html[data-edition] .chat-card:is([data-view=chat], [data-view=intake]) .chat-stream {
   --stream-padding: clamp(12px, 2dvh, 24px);
   position: absolute;

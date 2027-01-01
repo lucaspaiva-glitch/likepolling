@@ -179,6 +179,18 @@ test('file and export questions do not get app-install support', () => {
   assert.match(supportReply({persona: 'arnold', question: 'How do I download Pocket Bot?', platform: 'windows'}), /Downloads/);
 });
 
+test('buyer setup questions get steps for the supplied device', () => {
+  for (const [question, platform, steps, locale = 'pt'] of [
+    ['por que voce nao esta nos meus downloads?', 'windows', /Downloads/],
+    ['cadê o programa no meu pc', 'windows', /Arnold-Setup\.exe/],
+    ['como instalo no iphone', 'ios', /Safari.*Tela de Início/],
+    ['do I need to download something on mac', 'macos', /Safari.*Add to Dock/, 'en'],
+    ['¿Cómo lo instalo en mi Android?', 'android', /Chrome.*Instalar aplicación/],
+  ]) {
+    assert.match(supportReply({persona: 'arnold', question, platform, locale}), steps, question);
+  }
+});
+
 test('language detection avoids ambiguous input and offers a one-tap switch or dismissal', () => {
   const app = setup();
   for (const text of ['', 'https://example.com/ありがとう', '123', 'CSV']) assert.equal(pocketLanguage.detect(text), undefined);

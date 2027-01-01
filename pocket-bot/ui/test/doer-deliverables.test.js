@@ -118,7 +118,8 @@ test('Arnold computes and revises exact profit, fees, margin, CAC and break-even
   const result = ask(numbers);
   assert.match(result, /^YES.*\$264\.36/);
   for (const figure of ['$11,883.00', '$1,398.00', '$950.64', '$9,534.36', '$6,970.00', '$2,300.00',
-    '2.22%', '2.77%', '$153.33', '$135.29', '$233.08', '10 net units', 'FIX']) assert.ok(result.includes(figure), figure);
+    '2.22%', '2.77%', 'Ad cost per buyer: $153.33', '$135.29', 'Profit per sale before ads: $233.08',
+    'Sales needed to cover costs: 10', 'FIX']) assert.ok(result.includes(figure), figure);
   assert.match(ask('Actually fees are 12%'), /^NO.*-\$210\.96.*KILL/s);
   assert.match(ask('8%'), /^YES.*\$264\.36/);
   assert.match(ask('refunds are 19'), /refunds cannot exceed units sold/);
@@ -188,7 +189,7 @@ test('Arnold distinguishes decimal commas from thousands separators', () => {
   assert.match(ask('fees 8,5%'), /Fees: \$1,010\.06 \(8\.5% of gross\)/);
   assert.match(ask('8,5%'), /Fees: \$1,010\.06 \(8\.5% of gross\)/);
   assert.match(ask('Ad spend $1,398'), /Ad spend: \$1,398\.00/);
-  assert.match(ask('Unit cost $410,50'), /COGS: \$6,978\.50/);
+  assert.match(ask('Unit cost $410,50'), /Product cost: \$6,978\.50/);
 });
 
 test('Arnold does not mistake a sale count on the next line for ad spend', () => {
@@ -318,7 +319,9 @@ test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the enco
   const question = 'Master this WAV for Reels';
   const {text, audio} = audioDeliverable(question, {}, {name: 'launch.wav', buffer});
   assert.equal(audio.name, 'launch_AlanMaster_48k.wav');
-  assert.match(text, /Before: .* LUFS.*dBTP.*\nAfter: .* LUFS.*dBTP · 0 clipped samples/);
+  assert.match(text, /Before: overall loudness .*peak level.*\nAfter: overall loudness .*peak level.* · 0 clipped samples/);
+  assert.match(text, /Clean audio file/);
+  assert.doesNotMatch(text, /LUFS|dBTP|PCM/);
   assert.match(text, /Warning: over 1% clipped/);
   assert.ok(audio.before.clippedSamples > 0 && audio.before.clippingStarts.length === 5);
   assert.ok(audio.after.truePeakDbtp <= -1.4);

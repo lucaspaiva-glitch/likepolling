@@ -314,8 +314,6 @@
     gap: 10px;
     scroll-behavior: smooth;
   }
-  .chat-stream::-webkit-scrollbar { width: 4px; }
-  .chat-stream::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
 
   .msg {
     overflow-wrap: anywhere;
@@ -798,6 +796,7 @@
     <li data-device="windows">
       <div class="pwa-device-title"><strong>Windows PC</strong><span class="pwa-device-badge" hidden>This device</span></div>
       <span id="pwaWindowsStatus">The Windows installer isn’t available here yet. Open Pocket Bot right in this browser.</span>
+      <span>Only for an official Pocket Bot installer you already have: if Windows asks, click More info → Run anyway.</span>
     </li>
     <li data-device="macos">
       <div class="pwa-device-title"><strong>Mac</strong><span class="pwa-device-badge" hidden>This device</span></div>
@@ -832,7 +831,7 @@
     </div>
     <button id="licenseSubmit" type="submit" disabled></button>
     <p id="licenseError" role="status"></p>
-    <p id="purchaseWindowsNote" hidden>The Windows installer isn’t available here yet. Your bot opens right in this browser.</p>
+    <p id="purchaseWindowsNote" hidden><span>The Windows installer isn’t available here yet. Your bot opens right in this browser.</span><br><span>Only for an official Pocket Bot installer you already have: if Windows asks, click More info → Run anyway.</span></p>
     <button id="purchaseInstall" type="button" class="pwa-inline-link" hidden></button>
     <details id="purchaseRecovery" hidden>
       <summary>Already bought? Find your bot</summary>
@@ -4536,12 +4535,14 @@ function addThreadMessage(goal, role, text, save = true, analytics, audio) {
     if (role === 'bot' && !analytics && previous.classList.contains('user')) previous.dataset.currentQuestion = '';
     else history.append(previous);
   }
-  const message = addMsg(role, analytics ? renderAnalyticsCard(analytics) : escapeHtml(text), role === 'bot');
+  const keyboardOpen = document.documentElement?.classList.contains('keyboard-open');
+  const message = addMsg(role, analytics ? renderAnalyticsCard(analytics) : escapeHtml(text), role === 'bot' && !keyboardOpen);
   message.classList.add('thread-text');
   if (analytics) message.classList.add('analytics-message');
   message.dir = 'auto';
   message.dataset.latestMessage = '';
   if (save) message.dataset.chatArriving = '';
+  if (keyboardOpen && !save && role === 'bot') scrollLatestReply(stream, message);
   if (save && role === 'bot') {
     if (!analytics && !audio) globalThis.window?.pocketChat?.reveal(message, text);
     if (audio) {
@@ -4560,12 +4561,21 @@ function addThreadMessage(goal, role, text, save = true, analytics, audio) {
       message.append(attachment);
     }
     document.getElementById('chatCard').dataset.view = 'chat';
-    if (message.offsetHeight > stream.clientHeight) message.scrollIntoView({block: 'start', behavior: 'instant'});
+    if (keyboardOpen) scrollLatestReply(stream, message);
+    else if (message.offsetHeight > stream.clientHeight) message.scrollIntoView({block: 'start', behavior: 'instant'});
     else if (analytics) message.scrollIntoView({block: 'nearest', behavior: 'instant'});
     else stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
     playOfficeCue('reply', roomSound?.reply, {text});
     speakPartnerReply(text);
   }
+}
+
+function scrollLatestReply(stream, message) {
+  const inset = parseFloat(getComputedStyle(stream).paddingBlockStart) || 0;
+  const top = message.offsetHeight + inset * 2 > stream.clientHeight
+    ? stream.scrollTop + message.getBoundingClientRect().top - stream.getBoundingClientRect().top - inset
+    : stream.scrollHeight;
+  stream.scrollTo({top, behavior: 'instant'});
 }
 
 function answerBrandQuestion(goal, question, original = question, analyticsFirst = false) {
@@ -4918,6 +4928,11 @@ window.addEventListener('offline', syncOnlineStatus);
     const shortViewport = window.innerWidth <= 600 && ((vv && vv.height < 520) || window.innerHeight < 520);
     const inputFocused = document.activeElement?.id === 'chatInput';
     root.classList.toggle('keyboard-open', Boolean(shortViewport || (window.innerWidth <= 600 && inputFocused && vv && vv.height < window.innerHeight - 120)));
+    if (root.classList.contains('keyboard-open')) {
+      const stream = document.getElementById('chatStream');
+      const latestReply = stream.querySelector(':scope > .bot[data-latest-message]');
+      if (latestReply) scrollLatestReply(stream, latestReply);
+    }
   };
   window.visualViewport?.addEventListener('resize', syncKeyboard);
   window.addEventListener('resize', syncKeyboard);

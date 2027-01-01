@@ -268,22 +268,24 @@ html.pocket-web-app[data-edition]:has(#chatCard:is([data-view=chat], [data-view=
   min-height: 0;
   padding: 0;
 }
-.pocket-web-app:has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) .chat-head :is(.chat-title, #goalsBtn) { display: none; }
+.pocket-web-app:has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) .chat-head :is(.chat-title, #goalsBtn, #chatMuteBtn) { display: none; }
 .pocket-web-app:has(#companionControls:not([hidden])) #pwaSoundButton { display: none; }
 .pocket-web-app:has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #deviceFrame { transition: none; }
 .pocket-web-app:has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #deviceFrame .desktop-area { padding-block: 0; }
-@media (width < 1024px) {
+@media (width <= 600px) {
   html.pocket-web-app:not(.pocket-locked, .keyboard-open):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #pwaToolbar {
     position: absolute;
-    inset: 0 0 auto 92px;
+    inset: 0 0 auto 98px;
     background: none;
     border: 0;
   }
-  html.pocket-web-app:not(.pocket-locked):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #pocketWorkspace { padding-block: 0; }
   html.pocket-web-app:not(.pocket-locked):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) .room-plaque :is(#roomName, .pwa-status-pill) { margin-block-start: 38px; }
 }
+@media (width < 1024px) {
+  html.pocket-web-app:not(.pocket-locked):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #pocketWorkspace { padding-block: 0; }
+}
 @media (width <= 430px) {
-  html.pocket-web-app:not(.pocket-locked, .keyboard-open):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #pwaToolbar { gap: 3px; padding-inline: 0 6px; inset-inline-start: 86px; }
+  html.pocket-web-app:not(.pocket-locked, .keyboard-open):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #pwaToolbar { gap: 3px; padding-inline: 0 6px; }
   html.pocket-web-app:not(.pocket-locked, .keyboard-open):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #pwaToolbar .language-pill span { display: none; }
   #pwaToolbar .pwa-switcher button { padding-inline: 5px; }
   html[data-edition].pocket-web-app .chat-composer { padding-block-end: max(5px, env(safe-area-inset-bottom)); }
@@ -369,7 +371,8 @@ html.pocket-web-app[data-edition]:has(#chatCard:is([data-view=chat], [data-view=
   margin: auto;
 }
 .unlock-code-row { display: flex; gap: 8px; }
-.unlock-code-row #licenseKey { flex: 1; min-width: 0; }
+.unlock-code-row #licenseKey { flex: 1 1 auto; min-width: 0; width: auto; }
+.unlock-code-row #purchasePaste { flex: 0 0 auto; width: auto; white-space: nowrap; }
 #licenseGate[data-purchase] #licenseForm {
   gap: 8px;
   padding: clamp(16px, 4vw, 26px);

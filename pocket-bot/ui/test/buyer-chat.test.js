@@ -88,13 +88,14 @@ test('project names come from buyer context, not UI defaults or sample files', (
 
 test('capabilities and the one-time value answer are specific to each edition', () => {
   const roles = [/buyer.*offer.*brief.*rough cut.*brand book.*deck.*trend/, /sales, refunds and costs.*ledger.*roadmap.*weekly agenda.*team\/vendor brief/, /audio file.*change you can undo.*can’t change your original song/];
-  const values = [/creative direction.*buyer objections.*brand-book decision.*hook.*qualified clicks/, /business-ops and CFO workflow.*ledger.*arithmetic.*owner/, /Reason 14.*headroom/];
+  const values = [/write an opening worth reading.*check out your offer/, /business-ops and CFO workflow.*ledger.*arithmetic.*owner/, /Reason 14.*headroom/];
   for (const [i, bot] of personas.entries()) {
     const role = ask(bot, i % 2 ? 'How can you help?' : 'What can you do for me right now?');
     const value = ask(bot, 'Is this worth €5 versus a free chatbot?');
     assert.match(role, roles[i]);
     assert.match(value, values[i]);
-    assert.match(value, /€5 one-time, no subscription.*Tools on this device work without internet.*Online chat can send your messages and details from your spreadsheets or songs to Gemini/);
+    assert.match(value, /€5 once, no subscription.*tools work without internet.*online chat.*messages and details.*over the internet/);
+    assert.doesNotMatch(value, /Gemini|CTA|qualified clicks/);
   }
 });
 
