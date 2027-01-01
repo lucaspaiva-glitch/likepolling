@@ -114,3 +114,18 @@ test('a runway question reaches cash math even when it also mentions unpaid invo
   assert.match(answer, /\$12,000\.00.*\$3,000\.00.*4 months/);
   assert.doesNotMatch(answer, /\$10,000/);
 });
+
+test('a profitable batch does not justify making stock if the next sale loses money or only covers costs', () => {
+  const ask = fee => reply({persona: 'arnold', question:
+    'I sold a batch of 100 totes at $40 each, with $200 total refunds, $120 fees, $1,200 total production cost and $600 total shipping. ' +
+    'What was my batch profit, and what would I earn from the next tote at the same price with $33 production, $6 shipping and $' +
+    fee + ' fee? Should I scale?'});
+  for (const [fee, nextSale] of [['1.20', '-$0.20'], ['1.00', '$0.00']]) {
+    const answer = ask(fee);
+    assert.ok(answer.includes('Batch profit: $1,880.00'));
+    assert.ok(answer.includes('next sale: ' + nextSale));
+    assert.match(answer, /don’t make more stock/);
+    assert.doesNotMatch(answer, /make just a few more/i);
+  }
+  assert.match(ask('0.80'), /make just a few more/i);
+});

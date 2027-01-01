@@ -1730,9 +1730,12 @@ const offlineBrain = (() => {
           return 'Check the batch figures: use a positive whole sales count, non-negative costs, and refunds no higher than sales.';
         const profit = units * price - refunds - fees - cost - shipping;
         const margin = nextCost != null && nextShipping != null && nextFee != null ? price - nextCost - nextShipping - nextFee : null;
+        const scaleAdvice = margin != null && margin <= 0
+          ? ' HOLD — don’t make more stock at this price. Lower the cost or check a higher price before making more.'
+          : ' HOLD — don’t scale until you know what it will cost to sell the additional units. Make just a few more first so unsold stock can’t tie up much cash.';
         return 'Batch profit: ' + formatMoney(profit) + '.' +
           (margin != null ? ' What you keep on the next sale: ' + formatMoney(margin) + ' at the same price.' : '') +
-          (/\bscale\b/.test(text) ? ' HOLD — don’t scale until you know what it will cost to sell the additional units. Make just a few more first so unsold stock can’t tie up much cash.' : '');
+          (/\bscale\b/.test(text) ? scaleAdvice : '');
       }
       currencies.clear();
     }
