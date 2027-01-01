@@ -518,13 +518,21 @@ const offlineBrain = (() => {
     },
   };
   const cfoIntents = {
-    runway: /\b(?:runways?|months left|how (?:long|many months) (?:will|can|does|do|would) (?:(?:(?:my|our|the) )?(?:(?:business|personal) )?(?:cash|savings|money)(?: on hand| reserves| balance)? (?:last|cover|carry|keep)|(?:we|i|it|the business) (?:last|survive|keep going|stay afloat|have left)))\b/i,
+    runway: /\b(?:runways?|months left|how (?:long|many months) (?:will|can|does|do|would) (?:(?:(?:my|our|the|this) )?(?:(?:business|personal) )?(?:cash|savings|money)(?: on hand| reserves| balance)? (?:last|cover|carry|keep)|(?:we|i|it|the business) (?:last|survive|keep (?:going|operating)|stay afloat|have left)))\b/i,
     unit: /\b(unit economics|per unit|unit cost|contribution)\b/i,
     ledger: /\b(csv|ledger|sum|totals|reconcil)\w*/i, gaps: /\b(gaps?|missing|unknown|verify|double.count)\b/i,
     budget: /\b(budget|spend cap)\b/i, burn: /\b(deficit|surplus|break.even|operating burn|burn)\b/i,
     margin: /\b(margin|gross profit|cogs %|cogs percentage)\b/i
   };
-  const isCashQuestion = question => cfoIntents.runway.test(question) || /\b(?:cash flow|cash receipts|cash outflows)\b/i.test(question);
+  function asksWhatCountsAsCash(question) {
+    if (cfoIntents.runway.test(question) || !/\b(?:cash on hand|cash in the bank|bank balance)\b/i.test(question) ||
+        !/\b(?:paper profit|unpaid invoices?|unpaid sales)\b/i.test(question) ||
+        !/\b(?:count\w*|includ\w*|consider\w*|treat\w*|same as|difference between)\b/i.test(question)) return false;
+    const {receipts, outflows} = financial(question);
+    return !(receipts && outflows);
+  }
+  const isCashQuestion = question => cfoIntents.runway.test(question) ||
+    /\b(?:cash flow|cash receipts|cash outflows)\b/i.test(question) && !asksWhatCountsAsCash(question);
   const alternatives = {
     carlos: {
       audit: c => 'Keep the current pack as control. Mock one alternate, hide the brand name, and see which one ' + c.who + ' can still identify. That tells us whether to optimize the cue or redesign it.',
@@ -2238,8 +2246,7 @@ const offlineBrain = (() => {
     const noteFacts = businessFacts(businessContext);
     const text = fold(question);
     if (persona === 'arnold') {
-      if (!isCashQuestion(question) && /\b(?:cash on hand|cash in the bank|bank balance)\b/.test(text) &&
-          /\b(?:paper profit|unpaid invoices?|unpaid sales)\b/.test(text)) {
+      if (asksWhatCountsAsCash(question)) {
         return 'Keep those separate: paper profit can include sales you haven’t been paid for. Use only cash already available to decide what you can pay today. Check the bank balance before committing to a new bill.';
       }
       const docFacts = items?.length ? sources(items.filter(item => !item.sample)).facts : {};

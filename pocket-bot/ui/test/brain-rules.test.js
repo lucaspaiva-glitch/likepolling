@@ -106,13 +106,28 @@ test('a cost increase changes the saved price floor, including on a later remind
 });
 
 test('a runway question reaches cash math even when it also mentions unpaid invoices', () => {
-  const question = 'Cash on hand is $12,000. Monthly deficit is $3,000. I have $10,000 in unpaid invoices. How much runway do I have?';
-  const input = {persona: 'arnold', question};
-  assert.equal(localDoer(input), undefined, 'the chat dispatcher must not take a generic answer instead of the cash path');
-  assert.equal(isCashQuestion(question), true);
-  const answer = reply({...input, skipDoer: true});
-  assert.match(answer, /\$12,000\.00.*\$3,000\.00.*4 months/);
-  assert.doesNotMatch(answer, /\$10,000/);
+  for (const ask of ['How much runway do I have?', 'How long can we keep operating?', 'How long will this cash last?']) {
+    const question = 'Cash on hand is $12,000. Monthly deficit is $3,000. I have $10,000 in unpaid invoices. ' + ask;
+    const input = {persona: 'arnold', question};
+    assert.equal(localDoer(input), undefined, 'the chat dispatcher must not take a generic answer instead of the cash path');
+    assert.equal(isCashQuestion(question), true);
+    const answer = reply({...input, skipDoer: true});
+    assert.match(answer, /\$12,000\.00.*\$3,000\.00.*4 months/);
+    assert.doesNotMatch(answer, /\$10,000/);
+  }
+});
+
+test('cash flow questions distinguish what counts as cash from requests to calculate it', () => {
+  const question = 'For cash flow, should I count unpaid invoices as cash on hand?';
+  assert.equal(isCashQuestion(question), false);
+  const answer = localDoer({persona: 'arnold', question});
+  assert.match(answer, /sales you haven’t been paid for.*only cash already available/i);
+  assert.doesNotMatch(answer, /\?|cash receipts/i);
+
+  const calculation = 'Cash receipts are $5,000 and cash outflows are $3,000. For cash flow, should I count unpaid invoices as cash on hand? What is my cash flow?';
+  assert.equal(isCashQuestion(calculation), true);
+  assert.equal(localDoer({persona: 'arnold', question: calculation}), undefined);
+  assert.match(reply({persona: 'arnold', question: calculation, skipDoer: true}), /\$2,000\.00 surplus/);
 });
 
 test('a profitable batch does not justify making stock if the next sale loses money or only covers costs', () => {
