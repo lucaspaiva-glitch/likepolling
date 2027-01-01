@@ -1588,8 +1588,11 @@ const offlineBrain = (() => {
       if (price == null && [cost, shipping, fee].every(Number.isFinite)) {
         return 'What do you charge for one sale? I need the selling price to work out your profit.';
       }
-      const goal = read('(?:\\bprofit goal|\\bgoal of)\\s*(?:is\\b|of\\b|:|=)?\\s*' + money,
-        '(?<![\\w.,-])(?=' + currency + ')' + money + '\\s+(?:(?:in|of)\\s+)?(?:monthly\\s+)?profit\\b');
+      const nonMonthly = /\b(?:annual(?:ly)?|yearly|quarterly|weekly|daily|(?:per|each|a|this|next)\s+(?:year|quarter|week|day))\b|\/(?:yr|year|quarter|wk|week|day)\b/.test(text);
+      const markedMoney = '(?=(?:' + currency + '|' + numeral + '\\s*' + currency + '))' + money;
+      const goal = nonMonthly ? undefined : read(
+        '\\bprofit goal\\s*(?:is\\b|of\\b|:|=)?\\s*' + markedMoney + '(?!\\s*(?:sales|orders|units)\\b)',
+        '(?<![\\w.,-])' + markedMoney + '\\s+(?:(?:in|of)\\s+)?(?:monthly\\s+)?profit\\b');
       if ([price, cost, shipping, fee].every(value => Number.isFinite(value) && value >= 0) && fee <= 100) {
         if (currencies.size > 1) return 'I can’t combine different currencies. Restate the amounts in one currency.';
         const code = [...currencies][0] || 'USD';

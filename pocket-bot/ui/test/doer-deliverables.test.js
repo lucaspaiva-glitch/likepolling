@@ -551,6 +551,16 @@ test('Arnold does not use an ad budget as the selling price', () => {
   assert.doesNotMatch(result, /Profit per sale:/);
 });
 
+test('Arnold does not turn annual profit goals or sales counts into monthly dollar goals', () => {
+  const sale = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. ';
+  for (const goal of ['My annual profit goal is $2,000.', 'I want $2,000 profit per year.',
+    'I have a goal of 2,000 sales.', 'My profit goal is 2,000 orders.']) {
+    const result = reply({persona: 'arnold', question: sale + goal});
+    assert.match(result, /Profit per sale: \$10\.54/);
+    assert.doesNotMatch(result, /Orders needed|Monthly profit goal/);
+  }
+});
+
 test('Arnold binds each amount to its own label in multiline unit profit questions', () => {
   for (const question of [
     'What is my unit profit?\nPrice: $24\nUnit cost: $7.50\nShipping: $4.20\nEtsy: 6.5%+$0.20',
