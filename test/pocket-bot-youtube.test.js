@@ -532,6 +532,8 @@ test('keeps metadata-only status for inaccessible video and logs Gemini errors w
 for (const [text, finishReason, reason] of [
   ['VIDEO_UNAVAILABLE.', 'STOP', 'video_unavailable'],
   ['video_unavailable!', 'STOP', 'video_unavailable'],
+  ['**VIDEO_UNAVAILABLE.**', 'STOP', 'video_unavailable'],
+  ['`VIDEO_UNAVAILABLE`', 'STOP', 'video_unavailable'],
   ['The speaker begins by explaining', 'MAX_TOKENS', 'incomplete_output'],
 ]) {
   test(`does not return Gemini output "${text}" with finish reason ${finishReason} as a transcript`, async t => {
@@ -553,6 +555,19 @@ for (const [text, finishReason, reason] of [
     }
   });
 }
+
+test('keeps a complete Gemini summary that begins with the unavailable sentinel', async () => {
+  const text = 'VIDEO_UNAVAILABLE is the error message the presenter explains how to fix.';
+  const handler = createYouTubeHandler({env: {GEMINI_API_KEY: 'test-key'}, fetchImpl: async url => {
+    if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+    if (!url.startsWith('https://generativelanguage.googleapis.com/')) return new Response(null, {status: 429});
+    return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text}]}}]});
+  }});
+  const {body} = await send(handler, 'GET', videoUrl);
+  assert.equal(body.transcriptStatus, 'ok');
+  assert.equal(body.transcriptSource, 'gemini_video');
+  assert.equal(body.transcriptExcerpt, text);
+});
 
 test('uses the full caption budget when the requesting IP has exhausted Gemini quota', async t => {
   let time = 0;
