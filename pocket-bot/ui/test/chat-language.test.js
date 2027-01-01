@@ -108,8 +108,7 @@ test('the unlock screen and all localized welcomes use everyday words', () => {
         app.node('licenseLabel').textContent, app.node('pwaLicenseNote').textContent]) assert.doesNotMatch(value, banned);
     }
     app.run('setLang("en")');
-    if (edition === 'arnold') assert.match(app.welcome.textContent,
-      /Tell me what you sell or what you spend, and I'll help you see what you're actually making\./);
+    if (edition === 'arnold') assert.match(app.welcome.textContent, /^Hey, I’m Arnold\. How are you doing\?$/);
   }
 });
 
@@ -234,26 +233,24 @@ test('language detection avoids ambiguous input and offers a one-tap switch or d
   assert.equal(app.node('languageSync').hidden, true);
 });
 
-test('all three editions offer exactly three translated one-tap starters before the first message', () => {
-  for (const [edition, prompts] of Object.entries(pocketLanguage.prompts)) {
+test('starter suggestion chips are gone so the chat opens like a calm friend', () => {
+  const html = read('index.html');
+  assert.doesNotMatch(html, /id="starterChips"|id="starterOptions"|renderStarterChips/);
+  assert.doesNotMatch(read('native.css'), /starter-chips|starterOptions/);
+  const app = setup();
+  assert.match(app.welcome.textContent, /^Hey, I’m Arnold\. How are you doing\?$/);
+});
+
+test('the first greeting is a simple friendly hello in all 14 languages for every edition', () => {
+  for (const [edition, bot] of [['carlos', 'Carlos'], ['arnold', 'Arnold'], ['alan', 'Alan']]) {
     const app = setup({edition});
-    assert.deepEqual(Array.from(app.node('starterOptions').children, button => button.textContent), prompts);
-    app.run('setLang("pt"); sendInput()');
-    assert.equal(app.node('starterChips').hidden, false);
-    const options = app.node('starterOptions').children;
-    assert.equal(options.length, 3);
-    assert.notEqual(options[0].textContent, prompts[0]);
-    options[0].onclick();
-    assert.equal(app.run('sent[0]'), options[0].textContent);
-    assert.equal(app.node('starterChips').hidden, true);
-    assert.equal(app.node('chatInput').focused, true);
-    app.run('setLang("de")');
-    assert.equal(app.node('starterChips').hidden, true);
+    for (const locale of Object.keys(pocketLanguage.names)) {
+      app.run(`setLang(${JSON.stringify(locale)})`);
+      const expected = pocketLanguage.format(locale, 'Hey, I’m {bot}. How are you doing?', {bot});
+      assert.equal(app.welcome.textContent, expected, `${edition}/${locale}`);
+      assert.notEqual(expected, 'Hey, I’m {bot}. How are you doing?', locale);
+    }
   }
-  const reload = setup();
-  reload.stream.turn = true;
-  reload.run('renderStarterChips()');
-  assert.equal(reload.node('starterChips').hidden, true);
   const blocked = {get() { throw Error('disabled'); }, set() { throw Error('disabled'); }};
   const app = setup({storage: blocked});
   assert.doesNotThrow(() => app.run('setLang("pt")'));

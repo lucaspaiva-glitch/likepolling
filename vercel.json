@@ -185,6 +185,14 @@
       "destination": "/pocket-bot/ui/:directory/:file"
     },
     {
+      "source": "/assets/pocket-bot/app-icons/:edition(carlos|arnold|alan)-192.png",
+      "destination": "/pocket-bot/editions/:edition/icon-192.png"
+    },
+    {
+      "source": "/assets/pocket-bot/app-icons/:edition(carlos|arnold|alan)-maskable-512.png",
+      "destination": "/pocket-bot/editions/:edition/icon-maskable-512.png"
+    },
+    {
       "source": "/assets/pocket-bot/app-icons/:edition.png",
       "destination": "/pocket-bot/editions/:edition/icon.png"
     },

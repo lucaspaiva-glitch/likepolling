@@ -100,23 +100,69 @@ test('the activation shell leaves PDF and fallback audio payloads out of the ini
   }
 });
 
-test('the three editions have separate Home Screen metadata, matching studio colors and native icons', () => {
+test('the three editions have separate Home Screen metadata, warm paper theme color and installable icons', () => {
   assert.deepEqual(editions, ['carlos', 'arnold', 'alan']);
   const preview = read('pocket-bot/ui/preview-editions.js');
-  const themes = new Set();
+  const names = new Set();
   for (const id of editions) {
     const manifest = JSON.parse(read(manifestPath(id).slice(1)));
     assert.equal(manifest.display, 'standalone');
     assert.equal(manifest.scope, '/pocket-bot/');
     assert.equal(manifest.start_url, '/pocket-bot/app?bot=' + id);
     assert.equal(manifest.id, manifest.start_url);
-    assert.ok(preview.includes(`["${id}","${manifest.short_name}","${manifest.theme_color}"`));
+    assert.equal(manifest.theme_color, '#f5f2eb', 'warm archival paper, never neon purple/blue');
+    assert.ok(preview.includes(`["${id}","${manifest.short_name}"`));
     assert.equal(manifest.icons[0].src, `/assets/pocket-bot/app-icons/${id}.png`);
     assert.equal(manifest.icons[0].sizes, '512x512');
+    const sizes = manifest.icons.map(icon => icon.sizes);
+    assert.ok(sizes.includes('192x192') && sizes.includes('512x512'), 'Chrome WebAPK needs both 192 and 512 icons');
+    assert.ok(manifest.icons.some(icon => icon.purpose === 'maskable'), 'maskable icon for the adaptive home screen');
+    for (const icon of manifest.icons) {
+      const file = icon.src.replace(`/assets/pocket-bot/app-icons/${id}`, `pocket-bot/editions/${id}/icon`).replace('-maskable-512', '-maskable-512') + '';
+      assert.ok(icon.src.startsWith('/assets/pocket-bot/app-icons/'), icon.src);
+    }
     assert.ok(existsSync(join(__dirname, '../pocket-bot/editions', id, 'icon.png')));
-    themes.add(manifest.theme_color);
+    assert.ok(existsSync(join(__dirname, '../pocket-bot/editions', id, 'icon-192.png')));
+    assert.ok(existsSync(join(__dirname, '../pocket-bot/editions', id, 'icon-maskable-512.png')));
+    names.add(manifest.short_name);
   }
-  assert.equal(themes.size, editions.length);
+  assert.equal(names.size, editions.length);
+  assert.ok(ui.includes('<link rel="manifest"'), 'static manifest link so the WebAPK minting crawler sees it');
+  assert.match(read('pocket-bot/ui/pwa.js'), /meta\('theme-color', '#f5f2eb'\)/);
+});
+
+test('the purchase gate keeps one red Open CTA, a paper Install button, an unlocking state and auto-unlock on install', () => {
+  const css = read('pocket-bot/ui/pwa.css');
+  assert.doesNotMatch(css, /data-purchase="android"\] #purchaseInstall[^\n]*#9e1f28/, 'Install app must not be a second red CTA');
+  assert.match(css, /#purchasePaste:not\(\[hidden\]\), #purchaseInstall:not\(\[hidden\]\)[\s\S]*?background: #ffffff/, 'Install app stays paper-white like Download for Windows');
+  const pwa = read('pocket-bot/ui/pwa.js');
+  assert.match(pwa, /setUnlocking\(true\)/, 'submit is disabled with an Unlocking state while verifying');
+  assert.match(pwa, /submit\.disabled = value/, 'the Open CTA is disabled during activation');
+  assert.match(pwa, /runActivation\(pendingKey\)/, 'tapping Install with a code in the input unlocks automatically');
+  assert.match(pwa, /appinstalled/, 'install confirmation listens to appinstalled');
+  assert.match(pwa, /'\/pocket-bot\/app'/, 'service worker precaches the standalone start_url page');
+  const license = read('pocket-bot/ui/license.js');
+  assert.match(license, /unlockingLabel/, 'localized Unlocking label');
+  for (const locale of ['pt', 'es', 'fr', 'de', 'it', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
+    assert.ok(license.includes('…'), locale);
+  }
+});
+
+test('the installed app self-updates: cache version bump, skipWaiting, clients.claim, network-first shell and controllerchange reload', () => {
+  const worker = read('pocket-bot/ui/sw.js');
+  assert.match(worker, /self\.skipWaiting\(\)/, 'new worker takes over immediately');
+  assert.match(worker, /self\.clients\.claim\(\)/, 'open tabs controlled at once');
+  assert.match(worker, /caches\.delete\(key\)/, 'old shell caches are deleted');
+  assert.match(worker, /pocket-bot-shell-\d{8}-\d+/, 'dated, bumped cache version');
+  const fetchBody = worker.slice(worker.indexOf("self.addEventListener('fetch'"));
+  assert.ok(fetchBody.indexOf('await fetch(request') < fetchBody.indexOf('.match(cacheKey)'), 'network-first with cache fallback');
+  assert.match(worker, /cache: 'no-store'/, 'shell always revalidated online');
+  assert.match(worker, /\/pocket-bot\/app/, 'standalone start_url precached');
+  const pwa = read('pocket-bot/ui/pwa.js');
+  assert.match(pwa, /registration\.update\?\.\(\)/, 'update check on load');
+  assert.match(pwa, /visibilitychange[\s\S]{0,200}registration\.update/, 'update check when the app comes back to front');
+  assert.match(pwa, /controllerchange[\s\S]{0,300}reloading[\s\S]{0,300}location\.reload/, 'one guarded reload when the new worker takes over');
+  assert.match(pwa, /updateViaCache: 'none'/, 'worker script itself never served stale');
 });
 
 test('the service worker loads the latest shell online, falls back offline and never caches activation', async () => {

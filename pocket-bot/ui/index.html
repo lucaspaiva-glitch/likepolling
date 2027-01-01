@@ -717,21 +717,22 @@
 </style>
 <script src="tauri-bridge.js"></script>
 <script src="chat-language.js"></script>
-<script src="pwa.js?v=windows-download"></script>
+<script src="pwa.js?v=go-cta"></script>
 <script src="preview-editions.js"></script>
 <script src="room-packs.js"></script>
 <script src="partners.js?v=edition-role"></script>
 <script src="analytics-intel.js?v=doers"></script>
 <script src="offline-brain.js?v=doers"></script>
-<script src="license.js?v=edition-binding"></script>
+<script src="license.js?v=go-cta"></script>
 <script src="drop.js?v=mobile-v2"></script>
 <script src="native.js"></script>
 <script src="updater.js"></script>
 <script src="issue-report.js"></script>
 <script src="youtube-learn.js"></script>
+<link rel="manifest" href="/assets/pocket-bot/pwa/manifest.webmanifest">
 <link rel="stylesheet" href="native.css?v=mobile-v2">
 <link rel="stylesheet" href="living-office.css?v=mobile-v2">
-<link rel="stylesheet" href="pwa.css?v=windows-download">
+<link rel="stylesheet" href="pwa.css?v=go-cta">
 <link rel="stylesheet" href="drop.css?v=mobile-v2">
 <script src="living-office.js"></script>
 </head>
@@ -836,6 +837,7 @@
       <span>If Windows asks, click More info -&gt; Run anyway</span>
     </div>
     <button id="purchaseInstall" type="button" class="pwa-inline-link" hidden></button>
+    <p id="purchaseInstallDone" role="status" hidden></p>
     <details id="purchaseRecovery" hidden>
       <summary>Already bought? Find your bot</summary>
       <p>Open your receipt email, then copy the code for your bot. Check spam if you don’t see it.</p>
@@ -995,9 +997,10 @@
               <button type="button" id="languageSyncAccept"></button>
               <button type="button" id="languageSyncDismiss"></button>
             </div>
-            <div id="starterChips" class="starter-chips" role="group" aria-labelledby="starterHeading" hidden>
-              <p id="starterHeading">Try this right now</p>
-              <div id="starterOptions"></div>
+            <div id="pwaNudge" class="pwa-nudge" hidden>
+              <span id="pwaNudgeText"></span>
+              <button type="button" id="pwaNudgeAction"></button>
+              <button type="button" id="pwaNudgeDismiss" aria-label="Dismiss">×</button>
             </div>
             <div class="chat-input-row">
               <button type="button" id="attachBtn" class="attach-btn" data-ui-label="Add file" aria-label="Add file" title="Add file" aria-expanded="false" aria-controls="dropBar">+</button>
@@ -1950,7 +1953,7 @@ function localizeWorkspace(root = document.querySelector('#chatCard')) {
   }
   const nodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node; (node = nodes.nextNode());) {
-    if (node.parentElement.closest('select, textarea, script, .language-pill, #languageOptions, #starterChips, #languageSync, #issueReportOpen, #issueReportForm, #issueReportStatus, .book-source-text, dd:not([data-demo-copy]), .thread-text:not(.analytics-message), .msg.user, [data-source-text]')) continue;
+    if (node.parentElement.closest('select, textarea, script, .language-pill, #languageOptions, #languageSync, #issueReportOpen, #issueReportForm, #issueReportStatus, .book-source-text, dd:not([data-demo-copy]), .thread-text:not(.analytics-message), .msg.user, [data-source-text]')) continue;
     const old = translatedText.get(node);
     const key = old?.value === node.data ? old.key : node.data.trim();
     const value = ui(key);
@@ -2026,7 +2029,6 @@ function localizeChatChrome() {
   if (welcome && !stream.querySelector('.thread-text:not(.welcome-msg)')) {
     welcome.textContent = welcomeText(welcome.dataset.welcome);
   }
-  renderStarterChips();
 }
 
 function localizeKeyButton() {
@@ -4329,13 +4331,8 @@ function syncOnlineStatus() {
 }
 
 function welcomeText(editionId) {
-  const welcomes = {
-    carlos: ['Carlos', 'Paste a YouTube link or show me what you’re making.'],
-    arnold: ['Arnold', "Tell me what you sell or what you spend, and I'll help you see what you're actually making."],
-    alan: ['Alan', 'Drop a track or tell me what sounds off.'],
-  };
-  const [bot, tip] = welcomes[editionId] || welcomes.carlos;
-  return pocketLanguage.format(curLang, 'Hey, I’m {bot}. {tip}', {bot, tip: ui(tip)});
+  const bot = {carlos: 'Carlos', arnold: 'Arnold', alan: 'Alan'}[editionId] || 'Carlos';
+  return pocketLanguage.format(curLang, 'Hey, I’m {bot}. How are you doing?', {bot});
 }
 
 function ensureWelcomeMessage(editionId) {
@@ -4347,35 +4344,57 @@ function ensureWelcomeMessage(editionId) {
   msg.dir = 'auto';
 }
 
+const nudgeKey = 'pocket-bot-nudge-dismissed';
+function nudgeHidden() {
+  if (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone) return true;
+  if (window.pocketInstall?.isStandalone?.()) return true;
+  if (typeof pocketBridge !== 'undefined' && pocketBridge?.available) return true;
+  if (/tauri/i.test(navigator.userAgent)) return true;
+  try { return localStorage.getItem(nudgeKey) === '1'; } catch { return false; }
+}
+function renderPwaNudge(editionId = currentPartner?.id) {
+  const bar = document.getElementById('pwaNudge');
+  if (!bar) return;
+  const inChat = document.getElementById('chatCard')?.dataset?.view === 'chat';
+  const unlocked = !document.documentElement.classList.contains('pocket-locked');
+  if (!inChat || !unlocked || !editionId || nudgeHidden()) { bar.hidden = true; return; }
+  const bot = {carlos: 'Carlos', arnold: 'Arnold', alan: 'Alan'}[editionId] || 'Carlos';
+  const say = (key, values = {}) => typeof pocketLanguage !== 'undefined' ? pocketLanguage.format(curLang, key, values) : key;
+  const text = document.getElementById('pwaNudgeText');
+  const action = document.getElementById('pwaNudgeAction');
+  text.textContent = say('Put {bot} on your home screen so you don’t lose me', {bot});
+  const ua = navigator.userAgent || '';
+  const isWindows = /\bWindows\b/i.test(ua) || /^Win/i.test(navigator.platform || '');
+  if (isWindows && !/android|iphone|ipad/i.test(ua)) {
+    action.textContent = say('Download Windows app');
+    action.onclick = () => { window.location.href = '/releases/pocket-bot/' + editionId + '/windows'; };
+  } else {
+    action.textContent = say('Add icon');
+    action.onclick = async () => {
+      if (await window.pocketInstall?.triggerNativeInstall?.()) {
+        dismissPwaNudge();
+        return;
+      }
+      window.pocketInstall?.openGuide?.();
+    };
+  }
+  document.getElementById('pwaNudgeDismiss').onclick = dismissPwaNudge;
+  bar.hidden = false;
+}
+function dismissPwaNudge() {
+  try { localStorage.setItem(nudgeKey, '1'); } catch {}
+  const bar = document.getElementById('pwaNudge');
+  if (bar) bar.hidden = true;
+}
+window.addEventListener?.('appinstalled', dismissPwaNudge);
+
 function startChatOnboarding(editionId = currentPartner?.id) {
   if (!editionId) return;
   document.getElementById('chatCard').dataset.view = 'chat';
   updateChatPlaceholder();
   syncOnlineStatus();
   ensureWelcomeMessage(editionId);
-  renderStarterChips();
-}
-
-let starterSent = false;
-function renderStarterChips() {
-  const group = document.getElementById('starterChips');
-  const edition = currentPartner?.id || window.previewEdition?.id || document.documentElement.dataset.edition;
-  const prompts = pocketLanguage.prompts[edition];
-  group.hidden = !prompts || starterSent || document.getElementById('chatCard').dataset.view !== 'chat'
-    || !!document.querySelector('#chatStream .thread-text.user');
-  if (group.hidden) return;
-  document.getElementById('starterHeading').textContent = ui('Try this right now');
-  const options = document.getElementById('starterOptions');
-  if (options.dataset.locale === curLang && options.dataset.edition === edition) return;
-  options.dataset.locale = curLang;
-  options.dataset.edition = edition;
-  options.replaceChildren(...prompts.map(prompt => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = ui(prompt);
-    button.onclick = () => sendInput(ui(prompt));
-    return button;
-  }));
+  renderPwaNudge(editionId);
 }
 
 function sendInput(starter) {
@@ -4387,11 +4406,7 @@ function sendInput(starter) {
     inp.value = '';
     if (inp.style) inp.style.height = 'auto';
   }
-  if (typeof pocketLanguage !== 'undefined') {
-    starterSent = true;
-    renderStarterChips();
-    if (starter) inp.focus();
-  }
+  if (starter) inp.focus();
   const chat = globalThis.window?.pocketChat;
   return chat?.afterPending ? chat.afterPending(() => dispatchChatInput(text, Boolean(starter))) : dispatchChatInput(text, Boolean(starter));
 }
@@ -4400,8 +4415,6 @@ function dispatchChatInput(text, starter = false) {
   const low = text.toLowerCase();
   const inChat = document.getElementById('chatCard')?.dataset?.view === 'chat';
   if (inChat && typeof pocketLanguage !== 'undefined') {
-    starterSent = true;
-    renderStarterChips();
     suggestedLanguage = starter ? undefined : pocketLanguage.detect(text);
     renderLanguageSync();
   }
@@ -4865,7 +4878,7 @@ syncViewportHeight();
 const localeRoot = document.getElementById('chatCard');
 const localeObserver = new MutationObserver(() => localizeWorkspace(localeRoot));
 localeObserver.observe(localeRoot, {childList: true, subtree: true});
-new MutationObserver(renderStarterChips).observe(localeRoot, {attributeFilter: ['data-view']});
+
 const browserLocale = Intl.getCanonicalLocales(navigator.language)[0];
 const testerMenu = document.querySelector('.tester-menu');
 testerMenu.hidden = !!window.pocketPwa || new URLSearchParams(location.search).get('tester') !== '1';

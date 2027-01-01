@@ -399,6 +399,8 @@ footer a { color: #b91c1c; }
 /* Four compartments: label windows shrink with the screen height so the whole truck always fits on screen. */
 #lp-rail .lp-tab .lp-mq { height: clamp(40px, calc((100vh - 330px) / 4 - 40px), 104px); }
 @media (max-width: 560px) {#lp-rail .lp-tab .lp-mq { height: clamp(40px, calc((100vh - 310px) / 4 - 32px), 96px); }}
+.lp-bot-open { flex: none; display: inline-flex; align-items: center; margin-left: 10px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--red); font-size: 11px; font-weight: 650; text-decoration: none; white-space: nowrap; }
+.lp-bot-open:hover { border-color: var(--red); }
 .lp-ext { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; padding: 6px 11px; border-radius: 999px; background: var(--red); color: #fff; font-size: 11px; font-weight: 600; text-decoration: none; transition: background .15s; }
 .lp-ext:hover { background: var(--red-dark); }
 /* "Free Extension" link under the Chrome button; opens the Creators + card below it. */
@@ -421,7 +423,7 @@ header.top > .lp-lang { order: 5; margin: 0 auto; }}
 @media (min-width: 521px) and (max-width: 560px) {header.top { column-gap: 6px; }}
 /* Phones: logo + title on the left, 24/7 on the right, flags centred below.
        Chrome extensions can't be installed on phones, so the extension button and card are desktop/tablet only. */
-@media (max-width: 520px) {header.top { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand live" "lang lang"; column-gap: 10px; row-gap: 12px; align-items: center; padding: 18px 0 16px; }
+@media (max-width: 520px) {header.top { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand live" "bot lang"; column-gap: 10px; row-gap: 12px; align-items: center; padding: 18px 0 16px; }
 header.top > .brand { grid-area: brand; min-width: 0; gap: 8px; white-space: nowrap; }
 header.top .brand-txt { overflow: hidden; }
 header.top .brand-txt > span:first-child { overflow: hidden; text-overflow: ellipsis; }
@@ -429,9 +431,10 @@ header.top .tagline { display: none; }
 header.top > .live { grid-area: live; margin: 0; padding: 4px 9px; }
 header.top > .live::after { font-size: 10px; }
 header.top > .lp-ext-wrap, #cp-pop { display: none !important; }
+header.top > .lp-bot-open { grid-area: bot; justify-self: start; margin-left: 0; }
 header.top > .lp-lang { grid-area: lang; justify-self: center; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; margin: 0; }}
 /* Strong zoom: 24/7 moves under the title so the two never collide. */
-@media (max-width: 260px) {header.top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "live" "lang"; row-gap: 8px; }
+@media (max-width: 260px) {header.top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "live" "bot" "lang"; row-gap: 8px; }
 header.top > .live { justify-self: start; margin-left: 36px; }}
 /* Reports strip under the header: quiet product line + "Open your report" key box (opens /report#k=KEY). */
 .lp-head { grid-column: 1 / -1; grid-row: 1; min-width: 0; }
@@ -548,6 +551,7 @@ header.top > .live { justify-self: start; margin-left: 36px; }}
     <header class="top">
       <a class="brand" href="/" aria-label="Like Polling home"><svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="var(--red)"/><polyline points="5,21 8,19 10.5,20.2 13.5,16.5 15.5,17.6 18.5,12.5 20.5,13.6 23,6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="6" r="1.9" fill="#fff"/></svg><span class="brand-txt"><span data-no-i18n>Like Polling</span><small class="tagline">Human + AI analytics for what the world watches</small></span></a>
       <div class="live">Live data, 24/7</div>
+      <a class="lp-bot-open" href="/pocket-bot/app">Open my bot</a>
       <div class="lp-ext-wrap"><a class="lp-ext" href="https://chromewebstore.google.com/detail/creators-+/ibajjhdapncbacoinjjcagimpcjpahbn" target="_blank" rel="noopener" aria-label="Add to Chrome"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 2v8m0 0L4.8 6.8M8 10l3.2-3.2M3 13h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Add to Chrome</span></a><button type="button" class="lp-ext-info" id="cp-link" aria-controls="cp-pop" aria-expanded="false">Free Extension</button></div>
     </header>
     <section class="ns" id="newsstand" aria-labelledby="ns-title">

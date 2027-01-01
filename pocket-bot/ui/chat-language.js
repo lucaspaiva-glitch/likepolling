@@ -60,6 +60,64 @@ const pocketLanguage = (() => {
     ko: "효과음|노래를 보내 주시면 들어볼게요.|판매나 지출을 정리한 표를 보내 주세요.|{name}의 숫자를 읽지 못했어요. 판매 목록이나 지출표를 보내 주세요.",
     ja: "効果音|曲を送ってくれたら聴いてみるね。|売上や出費の表を送ってくれたら見てみるね。|{name} の数字を読み取れなかったよ。売上リストや出費の表を送ってみてね。",
   };
+  const greetingCopy = {
+    en: 'Hey, I’m {bot}. How are you doing?',
+    'en-GB': 'Hey, I’m {bot}. How are you doing?',
+    pt: 'Oi, eu sou o {bot}. Como você está?',
+    'pt-PT': 'Olá, sou o {bot}. Como estás?',
+    es: 'Hola, soy {bot}. ¿Cómo estás?',
+    fr: 'Salut, moi c’est {bot}. Comment tu vas ?',
+    de: 'Hey, ich bin {bot}. Wie geht es dir?',
+    it: 'Ciao, sono {bot}. Come stai?',
+    ru: 'Привет, я {bot}. Как ты?',
+    uk: 'Привіт, я {bot}. Як ти?',
+    zh: '嗨，我是 {bot}。你好吗？',
+    hi: 'हैलो, मैं {bot} हूँ। तुम कैसे हो?',
+    ko: '안녕, 나는 {bot}야. 어떻게 지내?',
+    ja: 'こんにちは、{bot}です。元気にしてる？',
+  };
+  for (const [locale, text] of Object.entries(greetingCopy)) {
+    copy[locale]['Hey, I’m {bot}. How are you doing?'] = text;
+  }
+  const installDoneCopy = {
+    en: 'Installed! Open {bot} from your home screen, or continue below.',
+    'en-GB': 'Installed! Open {bot} from your home screen, or continue below.',
+    pt: 'Instalado! Abra o {bot} na sua tela inicial, ou continue abaixo.',
+    'pt-PT': 'Instalado! Abre o {bot} no teu ecrã principal, ou continua abaixo.',
+    es: '¡Instalado! Abre {bot} desde tu pantalla de inicio, o continúa abajo.',
+    fr: 'Installé ! Ouvre {bot} depuis ton écran d’accueil, ou continue ci-dessous.',
+    de: 'Installiert! Öffne {bot} auf deinem Startbildschirm oder mach hier unten weiter.',
+    it: 'Installato! Apri {bot} dalla tua schermata home, oppure continua qui sotto.',
+    ru: 'Установлено! Открой {bot} с домашнего экрана или продолжи ниже.',
+    uk: 'Встановлено! Відкрий {bot} з головного екрана або продовжи нижче.',
+    zh: '安装好了！从主屏幕打开 {bot}，或在下面继续。',
+    hi: 'इंस्टॉल हो गया! होम स्क्रीन से {bot} खोलो, या नीचे जारी रखो।',
+    ko: '설치 완료! 홈 화면에서 {bot}을 열거나 아래에서 계속하세요.',
+    ja: 'インストール完了！ホーム画面から {bot} を開くか、このまま下で続けてね。',
+  };
+  for (const [locale, text] of Object.entries(installDoneCopy)) {
+    copy[locale]['Installed! Open {bot} from your home screen, or continue below.'] = text;
+  }
+  const nudgeCopy = {
+    en: 'Put {bot} on your home screen so you don’t lose me|Add icon|Added! Open {bot} from your home screen|Download Windows app',
+    'en-GB': 'Put {bot} on your home screen so you don’t lose me|Add icon|Added! Open {bot} from your home screen|Download Windows app',
+    pt: 'Coloque o {bot} na sua tela inicial para não me perder|Adicionar ícone|Adicionado! Abra o {bot} na sua tela inicial|Baixar app para Windows',
+    'pt-PT': 'Põe o {bot} no teu ecrã principal para não me perderes|Adicionar ícone|Adicionado! Abre o {bot} no teu ecrã principal|Descarregar app para Windows',
+    es: 'Pon a {bot} en tu pantalla de inicio para no perderme|Añadir icono|¡Añadido! Abre {bot} desde tu pantalla de inicio|Descargar app para Windows',
+    fr: 'Mets {bot} sur ton écran d’accueil pour ne pas me perdre|Ajouter l’icône|Ajouté ! Ouvre {bot} depuis ton écran d’accueil|Télécharger l’app Windows',
+    de: 'Hol {bot} auf deinen Startbildschirm, damit du mich nicht verlierst|Symbol hinzufügen|Hinzugefügt! Öffne {bot} auf deinem Startbildschirm|Windows-App herunterladen',
+    it: 'Metti {bot} sulla tua schermata home così non mi perdi|Aggiungi icona|Aggiunto! Apri {bot} dalla schermata home|Scarica l’app per Windows',
+    ru: 'Добавь {bot} на домашний экран, чтобы не потерять меня|Добавить значок|Добавлено! Открой {bot} с домашнего экрана|Скачать приложение для Windows',
+    uk: 'Додай {bot} на головний екран, щоб не втратити мене|Додати іконку|Додано! Відкрий {bot} з головного екрана|Завантажити застосунок для Windows',
+    zh: '把 {bot} 放到主屏幕，就不会找不到我|添加图标|已添加！从主屏幕打开 {bot}|下载 Windows 应用',
+    hi: '{bot} को होम स्क्रीन पर रखो ताकि मैं खो न जाऊँ|आइकन जोड़ो|जुड़ गया! होम स्क्रीन से {bot} खोलो|Windows ऐप डाउनलोड करें',
+    ko: '홈 화면에 {bot}을 두면 나를 잃어버리지 않아요|아이콘 추가|추가됐어요! 홈 화면에서 {bot}을 여세요|Windows 앱 다운로드',
+    ja: '{bot} をホーム画面に置いて、迷子にしないでね|アイコンを追加|追加できたよ！ホーム画面から {bot} を開いてね|Windows アプリをダウンロード',
+  };
+  const nudgeKeys = nudgeCopy.en.split('|');
+  for (const [locale, row] of Object.entries(nudgeCopy)) {
+    row.split('|').forEach((value, index) => { copy[locale][nudgeKeys[index]] = value; });
+  }
   const everydayKeys = everydayCopy.en.split('|');
   for (const [locale, row] of Object.entries(everydayCopy)) {
     row.split('|').forEach((value, index) => { copy[locale][everydayKeys[index]] = value; });

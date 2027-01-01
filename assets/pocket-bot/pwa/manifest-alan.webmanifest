@@ -6,6 +6,25 @@
   "scope": "/pocket-bot/",
   "display": "standalone",
   "background_color": "#f5f2ed",
-  "theme_color": "#1f7a68",
-  "icons": [{ "src": "/assets/pocket-bot/app-icons/alan.png", "sizes": "512x512", "type": "image/png" }]
+  "theme_color": "#f5f2eb",
+  "icons": [
+    {
+      "src": "/assets/pocket-bot/app-icons/alan.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/pocket-bot/app-icons/alan-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/pocket-bot/app-icons/alan-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
 }

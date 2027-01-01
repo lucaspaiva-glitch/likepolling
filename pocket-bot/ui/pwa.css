@@ -422,10 +422,18 @@ html.pocket-web-app[data-edition]:has(#chatCard:is([data-view=chat], [data-view=
   text-decoration: none;
   font: 600 13px var(--font);
 }
+#purchaseInstallDone:not([hidden]) {
+  margin: 2px 0 0;
+  color: #1f7a4f;
+  font: 600 13px/1.4 var(--font);
+}
+#licenseGate[data-purchase] #licenseSubmit[data-unlocking] {
+  opacity: .72;
+  cursor: wait;
+}
 #purchaseRecovery { font-size: 13px; }
 #purchaseRecovery summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 #purchaseRecovery p { margin: 6px 0; }
-#licenseGate[data-purchase="android"] #purchaseInstall:not([hidden]) { background: #9e1f28; color: #ffffff; }
 .pwa-device-list ol { padding-inline-start: 1.6em; margin-block: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   #licenseGate[data-purchase] .worker-figure:not([hidden]) { animation: companionCheer .65s ease-out, workerHover 5.8s .65s ease-in-out infinite; }
