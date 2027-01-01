@@ -468,6 +468,38 @@ test('tries iOS caption bodies when Android advertises tracks but timedtext is e
   assert.equal(body.transcriptExcerpt, 'Actual speech from the iOS caption track.');
 });
 
+test('fills missing iOS metadata from Android when only iOS captions work', async () => {
+  const channelUrl = origin + '/@Creator';
+  const handler = createYouTubeHandler({env: {}, fetchImpl: async (url, opts) => {
+    if (url.includes('/youtubei/v1/player')) {
+      const client = JSON.parse(opts.body).context.client.clientName;
+      const player = client === 'ANDROID' ? {
+        videoDetails: {title: 'Android title', author: 'Creator', channelId, shortDescription: 'Android description.',
+          keywords: ['Android keyword'], lengthSeconds: '212', viewCount: '753'},
+        microformat: {playerMicroformatRenderer: {ownerProfileUrl: channelUrl, publishDate: '2026-06-10'}},
+      } : {videoDetails: {title: 'iOS title'}};
+      return Response.json({...player, captions: {playerCaptionsTracklistRenderer: {captionTracks: [
+        {baseUrl: origin + '/api/timedtext?client=' + client, languageCode: 'en'},
+      ]}}});
+    }
+    if (url.includes('client=IOS')) return Response.json({events: [{segs: [{utf8: 'Real iOS caption line.'}]}]});
+    return new Response(null, {status: url.includes('client=ANDROID') ? 429 : 404});
+  }});
+  const {code, body} = await send(handler, 'GET', videoUrl);
+  assert.equal(code, 200);
+  assert.equal(body.title, 'iOS title');
+  assert.equal(body.channelName, 'Creator');
+  assert.equal(body.channelId, channelId);
+  assert.equal(body.channelUrl, channelUrl);
+  assert.equal(body.description, 'Android description.');
+  assert.deepEqual(body.keywords, ['Android keyword']);
+  assert.equal(body.durationSeconds, 212);
+  assert.equal(body.viewCount, 753);
+  assert.equal(body.publishedAt, '2026-06-10');
+  assert.equal(body.transcriptSource, 'captions');
+  assert.equal(body.transcriptExcerpt, 'Real iOS caption line.');
+});
+
 test('keeps metadata-only status for inaccessible video and logs Gemini errors without the key', async t => {
   const warning = t.mock.method(console, 'warn', () => {});
   const models = [];
