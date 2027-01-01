@@ -41,9 +41,24 @@ async function run(env = process.env, deps = {}) {
   const done = [];
   const failed = [];
   for (const [cc, rows] of rowsByCountry) {
-    if (!rows.length) { failed.push(cc); continue; }
-    const save = await fetchImpl(`${base}/country_indicators?on_conflict=country_code,indicator,year`, { method: 'POST', headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) });
-    if (save.ok) done.push(cc); else { failed.push(cc); log(`${cc}: save failed (${save.status})`); }
+    if (!rows.length) {
+      failed.push(cc);
+      log(`${cc}: not refreshed (no observations returned)`);
+      continue;
+    }
+    const signal = AbortSignal.timeout(8000);
+    try {
+      const save = await fetchImpl(`${base}/country_indicators?on_conflict=country_code,indicator,year`, { method: 'POST', headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows), signal });
+      if (save.ok) {
+        done.push(cc);
+        log(`${cc}: saved_at=${savedAt}; newest observation year=${Math.max(...rows.map(({ year }) => year))}; rows=${rows.length}`);
+        continue;
+      }
+      log(`${cc}: save failed (${save.status})`);
+    } catch {
+      log(`${cc}: save failed (${signal.aborted ? 'timeout' : 'request error'})`);
+    }
+    failed.push(cc);
   }
   log(`World Bank numbers saved for ${done.length} countries; failed: ${failed.join(', ') || 'none'}.`);
   // Saved rows stay until the next good run, so the job fails only when nothing at all was saved.

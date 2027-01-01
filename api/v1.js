@@ -188,8 +188,11 @@ async function gamingRoute(get) {
 
 async function chartRoute(table, req, get) {
   const country = countryParam(req);
-  const rows = (await get(`${table}?select=${CHART_COLS}&country_code=eq.${country}&rank=lte.10&order=rank.asc&limit=100`)).map(chartRow);
-  const fetched = (await get(`${table}?select=fetched_at&country_code=eq.${country}&rank=lte.10&order=fetched_at.desc&limit=1`))[0]?.fetched_at || null;
+  const chart = await get(`${table}?select=${CHART_COLS}&country_code=eq.${country}&rank=lte.10&order=rank.asc&limit=100`);
+  const fetched = chart.reduce((latest, { fetched_at }) => (
+    fetched_at && (!latest || Date.parse(fetched_at) > Date.parse(latest)) ? fetched_at : latest
+  ), null);
+  const rows = chart.map(chartRow);
   const key = table === 'youtube_music_chart' ? 'views_per_day' : 'views_per_hour';
   const fastest = rows.reduce((best, r) => (r[key] != null && (!best || r[key] > best[key]) ? r : best), null);
   return {
