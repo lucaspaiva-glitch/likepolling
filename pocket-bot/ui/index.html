@@ -4373,7 +4373,7 @@ function dispatchChatInput(text, starter = false) {
     question: text, locale: typeof curLang === 'undefined' ? 'en' : curLang,
     items: draft?.items, state: draft?.brainState?.[persona],
     platform: brain.chatPlatform(globalThis.navigator)};
-  const response = immediate && (brain.supportReply(immediate) || brain.quickReply(immediate));
+  const response = immediate && brain.supportReply(immediate);
   if (response) {
     const show = reply => addThreadMessage(goal, 'bot', reply);
     return globalThis.window?.pocketChat ? window.pocketChat.reply(() => response, show) : show(response);
@@ -4545,7 +4545,10 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
   const state = (draft.brainState ??= {})[persona] ??= {};
   const facts = {...context.facts};
   if (context.sampleRules) delete facts.name;
-  if (draft.name.trim()) facts.name = context.name;
+  const name = context.sampleRules && !draft.name.trim() || /^your (?:project|company|artist|youtube channel)$/i.test(context.name || '')
+    ? undefined : context.name;
+  if (draft.name.trim() && name) facts.name = name;
+  if (/^your (?:project|company|artist|youtube channel)$/i.test(facts.name || '')) delete facts.name;
   if (context.okr) facts.goal = context.okr;
   if (context.text('colors')) facts.colors = context.text('colors');
   if (context.text('typography')) facts.typography = context.text('typography');
@@ -4557,7 +4560,7 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
   const history = (draft.thread || []).slice(0, -1).slice(-12);
   const input = {persona, question: original, items: draft.items, history,
     onAnalytics: readout => { analytics = readout; },
-    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang,
+    context: {name, facts}, state, locale: curLang,
     platform: offlineBrain.chatPlatform?.(globalThis.navigator)};
   const produce = async () => {
     const notes = typeof businessNote === 'function' ? await businessNote(persona).catch(() => '') : '';
@@ -4571,6 +4574,9 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
     }
     const local = offlineBrain.localDoer?.(input);
     if (local && (persona === 'arnold' || persona === 'alan')) return local;
+    if (persona === 'arnold' && offlineBrain.isCashQuestion?.(original)) {
+      return offlineBrain.reply({...input, skipDoer: true});
+    }
     if (persona === 'carlos' && !local) {
       const readout = offlineBrain.analyticsReply?.(input, false);
       if (readout) return readout;

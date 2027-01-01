@@ -28,7 +28,7 @@ const pocketAnalytics = (() => {
   const digitsPattern = /-?(?:\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)/.source;
   const currencyPattern = /US\$|R\$|[$€£]|USD|EUR|BRL|GBP/.source;
   const amount = '(?:' + currencyPattern + ')?[ \\t]*' + digitsPattern
-    + /(?:%|[ \t]*s\b|[ \t]*(?:USD|EUR|BRL|GBP)\b)?/.source;
+    + /(?:[km]\b)?(?:%|[ \t]*s\b|[ \t]*(?:USD|EUR|BRL|GBP)\b)?/.source;
   const months = /jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?/.source;
   const year = '(?:19|20)\\d{2}';
   const namedPeriod = '(?:' + months + '|q[1-4]|monthly|quarterly|annual(?:ly)?|yearly)\\b\\.?(?:[ \\t]+' + year + '\\b)?';
@@ -43,16 +43,17 @@ const pocketAnalytics = (() => {
   const rates = ['hold', 'shorts', 'ctr', 'depth', 'completionRate', 'conversion', 'refundRate', 'margin', 'grossMargin', 'skipRate', 'saveRate'];
   const currencies = {'$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL'};
   const money = ['gross', 'net', 'fees', 'cogs', 'refundValue', 'spend', 'fixed', 'unit', 'cac'];
-  const amountValue = new RegExp('^(' + currencyPattern + ')?\\s*(' + digitsPattern + ')\\s*(%|s|USD|EUR|BRL|GBP)?$', 'i');
+  const amountValue = new RegExp('^(' + currencyPattern + ')?\\s*(' + digitsPattern + ')([km])?\\s*(%|s|USD|EUR|BRL|GBP)?$', 'i');
 
   function metric(id, raw, currency = '') {
     if (id === 'watch' && /^\d+(?::[0-5]\d){1,2}$/.test(raw)) return [id, {n: raw.split(':').reduce((n, part) => n * 60 + Number(part), 0)}];
     const match = raw.match(amountValue);
     if (!match) return;
-    const [, prefix, digits, suffix] = match;
+    const [, prefix, digits, scale, suffix] = match;
     const decimalComma = digits.lastIndexOf(',') > digits.lastIndexOf('.')
       && !/^-?\d{1,3}(?:,\d{3})+$/.test(digits);
-    const n = Number(decimalComma ? digits.replaceAll('.', '').replace(',', '.') : digits.replaceAll(',', ''));
+    const n = Number(decimalComma ? digits.replaceAll('.', '').replace(',', '.') : digits.replaceAll(',', ''))
+      * (scale?.toLowerCase() === 'k' ? 1e3 : scale ? 1e6 : 1);
     const suffixCode = suffix === '%' || suffix?.toLowerCase() === 's' ? '' : suffix;
     if (id === 'sales' && (prefix || suffixCode)) id = 'gross';
     const codes = [currency, prefix, suffixCode]
@@ -380,7 +381,8 @@ const pocketAnalytics = (() => {
 
   function analyze({persona, question = '', items = []}) {
     if (!Object.hasOwn(titles, persona)) return null;
-    const query = !question.trim() || /\b(analytics|csv|readout|analy[sz]e (?:this|the|my)|listener signals)\b/i.test(question);
+    const query = !question.trim() || /\b(analytics|csv|readout|analy[sz]e (?:this|the|my)|listener signals)\b/i.test(question)
+      || persona === 'carlos' && /\bwhich (?:of (?:these|the) )?(?:creative|ad|post|variant)s?\b[^.!?\n]*\b(?:won|wins?|performed best|had (?:more|the most) (?:sales|conversions))\b/i.test(question);
     const data = csv(question) || (persona === 'carlos' && pastedComparison(question)) ||
       pasted(question, persona) || (query && items.filter(item => !item.sample && /\.csv$/i.test(item.label || item.name))
       .map(item => csv(item.text || '', item.label || item.name)).filter(Boolean).at(-1));
