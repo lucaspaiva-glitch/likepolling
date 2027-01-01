@@ -229,7 +229,7 @@ async function getGrounding(message, locale, {env, fetchImpl, now}) {
     const [first, ...more] = groundingRounds(rows, message, 'fresh');
     // Reserve space for one fresh row per feed/country before filling the remaining budget.
     const firstRowBytes = Math.floor((1000 - Buffer.byteLength(render([]))) / first.length);
-    const leading = first.map((row) => {
+    const leading = Buffer.byteLength(render(first)) <= 1000 ? first : first.map((row) => {
       if (!row.title || Buffer.byteLength(encode(row)) < firstRowBytes) return row;
       const title = [...row.title];
       const short = {...row};
