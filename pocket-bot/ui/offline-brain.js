@@ -1603,9 +1603,11 @@ const offlineBrain = (() => {
         '\\bhow many\\b[^?!\\r\\n]*?\\bto\\s+(?:make|earn|hit|reach)\\s+' +
           markedMoney + '\\s+(?:(?:in|of)\\s+)?(?:' + periodWord + '\\s+)?profit\\b' + periodTail
       ];
-      const goalPhrase = goalPatterns.map(pattern => text.match(new RegExp(pattern))?.[0]).find(Boolean);
-      const nonMonthly = /\b(?:annual(?:ly)?|yearly|quarterly|weekly|daily|(?:per|each|a|this|next|last)\s+(?:year|quarter|week|day))\b|\/\s*(?:yr|year|quarter|wk|week|day)\b/.test(goalPhrase || '');
-      const goal = goalPhrase && !nonMonthly ? readFrom(goalPhrase, ...goalPatterns) : undefined;
+      const goalMatch = goalPatterns.map(pattern => text.match(new RegExp(pattern))).find(Boolean);
+      const goalPrefix = goalMatch && text.slice(0, goalMatch.index)
+        .match(/\b(?:for|in|over|during)\s+(?:this|next|the)\s+(?:year|quarter|week|day)\s*,?\s*(?:(?:my|our|the|i|we)\s+)?$/)?.[0];
+      const nonMonthly = goalPrefix || /\b(?:annual(?:ly)?|yearly|quarterly|weekly|daily|(?:per|each|a|this|next|last)\s+(?:year|quarter|week|day))\b|\/\s*(?:yr|year|quarter|wk|week|day)\b/.test(goalMatch?.[0] || '');
+      const goal = goalMatch && !nonMonthly ? readFrom(goalMatch[0], ...goalPatterns) : undefined;
       if ([price, cost, shipping, fee].every(value => Number.isFinite(value) && value >= 0) && fee <= 100) {
         if (currencies.size > 1) return 'I can’t combine different currencies. Restate the amounts in one currency.';
         const code = [...currencies][0] || 'USD';
