@@ -140,9 +140,13 @@
     const reply = formatYouTubeReply(data, link.question);
     try {
       const id = 'yt-' + data.kind + '-' + data.id;
-      if ((await partners.list()).some(entry => entry.id === id)) return reply + '\n\nAlready in Memory on this device.';
-      await partners.save({id, category: 'context',
-        content: memoryContent(data), confidence: 0.9, updated_at: Math.floor(Date.now() / 1000)});
+      const existing = (await partners.list()).find(entry => entry.id === id);
+      const content = memoryContent(data);
+      if (existing && (data.kind !== 'channel' || !recent(data).length || existing.category !== 'context'
+          || !existing.content.startsWith('YouTube channel: ') || content === existing.content)) {
+        return reply + '\n\nAlready in Memory on this device.';
+      }
+      await partners.save({id, category: 'context', content, confidence: 0.9, updated_at: Math.floor(Date.now() / 1000)});
     } catch {
       return reply + '\n\nI couldn’t save this to Memory.';
     }

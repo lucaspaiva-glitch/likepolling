@@ -27,15 +27,15 @@
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--paper);
+  border: 1px solid #141414;
+  border-radius: 0;
+  background: #f5f2eb;
 }
 #pwaToolbar .pwa-switcher button {
   min-height: 34px;
   padding: 0 12px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
   font: 700 13px/1 system-ui, sans-serif;
@@ -43,8 +43,8 @@
   cursor: pointer;
 }
 #pwaToolbar .pwa-switcher button[data-current] {
-  background: var(--ink);
-  color: var(--paper-light);
+  background: #9e1f28;
+  color: #ffffff;
 }
 
 /* Single header gear menu */
@@ -125,7 +125,6 @@
 .pwa-install-head { display: grid; gap: 4px; margin-block-end: 12px; }
 .pwa-install-head h2 { margin: 0; font-size: 18px; line-height: 1.2; }
 .pwa-install-sub { margin: 0; color: var(--muted, #5d554e); font-size: 13px; }
-.pwa-install-lead { margin: 0 0 10px; white-space: pre-line; font-size: 13px; }
 .pwa-install-primary {
   width: 100%;
   min-height: 44px;
@@ -144,7 +143,7 @@
   display: grid;
   gap: 8px;
 }
-.pwa-device-list li {
+.pwa-device-list > li {
   display: grid;
   gap: 3px;
   padding: 10px 12px;
@@ -154,7 +153,8 @@
   font-size: 13px;
   line-height: 1.4;
 }
-.pwa-device-list li[data-current] {
+.pwa-device-list > li[data-current] {
+  order: -1;
   border-color: var(--red);
   background: #fff;
   box-shadow: inset 3px 0 0 var(--red);
@@ -228,7 +228,6 @@
 
 .pwa-gate-devices { display: none; }
 html.pocket-web-app .live-pill.pwa-status-pill { display: none; }
-html.pocket-web-app .office-room::after { background: none; }
 html.pocket-web-app[data-edition] #chatCard,
 html.pocket-web-app[data-edition] .chat-card[data-view=chat] {
   border-top: 1px solid var(--line);
@@ -252,7 +251,7 @@ html.pocket-web-app .chat-card .head-settings[open] > .settings-panel {
   max-height: calc(100dvh - 70px);
   overflow-y: auto;
 }
-@media (min-width: 601px) {
+@media (width > 600px) {
   .pocket-web-app .desktop-area,
   .pocket-web-app #pocketWorkspace {
     padding-block-start: 8px;
@@ -263,6 +262,39 @@ html.pocket-web-app .chat-card .head-settings[open] > .settings-panel {
   .pocket-web-app .room-plaque {
     padding-block: 4px 2px;
   }
+}
+html.pocket-web-app[data-edition]:has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #chatCard .chat-head {
+  height: 0;
+  min-height: 0;
+  padding: 0;
+}
+.pocket-web-app:has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) .chat-head :is(.chat-title, #goalsBtn, #chatMuteBtn) { display: none; }
+.pocket-web-app:has(#companionControls:not([hidden])) #pwaSoundButton { display: none; }
+.pocket-web-app:has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #deviceFrame { transition: none; }
+.pocket-web-app:has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #deviceFrame .desktop-area { padding-block: 0; }
+@media (width <= 600px) {
+  html.pocket-web-app:not(.pocket-locked, .keyboard-open):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #pwaToolbar {
+    position: absolute;
+    inset: 0 0 auto 98px;
+    background: none;
+    border: 0;
+  }
+  html.pocket-web-app:not(.pocket-locked):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) .room-plaque :is(#roomName, .pwa-status-pill) { margin-block-start: 38px; }
+}
+@media (width < 1024px) {
+  html.pocket-web-app:not(.pocket-locked):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #pocketWorkspace { padding-block: 0; }
+}
+@media (width <= 430px) {
+  html.pocket-web-app:not(.pocket-locked, .keyboard-open):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #pwaToolbar { gap: 3px; padding-inline: 0 6px; }
+  html.pocket-web-app:not(.pocket-locked, .keyboard-open):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #pwaToolbar .language-pill span { display: none; }
+  #pwaToolbar .pwa-switcher button { padding-inline: 5px; }
+  html[data-edition].pocket-web-app .chat-composer { padding-block-end: max(5px, env(safe-area-inset-bottom)); }
+}
+@media (min-width: 1024px) {
+  html.pocket-web-app:not(.pocket-locked) #pwaToolbar { height: 56px; }
+  html.pocket-web-app:not(.pocket-locked):has(#companionControls:not([hidden])) #pocketWorkspace { padding-block: 0; }
+  .pocket-web-app #companionControls #chatMuteBtn { min-height: 36px; white-space: nowrap; }
+  html.pocket-web-app:has(#companionControls:not([hidden])) .chat-card .head-settings > summary { display: none; }
 }
 
 /* License gate styling */
@@ -322,15 +354,63 @@ html.pocket-web-app .chat-card .head-settings[open] > .settings-panel {
   font-size: 16px;
 }
 .pocket-web-app #pwaLicenseNote { font-weight: 400; font-size: 13px; line-height: 1.4; color: var(--muted, #5d554e); }
+.pocket-web-app .business-notes {
+  padding-top: max(16px, env(safe-area-inset-top));
+  padding-right: max(16px, env(safe-area-inset-right));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  padding-left: max(16px, env(safe-area-inset-left));
+}
 .pocket-web-app #licenseGate {
   min-height: 0;
   flex: 1 1 auto;
   overflow: auto;
   padding: clamp(12px, 3vw, 28px);
 }
+.pocket-web-app #licenseGate[data-purchase] { grid-template-columns: minmax(0, 1fr); }
 .pocket-web-app #licenseForm {
+  box-sizing: border-box;
   width: min(100%, 400px);
+  min-width: 0;
   margin: auto;
+}
+.unlock-code-row { display: flex; min-width: 0; gap: 8px; }
+.unlock-code-row #licenseKey { flex: 1 1 auto; min-width: 0; width: auto; }
+.unlock-code-row #purchasePaste { flex: 0 0 auto; width: auto; white-space: nowrap; }
+#licenseGate[data-purchase] #licenseForm {
+  gap: 8px;
+  padding: clamp(16px, 4vw, 26px);
+  border: 1px solid #141414;
+  border-radius: 0;
+  background: #f5f2eb;
+  color: #141414;
+}
+#licenseGate[data-purchase] #licenseSubmit:not([hidden]) {
+  border: 1px solid #141414;
+  border-radius: 0;
+  background: #9e1f28;
+  color: #ffffff;
+}
+#licenseGate[data-purchase] #pwaGateDevices { display: none; }
+#licenseGate[data-purchase="windows"] #pwaGateDevices { display: block; }
+#licenseGate[data-purchase] .worker-figure:not([hidden]) { --figure-height: clamp(82px, 17dvh, 145px); outline: 0; background: none; }
+#purchaseGreeting { margin: 0 0 4px; color: #9e1f28; font: 700 1rem/1.4 ui-monospace, monospace; }
+#purchasePaste:not([hidden]), #purchaseInstall:not([hidden]) {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid #141414;
+  border-radius: 0;
+  background: #ffffff;
+  color: #141414;
+  text-decoration: none;
+  font: 600 13px var(--font);
+}
+#purchaseRecovery { font-size: 13px; }
+#purchaseRecovery summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+#purchaseRecovery p { margin: 6px 0; }
+#licenseGate[data-purchase="android"] #purchaseInstall:not([hidden]) { background: #9e1f28; color: #ffffff; }
+.pwa-device-list ol { padding-inline-start: 1.6em; margin-block: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  #licenseGate[data-purchase] .worker-figure:not([hidden]) { animation: companionCheer .65s ease-out, workerHover 5.8s .65s ease-in-out infinite; }
 }
 .pocket-web-app #licenseError:not(:empty) {
   padding: 8px 10px;
@@ -369,6 +449,10 @@ html.pocket-web-app .chat-card .head-settings[open] > .settings-panel {
   html.pocket-web-app body {
     height: 100dvh;
     overflow: hidden;
+  }
+  .pocket-web-app #deviceFrame {
+    flex: 1 1 0%;
+    width: 100%;
   }
   .pocket-web-app .desktop-area,
   .pocket-web-app #pocketWorkspace {
@@ -435,20 +519,6 @@ html.pocket-web-app .chat-card .head-settings[open] > .settings-panel {
     background: var(--paper-light);
     --figure-height: 44px;
   }
-  .pocket-web-app .room-plaque .worker-figure {
-    display: flex !important;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-  }
-  .pocket-web-app .room-plaque #roomEmblem {
-    width: 40px;
-    height: 40px;
-    object-fit: contain;
-    object-position: top center;
-  }
-  .pocket-web-app .room-plaque .worker-eyes { display: none; }
   .pocket-web-app .room-plaque h1 {
     margin: 0;
     font-size: 16px;
@@ -512,10 +582,6 @@ html.pocket-web-app .chat-card .head-settings[open] > .settings-panel {
     border-radius: 0;
     background: var(--paper-light);
   }
-  .pocket-web-app[data-edition] .chat-card[data-view=chat] .office-scene {
-    opacity: 0.08;
-    pointer-events: none;
-  }
   .pocket-web-app[data-edition] .chat-card[data-view=chat] .office-room .chat-stream {
     position: relative;
     inset: auto;
@@ -526,11 +592,11 @@ html.pocket-web-app .chat-card .head-settings[open] > .settings-panel {
     gap: 10px;
     overflow-y: auto;
   }
+  html.keyboard-open.pocket-web-app[data-edition] .chat-card[data-view=chat] .office-room .chat-stream {
+    padding-block-end: 18px;
+  }
   .pocket-web-app .chat-stream .msg.bot {
-    background: #fff;
     color: var(--ink);
-    border: 1px solid var(--line);
-    box-shadow: 0 1px 2px #1412100f;
     font-size: 15px;
     line-height: 1.45;
   }
@@ -566,10 +632,6 @@ html.pocket-web-app .chat-card .head-settings[open] > .settings-panel {
     line-height: 1.35;
   }
 }
-@media (max-width: 600px) and (max-height: 520px) {
-  .pocket-web-app .room-plaque { display: none; }
-}
-.pocket-web-app.keyboard-open .room-plaque { display: none; }
 @media (display-mode: standalone) {
   .pocket-web-app #pocketWorkspace { padding-bottom: env(safe-area-inset-bottom); }
 }

@@ -65,6 +65,8 @@ test('the versioned POST route forwards only validated fields to the private rat
     p_bot_edition: 'carlos', p_app_version: '0.1.0-web.18', p_platform: 'ios_pwa',
     p_locale: 'pt-PT', p_category: 'wrong_language', p_note: 'Test […]',
   });
+  assert.equal((await send('POST', {...report, locale: 'it'})).code, 201);
+  assert.equal(JSON.parse(calls.at(-1).params.body).p_locale, 'it');
   accepted = false;
   const limit = await send('POST', report);
   assert.equal(limit.code, 429);
@@ -73,6 +75,16 @@ test('the versioned POST route forwards only validated fields to the private rat
   const unavailable = await send('POST', report);
   assert.equal(unavailable.code, 502);
   assert.deepEqual(unavailable.body, {ok: false, error: 'unavailable'});
+});
+
+test('every UI report locale is accepted by the API and database allowlists', () => {
+  const migration = read('supabase/migrations/20270101000000_pocket_bot_issue_reports_italian.sql');
+  const mapped = {en: 'en-US', pt: 'pt-BR', es: 'es-ES'};
+  for (const code of Object.keys(strings)) {
+    const locale = mapped[code] ?? code;
+    assert.ok(parseReport({...report, locale}), locale);
+    assert.ok(migration.includes(`'${locale}'`), locale);
+  }
 });
 
 test('all Pocket Bot locales provide complete issue-report copy; the shell caches the form script', () => {

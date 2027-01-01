@@ -209,7 +209,7 @@ function harness({offline = false, localAsset} = {}) {
   const workspace = {dataset: {goal: 'personal'}, isConnected: true};
   const sandbox = vm.createContext({
     document: {getElementById: element, createElement: node, querySelector: () => workspace, querySelectorAll: () => []},
-    atob, performance, AbortSignal, escapeHtml: text => text, addMsg: node,
+    atob, performance, AbortSignal, escapeHtml: text => text, addMsg: node, ui: label => label,
     pocketBridge: {available: false}, personalBook: () => false, speakPartnerReply: text => spoken.push(text), persistSound() {},
     intakeController: undefined, intakeFiles: async () => [], switchBook() {}, syncBrandContext() {},
     reviewSuppliedCopy() {}, submitDecisionInput: () => true,

@@ -6,15 +6,15 @@
 <title>Pocket Bot</title>
 <style>
   :root {
-    --red: #c81e1e;
+    --red: #9e1f28;
     --red-dark: #7f000a;
     --signal: #d92626;
-    --paper: #f4f0e8;
-    --paper-light: #f8f5ef;
+    --paper: #f5f2eb;
+    --paper-light: #ffffff;
     --light: rgba(0, 0, 0, 0.08);
     --neutral-soft: rgba(0, 0, 0, 0.03);
-    --ink: #141210;
-    --line: rgba(20, 18, 16, .22);
+    --ink: #141414;
+    --line: rgba(20, 20, 20, .22);
     --glass-surface: rgba(0, 0, 0, 0.03);
     --reading-glass: var(--glass-surface);
     --clear-glass: rgba(255, 255, 255, 0.04);
@@ -45,7 +45,6 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  .paper-grain { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 100; pointer-events: none; opacity: .10; mix-blend-mode: multiply; }
 
   /* Top simulation bar */
   .sim-bar {
@@ -315,8 +314,6 @@
     gap: 10px;
     scroll-behavior: smooth;
   }
-  .chat-stream::-webkit-scrollbar { width: 4px; }
-  .chat-stream::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
 
   .msg {
     overflow-wrap: anywhere;
@@ -342,11 +339,6 @@
     border-top: 3px solid #c81e1e; padding: 7px 9px;
     font-family: ui-monospace, Consolas, monospace;
     font-size: .78rem; line-height: 1.28;
-  }
-  html[data-edition] .chat-card[data-view=chat] .office-room .chat-stream:has(> .analytics-message[data-latest-message]) {
-    inset-inline: 12px;
-    inset-block: min(11%, 48px) min(9%, 40px);
-    padding-block: 4px;
   }
   .analytics-card h3 { margin: 0; font-size: .93rem; }
   .analytics-card p { margin: 5px 0 0; }
@@ -724,6 +716,7 @@
   }
 </style>
 <script src="tauri-bridge.js"></script>
+<script src="chat-language.js"></script>
 <script src="pwa.js?v=mobile-v2"></script>
 <script src="preview-editions.js"></script>
 <script src="room-packs.js"></script>
@@ -743,11 +736,6 @@
 <script src="living-office.js"></script>
 </head>
 <body>
-<svg class="paper-grain" aria-hidden="true" focusable="false" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
-  <filter id="paperGrain"><feTurbulence type="fractalNoise" baseFrequency=".88" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
-  <rect width="100%" height="100%" filter="url(#paperGrain)" />
-</svg>
-
 <div class="sim-bar">
   <div class="native-window" data-tauri-drag-region>
     <button class="sim-btn" type="button" aria-label="Close Pocket Bot" onclick="closePocketWindow()">×</button>
@@ -769,18 +757,19 @@
   </details>
 </div>
 
-<header id="pwaToolbar" hidden>
-  <nav class="pwa-switcher" role="group" aria-label="Bot switcher">
+<div id="pwaToolbar" role="banner" hidden>
+  <nav class="pwa-switcher" role="group" data-ui-label="Bot switcher" aria-label="Bot switcher">
     <button type="button" id="pwaBot-carlos">Carlos</button>
     <button type="button" id="pwaBot-arnold">Arnold</button>
     <button type="button" id="pwaBot-alan">Alan</button>
   </nav>
+  <button type="button" class="language-pill" aria-haspopup="dialog" aria-controls="languagePicker" onclick="openLanguagePicker()"><span>English</span></button>
   <details id="pwaMenu" class="pwa-menu">
-    <summary id="pwaMenuBtn" aria-label="Settings" title="Settings">
+    <summary id="pwaMenuBtn" data-ui-label="Settings" aria-label="Settings" title="Settings">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l.6 2.7 1.8.8 2.3-1.4 2.9 2.9-1.4 2.3.8 1.8 2.7.6v4l-2.7.6-.8 1.8 1.4 2.3-2.9 2.9-2.3-1.4-1.8.8-.6 2.7h-4l-.6-2.7-1.8-.8-2.3 1.4-2.9-2.9 1.4-2.3-.8-1.8-2.7-.6v-4l2.7-.6.8-1.8-1.4-2.3 2.9-2.9 2.3 1.4 1.8-.8z" transform="translate(2 0) scale(.82)"/><circle cx="11.84" cy="11.46" r="3"/></svg>
     </summary>
     <div class="pwa-menu-sheet" role="menu">
-      <button type="button" id="pwaKeyButton" role="menuitem">Add key</button>
+      <button type="button" id="pwaKeyButton" role="menuitem">Unlock another bot</button>
       <button type="button" id="pwaInstallButton" role="menuitem">Install</button>
       <button type="button" id="pwaBookButton" role="menuitem" hidden onclick="showHome(); document.getElementById('pwaMenu').open = false;">My book</button>
       <button type="button" id="pwaSoundButton" role="menuitem" onclick="toggleMute(); document.getElementById('pwaMenu').open = false;">Sound on</button>
@@ -788,35 +777,39 @@
       <a id="pwaChatNotice" class="pwa-menu-link" href="/privacy" target="_blank" rel="noopener" role="menuitem" hidden>Privacy</a>
     </div>
   </details>
-</header>
+</div>
 <dialog id="pwaInstallGuide" class="pwa-install-dialog" aria-labelledby="pwaInstallTitle">
   <div class="pwa-install-head">
     <h2 id="pwaInstallTitle">Install on any device</h2>
-    <p class="pwa-install-sub">One key works on all 4 devices. No app store needed.</p>
+  <p class="pwa-install-sub">One code works on all 4 devices. No app store needed.</p>
   </div>
-  <p id="pwaInstallSteps" class="pwa-install-lead" hidden></p>
   <button type="button" id="pwaInstallNow" class="pwa-install-primary" hidden>Install app</button>
   <ul id="pwaInstallDevices" class="pwa-device-list">
     <li data-device="ios_pwa">
       <div class="pwa-device-title"><strong>iPhone / iPad</strong><span class="pwa-device-badge" hidden>This device</span></div>
-      <span>Open in Safari, tap <b>Share</b> (square with arrow), then <b>Add to Home Screen</b> for full-screen mode.</span>
+      <ol><li><span>In Safari, tap Share.</span></li><li><span>Tap Add to Home Screen.</span></li></ol>
     </li>
     <li data-device="android">
       <div class="pwa-device-title"><strong>Android</strong><span class="pwa-device-badge" hidden>This device</span></div>
-      <span>Tap <b>Install app</b> above when shown, or open the Chrome menu (<b>⋮</b>) and tap <b>Install app</b>.</span>
+      <span>In Chrome, tap Install app. If you don’t see it, check the ⋮ menu.</span>
     </li>
     <li data-device="windows">
       <div class="pwa-device-title"><strong>Windows PC</strong><span class="pwa-device-badge" hidden>This device</span></div>
-      <span>In Chrome or Edge, click the <b>Install</b> icon in the address bar (or menu → <b>Apps → Install Pocket Bot</b>) to pin it to your Taskbar.</span>
+      <span id="pwaWindowsStatus">The Windows installer isn’t available here yet. Open Pocket Bot right in this browser.</span>
+      <span>Only for an official Pocket Bot installer you already have: if Windows asks, click More info → Run anyway.</span>
     </li>
     <li data-device="macos">
       <div class="pwa-device-title"><strong>Mac</strong><span class="pwa-device-badge" hidden>This device</span></div>
-      <span>In Chrome or Edge, click the <b>Install</b> icon in the address bar — or in Safari, click <b>File → Add to Dock</b>.</span>
+      <ol><li><span>In Safari, click File.</span></li><li><span>Click Add to Dock.</span></li></ol>
     </li>
   </ul>
   <form method="dialog" class="pwa-install-actions">
     <button type="submit" id="pwaInstallClose">Continue in browser</button>
   </form>
+</dialog>
+<dialog id="languagePicker" class="pwa-install-dialog" aria-labelledby="languagePickerTitle">
+  <h2 id="languagePickerTitle">Choose your language</h2>
+  <div id="languageOptions"></div>
 </dialog>
 <main id="licenseGate" hidden>
   <form id="licenseForm" class="license-glass">
@@ -827,14 +820,25 @@
     </span>
     <h1 id="licenseEditionTitle">Pocket Bot</h1>
     <p id="pwaEditionRole" hidden></p>
+    <p id="purchaseGreeting" hidden aria-live="polite"></p>
     <span id="licenseEditionStamp" class="edition-stamp"></span>
-    <p id="pwaLicenseNote" hidden></p>
     <label id="pwaEditionField" hidden style="display:none"><span id="pwaEditionLabel"></span><select id="pwaEdition"></select></label>
     <label id="licenseLabel" for="licenseKey"></label>
-    <input id="licenseKey" type="text" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="characters" required>
+    <p id="pwaLicenseNote">From your receipt email</p>
+    <div class="unlock-code-row">
+      <input id="licenseKey" type="text" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="pwaLicenseNote" required>
+      <button id="purchasePaste" type="button" hidden>Paste code</button>
+    </div>
     <button id="licenseSubmit" type="submit" disabled></button>
     <p id="licenseError" role="status"></p>
+    <p id="purchaseWindowsNote" hidden><span>The Windows installer isn’t available here yet. Your bot opens right in this browser.</span><br><span>Only for an official Pocket Bot installer you already have: if Windows asks, click More info → Run anyway.</span></p>
+    <button id="purchaseInstall" type="button" class="pwa-inline-link" hidden></button>
+    <details id="purchaseRecovery" hidden>
+      <summary>Already bought? Find your bot</summary>
+      <p>Open your receipt email, then copy the code for your bot. Check spam if you don’t see it.</p>
+    </details>
     <p id="pwaGateDevices" class="pwa-gate-devices">Works on iPhone, Android, Mac &amp; Windows<br><button type="button" id="pwaGateInstallLink" class="pwa-inline-link">How to install</button></p>
+    <button type="button" class="language-pill native-language" aria-haspopup="dialog" aria-controls="languagePicker" onclick="openLanguagePicker()"><span>English</span></button>
   </form>
 </main>
 
@@ -881,7 +885,7 @@
       <div class="pocket-bot-stack">
         <header class="room-plaque" aria-labelledby="roomName">
           <h1 id="roomName">Pocket Bot</h1>
-          <button type="button" id="orbWrap" class="room-figure" onclick="toggleChat()" aria-label="Toggle Pocket Bot chat" aria-controls="chatCard" aria-expanded="true">
+          <button type="button" id="orbWrap" class="room-figure" onclick="toggleChat()" data-ui-label="Toggle Pocket Bot chat" aria-label="Toggle Pocket Bot chat" aria-controls="chatCard" aria-expanded="true">
             <span class="worker-figure" hidden>
               <img id="roomEmblem" width="720" height="774" alt="">
               <span class="worker-eyes" aria-hidden="true"><span></span><span></span></span>
@@ -890,6 +894,7 @@
           <span class="room-plinth"><span id="roomEditionStamp" class="edition-stamp"></span></span>
           <span id="roomBrandManager" class="room-brand-manager" hidden></span>
           <span class="live-pill pwa-status-pill" data-online="true">Online</span>
+          <div id="companionControls" hidden></div>
           <div id="auraStatus" class="aura-status" role="status"><span id="statusText">Pocket Bot · Ready</span><span id="reopenHint" hidden>Tap the figure or press Ctrl+Space to reopen</span></div>
         </header>
 
@@ -902,6 +907,7 @@
             <div class="chat-controls">
               <button class="icon-btn" id="goalsBtn" onclick="playCue('tap'); showHome()">My book</button>
               <button class="icon-btn" id="chatMuteBtn" onclick="toggleMute()" aria-pressed="false">Sound on</button>
+              <button type="button" class="language-pill native-language" aria-haspopup="dialog" aria-controls="languagePicker" onclick="openLanguagePicker()"><span>English</span></button>
               <details class="head-settings">
                 <summary data-ui-label="Settings" aria-label="Settings" title="Settings">⚙</summary>
                 <div class="settings-panel">
@@ -914,6 +920,7 @@
                       <option value="es">ES · Español</option>
                       <option value="fr">FR · Français</option>
                       <option value="de">DE · Deutsch</option>
+                      <option value="it">IT · Italiano</option>
                       <option value="ru">RU · Русский</option>
                       <option value="uk">Українська · Ukrainian</option>
                       <option value="zh">ZH · 中文</option>
@@ -921,10 +928,10 @@
                       <option value="ko">KO · 한국어</option>
                       <option value="ja">JA · 日本語</option>
                     </select></label>
-                    <label>Cue volume <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" data-ui-label="Cue volume" aria-label="Cue volume" title="Cue volume" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" /></label>
+                    <label>Sound effects <input id="cueVolume" class="native-volume" type="range" min="0" max="100" value="100" data-ui-label="Sound effects" aria-label="Sound effects" title="Sound effects" oninput="setCueVolume(this.valueAsNumber)" onchange="persistSound()" /></label>
                     <div id="partnerControls" class="partner-controls">
                       <div class="partner-actions">
-                        <button type="button" id="partnerMemoryButton" class="icon-btn" aria-controls="partnerMemory" aria-expanded="false">Memory</button>
+                        <button type="button" id="partnerMemoryButton" class="icon-btn" aria-haspopup="dialog" aria-controls="partnerMemory">About my business</button>
                         <button type="button" id="spokenVoice" class="icon-btn" aria-pressed="false">Spoken voice · Off</button>
                         <button type="button" id="spokenStop" class="icon-btn" aria-keyshortcuts="Escape" hidden>Stop</button>
                       </div>
@@ -958,19 +965,6 @@
           </div>
           <p id="partnerNotice" role="status"></p>
 
-          <section id="partnerMemory" class="partner-memory" aria-labelledby="partnerMemoryTitle" hidden>
-            <h2 id="partnerMemoryTitle">What I remember about you</h2>
-            <p id="partnerMemoryPrivacy">Saved on this device only.</p>
-            <ul id="partnerMemoryList"></ul>
-            <form id="partnerMemoryForm">
-              <label>Category <select name="category"><option value="taste">Taste</option><option value="workflow">Workflow</option><option value="rule">Rule</option><option value="context">Context</option></select></label>
-              <label>Memory <textarea name="content" rows="2" required></textarea></label>
-              <div class="partner-actions">
-                <button class="icon-btn" type="submit">Save memory</button>
-                <button class="icon-btn" type="button" id="partnerMemoryCancel" hidden>Cancel edit</button>
-              </div>
-            </form>
-          </section>
           <div id="pdfProgress" hidden></div>
           <div id="updateBanner" class="update-banner" hidden>
             <strong id="updateStatus" role="status" aria-live="polite"></strong>
@@ -994,8 +988,16 @@
               <input id="dropFiles" type="file" multiple hidden>
             </div>
             <p class="brain-chip" id="brainChip">Brain: live Like Polling + your YouTube memory</p>
+            <div id="languageSync" class="language-sync" hidden>
+              <button type="button" id="languageSyncAccept"></button>
+              <button type="button" id="languageSyncDismiss"></button>
+            </div>
+            <div id="starterChips" class="starter-chips" role="group" aria-labelledby="starterHeading" hidden>
+              <p id="starterHeading">Try this right now</p>
+              <div id="starterOptions"></div>
+            </div>
             <div class="chat-input-row">
-              <button type="button" id="attachBtn" class="attach-btn" aria-label="Add file" title="Add file" aria-expanded="false" aria-controls="dropBar">+</button>
+              <button type="button" id="attachBtn" class="attach-btn" data-ui-label="Add file" aria-label="Add file" title="Add file" aria-expanded="false" aria-controls="dropBar">+</button>
               <div class="composer-well">
                 <svg class="composer-link" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="m10 13 4-4m-6.5 2.5 4.8-5a4 4 0 0 1 5.7 5.6l-2.9 3m1.4-2.6-4.8 5a4 4 0 0 1-5.7-5.6l2.9-3"/></svg>
                 <textarea id="chatInput" rows="1" dir="auto" aria-label="Ask anything, or paste a link" placeholder="Ask anything, or paste a link..." oninput="autoGrowChatInput(this)" onkeydown="if(event.key==='Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendInput(); }"></textarea>
@@ -1022,11 +1024,11 @@
       <!-- Right: Alan's 4 Audio Cues + rrweb Session Recorder -->
       <div class="side-panel">
         <div class="glass-panel">
-          <div class="mini-title">Alan's 4 Audio Cues</div>
-          <button class="cue-btn" onclick="playCue('wake')"><span>bubble_wake.wav</span><span>0.48s</span></button>
-          <button class="cue-btn" onclick="playCue('absorb')"><span>bubble_absorb.wav</span><span>0.48s</span></button>
-          <button class="cue-btn" onclick="playCue('done')"><span>bubble_done.wav</span><span>0.72s</span></button>
-          <button class="cue-btn" onclick="playCue('tap', null)"><span>bubble_tap.wav</span><span>0.36s</span></button>
+          <div class="mini-title">Alan’s sound effects</div>
+          <button class="cue-btn" onclick="playCue('wake')"><span>Wake up</span><span>0.48s</span></button>
+          <button class="cue-btn" onclick="playCue('absorb')"><span>Got it</span><span>0.48s</span></button>
+          <button class="cue-btn" onclick="playCue('done')"><span>Done</span><span>0.72s</span></button>
+          <button class="cue-btn" onclick="playCue('tap', null)"><span>Tap</span><span>0.36s</span></button>
         </div>
 
         <div class="glass-panel">
@@ -1042,6 +1044,21 @@
 
 <div id="replayCursor" class="replay-cursor"></div>
 
+<dialog id="partnerMemory" class="business-notes" aria-labelledby="partnerMemoryTitle">
+  <form id="partnerMemoryForm">
+    <header>
+      <h2 id="partnerMemoryTitle">About my business</h2>
+      <button class="icon-btn" id="partnerMemoryClose" type="button" aria-label="Close">×</button>
+    </header>
+    <p id="partnerMemoryPrivacy">Saved on this device</p>
+    <textarea id="partnerMemoryNote" aria-labelledby="partnerMemoryTitle" aria-describedby="partnerMemoryPrivacy" maxlength="4000"></textarea>
+    <div class="partner-actions">
+      <button class="icon-btn" id="partnerMemorySave" type="submit">Save</button>
+      <span id="partnerMemoryStatus" role="status"></span>
+    </div>
+    <ul id="partnerSavedMemories" aria-label="Saved memories" hidden></ul>
+  </form>
+</dialog>
 <script>
 let pdfModule;
 let pdfFonts;
@@ -1262,6 +1279,23 @@ function stopCue(source) {
   source.stop(end);
 }
 
+function prepareUnlockSound() {
+  if (muted) return;
+  try {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    audioCtx ||= new Context();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  } catch {}
+}
+
+function celebrateUnlock() {
+  const figure = document.getElementById('orbWrap');
+  figure.setAttribute('data-celebrate', '');
+  setTimeout(() => figure.removeAttribute('data-celebrate'), 700);
+  playCue('done');
+}
+
 // A tap is the room's reply click; pass a null asset to force the built-in cue.
 async function playCue(slot, asset = slot === 'tap' ? roomSound?.reply : null, { loop = false, isCurrent = () => true, onStart } = {}) {
   if (muted || !['wake', 'absorb', 'done', 'tap'].includes(slot)) return;
@@ -1356,11 +1390,12 @@ function restoreNativeSound(sound) {
 
 function updateSoundControls() {
   document.getElementById('cueVolume').value = cueVolume;
-  document.getElementById('btnMute').textContent = muted ? 'Sound off' : 'Sound on';
+  const soundLabel = ui(muted ? 'Sound off' : 'Sound on');
+  document.getElementById('btnMute').textContent = soundLabel;
   document.getElementById('btnMute').classList.toggle('muted', muted);
-  document.getElementById('chatMuteBtn').textContent = muted ? 'Sound off' : 'Sound on';
+  document.getElementById('chatMuteBtn').textContent = soundLabel;
   const pwaSound = document.getElementById('pwaSoundButton');
-  if (pwaSound) pwaSound.textContent = muted ? 'Sound off' : 'Sound on';
+  if (pwaSound) pwaSound.textContent = soundLabel;
   for (const id of ['btnMute', 'chatMuteBtn']) document.getElementById(id).setAttribute('aria-pressed', String(muted));
   updateRoomToneControl();
   document.querySelectorAll('.side-panel .cue-btn').forEach(button => {
@@ -1602,7 +1637,6 @@ function toggleGumroadUnlock() {
   setGumroadUnlock(document.getElementById('gumroadUnlock').getAttribute('aria-pressed') !== 'true');
 }
 
-// --- 13 Languages matching likepolling.com (/assets/i18n.js) ---
 const I18N = {
   en:      { status: '1 tap to start — zero setup', pick: "Choose what you’re building", sub: "Start a Brand Book with the history, voice and context you choose.", g1: "Company Brand Book", g1s: "Build your Living Brand Book + replace design, copy-clearance & pitch agencies", g2: "Artist", g2s: "Capture your history, releases and creative direction", g3: "YouTube Channel", g3s: "Document your content, voice and audience", g4: 'Clean & Organize My Files', g4s: 'Dry-run preview · Verified on disk + 1-click Undo', goals: 'Goals', ask: 'Ask', ph: 'Or ask anything directly...' },
   'en-GB': { status: '1 tap to start — zero setup', pick: "Choose what you’re building", sub: "Start a Brand Book with the history, voice and context you choose.", g1: "Company Brand Book", g1s: "Build your Living Brand Book + replace design, copy-clearance & pitch agencies", g2: "Artist", g2s: "Capture your history, releases and creative direction", g3: "YouTube Channel", g3s: "Document your content, voice and audience", g4: 'Clean & Organise My Files', g4s: 'Dry-run preview · Verified on disk + 1-click Undo', goals: 'Goals', ask: 'Ask', ph: 'Or ask anything directly...' },
@@ -1611,6 +1645,7 @@ const I18N = {
   es:      { status: '1 toque para empezar — sin configuración', pick: "Elige qué estás creando", sub: "Empieza un manual de marca con la historia, la voz y el contexto que elijas.", g1: "Manual de marca para empresas", g1s: "Crea un manual vivo y prepara diseño, revisión de textos y presentaciones sin agencias", g2: "Artista", g2s: "Recoge tu trayectoria, lanzamientos y dirección creativa", g3: "Canal de YouTube", g3s: "Documenta tu contenido, voz y audiencia", g4: 'Limpiar y Organizar Archivos', g4s: 'Vista previa · Verificado en disco + Deshacer', goals: 'Metas', ask: 'Enviar', ph: 'O pregunta lo que quieras...' },
   fr:      { status: '1 clic pour démarrer — zéro config', pick: "Choisissez ce que vous créez", sub: "Commencez un guide de marque avec l’histoire, le ton et le contexte que vous choisissez.", g1: "Guide de marque pour les entreprises", g1s: "Créez un guide vivant et gérez en interne le design, la validation des textes et les présentations", g2: "Artiste", g2s: "Retracez votre parcours, vos sorties et votre direction artistique", g3: "Chaîne YouTube", g3s: "Documentez vos contenus, votre ton et votre public", g4: 'Nettoyer et Organiser Mes Fichiers', g4s: 'Aperçu à blanc · Vérifié sur disque + Annuler', goals: 'Objectifs', ask: 'Envoyer', ph: 'Ou posez votre question...' },
   de:      { status: '1 Klick zum Start — kein Setup', pick: "Wähle, was du aufbaust", sub: "Starte ein Markenhandbuch mit der Geschichte, der Stimme und dem Kontext deiner Wahl.", g1: "Markenhandbuch für Unternehmen", g1s: "Erstelle ein lebendiges Markenhandbuch für Design, Textprüfung und Pitches im eigenen Team", g2: "Künstler/in", g2s: "Dokumentiere deinen Werdegang, Releases und deine kreative Richtung", g3: "YouTube-Kanal", g3s: "Halte deine Inhalte, deinen Stil und deine Zielgruppe fest", g4: 'Dateien Aufräumen & Ordnen', g4s: 'Vorschau · Auf Festplatte geprüft + Rückgängig', goals: 'Ziele', ask: 'Fragen', ph: 'Oder direkt fragen...' },
+  it:      { status: 'Un tocco per iniziare — nessuna configurazione', pick: 'Scegli cosa stai creando', sub: 'Inizia un manuale del brand con la storia, la voce e il contesto che scegli.', g1: 'Manuale del brand aziendale', g1s: 'Gestisci design, testi e presentazioni senza agenzie', g2: 'Artista', g2s: 'Racconta il tuo percorso, le uscite e la direzione creativa', g3: 'Canale YouTube', g3s: 'Descrivi i tuoi contenuti, la tua voce e il pubblico', g4: 'Sistema i miei documenti', g4s: 'Anteprima · Verifica su disco + Annulla', goals: 'Obiettivi', ask: 'Chiedi', ph: 'Oppure fai una domanda...' },
   ru:      { status: '1 касание — без настройки', pick: "Выберите, что вы создаёте", sub: "Начните брендбук с истории, стиля и контекста, которые вы сами выберете.", g1: "Брендбук для компаний", g1s: "Создайте живой брендбук для дизайна, проверки текстов и презентаций своими силами", g2: "Артист", g2s: "Опишите свой путь, релизы и творческое направление", g3: "Канал YouTube", g3s: "Опишите свой контент, стиль и аудиторию", g4: 'Разобрать и Упорядочить Файлы', g4s: 'Предпросмотр · Проверка на диске + Отмена', goals: 'Цели', ask: 'Спросить', ph: 'Или спросите напрямую...' },
   uk:      { status: '1 дотик — без налаштувань', pick: "Виберіть, що ви створюєте", sub: "Почніть брендбук з історії, стилю й контексту, які ви самі виберете.", g1: "Брендбук для компаній", g1s: "Створіть живий брендбук для дизайну, перевірки текстів і презентацій власними силами", g2: "Артист", g2s: "Опишіть свій шлях, релізи й творчий напрям", g3: "Канал YouTube", g3s: "Опишіть свій контент, стиль і аудиторію", g4: 'Прибрати та Впорядкувати Файли', g4s: 'Попередній перегляд · Перевірено + Скасувати', goals: 'Цілі', ask: 'Запитати', ph: 'Або запитайте напряму...' },
   zh:      { status: '一键开始 — 零配置', pick: "选择你正在打造的项目", sub: "从你选定的历史、表达风格和背景资料开始编写品牌手册。", g1: "企业品牌手册", g1s: "创建持续更新的品牌手册，自主完成设计、文案审核与项目演示", g2: "艺术家", g2s: "记录你的经历、作品发行和创作方向", g3: "YouTube 频道", g3s: "记录你的内容、表达风格和受众", g4: '清理并整理本地文件', g4s: '演练预览 · 磁盘校验 + 一键撤销', goals: '目标', ask: '发送', ph: '或直接提问...' },
@@ -1620,6 +1655,7 @@ const I18N = {
 };
 const workspaceKeys = 'Ask, paste a YouTube video/channel, or drop a file|Offline demo|My book|Sound on|Sound off|Start voice|Voice demo · Hold Mic|Throw everything in|File inspection runs in this browser|Find related files|Choose files|Or drop files here|Try with sample files|Brand Manager|Here’s what I understood|What do you want to do first?|Test an idea|Check a design|Make a brief|Brief a creator|Explore a look|Check a draft|Share brand notes|Tidy my files|Read the book and evidence|Add files or notes|Close|Export (.md)|Working Draft|Ready to Brief|Sample Like Polling pulse · offline demo|Download started|Pocket Bot · Ready for your files|Sample book ready|Your book|Check evidence|Edit answers|Add notes from a file|Tell me with Mic|Next gate|Previous gate|Stop and review|Cancel listening|Review simulated transcript|Use transcript|Cancel transcript'.split('|');
 const workspaceStrings = {
+  it: 'Link o messaggio|Demo non in linea|Il mio manuale|Audio attivo|Audio disattivato|Avvia la voce|Demo vocale · Tieni premuto il microfono|Trascina tutto qui|I documenti vengono analizzati nel browser|Trova documenti correlati|Scegli documenti|Oppure trascinali qui|Prova con i documenti di esempio|Gestione del brand|Ecco cosa ho capito|Da dove vuoi iniziare?|Prova un’idea|Rivedi un design|Prepara un brief|Dai indicazioni a un creator|Esplora uno stile|Rivedi una bozza|Condividi note sul brand|Riordina i documenti|Leggi il manuale e le fonti|Aggiungi documenti o note|Chiudi|Esporta (.md)|Bozza di lavoro|Brief pronto|Dati di esempio Like Polling · Demo non in linea|Scaricamento avviato|Pocket Bot · Pronto per i tuoi documenti|Manuale di esempio pronto|Il tuo manuale|Controlla le prove|Modifica risposte|Aggiungi note da un documento|Parla al microfono|Passo successivo|Passo precedente|Ferma e rivedi|Annulla ascolto|Rivedi trascrizione simulata|Usa trascrizione|Annulla trascrizione',
   en: workspaceKeys.join('|'),
   'en-GB': workspaceKeys.join('|'),
   pt: 'Link ou mensagem|Demo offline|Meu guia|Som ligado|Som desligado|Iniciar voz|Demo de voz · Segure o microfone|Jogue tudo aqui|A análise de arquivos é feita neste navegador|Buscar arquivos relacionados|Escolher arquivos|Ou solte os arquivos aqui|Testar com arquivos de exemplo|Gestor de marca|Foi isso que entendi|O que você quer fazer primeiro?|Testar uma ideia|Avaliar um design|Criar um briefing|Orientar um criador|Explorar um visual|Revisar um texto|Compartilhar notas|Organizar meus arquivos|Ler o guia e as fontes|Adicionar arquivos ou notas|Fechar|Exportar (.md)|Rascunho de trabalho|Pronto para compartilhar|Sinal de exemplo do Like Polling · demo offline|Download iniciado|Pocket Bot · Pronto para seus arquivos|Guia de exemplo pronto|Seu guia|Ver evidências|Editar respostas|Adicionar notas de um arquivo|Usar o microfone|Próxima etapa|Etapa anterior|Parar e revisar|Cancelar escuta|Revisar transcrição simulada|Usar transcrição|Cancelar transcrição',
@@ -1781,6 +1817,7 @@ Object.assign(workspaceLocales.pt, {
 });
 const voiceKeys = 'Tap Mic to dictate|Tap the mic on your keyboard, then talk.|Press your Mac’s Dictation key (F5, or Fn twice), then talk.|Press Windows + H, then talk.|Use your system dictation, then talk.'.split('|');
 const voiceStrings = {
+  it: 'Tocca il microfono per dettare|Tocca il microfono della tastiera e parla.|Premi il tasto Dettatura del Mac (F5 o due volte Fn), poi parla.|Premi Windows + H, poi parla.|Usa la dettatura di sistema e parla.',
   pt: 'Toque no Mic para ditar|Toque no microfone do teclado e fale.|Pressione a tecla de Ditado do Mac (F5 ou Fn duas vezes) e fale.|Pressione Windows + H e fale.|Use o ditado do sistema e fale.',
   'pt-PT': 'Toque no Mic para ditar|Toque no microfone do teclado e fale.|Prima a tecla de Ditado do Mac (F5 ou Fn duas vezes) e fale.|Prima Windows + H e fale.|Use o ditado do sistema e fale.',
   es: 'Toca Mic para dictar|Toca el micrófono del teclado y habla.|Pulsa la tecla de Dictado del Mac (F5 o Fn dos veces) y habla.|Pulsa Windows + H y habla.|Usa el dictado del sistema y habla.',
@@ -1798,6 +1835,7 @@ for (const [code, row] of Object.entries(voiceStrings)) {
 }
 const dropKeys = 'Scan Folder|Pick Files|Watch Downloads + Desktop|Watching Downloads + Desktop|Originals untouched · 1-Click Undo|Copy|Open Folder|Share|Undo|Copied.|Select the text to copy it.|Undone. Your originals are as they were.|Set aside duplicates|Sort into folders|Gather the text|Make a file list|Plan the folders|Your text is ready|Files: {n}|Sorted files: {n}|Listed files: {n}|Planned files: {n}|Set aside files: {n}|Could not read those files. The originals were not changed.|Could not finish. Your originals are unchanged.|Could not undo. A file changed since this job ran.|Could not open the folder.|Could not watch those folders.|File|Folder|Bytes|Dictate'.split('|');
 const dropStrings = {
+  it: 'Scansiona cartella|Scegli documenti|Monitora Download e Scrivania|Monitoraggio di Download e Scrivania|Originali intatti · Annulla con un clic|Copia|Apri cartella|Condividi|Annulla|Copiato.|Seleziona il testo da copiare.|Operazione annullata. Gli originali sono intatti.|Metti da parte i duplicati|Ordina in cartelle|Raccogli il testo|Crea un elenco di documenti|Progetta le cartelle|Il testo è pronto|Documenti: {n}|Documenti ordinati: {n}|Documenti in elenco: {n}|Documenti da ordinare: {n}|Documenti messi da parte: {n}|Impossibile leggere i documenti. Gli originali sono intatti.|Impossibile completare. Gli originali sono intatti.|Impossibile annullare. Un documento è cambiato nel frattempo.|Impossibile aprire la cartella.|Impossibile monitorare le cartelle.|Documento|Cartella|Dimensione in byte|Detta',
   pt: 'Escanear pasta|Escolher arquivos|Vigiar Downloads + Área de Trabalho|Vigiando Downloads + Área de Trabalho|Originais intactos · Desfazer com 1 clique|Copiar|Abrir pasta|Compartilhar|Desfazer|Copiado.|Selecione o texto para copiar.|Desfeito. Seus originais estão como antes.|Separar duplicados|Organizar em pastas|Juntar o texto|Criar lista de arquivos|Planejar as pastas|Seu texto está pronto|Arquivos: {n}|Arquivos organizados: {n}|Arquivos listados: {n}|Arquivos planejados: {n}|Arquivos separados: {n}|Não foi possível ler esses arquivos. Os originais não foram alterados.|Não foi possível concluir. Seus originais não foram alterados.|Não foi possível desfazer. Um arquivo mudou depois desta tarefa.|Não foi possível abrir a pasta.|Não foi possível vigiar essas pastas.|Arquivo|Pasta|Tamanho (bytes)|Ditar',
   'pt-PT': 'Analisar pasta|Escolher ficheiros|Vigiar Transferências + Ambiente de Trabalho|A vigiar Transferências + Ambiente de Trabalho|Originais intactos · Anular com 1 clique|Copiar|Abrir pasta|Partilhar|Anular|Copiado.|Selecione o texto para o copiar.|Anulado. Os seus originais estão como antes.|Separar duplicados|Organizar em pastas|Reunir o texto|Criar lista de ficheiros|Planear as pastas|O seu texto está pronto|Ficheiros: {n}|Ficheiros organizados: {n}|Ficheiros listados: {n}|Ficheiros planeados: {n}|Ficheiros separados: {n}|Não foi possível ler esses ficheiros. Os originais não foram alterados.|Não foi possível concluir. Os seus originais não foram alterados.|Não foi possível anular. Um ficheiro mudou depois desta tarefa.|Não foi possível abrir a pasta.|Não foi possível vigiar essas pastas.|Ficheiro|Pasta|Tamanho (bytes)|Ditar',
   es: 'Escanear carpeta|Elegir archivos|Vigilar Descargas + Escritorio|Vigilando Descargas + Escritorio|Originales intactos · Deshacer en 1 clic|Copiar|Abrir carpeta|Compartir|Deshacer|Copiado.|Selecciona el texto para copiarlo.|Deshecho. Tus originales están como antes.|Apartar duplicados|Ordenar en carpetas|Reunir el texto|Crear lista de archivos|Planificar las carpetas|Tu texto está listo|Archivos: {n}|Archivos ordenados: {n}|Archivos listados: {n}|Archivos planificados: {n}|Archivos apartados: {n}|No se pudieron leer esos archivos. Los originales no se han cambiado.|No se pudo terminar. Tus originales no se han cambiado.|No se pudo deshacer. Un archivo cambió después de esta tarea.|No se pudo abrir la carpeta.|No se pudieron vigilar esas carpetas.|Archivo|Carpeta|Tamaño (bytes)|Dictar',
@@ -1815,6 +1853,7 @@ for (const [code, row] of Object.entries(dropStrings)) {
 }
 const stepTwoKeys = 'Prep images|Prepared assets: {n}|Clean statements|Statement exports: {n}|Fix brand copy|Brand-safe files: {n}|Export pack|Finished files: {n}|Resize plan|A closer look at {name}.|In focus: {name}.|Circular avatar|Colors|Fonts|Tone|Locked assets|Removed wording|No saved claims matched.|No banned claims are saved.|Business|Personal|Needs review|Revenue|Expenses|Net|Margin|Break-even revenue|Duplicates removed|Possible duplicate charge|Unusually large charge|Unknown currency; excluded from totals|Files in this pack|Pack plan'.split('|');
 const stepTwoStrings = {
+  it: 'Prepara immagini|Risorse preparate: {n}|Pulisci gli estratti conto|Estratti esportati: {n}|Rivedi il testo del brand|Documenti conformi al brand: {n}|Esporta il pacchetto|Documenti pronti: {n}|Piano di ridimensionamento|Uno sguardo a {name}.|In primo piano: {name}.|Avatar circolare|Colori|Caratteri|Tono|Risorse protette|Testo rimosso|Nessuna corrispondenza con le frasi salvate.|Nessuna frase vietata salvata.|Aziendale|Personale|Da rivedere|Entrate|Spese|Netto|Margine|Ricavi di pareggio|Duplicati rimossi|Possibile addebito duplicato|Addebito insolitamente alto|Valuta sconosciuta, esclusa dai totali|Documenti nel pacchetto|Piano del pacchetto',
   pt: 'Preparar imagens|Imagens preparadas: {n}|Limpar extratos|Exportações financeiras: {n}|Corrigir texto|Arquivos alinhados à marca: {n}|Exportar pacote|Arquivos finalizados: {n}|Plano de redimensionamento|Um olhar mais de perto: {name}.|Em foco: {name}.|Avatar circular|Cores|Fontes|Tom de voz|Elementos protegidos|Trechos removidos|Nenhuma expressão bloqueada foi encontrada.|Não há expressões bloqueadas salvas.|Empresa|Pessoal|A revisar|Receita|Despesas|Resultado líquido|Margem|Receita de equilíbrio|Duplicatas removidas|Possível cobrança duplicada|Cobrança fora do padrão|Moeda desconhecida, fora dos totais|Arquivos neste pacote|Plano do pacote',
   'pt-PT': 'Preparar imagens|Imagens preparadas: {n}|Limpar extratos|Exportações financeiras: {n}|Corrigir texto|Ficheiros alinhados com a marca: {n}|Exportar pacote|Ficheiros finalizados: {n}|Plano de redimensionamento|Um olhar mais atento: {name}.|Em destaque: {name}.|Avatar circular|Cores|Tipos de letra|Tom de voz|Elementos protegidos|Expressões retiradas|Não foram encontradas expressões proibidas.|Não há expressões proibidas guardadas.|Empresa|Pessoal|Por classificar|Receitas|Despesas|Resultado líquido|Margem|Receita de equilíbrio|Duplicados removidos|Possível cobrança duplicada|Cobrança fora do habitual|Moeda desconhecida, excluída dos totais|Ficheiros deste pacote|Plano do pacote',
   es: 'Preparar imágenes|Imágenes preparadas: {n}|Limpiar extractos|Exportaciones financieras: {n}|Corregir texto|Archivos acordes con la marca: {n}|Exportar paquete|Archivos terminados: {n}|Plan de tamaños|De cerca: {name}.|En primer plano: {name}.|Avatar circular|Colores|Tipos de letra|Tono de voz|Elementos protegidos|Texto eliminado|No se ha encontrado ninguna expresión prohibida.|No hay expresiones prohibidas guardadas.|Empresa|Personal|Pendiente de revisión|Ingresos|Gastos|Resultado neto|Margen|Ingresos para cubrir gastos|Duplicados eliminados|Posible cargo duplicado|Cargo fuera de lo habitual|Moneda desconocida, excluida de los totales|Archivos del paquete|Plan del paquete',
@@ -1833,6 +1872,7 @@ for (const [code, row] of Object.entries(stepTwoStrings)) {
 dropKeys.push(...stepTwoKeys.slice(0, 8));
 const audioDropKeys = 'Organize UCS stems|Build release pack|Plan UCS stems|Plan release pack|UCS files ready: {n}|Release files ready: {n}|UCS plan ready: {n}|Release plan ready: {n}|Run the audio export in the desktop app.'.split('|');
 const audioDropStrings = {
+  it: 'Riordina gli stem UCS|Crea il pacchetto di pubblicazione|Pianifica gli stem UCS|Pianifica il pacchetto di pubblicazione|Documenti UCS pronti: {n}|Documenti da pubblicare pronti: {n}|Piano UCS pronto: {n}|Piano di pubblicazione pronto: {n}|Esporta l’audio dall’app per computer.',
   pt: 'Organizar pistas UCS|Montar pacote musical|Planejar pistas UCS|Planejar pacote musical|Arquivos UCS prontos: {n}|Arquivos de lançamento prontos: {n}|Plano UCS pronto: {n}|Plano de lançamento pronto: {n}|Exporte o áudio no aplicativo para computador.',
   'pt-PT': 'Organizar pistas UCS|Criar pacote musical|Planear pistas UCS|Planear pacote musical|Ficheiros UCS prontos: {n}|Ficheiros de lançamento prontos: {n}|Plano UCS pronto: {n}|Plano de lançamento pronto: {n}|Exporta o áudio na aplicação para computador.',
   es: 'Ordenar pistas UCS|Crear paquete musical|Planear pistas UCS|Planear paquete musical|Archivos UCS listos: {n}|Archivos de lanzamiento listos: {n}|Plan UCS listo: {n}|Plan de lanzamiento listo: {n}|Exporta el audio en la aplicación de escritorio.',
@@ -1854,20 +1894,21 @@ for (const [code, offline, mic, stop] of [
   ['pt', 'Sem conexão', 'Microfone', 'Parar'],
   ['es', 'Sin conexión', 'Micrófono', 'Parar']
 ]) Object.assign(workspaceLocales[code], {Offline: offline, Mic: mic, Stop: stop});
-const settingsKeys = "Settings|Language|Cue volume|Memory|Spoken voice · Off|Spoken voice · On|Earlier messages|Room tone|Stop".split('|');
+const settingsKeys = "Settings|Language|Memory|Spoken voice · Off|Spoken voice · On|Earlier messages|Room tone|Stop".split('|');
 const settingsStrings = {
-  "en-GB": "Settings|Language|Cue volume|Memory|Spoken voice · Off|Spoken voice · On|Earlier messages|Room tone|Stop",
-  "pt-PT": "Definições|Idioma|Volume dos sinais sonoros|Memória|Voz falada · Desligada|Voz falada · Ligada|Mensagens anteriores|Som ambiente|Parar",
-  "pt": "Configurações|Idioma|Volume dos avisos sonoros|Memória|Voz falada · Desativada|Voz falada · Ativada|Mensagens anteriores|Som ambiente|Parar",
-  "es": "Ajustes|Idioma|Volumen de los avisos sonoros|Memoria|Voz hablada · Desactivada|Voz hablada · Activada|Mensajes anteriores|Sonido ambiente|Detener",
-  "fr": "Paramètres|Langue|Volume des signaux sonores|Mémoire|Voix parlée · Désactivée|Voix parlée · Activée|Messages précédents|Ambiance sonore|Arrêter",
-  "de": "Einstellungen|Sprache|Lautstärke der Signaltöne|Speicher|Sprachausgabe · Aus|Sprachausgabe · An|Frühere Nachrichten|Raumklang|Stopp",
-  "ru": "Настройки|Язык|Громкость сигналов|Память|Озвучивание · Выкл.|Озвучивание · Вкл.|Предыдущие сообщения|Фоновый звук|Остановить",
-  "uk": "Налаштування|Мова|Гучність сигналів|Пам’ять|Озвучення · Вимкнено|Озвучення · Увімкнено|Попередні повідомлення|Фоновий звук|Зупинити",
-  "zh": "设置|语言|提示音音量|记忆|语音朗读 · 关闭|语音朗读 · 开启|较早的消息|环境音|停止",
-  "hi": "सेटिंग्स|भाषा|संकेत ध्वनि की तीव्रता|स्मृति|बोलकर जवाब · बंद|बोलकर जवाब · चालू|पिछले संदेश|परिवेश ध्वनि|रोकें",
-  "ko": "설정|언어|알림음 음량|기억|음성 읽기 · 꺼짐|음성 읽기 · 켜짐|이전 메시지|환경음|중지",
-  "ja": "設定|言語|通知音の音量|メモリー|音声読み上げ · オフ|音声読み上げ · オン|以前のメッセージ|環境音|停止",
+  it: 'Impostazioni|Lingua|Memoria|Voce · Disattivata|Voce · Attiva|Messaggi precedenti|Suono della stanza|Ferma',
+  "en-GB": "Settings|Language|Memory|Spoken voice · Off|Spoken voice · On|Earlier messages|Room tone|Stop",
+  "pt-PT": "Definições|Idioma|Memória|Voz falada · Desligada|Voz falada · Ligada|Mensagens anteriores|Som ambiente|Parar",
+  "pt": "Configurações|Idioma|Memória|Voz falada · Desativada|Voz falada · Ativada|Mensagens anteriores|Som ambiente|Parar",
+  "es": "Ajustes|Idioma|Memoria|Voz hablada · Desactivada|Voz hablada · Activada|Mensajes anteriores|Sonido ambiente|Detener",
+  "fr": "Paramètres|Langue|Mémoire|Voix parlée · Désactivée|Voix parlée · Activée|Messages précédents|Ambiance sonore|Arrêter",
+  "de": "Einstellungen|Sprache|Speicher|Sprachausgabe · Aus|Sprachausgabe · An|Frühere Nachrichten|Raumklang|Stopp",
+  "ru": "Настройки|Язык|Память|Озвучивание · Выкл.|Озвучивание · Вкл.|Предыдущие сообщения|Фоновый звук|Остановить",
+  "uk": "Налаштування|Мова|Пам’ять|Озвучення · Вимкнено|Озвучення · Увімкнено|Попередні повідомлення|Фоновий звук|Зупинити",
+  "zh": "设置|语言|记忆|语音朗读 · 关闭|语音朗读 · 开启|较早的消息|环境音|停止",
+  "hi": "सेटिंग्स|भाषा|स्मृति|बोलकर जवाब · बंद|बोलकर जवाब · चालू|पिछले संदेश|परिवेश ध्वनि|रोकें",
+  "ko": "설정|언어|기억|음성 읽기 · 꺼짐|음성 읽기 · 켜짐|이전 메시지|환경음|중지",
+  "ja": "設定|言語|メモリー|音声読み上げ · オフ|音声読み上げ · オン|以前のメッセージ|環境音|停止",
 };
 const organizerKeys = "Added files|Sample files|Try a simulated move or undo. Nothing on this device is moved.|Simulate moves|Undo simulation|Previewing file cleanup|Move simulation complete|Simulated move|Preview|{n} simulated {move} complete.|Ready to simulate {n} {move}.|Simulating moves…|Simulation undone|Simulation undone. The row is back in preview.|Simulation undone. All {n} rows are back in preview.|Undoing the simulation…|No completed moves to undo in this simulation.|Choose a folder to preview moves. Files only move after you confirm.|Choose folder|Move files|Undo last moves|{n} name conflicts left untouched.|Duplicate files · review first|Move to Trash|{n} moves ready to preview.|No moves to suggest.|Could not finish this local action.|Apply the previewed moves? You can undo the last batch here.|Moving files…|{n} files moved. Undo is available here.|{n} files restored.|No moves to undo.|Could not undo the moves. No files were overwritten.|Move {name} to the system Trash?|Moved to system Trash. Choose the folder again to refresh the preview.".split('|');
 const organizerStrings = {
@@ -1884,7 +1925,8 @@ let curLang = 'en';
 function ui(label) {
   const catalog = workspaceLocales[curLang];
   const titleCase = label[0]?.toUpperCase() + label.slice(1);
-  return catalog?.[label] || (['pass','fail','yes','no','high','low'].includes(label) ? catalog?.[titleCase] : undefined) || label;
+  return catalog?.[label] || (['pass','fail','yes','no','high','low'].includes(label) ? catalog?.[titleCase] : undefined)
+    || (typeof pocketLanguage !== 'undefined' && pocketLanguage.translate(curLang, label)) || label;
 }
 
 function organizeText(key, values = {}) {
@@ -1905,7 +1947,7 @@ function localizeWorkspace(root = document.querySelector('#chatCard')) {
   }
   const nodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node; (node = nodes.nextNode());) {
-    if (node.parentElement.closest('select, textarea, script, #issueReportOpen, #issueReportForm, #issueReportStatus, .book-source-text, dd:not([data-demo-copy]), .msg.user, [data-source-text]')) continue;
+    if (node.parentElement.closest('select, textarea, script, .language-pill, #languageOptions, #starterChips, #languageSync, #issueReportOpen, #issueReportForm, #issueReportStatus, .book-source-text, dd:not([data-demo-copy]), .thread-text:not(.analytics-message), .msg.user, [data-source-text]')) continue;
     const old = translatedText.get(node);
     const key = old?.value === node.data ? old.key : node.data.trim();
     const value = ui(key);
@@ -1920,18 +1962,22 @@ function localizeWorkspace(root = document.querySelector('#chatCard')) {
 function setLang(code, cue = true) {
   endVoice(false);
   clearVoiceReview();
-  code = {'en-US': 'en', 'pt-BR': 'pt', 'es-ES': 'es'}[code] ?? code;
-  curLang = Object.hasOwn(I18N, code) ? code : 'en';
-  const t = I18N[curLang];
+  curLang = pocketLanguage.normalize(code) || 'en';
+  if (cue) {
+    try { pocketLanguage.remember(window.localStorage, curLang); } catch {}
+  }
+  const t = I18N[curLang] || I18N.en;
   document.documentElement.lang = curLang;
   renderBrandManagerCue();
   localizeLicenseGate();
+  if (typeof localizeBusinessNotes === 'function') localizeBusinessNotes();
   document.getElementById('langSelect').value = curLang;
   updateChatPlaceholder();
   syncOnlineStatus();
   document.querySelector('.send-btn').textContent = t.ask;
   document.querySelector('.tester-menu > summary').textContent = ui('Tester Tools');
   localizeWorkspace();
+  localizeChatChrome();
   issueReport?.localize(curLang);
   window.pocketDrop?.localize();
   const preview = document.querySelector('[data-brief-preview]');
@@ -1949,6 +1995,65 @@ function setLang(code, cue = true) {
   if (orbStatus?.dataset.message) orbStatus.textContent = ui(orbStatus.dataset.message);
   renderVoiceState();
   if (cue) playCue('tap');
+}
+
+function openLanguagePicker() {
+  const dialog = document.getElementById('languagePicker');
+  if (!dialog.open) dialog.showModal();
+}
+
+function localizeChatChrome() {
+  for (const id of ['pwaToolbar', 'pwaInstallGuide', 'languagePicker', 'pwaGateDevices', 'purchaseRecovery', 'purchaseWindowsNote', 'orbWrap']) {
+    const node = document.getElementById(id);
+    if (node) localizeWorkspace(node);
+  }
+  for (const pill of document.querySelectorAll('.language-pill')) {
+    pill.setAttribute('aria-label', ui('Choose your language'));
+    pill.querySelector('span').textContent = pocketLanguage.names[curLang];
+  }
+  for (const button of document.querySelectorAll('#languageOptions button')) {
+    button.setAttribute('aria-pressed', String(button.lang === curLang));
+  }
+  updateSoundControls();
+  localizeKeyButton();
+  localizeEditionRole();
+  renderLanguageSync();
+  const stream = document.getElementById('chatStream');
+  const welcome = stream.querySelector('.welcome-msg');
+  if (welcome && !stream.querySelector('.thread-text:not(.welcome-msg)')) {
+    welcome.textContent = welcomeText(welcome.dataset.welcome);
+  }
+  renderStarterChips();
+}
+
+function localizeKeyButton() {
+  const button = document.getElementById('pwaKeyButton');
+  button.textContent = ui(Object.hasOwn(button.dataset, 'cancel') ? 'Cancel' : 'Unlock another bot');
+}
+
+function localizeEditionRole() {
+  const role = document.getElementById('pwaEditionRole');
+  role.textContent = ui(offlineBrain.editionRole(role.dataset.edition));
+}
+
+let suggestedLanguage;
+const dismissedLanguages = new Set();
+function renderLanguageSync() {
+  const banner = document.getElementById('languageSync');
+  banner.hidden = !suggestedLanguage || dismissedLanguages.has(suggestedLanguage)
+    || curLang.split('-')[0] === suggestedLanguage;
+  if (banner.hidden) return;
+  const accept = document.getElementById('languageSyncAccept');
+  accept.textContent = pocketLanguage.format(curLang, 'Switch to {language}?', {
+    language: suggestedLanguage === 'pt' ? 'Português' : pocketLanguage.names[suggestedLanguage],
+  });
+  accept.onclick = () => setLang(suggestedLanguage);
+  const dismiss = document.getElementById('languageSyncDismiss');
+  dismiss.textContent = ui('Not now');
+  dismiss.onclick = () => {
+    dismissedLanguages.add(suggestedLanguage);
+    renderLanguageSync();
+  };
 }
 
 function canUseBrandManager() {
@@ -2062,8 +2167,14 @@ function toggleEnterprise(goal) {
 
 let nativeSave = Promise.resolve();
 let nativeWorkspaceLoaded = false;
+function businessNoteChanged(edition, previous) {
+  for (const draft of Object.values(brandDrafts)) {
+    offlineBrain.clearBusinessFacts(draft.brainState?.[edition], previous);
+  }
+  persistPersonal();
+}
+
 function persistPersonal() {
-  globalThis.window?.pocketOffice?.updateCounts(brandDrafts, activeBook, personalBook);
   try {
     const books = Object.fromEntries(Object.entries(brandDrafts).filter(([goal, draft]) =>
       personalBook(goal) && (draft.built || draft.items.length || draft.thread?.length)));
@@ -2102,7 +2213,6 @@ function restorePersonal(nativeState) {
         Math.max(nextContextId, draft.removed?.item.id || 0, Number(goal.slice(4)) || 0));
     }
     if (brandDrafts[saved?.activeBook]?.built) activeBook = saved.activeBook;
-    globalThis.window?.pocketOffice?.updateCounts(brandDrafts, activeBook, personalBook);
   } catch {
     document.getElementById('storageStatus').textContent = 'Local storage is unavailable. Export your Brand Book to save a copy.';
   }
@@ -2405,8 +2515,8 @@ async function receiveEditionFiles(files, goal) {
       return;
     }
   }
-  addThreadMessage(goal, 'bot', currentPartner.id === 'alan' ? 'Attach a WAV, MP3 or FLAC bounce for audio inspection.'
-    : 'Attach a CSV with conversion, revenue or cost data for analysis.');
+  addThreadMessage(goal, 'bot', ui(currentPartner.id === 'alan' ? 'Share a song and I’ll take a look.'
+    : 'Share a spreadsheet with your sales or costs and I’ll take a look.'));
 }
 
 async function receiveAnalyticsFiles(files, goal, offerOther = true) {
@@ -2446,7 +2556,8 @@ async function receiveAnalyticsFiles(files, goal, offerOther = true) {
   if (analyzed.length) window.pocketPwa.saveFiles(analyzed.map(result => result.file)).catch(() => {});
   const other = remaining.filter(result => !result.analytics && !result.ledger);
   if (other.length) return offerOther ? window.pocketDrop.offerFiles(other)
-    : addThreadMessage(goal, 'bot', 'No usable analytics in: ' + other.map(file => file.name).join(', ') + '. Attach a CSV with recognized metrics.');
+    : addThreadMessage(goal, 'bot', ui('I couldn’t read the numbers in {name}. Try a sales list or spending spreadsheet.')
+      .replace('{name}', () => other.map(file => file.name).join(', ')));
 }
 
 const dropChatCard = document.getElementById('chatCard');
@@ -4200,52 +4311,112 @@ function updateChatPlaceholder() {
   const input = document.getElementById('chatInput');
   if (!input) return;
   const name = currentPartner?.display_name || window.previewEdition?.display_name || '';
-  if (curLang === 'en' || curLang === 'en-GB') {
-    input.placeholder = name ? `Ask ${name}...` : 'Ask anything...';
-  } else {
-    input.placeholder = I18N[curLang]?.ph || ui('Ask, paste a YouTube video/channel, or drop a file');
-  }
+  input.placeholder = name
+    ? pocketLanguage.format(curLang, 'Ask {bot}…', {bot: name})
+    : I18N[curLang]?.ph || ui('Ask, paste a YouTube video/channel, or drop a file');
+  input.setAttribute('aria-label', input.placeholder);
 }
 
 function syncOnlineStatus() {
   const online = navigator.onLine !== false;
   for (const pill of document.querySelectorAll('.live-pill')) {
     pill.dataset.online = String(online);
-    pill.textContent = online ? 'Online' : ui('Offline');
+    pill.textContent = ui(online ? 'Online' : 'Offline');
   }
+}
+
+function welcomeText(editionId) {
+  const welcomes = {
+    carlos: ['Carlos', 'Paste a YouTube link or show me what you’re making.'],
+    arnold: ['Arnold', "Tell me what you sell or what you spend, and I'll help you see what you're actually making."],
+    alan: ['Alan', 'Drop a track or tell me what sounds off.'],
+  };
+  const [bot, tip] = welcomes[editionId] || welcomes.carlos;
+  return pocketLanguage.format(curLang, 'Hey, I’m {bot}. {tip}', {bot, tip: ui(tip)});
 }
 
 function ensureWelcomeMessage(editionId) {
   const stream = document.getElementById('chatStream');
   if (!stream || stream.querySelector('.thread-text')) return;
-  const welcomes = {
-    carlos: "Hey, I'm Carlos. Paste a YouTube link, drop a file, or ask anything.",
-    arnold: "Hey, I'm Arnold. Drop a CSV, share your numbers, or ask anything.",
-    alan: "Hey, I'm Alan. Drop a track, paste a YouTube link, or ask anything.",
-  };
-  const text = welcomes[editionId] || welcomes.carlos;
-  const msg = addMsg('bot', escapeHtml(text), false);
+  const msg = addMsg('bot', escapeHtml(welcomeText(editionId)), false);
   msg.classList.add('thread-text', 'welcome-msg');
-  msg.dataset.welcome = '';
+  msg.dataset.welcome = editionId;
   msg.dir = 'auto';
 }
 
-function sendInput() {
-  endVoice(false);
-  clearVoiceReview();
-  const inp = document.getElementById('chatInput'), text = inp.value.trim();
-  if (!text) return; inp.value = '';
-  if (inp.style) inp.style.height = 'auto';
-  const chat = globalThis.window?.pocketChat;
-  return chat?.afterPending ? chat.afterPending(() => dispatchChatInput(text)) : dispatchChatInput(text);
+function startChatOnboarding(editionId = currentPartner?.id) {
+  if (!editionId) return;
+  document.getElementById('chatCard').dataset.view = 'chat';
+  updateChatPlaceholder();
+  syncOnlineStatus();
+  ensureWelcomeMessage(editionId);
+  renderStarterChips();
 }
 
-function dispatchChatInput(text) {
+let starterSent = false;
+function renderStarterChips() {
+  const group = document.getElementById('starterChips');
+  const edition = currentPartner?.id || window.previewEdition?.id || document.documentElement.dataset.edition;
+  const prompts = pocketLanguage.prompts[edition];
+  group.hidden = !prompts || starterSent || document.getElementById('chatCard').dataset.view !== 'chat'
+    || !!document.querySelector('#chatStream .thread-text.user');
+  if (group.hidden) return;
+  document.getElementById('starterHeading').textContent = ui('Try this right now');
+  const options = document.getElementById('starterOptions');
+  if (options.dataset.locale === curLang && options.dataset.edition === edition) return;
+  options.dataset.locale = curLang;
+  options.dataset.edition = edition;
+  options.replaceChildren(...prompts.map(prompt => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = ui(prompt);
+    button.onclick = () => sendInput(ui(prompt));
+    return button;
+  }));
+}
+
+function sendInput(starter) {
+  endVoice(false);
+  clearVoiceReview();
+  const inp = document.getElementById('chatInput'), text = starter || inp.value.trim();
+  if (!text) return;
+  if (!starter) {
+    inp.value = '';
+    if (inp.style) inp.style.height = 'auto';
+  }
+  if (typeof pocketLanguage !== 'undefined') {
+    starterSent = true;
+    renderStarterChips();
+    if (starter) inp.focus();
+  }
+  const chat = globalThis.window?.pocketChat;
+  return chat?.afterPending ? chat.afterPending(() => dispatchChatInput(text, Boolean(starter))) : dispatchChatInput(text, Boolean(starter));
+}
+
+function dispatchChatInput(text, starter = false) {
   const low = text.toLowerCase();
   const inChat = document.getElementById('chatCard')?.dataset?.view === 'chat';
+  if (inChat && typeof pocketLanguage !== 'undefined') {
+    starterSent = true;
+    renderStarterChips();
+    suggestedLanguage = starter ? undefined : pocketLanguage.detect(text);
+    renderLanguageSync();
+  }
   const workspace = inChat ? null : document.querySelector('#chatStream > .brand-workspace');
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
+  const brain = typeof offlineBrain !== 'undefined' && offlineBrain;
+  const persona = typeof currentPartner !== 'undefined' && currentPartner?.id || 'carlos';
+  const draft = inChat && typeof getBrandDraft === 'function' && getBrandDraft(goal);
+  const immediate = inChat && brain?.supportReply && {persona,
+    question: text, locale: typeof curLang === 'undefined' ? 'en' : curLang,
+    items: draft?.items, state: draft?.brainState?.[persona],
+    platform: brain.chatPlatform(globalThis.navigator)};
+  const response = immediate && (brain.supportReply(immediate) || brain.quickReply(immediate));
+  if (response) {
+    const show = reply => addThreadMessage(goal, 'bot', reply);
+    return globalThis.window?.pocketChat ? window.pocketChat.reply(() => response, show) : show(response);
+  }
   if (inChat && globalThis.window?.pocketAnalytics && window.pocketAnalytics.analyze({persona: currentPartner?.id || 'carlos', question: text})) {
     return answerBrandQuestion(goal, low, text, true);
   }
@@ -4286,7 +4457,7 @@ function dispatchChatInput(text) {
         if (recalled) return recalled;
       }
       try {
-        return await youtube.learnFromYouTube(text, {partners, refreshMemory: renderPartnerMemory});
+        return await youtube.learnFromYouTube(text, {partners});
       } catch (error) {
         const recalled = await youtube.recallYouTubeMemory(text, partners).catch(() => null);
         if (recalled) return recalled;
@@ -4298,9 +4469,12 @@ function dispatchChatInput(text) {
   }
   const brainQuery = pocketBridge.available && nativeBrainChatQuery(text);
   if (brainQuery) return showNativeBrainChat(brainQuery);
-  const publicQuery = !pocketBridge.available && webPublicDataQuery(text);
-  if (publicQuery) {
-    const produce = () => webPublicDataReply(text, publicQuery);
+  const wantsLive = !pocketBridge.available || (globalThis.navigator?.onLine === true && pocketBridge.net_fetch_v1 &&
+    /\b(?:live|latest|today|current|agora|hoje|en vivo|hoy)\b/i.test(text));
+  const publicQuery = wantsLive && webPublicDataQuery(text);
+  if (publicQuery && (!pocketBridge.available || publicQuery.domain)) {
+    const fetchNative = pocketBridge.available && pocketBridge.net_fetch_v1?.bind(pocketBridge);
+    const produce = () => webPublicDataReply(text, publicQuery, fetchNative);
     const show = reply => addThreadMessage(goal, 'bot', reply);
     return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
   }
@@ -4361,12 +4535,14 @@ function addThreadMessage(goal, role, text, save = true, analytics, audio) {
     if (role === 'bot' && !analytics && previous.classList.contains('user')) previous.dataset.currentQuestion = '';
     else history.append(previous);
   }
-  const message = addMsg(role, analytics ? renderAnalyticsCard(analytics) : escapeHtml(text), role === 'bot');
+  const keyboardOpen = document.documentElement?.classList.contains('keyboard-open');
+  const message = addMsg(role, analytics ? renderAnalyticsCard(analytics) : escapeHtml(text), role === 'bot' && !keyboardOpen);
   message.classList.add('thread-text');
   if (analytics) message.classList.add('analytics-message');
   message.dir = 'auto';
   message.dataset.latestMessage = '';
   if (save) message.dataset.chatArriving = '';
+  if (keyboardOpen && !save && role === 'bot') scrollLatestReply(stream);
   if (save && role === 'bot') {
     if (!analytics && !audio) globalThis.window?.pocketChat?.reveal(message, text);
     if (audio) {
@@ -4385,11 +4561,17 @@ function addThreadMessage(goal, role, text, save = true, analytics, audio) {
       message.append(attachment);
     }
     document.getElementById('chatCard').dataset.view = 'chat';
-    if (analytics) message.scrollIntoView({block: 'nearest', behavior: 'instant'});
+    if (keyboardOpen) scrollLatestReply(stream);
+    else if (message.offsetHeight > stream.clientHeight) message.scrollIntoView({block: 'start', behavior: 'instant'});
+    else if (analytics) message.scrollIntoView({block: 'nearest', behavior: 'instant'});
     else stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
     playOfficeCue('reply', roomSound?.reply, {text});
     speakPartnerReply(text);
   }
+}
+
+function scrollLatestReply(stream) {
+  stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
 }
 
 function answerBrandQuestion(goal, question, original = question, analyticsFirst = false) {
@@ -4411,8 +4593,11 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
   const history = (draft.thread || []).slice(0, -1).slice(-12);
   const input = {persona, question: original, items: draft.items, history,
     onAnalytics: readout => { analytics = readout; },
-    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang};
+    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang,
+    platform: offlineBrain.chatPlatform?.(globalThis.navigator)};
   const produce = async () => {
+    const notes = typeof businessNote === 'function' ? await businessNote(persona).catch(() => '') : '';
+    input.businessContext = notes;
     if (persona === 'alan' && offlineBrain.audioDeliverable) {
       await state.pendingWav;
       const deliverable = offlineBrain.audioDeliverable(original, state, state.lastWav);
@@ -4431,7 +4616,7 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
     if (!analyticsFirst && !offlineBrain.isIdentityQuestion?.(original)) {
       const online = await offlineBrain.onlineReply?.({
         pwa: globalThis.window?.pocketPwa, navigator: globalThis.navigator, fetchImpl: globalThis.fetch,
-        edition: persona, question: original, history, state, facts,
+        edition: persona, question: original, locale: input.locale, history, state, facts, businessContext: notes,
       });
       if (online) return online;
     }
@@ -4442,6 +4627,7 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
 }
 
 const voiceSamples = {
+  it: ['IT', 'Cosa dovrei inserire nel mio manuale del brand?', 'Usa la storia dell’azienda e la presentazione più recente nella cartella Documenti.'],
   en: ['EN', 'What should go into my Brand Book?', 'Use the company history and the latest pitch deck from Documents.'],
   'en-GB': ['UK', 'Can you help organise my Brand Book?', 'Use the brand history and the latest presentation from Documents.'],
   pt: ['BR', 'O que devo incluir no meu guia de marca?', 'Use a história da empresa e a apresentação mais recente da pasta Documentos.'],
@@ -4457,6 +4643,7 @@ const voiceSamples = {
   ja: ['JA', 'ブランドブックには何を入れればいいですか？', '書類フォルダの会社沿革と最新のプレゼン資料を使ってください。']
 };
 const bornVoiceSamples = {
+  it: 'Abbiamo iniziato con un piccolo progetto pilota. Vogliamo aiutare chi è alle prime armi.',
   en: 'We started with a small community pilot. We want to make it easier for beginners to get started.',
   'en-GB': 'We started with a small community pilot. We want to make it easier for beginners to get started.',
   pt: 'Começamos com um pequeno projeto-piloto na comunidade. Queremos facilitar os primeiros passos de quem está começando.',
@@ -4665,19 +4852,44 @@ document.addEventListener('keyup', event => {
   }
 });
 window.addEventListener('blur', () => endVoice(false));
-window.visualViewport?.addEventListener('resize', () => {
-  document.body.style.setProperty('--view-height', window.visualViewport.height + 'px');
-});
+const syncViewportHeight = () => {
+  document.body.style.setProperty('--view-height', Math.min(window.innerHeight, window.visualViewport?.height ?? window.innerHeight) + 'px');
+};
+window.addEventListener('resize', syncViewportHeight);
+window.visualViewport?.addEventListener('resize', syncViewportHeight);
+syncViewportHeight();
 
 const localeRoot = document.getElementById('chatCard');
 const localeObserver = new MutationObserver(() => localizeWorkspace(localeRoot));
 localeObserver.observe(localeRoot, {childList: true, subtree: true});
+new MutationObserver(renderStarterChips).observe(localeRoot, {attributeFilter: ['data-view']});
 const browserLocale = Intl.getCanonicalLocales(navigator.language)[0];
 const testerMenu = document.querySelector('.tester-menu');
 testerMenu.hidden = !!window.pocketPwa || new URLSearchParams(location.search).get('tester') !== '1';
 const headSettings = document.querySelector('.head-settings');
 const issueReport = window.PocketIssueReport?.mount(window, headSettings);
 const pwaMenu = document.getElementById('pwaMenu');
+{
+  const wide = matchMedia('(min-width: 1024px)');
+  const slot = document.getElementById('companionControls');
+  const sound = document.getElementById('chatMuteBtn');
+  const controls = sound.parentElement;
+  const language = document.querySelector(window.pocketPwa ? '#pwaToolbar .language-pill' : '.chat-controls .language-pill');
+  const languageParent = language.parentElement;
+  const syncHeader = () => {
+    const compact = wide.matches && !localeRoot.hidden && ['chat', 'intake'].includes(localeRoot.dataset.view);
+    if (compact && slot.hidden) {
+      slot.append(sound, language);
+    } else if (!compact && !slot.hidden) {
+      controls.insertBefore(sound, headSettings);
+      languageParent.insertBefore(language, window.pocketPwa ? pwaMenu : headSettings);
+    }
+    slot.hidden = !compact;
+  };
+  wide.addEventListener('change', syncHeader);
+  new MutationObserver(syncHeader).observe(localeRoot, {attributeFilter: ['data-view', 'hidden']});
+  syncHeader();
+}
 const attachBtn = document.getElementById('attachBtn');
 const dropBarEl = document.getElementById('dropBar');
 if (attachBtn && dropBarEl) {
@@ -4712,10 +4924,16 @@ window.addEventListener('offline', syncOnlineStatus);
     const shortViewport = window.innerWidth <= 600 && ((vv && vv.height < 520) || window.innerHeight < 520);
     const inputFocused = document.activeElement?.id === 'chatInput';
     root.classList.toggle('keyboard-open', Boolean(shortViewport || (window.innerWidth <= 600 && inputFocused && vv && vv.height < window.innerHeight - 120)));
+    if (root.classList.contains('keyboard-open')) {
+      const stream = document.getElementById('chatStream');
+      if (stream.querySelector(':scope > .bot[data-latest-message]')) scrollLatestReply(stream);
+    }
   };
   window.visualViewport?.addEventListener('resize', syncKeyboard);
+  window.addEventListener('resize', syncKeyboard);
   document.getElementById('chatInput')?.addEventListener('focus', syncKeyboard);
-  document.getElementById('chatInput')?.addEventListener('blur', () => root.classList.remove('keyboard-open'));
+  document.getElementById('chatInput')?.addEventListener('blur', syncKeyboard);
+  syncKeyboard();
 }
 document.addEventListener('click', event => {
   if (pwaMenu?.open && !pwaMenu.contains(event.target)) pwaMenu.open = false;
@@ -4725,7 +4943,6 @@ document.addEventListener('click', event => {
   }
   if (headSettings.open && (!headSettings.contains(event.target) || event.target.id === 'partnerMemoryButton')) {
     headSettings.open = false;
-    if (event.target.id === 'partnerMemoryButton') headSettings.querySelector('summary').focus();
   }
 });
 headSettings.addEventListener('keydown', event => {
@@ -4736,7 +4953,21 @@ headSettings.addEventListener('keydown', event => {
   headSettings.open = false;
   headSettings.querySelector('summary').focus();
 });
-setLang(Object.hasOwn(I18N, browserLocale) ? browserLocale : browserLocale.split('-')[0], false);
+let savedLanguage;
+try { savedLanguage = pocketLanguage.saved(window.localStorage); } catch {}
+for (const [locale, name] of Object.entries(pocketLanguage.names)) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.lang = locale;
+  button.textContent = name;
+  button.onclick = () => {
+    setLang(locale);
+    document.getElementById('languagePicker').close();
+  };
+  document.getElementById('languageOptions').append(button);
+}
+setLang(savedLanguage || browserLocale, false);
+if (!savedLanguage) openLanguagePicker();
 if (window.pocketPwa) {
   window.pocketPwa.start(async (card, workspace, copyNumber) => {
     window.previewEdition = card;
@@ -4747,11 +4978,8 @@ if (window.pocketPwa) {
     window.pocketOffice.renderEditionStamp(card.id, copyNumber);
     window.startPartners();
     resetSim(true, workspace);
-    document.getElementById('chatCard').dataset.view = 'chat';
     window.pocketDrop.start();
-    updateChatPlaceholder();
-    syncOnlineStatus();
-    ensureWelcomeMessage(card.id);
+    startChatOnboarding(card.id);
   });
 } else startPocketBot(startPocketUpdater);
 if (usesOsDictation()) {

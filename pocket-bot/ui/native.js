@@ -20,6 +20,7 @@ function startPocketBot(onReady = () => {}) {
 
 function startNativeWorkspace() {
   globalThis.startPartners?.();
+  const room = globalThis.startPocketRoom?.();
   const chat = document.getElementById('chatCard');
   pocketDrop.start();
   chat.addEventListener('click', event => {
@@ -42,7 +43,11 @@ function startNativeWorkspace() {
   }).catch(() => {
     resetSim(true);
     document.getElementById('storageStatus').textContent = 'Could not open the encrypted Brand Book.';
-  }).finally(() => { chat.inert = false; });
+  }).finally(async () => {
+    await room;
+    if (typeof startChatOnboarding === 'function') startChatOnboarding();
+    chat.inert = false;
+  });
   pocketBridge.onFiles(paths => nativeFileAction(document.querySelector('[data-born], [data-editor]'), async () => {
     if (chat.inert || chat.hidden || !paths.length) return;
     if (!document.querySelector('[data-editor]')) return pocketDrop.offerPaths(paths);
@@ -679,7 +684,6 @@ async function renderNativeBrainResults(card, args) {
     if (html) results.innerHTML = content;
     else results.textContent = content;
     if (atEnd) stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
-    if (stream) globalThis.window?.pocketStreamEdges?.update(stream);
   };
   const copy = args.domain === 'world_bank' ? macroLocale() : undefined;
   results.textContent = copy?.searching ?? 'Searching locally…';
@@ -711,9 +715,12 @@ function upperUs(text) {
 
 function webPublicDataQuery(text) {
   const input = upperUs(text);
+  const folded = foldBrainText(input);
+  if (/^(?:(?:show me|give me|what(?:'s| is)|what are)\s+)?(?:the\s+)?(?:(?:latest|live|today'?s|world|top|like polling)\s+)*(?:news|headlines)(?:\s+(?:today|now|in|for|from|on|about)\b|[?.!]*$)/i.test(folded)) {
+    return {domain: 'news'};
+  }
   const brain = nativeBrainChatQuery(input);
   if (brain || /^https?:\/\//i.test(text)) return brain;
-  const folded = foldBrainText(input);
   if (!/\b(?:population|populacao|poblacion|bevolkerung|unemployment|desemprego|desempleo|chomage|arbeitslosigkeit)\b/i.test(folded)) return;
   if (/\b(?:world|global|rate)\b/i.test(folded) || nativeBrainCountries(input, folded).countries.length) {
     return {query: text, domain: 'world_bank'};
@@ -738,7 +745,7 @@ function liveVideoList(title, items) {
   return `Takeaway: “${shortTitle(top.title)}” tops ${title}${views}. Test your hook against it.\n\nLive Like Polling data · ${title}\n\n${rows.join('\n')}`;
 }
 
-async function webPublicDataReply(text, {domain, trend}) {
+async function webPublicDataReply(text, {domain, trend}, fetchNative) {
   const copy = domain === 'world_bank' ? macroLocale() : undefined;
   const unavailable = copy?.unavailable ?? webDataUnavailable;
   const input = upperUs(text);
@@ -748,17 +755,29 @@ async function webPublicDataReply(text, {domain, trend}) {
   if (trend === 'tech') return 'Live tech trends aren’t on the web yet. The Windows, Mac, and Android apps have GitHub AI project data offline.';
   if (!domain || navigator.onLine === false) return unavailable;
   const get = async path => {
+    if (fetchNative) return fetchNative({endpoint: path});
     const response = await fetch(path, {signal: AbortSignal.timeout(12000)});
     if (!response.ok) throw new Error('Live data ' + response.status);
     return response.json();
   };
   try {
+    if (domain === 'news') {
+      const country = (countries.length && regionCode(countries[0])) || trendsCountry(curLang);
+      const {items, updated_at: updated} = await get('/api/v1/news?country=' + country);
+      const rows = (items || []).filter(item => item.title).slice(0, 5).map((item, index) =>
+        [`${index + 1}. ${curLang.startsWith('en') && item.title_en || item.title}`, item.source].filter(Boolean).join(' · '));
+      return rows.length ? [`Like Polling headlines · ${country}${updated ? ' · ' + updated.slice(0, 10) : ''}`, ...rows].join('\n') : unavailable;
+    }
     if (domain === 'rankings') {
       const country = countries.length ? regionCode(countries[0]) : trendsCountry(curLang);
       const topic = trend || (/\bgam(?:ing|es?)\b/i.test(folded) ? 'gaming' : /\bmusic\b/i.test(folded) ? 'music' : '');
       if (topic === 'gaming') {
         const {countries: charts} = await get('/api/v1/gaming');
         return liveVideoList(`YouTube gaming in ${country}`, charts[country] || []);
+      }
+      if (topic === 'worldwide') {
+        const {items} = await get('/api/v1/worldwide');
+        return liveVideoList('YouTube worldwide trending', items || []);
       }
       const {items} = await get(`/api/v1/${topic === 'music' ? 'music' : 'trending'}?country=${country}`);
       return liveVideoList(`${topic === 'music' ? 'YouTube music' : 'YouTube trending'} in ${country}`, items);

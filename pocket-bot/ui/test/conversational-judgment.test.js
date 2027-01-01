@@ -44,7 +44,7 @@ test('venting gets a concrete human response in each lane without unfilled place
 test('Alan answers ordinary audio vocabulary questions instead of using the broken fallback', () => {
   const output = cleanConversation(ask('alan', 'what is eq?'));
   assert.match(output, /equalization/);
-  assert.match(output, /matched loudness/);
+  assert.match(output, /Try turning the lows down a little/);
   assert.doesNotMatch(output, /Compare the disputed passage/);
 });
 

@@ -26,7 +26,7 @@ test('homepage has one unified Pocket Bot Shop card with safe fallbacks and no f
   assert.ok(homepage.indexOf('/assets/services.js') < homepage.indexOf('/assets/newsstand.js'));
   assert.match(homepage, /<script src="\/assets\/services\.js\?v=[^"]+" defer><\/script>/);
   assert.equal((card.match(/data-pb-buy=/g) || []).length, 1);
-  assert.match(card, /Original files stay on your device\. Offline tools run locally\. Public YouTube links are fetched on lookup; optional online chat uses Gemini\./);
+  assert.match(card, /Your originals stay with you, so you can try new things without changing them\./);
   assert.doesNotMatch(card, /100% local|never leave|Explore Pocket Bot/);
   assert.doesNotMatch(card, /Windows PC installer|Instant VAT receipt|Live · Pocket Bot/);
   assert.match(homepage, /<script src="\/assets\/i18n\.js\?v=[^"]+"><\/script>/);
@@ -53,7 +53,7 @@ test('Newsstand has all three figures instead of the old orbs', () => {
   assert.match(homepage, /href="\/assets\/bot-figures\.css(?:\?v=[^"]+)?"/);
   const tap = homepage.match(/class="ns-figures"[\s\S]*?<\/div>/)[0];
   const picker = homepage.match(/class="figure-picker"[\s\S]*?<\/div>/)[0];
-  assert.match(picker, /WAV fixes, mixing, mastering/);
+  assert.match(picker, /Song fixes, mixing, mastering/);
   for (const bot of bots) {
     assert.ok(tap.includes(`class="featured" data-figure="${bot}"${bot === 'carlos' ? '' : ' hidden'}>`));
     assert.ok(tap.includes(`/figures/${bot}-body.webp`));
@@ -164,7 +164,7 @@ test('the shop has a short description for each bot and no duplicate persona pit
   const card = homepage.slice(homepage.indexOf('<section class="ns"'), homepage.indexOf('</section>', homepage.indexOf('<section class="ns"')));
   assert.equal((card.match(/<h[1-6][ >]/g) || []).length, 1);
   assert.doesNotMatch(card, /data-flow=|data-persona=|ns-vote/);
-  for (const description of ['Hooks, copy, creative briefs', 'Margins, runway, CSV math', 'WAV fixes, mixing, mastering']) {
+  for (const description of ['Hooks, copy, creative briefs', 'Prices, profit, money math', 'Song fixes, mixing, mastering']) {
     assert.ok(homepage.includes('<small>' + description + '</small>'));
   }
 });

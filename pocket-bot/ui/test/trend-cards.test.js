@@ -119,9 +119,26 @@ test('live gaming and music questions use their own charts and open with a takea
   assert.deepEqual(paths, ['/api/v1/gaming', '/api/v1/music?country=BR', '/api/v1/music?country=BR']);
 });
 
-test('intake shares the chat view wall-safe stream and the worker cache is refreshed', () => {
+test('intake shares the full-height chat stream and the worker cache is refreshed', () => {
   assert.match(read('living-office.css'),
-    /\.chat-card:is\(\[data-view=chat\], \[data-view=intake\]\) \.chat-stream \{[^}]*position: absolute;[^}]*--wall-top[^}]*--wall-bottom/);
+    /\.chat-card:is\(\[data-view=chat\], \[data-view=intake\]\) \.chat-stream \{[^}]*position: absolute;\s*inset: 0;/);
   assert.doesNotMatch(read('native.css'), /\[data-view=intake\] \.office-room/);
   assert.match(read('sw.js'), /pocket-bot-shell-/);
+});
+
+test('Pocket Bot formats current Like Polling headlines on web and from the native bridge', async () => {
+  const requests = [];
+  const data = {updated_at: '2026-12-31T12:00:00Z', items: [{title: 'Brazil story', source: 'Newsroom'}]};
+  const sandbox = load({navigator: {onLine: true}, curLang: 'en', AbortSignal,
+    fetch: async url => { requests.push(url); return Response.json(data); }});
+  const query = 'Show me the latest news in Brazil';
+  const args = sandbox.webPublicDataQuery(query);
+  assert.equal(args.domain, 'news');
+  assert.match(await sandbox.webPublicDataReply(query, args), /headlines · BR · 2026-12-31\n1\. Brazil story · Newsroom/);
+  assert.match(await sandbox.webPublicDataReply(query, args, async ({endpoint}) => {
+    requests.push(endpoint);
+    return data;
+  }), /Brazil story/);
+  assert.deepEqual(requests, ['/api/v1/news?country=BR', '/api/v1/news?country=BR']);
+  assert.doesNotMatch(await sandbox.webPublicDataReply(query, args, async () => ({})), /Brazil story/);
 });

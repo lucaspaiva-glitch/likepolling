@@ -58,7 +58,7 @@ test('an explicitly requested introduction language wins over the interface loca
 
 test('general replies use the selected language for all three bots, even for ambiguous or English prompts', () => {
   const expected = {
-    'pt-PT': [/queres vender/, /Indica vendas/, /ficheiro WAV/],
+    'pt-PT': [/queres vender/, /Indica vendas/, /ficheiro de áudio/],
     'pt-BR': [/Quem compra/, /Passe vendas/, /arquivos originais/],
     'es-ES': [/Quién compra/, /Dame ventas/, /Dime el tramo/]
   };
@@ -87,14 +87,15 @@ test('project names come from buyer context, not UI defaults or sample files', (
 });
 
 test('capabilities and the one-time value answer are specific to each edition', () => {
-  const roles = [/buyer.*offer.*brief.*rough cut.*brand book.*deck.*trend/, /sales, refunds and costs.*ledger.*roadmap.*weekly agenda.*team\/vendor brief/, /Reason 14.*WAV.*stems/];
-  const values = [/creative direction.*buyer objections.*brand-book decision.*hook.*qualified clicks/, /business-ops and CFO workflow.*ledger.*arithmetic.*owner/, /Reason 14.*headroom/];
+  const roles = [/buyer.*offer.*brief.*rough cut.*brand book.*deck.*trend/, /sales, refunds and costs.*ledger.*roadmap.*weekly agenda.*team\/vendor brief/, /audio file.*change you can undo.*can’t change your original song/];
+  const values = [/write an opening worth reading.*check out your offer/, /business-ops and CFO workflow.*ledger.*arithmetic.*owner/, /Reason 14.*headroom/];
   for (const [i, bot] of personas.entries()) {
     const role = ask(bot, i % 2 ? 'How can you help?' : 'What can you do for me right now?');
     const value = ask(bot, 'Is this worth €5 versus a free chatbot?');
     assert.match(role, roles[i]);
     assert.match(value, values[i]);
-    assert.match(value, /€5 one-time, no subscription.*Local tools work offline.*Online chat can send messages and CSV\/WAV context to Gemini/);
+    assert.match(value, /€5 once, no subscription.*tools work without internet.*online chat.*messages and details.*over the internet/);
+    assert.doesNotMatch(value, /Gemini|CTA|qualified clicks/);
   }
 });
 
@@ -133,7 +134,7 @@ test('Portuguese and Spanish replies stay in-language and on-task after English 
 test('domain briefs answer the actual creative, CEO, audio and launch tasks', () => {
   assert.match(ask('lucas', 'Give me a director’s cut for a trailer with a rough memo and montage.'), /Keep the rough voice memo.*close-up.*Cut the glossy montage/);
   assert.match(ask('walt', 'What comes first: a checkout bug or a prettier deck?'), /Fix checkout first.*engineer.*park the deck.*failed payments/);
-  assert.match(ask('alan', 'Vocal disappears in the chorus. I need headroom and stems.'), /Work_scratch.*vocal fader automation.*headroom.*24-bit WAV stems/);
+  assert.match(ask('alan', 'Vocal disappears in the chorus. I need headroom and stems.'), /Work_scratch.*vocal fader automation.*headroom.*separate high-quality tracks/);
   assert.match(ask('carlos', 'Give me an offline Pocket Bot launch hook with a growth test.'), /Hook:.*€5, once.*Split your newsletter.*clicks per delivered email/);
 });
 

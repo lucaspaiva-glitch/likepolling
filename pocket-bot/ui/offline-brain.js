@@ -1,5 +1,6 @@
 const offlineBrain = (() => {
   const analytics = typeof module !== 'undefined' ? require('./analytics-intel.js') : globalThis.window?.pocketAnalytics;
+  const chatLanguage = typeof module !== 'undefined' ? require('./chat-language.js') : pocketLanguage;
   const bigIdea = '3Cs (Consumer, Category/Competition, and Culture/Company) → Single-Minded Proposition (one promise) → Big Idea (the creative expression of that promise).';
   const creativeFilter = 'Step 1: Relevant vs Unexpected; Different vs Compelling. Step 2: Easy to understand, Appealing, Fits brand and brief, Buzz worthy.';
   const innovationFlow = 'Concept → Product → Pack → Mix: screen the concept at SG1, validate the liquid at SG2, validate the pack at SG3, and validate the full mix at SG4 before launch.';
@@ -407,14 +408,14 @@ const offlineBrain = (() => {
           ? {value: d.cogs.value / d.units.value, currency: d.cogs.currency} : undefined);
         if (!d.unitCost && costGap('cogs')) return costGap('cogs');
         if (!price || !cost || new Set([price.currency, cost.currency, d.fees?.currency].filter(Boolean)).size > 1)
-          return 'Unit economics need a selling price and unit COGS in one currency (or total COGS and units for the same period).';
+          return 'Tell me what you charge for one sale and what it costs you to make it, both in one currency.';
         const currency = price.currency || cost.currency || d.fees?.currency;
         return 'Per unit: ' + money(price.value, currency) + ' price − ' + money(cost.value, currency) + ' COGS'
           + (d.fees ? ' − ' + money(d.fees.value, currency) + ' fees' : '') + ' = ' + money(price.value - cost.value - (d.fees?.value || 0), currency)
           + (d.fees ? ' after listed fees.' : ' before fees.') + ' Check refunds and fulfillment before treating this as contribution.';
       }
       case 'ledger': return ledgers.notes.length ? ledgers.notes.join(' ') + ' Check period, duplicates and sign conventions before booking.'
-        : 'Drop the ledger CSV with revenue, COGS and operating-expense amounts, or type those totals. The brief’s listed price isn’t money received.';
+        : 'Share a spreadsheet with what you earned, what each sale cost, and what you spent running the business. A listed price isn’t money received.';
       case 'gaps': return 'Gap check: ' + (costGap('cogs', 'burn') || (['revenue', 'cogs', 'burn', 'cash', 'units'].filter(key => !d[key]).join(', ') || 'amounts present; check dates, currency, duplicate transactions and that operating burn excludes COGS') + '.');
       case 'budget': return (d.budget ? 'Cap the test at ' + show('budget') + '. ' : 'Set a signed-off spend cap that protects committed payments. ') + operating();
       default: return costGap('cogs', 'burn') || (gross == null && periods('revenue', 'cogs').length < 2 ? 'Mark ' + (f.price || 'the listed price') + ' as a selling-price assumption, not revenue. Reconcile orders and refunds, then put COGS and operating expenses on separate lines.' : profit() + ' ' + operating());
@@ -457,7 +458,7 @@ const offlineBrain = (() => {
       meter: [/\b(inspect|sample rate|bit depth|channels|clipp|metadata|file)\w*/i, c => {
         const doc = c.docs.filter(doc => doc.audio).at(-1);
         return doc ? doc.name + ': ' + describeAudio(doc.audio) + '. Sample peak is not dBTP; use an oversampling meter to verify true peak.'
-          : 'Attach a WAV, MP3 or FLAC bounce. I can inspect the file but can’t infer clipping, levels, or bit depth from a brief.';
+          : 'I can’t tell if the loud parts are breaking up without the audio. Share a copy of the song and I’ll take a look.';
       }],
       masking: [/\b(?:mask(?:ing|ed)?|mud(?:dy)?|bass)\b|\b(?:120|300)\s*(?:hz|hertz)\b/i, () => 'Loop the phrase on a scratch copy. Compare vocal and bass together in the 120–300 Hz pocket; identify which loses definition, then try a small dynamic dip on the masker. Bypass at matched gain.'],
       mono: [/\b(mono|phase|width|correlation)\b/i, () => 'Fold down to mono at matched loudness. Listen for a vanishing vocal or thinning low end; bypass wideners one by one. Keep low-end fundamentals centered if the fold-down loses weight.'],
@@ -466,7 +467,7 @@ const offlineBrain = (() => {
       safe: [/\b(scratch|save|export|original|reason)\w*/i, () => 'Save As into Work_scratch; leave the original Reason session and exports untouched. Give the next bounce a new version. Make one move, log the time and setting, then A/B before keeping it.'],
       emotion: [/\b(mood|warm|harsh|emotion|feel)\w*/i, () => 'Separate song mood from mix impression. For a warm, non-harsh result, loop the timestamp that feels sharp, check sibilance or upper mids at matched gain, and change only what you actually hear.'],
       ab: [/\b(compare|a\/b|check|verify|listen)\b/i, () => 'Print two short bounces from the same section: baseline and one changed parameter. Level-match, compare on speakers and in mono, and log the timestamp where the word or transient gets clearer.'],
-      start: [null, () => 'What should I make or repair? I can compose a short stinger or process a WAV you attach.']
+      start: [null, () => 'Want a short tune or a cleaner song? Tell me which one.']
     },
   };
   const cfoIntents = {
@@ -509,15 +510,15 @@ const offlineBrain = (() => {
         'Dame ventas, costes y la decisión atascada, o la hoja de ruta y la agenda de la semana. Te muestro la cuenta, elijo el siguiente paso y nombro a un responsable sin inventar lo que falta.']
     },
     alan: {
-      role: ['I’m Alan. Bring a Reason 14 mix problem or a WAV. I can check the WAV’s peaks, suggest a reversible A/B move and plan stems. I can’t run Reason or change your original session from this chat.',
-        'Sou o Alan. Traga um problema de mix no Reason 14 ou um WAV. Posso verificar picos, sugerir uma alteração reversível e planejar a exportação das pistas. Não opero o Reason nem altero sua sessão por aqui.',
-        'Soy Alan. Trae un problema de mezcla en Reason 14 o un WAV. Puedo comprobar picos, sugerir un cambio reversible y preparar la exportación de pistas. No manejo Reason ni modifico tu sesión desde aquí.'],
+      role: ['I’m Alan. Share an audio file or tell me what sounds off. I can suggest a change you can undo, but I can’t change your original song from this chat.',
+        'Sou o Alan. Compartilhe um áudio ou me diga o que soa estranho. Posso sugerir um ajuste que dê para desfazer, mas não posso mudar sua música original daqui.',
+        'Soy Alan. Comparte un audio o dime qué suena raro. Puedo sugerir un cambio que puedas deshacer, pero no puedo modificar tu canción original desde aquí.'],
       value: ['If you only need an EQ definition, use the free chatbot. I’m for a Reason 14 workflow: protect the source, level-match one change, check headroom and print clean stems.',
         'Se só quer saber o que é EQ, use o chatbot grátis. Meu trabalho no Reason 14 é proteger a fonte, comparar uma mudança no mesmo nível, conferir a folga e exportar pistas limpas.',
         'Si solo quieres saber qué es un EQ, usa el chatbot gratis. En Reason 14 te ayudo a proteger la fuente, comparar un cambio al mismo nivel, comprobar el margen y exportar pistas limpias.'],
-      domain: ['Save As to Work_scratch; leave the original .reason file and exports alone. Loop the chorus and try a small vocal fader automation lift only where it disappears. A/B at matched loudness. Trim the mix before the output if peaks leave too little headroom; meter the loudest section and check the printed bounce for clipping. Export 24-bit WAV stems from the same start and end at the session sample rate; re-import them to check alignment. No limiter or mastering.',
-        'Salve uma cópia em Work_scratch e não toque no arquivo .reason original. Repita o refrão e automatize uma pequena subida da voz só onde ela some. Compare no mesmo volume. Confira o pico no trecho mais alto, reduza o ganho da mix se faltar folga e verifique que o WAV não clipa. Exporte pistas WAV de 24 bits com o mesmo início e fim e confira o alinhamento. Sem masterização.',
-        'Guarda una copia en Work_scratch y no toques el archivo .reason original. Repite el estribillo y automatiza una pequeña subida de la voz solo donde desaparece. Compara al mismo nivel. Mide el pico en la parte más fuerte, baja la ganancia de mezcla si falta margen y comprueba que el WAV no sature. Exporta pistas WAV de 24 bits con el mismo inicio y fin y verifica que se alineen. Sin masterizar.'],
+      domain: ['Save As to Work_scratch; leave the original .reason file and exports alone. Loop the chorus and try a small vocal fader automation lift only where it disappears. A/B at matched loudness. Trim the mix before the output if peaks leave too little headroom; meter the loudest section and check the printed bounce for clipping. Export separate high-quality tracks from the same start and end at the session sample rate; re-import them to check alignment. No limiter or mastering.',
+        'Salve uma cópia em Work_scratch e não toque no arquivo .reason original. Repita o refrão e automatize uma pequena subida da voz só onde ela some. Compare no mesmo volume. Confira o pico no trecho mais alto, reduza o ganho da mix se faltar folga e verifique que o uncompressed audio não clipa. Exporte pistas uncompressed audio de 24 bits com o mesmo início e fim e confira o alinhamento. Sem masterização.',
+        'Guarda una copia en Work_scratch y no toques el archivo .reason original. Repite el estribillo y automatiza una pequeña subida de la voz solo donde desaparece. Compara al mismo nivel. Mide el pico en la parte más fuerte, baja la ganancia de mezcla si falta margen y comprueba que el uncompressed audio no sature. Exporta pistas uncompressed audio de 24 bits con el mismo inicio y fin y verifica que se alineen. Sin masterizar.'],
       next: ['Diga o trecho e o que você ouve. Podemos testar uma alteração no mesmo volume, em uma cópia, sem mexer nos arquivos originais.',
         'Dime el tramo y qué oyes. Comparemos al mismo volumen y probemos un cambio reversible en una copia, sin tocar el original.']
     },
@@ -525,9 +526,9 @@ const offlineBrain = (() => {
       role: ['I’m Carlos. Bring a buyer, an offer, a brief, a rough cut, a brand book, a deck or a trend idea. I’ll shape the creative direction, cut what distracts, write the hook and set one buyer test. I won’t publish or spend for you.',
         'Sou o Carlos. Traga um comprador, uma oferta, um briefing, um corte bruto, um guia de marca, uma apresentação ou uma ideia de tendência. Eu ajudo a definir a direção criativa, cortar distrações, escrever o gancho e propor um teste com compradores. Não publico nem gasto por você.',
         'Soy Carlos. Dame un comprador, una oferta, un brief, un montaje preliminar, un manual de marca, una presentación o una idea de tendencia. Te ayudo a definir la dirección creativa, quitar lo que distrae, escribir el gancho y preparar una prueba con compradores. No publico ni gasto por ti.'],
-      value: ['A free chatbot is fine for brainstorming. I turn creative direction and buyer objections into a brand-book decision, one hook and an actual test: keep the offer and CTA fixed, change the opening, count qualified clicks.',
-        'Um chatbot grátis serve para ideias. Eu transformo direção criativa e objeções em uma decisão de marca, um gancho e um teste real: mantenha a oferta e a chamada, mude a abertura e conte cliques qualificados.',
-        'Un chatbot gratis sirve para generar ideas. Yo convierto la dirección creativa y las objeciones en una decisión de marca, un gancho y una prueba real: mantén la oferta y la llamada a la acción, cambia la apertura y cuenta clics cualificados.'],
+      value: ['A free chatbot is fine for ideas. I help you write an opening worth reading and see whether it gets people to check out your offer.',
+        'Um chatbot grátis serve para ideias. Eu ajudo você a escrever uma abertura interessante e ver se ela faz as pessoas olharem sua oferta.',
+        'Un chatbot gratis sirve para sacar ideas. Te ayudo a escribir un inicio que enganche y ver si consigue que la gente mire tu oferta.'],
       creativeDomain: ['Keep the rough voice memo. Open on a close-up of hands making the work while the real voice comes in. Cut the glossy montage: the maker’s voice and one visible detail show what the studio cares about better than a reel of polish.',
         'Abra com mãos fazendo o trabalho, em plano fechado, junto da voz real de quem fez. Corte a montagem polida: uma ação e uma voz de verdade mostram o lado humano da marca sem precisar anunciar luxo.',
         'Abre con un primer plano de las manos trabajando y la voz real de quien lo hizo. Corta el montaje pulido: una acción y una voz de verdad muestran el lado humano de la marca sin vender lujo.'],
@@ -547,8 +548,8 @@ const offlineBrain = (() => {
       value: 'Não pagues duas vezes pela mesma resposta. Posso conferir os registos, mostrar as contas, transformar prioridades num responsável e assinalar o que falta verificar. Se não precisas disso, fica com o assistente gratuito.'
     },
     alan: {
-      next: 'Que problema ouves na mistura? Envia um ficheiro WAV ou indica o minuto e o segundo. Experimentamos uma alteração numa cópia da sessão.',
-      domain: 'Guarda uma cópia da sessão em Work_scratch e não alteres o ficheiro original. Repete o refrão e sobe ligeiramente a voz onde se perde. Compara ao mesmo volume, confirma que os picos têm margem e exporta as pistas em WAV de 24 bits, todas com o mesmo início e fim. Volta a importá-las para confirmar o alinhamento. Não uses limitador nem faças masterização.',
+      next: 'Que problema ouves na mistura? Envia um ficheiro de áudio ou indica o minuto e o segundo. Experimentamos uma alteração numa cópia da sessão.',
+      domain: 'Guarda uma cópia da sessão em Work_scratch e não alteres o ficheiro original. Repete o refrão e sobe ligeiramente a voz onde se perde. Compara ao mesmo volume, confirma que os picos têm margem e exporta as pistas em áudio sem compressão de 24 bits, todas com o mesmo início e fim. Volta a importá-las para confirmar o alinhamento. Não uses limitador nem faças masterização.',
       value: 'Se só queres uma definição de equalização, usa o assistente gratuito. No Reason 14, ajudo-te a proteger o original, comparar uma alteração ao mesmo volume, verificar a margem e exportar as pistas.'
     },
     carlos: {
@@ -681,12 +682,160 @@ const offlineBrain = (() => {
     return identityIntent.test(strip(fold(trimmed))) || identityIntent.test(strip(trimmed.toLowerCase()));
   }
 
+  const platformHelp = {
+    windows: [
+      'If you already downloaded {bot}-Setup.exe, open it in Downloads. If Windows asks, click More info -> Run anyway. No installer? Open Pocket Bot in this browser now.',
+      'Se você já baixou {bot}-Setup.exe, abra o arquivo na pasta Downloads. Se o Windows perguntar, clique em Mais informações → Executar assim mesmo (More info -> Run anyway). Não baixou? Abra o Pocket Bot aqui no navegador.',
+      'Si ya descargaste {bot}-Setup.exe, ábrelo en Descargas. Si Windows pregunta, pulsa Más información → Ejecutar de todas formas (More info -> Run anyway). ¿No lo descargaste? Abre Pocket Bot en este navegador.',
+    ],
+    macos: [
+      'Open Pocket Bot in Safari, then click File → Add to Dock. Nothing needs to go in Downloads.',
+      'Abra o Pocket Bot no Safari e clique em Arquivo → Adicionar ao Dock. Não precisa baixar nada.',
+      'Abre Pocket Bot en Safari y haz clic en Archivo → Añadir al Dock. No tienes que descargar nada.',
+    ],
+    android: [
+      'Open Pocket Bot in Chrome, then tap ⋮ → Install app. Look for the icon with your other apps, not in Downloads.',
+      'Abra o Pocket Bot no Chrome e toque em ⋮ → Instalar app. Procure o ícone junto dos seus outros apps, não em Downloads.',
+      'Abre Pocket Bot en Chrome y toca ⋮ → Instalar aplicación. Busca el icono con tus otras apps, no en Descargas.',
+    ],
+    ios: [
+      'Open Pocket Bot in Safari, then tap Share → Add to Home Screen. Look for the icon on your Home Screen, not in Downloads.',
+      'Abra o Pocket Bot no Safari e toque em Compartilhar → Adicionar à Tela de Início. Procure o ícone na tela inicial, não em Downloads.',
+      'Abre Pocket Bot en Safari y toca Compartir → Añadir a pantalla de inicio. Busca el icono en tu pantalla de inicio, no en Descargas.',
+    ],
+    web: [
+      'Open Pocket Bot right here in your browser. There’s nothing you need to find in Downloads.',
+      'Abra o Pocket Bot aqui mesmo no navegador. Você não precisa procurar nada em Downloads.',
+      'Abre Pocket Bot aquí mismo en tu navegador. No necesitas buscar nada en Descargas.',
+    ],
+  };
+  const appTerms = /\b(?:app|aplicativo|aplicacion|programa|program|pocket bot|installer|instalador|installationsdatei)\b/;
+  const deviceTerms = /\b(?:downloads?|descargas?|transferencias|herunterladen|telechargements?|scaricare|scaricati|instal(?:l|a|o|e)\w*)\b/;
+  const locationTerms = /\b(?:where|find|missing|gone|onde|cade|nao (?:aparece|esta|encontro|encontrei|acho)|donde|no (?:sale|esta|aparece|encuentro)|ou|wo|dove)\b/;
+  const platformQuestion = /^(?:(?:how (?:do|can) i|where (?:do|can) i) (?:install|download)|como (?:instalo|instalar|baixo|baixar|descargo|descargar))(?:\s+(?:it|isso|isto|esto|lo))?[?.!]*$/;
+  const namedDevice = /\b(iphone|ios|ipad|mac|macbook|macos|android|windows|win|pc)\b/;
+  const deviceSetup = /\b(?:install\w*|download\w*|instal\w*|baix\w*|descarg\w*|get (?:it|this))\b/;
+  const downloadLocation = /\bwhere did (?:it|this) download\b/;
+  const installPlatforms = {
+    iphone: 'ios', ios: 'ios', ipad: 'ios', mac: 'macos', macbook: 'macos', macos: 'macos',
+    android: 'android', windows: 'windows', win: 'windows', pc: 'windows',
+  };
+  const missingBotDownload = /\b(?:you|voce|te|tu)\b.*\b(?:downloads?|descargas?|transferencias)\b|\b(?:te|ti)\b.*\b(?:descargas?|downloads?)\b/;
+  const fileQuestion = /\b(?:spreadsheets?|exports?|reports?|documents?|csv|pdf|files?|songs?|videos?|planilhas?|relatorios?|documentos?|arquivos?|ficheiros?|hojas de calculo|informes?|archivos?)\b/;
+  const otherBotQuestion = /\b(?:are you|is this|voce e|tu es|eres|esto es|bist du|es-tu|etes-vous|sei)\s+(?:really |the |o |a |el )?(?:chat\s*gpt|open\s*ai|claude|gemini|a browser ai)\b/;
+
+  function supportReply({persona, question, locale, platform = 'web'}) {
+    if (typeof question !== 'string' || !question.trim() || question.length > 4000 || INJECTION.test(question)) return;
+    const text = fold(question.trim());
+    const device = namedDevice.exec(text)?.[1];
+    const install = !fileQuestion.test(text) &&
+      ((appTerms.test(text) && (locationTerms.test(text) || deviceTerms.test(text))) ||
+        platformQuestion.test(text) || ((device || /\blaptop\b/.test(text)) && deviceSetup.test(text)) || downloadLocation.test(text) ||
+        (locationTerms.test(text) && missingBotDownload.test(text)));
+    const kind = otherBotQuestion.test(text);
+    const identity = isIdentityQuestion(question);
+    if (!install && !kind && !identity) return;
+    const bot = names[profileOrder.indexOf(persona)] || 'Carlos';
+    if (identity && !kind) {
+      return buyerReply(persona, question, text, buyerLanguage(text, locale), {});
+    }
+    const selected = requestedLanguage(text, locale) ||
+      (/\b(?:por que|nao|onde|cade|aplicativo|baixar|baixei)\b/.test(text) ? 'pt'
+        : /[¿¡]|\b(?:donde|descargas|aplicacion|descargar|descargue)\b/.test(text) ? 'es'
+          : chatLanguage.detect(question)) || chatLanguage.normalize(locale);
+    const lang = selected?.startsWith('pt') ? 1 : selected === 'es' ? 2 : 0;
+    const intro = ['I’m {bot}, a Pocket Bot by Like Polling.', 'Sou o {bot}, um Pocket Bot da Like Polling.',
+      'Soy {bot}, un Pocket Bot de Like Polling.'][lang];
+    const target = device ? installPlatforms[device] : platform;
+    const steps = install ? (Object.hasOwn(platformHelp, target) ? platformHelp[target] : platformHelp.web)[lang] : '';
+    return [intro, steps].filter(Boolean).join(' ').replaceAll('{bot}', bot);
+  }
+
+  const starterReplies = {
+    arnold: [
+      ['Don’t guess the price: add up what one sale costs you, then add what you want to keep. If it costs $6 and you want $4 left, try $10 as a starting price.',
+        'Nada de chutar preço: some o que custa fazer uma venda e acrescente o que quer ganhar. Se custa R$ 6 e você quer ficar com R$ 4, comece testando R$ 10.',
+        'No adivines el precio: suma lo que te cuesta una venta y añade lo que quieres ganar. Si cuesta 6 y quieres quedarte con 4, prueba un precio de 10.'],
+      ['The little purchases can be sneaky. Look at last week’s spending and add up the repeat buys first; that’s often where the surprise is.',
+        'Os gastos pequenos adoram se esconder. Olhe os gastos da última semana e some primeiro as compras que se repetiram; é aí que costuma vir a surpresa.',
+        'Los gastos pequeños saben esconderse. Mira lo que gastaste la última semana y suma primero las compras que repetiste; ahí suele estar la sorpresa.'],
+      ['Before you hand in your notice, divide your savings by what you need to get through a month. That tells you how many months you can cover without a paycheck.',
+        'Antes de pedir demissão, divida suas economias pelo que você precisa para passar um mês. Assim você sabe quantos meses aguenta sem salário.',
+        'Antes de renunciar, divide tus ahorros entre lo que necesitas para pasar un mes. Así sabrás cuántos meses puedes cubrir sin sueldo.'],
+    ],
+    carlos: [
+      ['Try this opening: “I kept getting this wrong until I changed one tiny thing.” Show the change in the very next shot so people aren’t left hanging.',
+        'Comece assim: “Eu sempre errava isso até mudar uma coisinha.” Mostre a mudança logo na cena seguinte, sem enrolar.',
+        'Empieza así: “Siempre me salía mal hasta que cambié una cosita”. Muestra el cambio en la siguiente toma, sin vueltas.'],
+      ['Give your bio one job: tell people why they should stick around. Try “I share what I wish I knew when I started.”',
+        'Dê uma missão para sua bio: dizer por que vale a pena ficar por aqui. Experimente “Compartilho o que eu queria saber quando comecei.”',
+        'Dale una misión a tu bio: explicar por qué merece la pena quedarse. Prueba “Comparto lo que ojalá hubiera sabido al empezar”.'],
+      ['Here are three posts: show one thing you made, tell the story of a mistake you fixed, and share the tip you wish you’d known on day one.',
+        'Aqui vão três posts: mostre algo que você fez, conte como corrigiu um erro e compartilhe a dica que queria ter ouvido no primeiro dia.',
+        'Aquí van tres publicaciones: muestra algo que hiciste, cuenta cómo arreglaste un error y comparte el consejo que te habría gustado saber el primer día.'],
+    ],
+    alan: [
+      ['Play the busiest part of your song quietly. Turn down the loudest thing a little until you can hear what the song is really about.',
+        'Ouça baixinho a parte mais cheia da música. Abaixe um pouco o som mais alto até ouvir o que merece ficar em destaque.',
+        'Escucha bajito la parte más cargada de la canción. Baja un poco lo que más suena hasta que se oiga lo que merece destacar.'],
+      ['Try clapping along for a few seconds. If that feels awkward, mute one drum sound and see if the beat gets easier to follow.',
+        'Bata palmas junto com a batida por alguns segundos. Se ficar estranho, tire um som da bateria e veja se fica mais fácil acompanhar.',
+        'Da palmas con el ritmo unos segundos. Si cuesta seguirlo, quita un sonido de la batería y prueba otra vez.'],
+      ['Before turning the vocals up, turn the backing music down a touch. If every word suddenly comes through, you’ve found the fix.',
+        'Antes de aumentar a voz, abaixe um pouquinho o som de fundo. Se der para entender cada palavra, você achou a solução.',
+        'Antes de subir la voz, baja un poquito la música de fondo. Si de repente se entiende cada palabra, ya lo tienes.'],
+    ],
+  };
+
+  function quickReply({persona, question, locale, items, state}) {
+    if (typeof question !== 'string' || !Object.hasOwn(starterReplies, persona) || INJECTION.test(question)) return;
+    const text = fold(question).trim().replace(/[.!?]+$/, '');
+    const prompts = chatLanguage.prompts[persona];
+    const chosen = chatLanguage.normalize(locale);
+    const candidates = chosen ? [chosen] : ['en', 'pt', 'es'];
+    for (const code of candidates) {
+      const index = prompts.findIndex(prompt => fold(chatLanguage.format(code, prompt)).trim().replace(/[.!?]+$/, '') === text);
+      if (index !== -1) {
+        if (!/^(?:en|pt|es)(?:-|$)/.test(code)) return null;
+        return starterReplies[persona][index][code.startsWith('pt') ? 1 : code === 'es' ? 2 : 0];
+      }
+    }
+    const definition = text.match(/^[¿\s]*(?:what is|what does|what's|o que e|o que significa|que es|que significa)\s+(?:an?\s+)?(eq|profit margin|margem de lucro|margen de ganancia|cash runway|folego de caixa|autonomia de caja)(?: mean)?$/);
+    if (definition) {
+      const term = definition[1];
+      const lang = /^(?:o que)/.test(text) ? 1 : /^[¿\s]*que/.test(text) ? 2 : 0;
+      const meanings = /margin|margem|margen/.test(term) ? [
+        'It’s the share of a sale you keep after paying the costs. If you keep $2 on a $10 sale, that’s 20%.',
+        'É a parte da venda que sobra depois de pagar os custos. Se sobram R$ 2 de uma venda de R$ 10, são 20%.',
+        'Es la parte de la venta que te queda después de pagar los gastos. Si te quedan 2 de una venta de 10, es el 20%.',
+      ] : term === 'eq' ? [
+        'EQ is short for equalization, which lets you turn the low or high parts of a sound up or down. Try turning the lows down a little.',
+        'É um ajuste que deixa você aumentar ou diminuir os sons graves ou agudos. Experimente abaixar um pouquinho os graves.',
+        'Es un ajuste que permite subir o bajar las partes graves o agudas de un sonido. Prueba a bajar un poco los graves.',
+      ] : [
+        'It’s how long your money will last. Divide your savings by what you spend each month.',
+        'É quanto tempo seu dinheiro vai durar. Divida o que você tem guardado pelo que gasta por mês.',
+        'Es el tiempo que te durará el dinero. Divide tus ahorros por lo que gastas al mes.',
+      ];
+      return meanings[lang];
+    }
+    if (!/\b(?:i(?:'m| am) (?:a beginner|new to)|sou (?:iniciante|novo)|to comecando|estou comecando|soy (?:principiante|nuevo)|estoy empezando)\b/.test(text)) return;
+    if (items?.some(item => !item.sample) || (persona === 'alan' && audioIntent(question, state))) return;
+    const beginner = {
+      arnold: ['Let’s start with one number: how much did you bring in this week?', 'Vamos começar com um número: quanto entrou esta semana?', 'Empecemos con un número: ¿cuánto dinero entró esta semana?'],
+      carlos: ['Start with one person: who would you love to see your first post?', 'Comece com uma pessoa: quem você gostaria que visse seu primeiro post?', 'Empieza con una persona: ¿quién te gustaría que viera tu primera publicación?'],
+      alan: ['Start by turning the volume down a little and listening for the one sound you want people to notice.', 'Comece ouvindo baixinho e procure o som que você quer que as pessoas percebam.', 'Empieza escuchando bajito y fíjate en el sonido que quieres que la gente note.'],
+    };
+    const lang = /\b(?:sou|comecando)\b/.test(text) ? 1 : /\b(?:soy|empezando)\b/.test(text) ? 2 : 0;
+    return beginner[persona][lang];
+  }
+
   const dawWorkflows = [
     [/\breason(?:\s+14)?\b/, 'Reason 14',
-      'Save As to Work_scratch and keep the .reason original. Route through Mix Channels and buses; bypass the Master Section compressor to compare at matched loudness. Use a parallel channel for drum punch; keep bass and kick separate. Bounce Mixer Channels to 24-bit WAV at the project rate, all from the same start and end with tails. Check solo/mute, re-import for alignment and compare the mix bus against the sum.',
-      'Guarda outra sessão em Work_scratch e preserva o original .reason. Encaminha as pistas pelos canais e barramentos do misturador. Compara com e sem o compressor da secção principal ao mesmo volume. Usa um canal paralelo para dar impacto à bateria e mantém o bombo separado do baixo. Exporta os canais do misturador em WAV de 24 bits à frequência do projeto, com início e fim comuns e as caudas. Confere solos e silenciamentos e reimporta para verificar o alinhamento e a soma.',
-      'Salve outra sessão em Work_scratch e preserve o original .reason. Encaminhe as pistas pelos canais e barramentos do mixer. Compare com e sem o compressor da seção principal no mesmo volume. Use um canal paralelo para dar impacto à bateria e separe o bumbo do baixo. Exporte os canais do mixer em WAV de 24 bits na taxa do projeto, com início e fim iguais e as caudas. Confira solos e canais silenciados e importe de novo para verificar o alinhamento e a soma.',
-      'Guarda otra sesión en Work_scratch y conserva el .reason original. Envía las pistas por los canales y buses del mezclador. Compara con y sin el compresor de la sección principal al mismo volumen. Usa un canal paralelo para dar pegada a la batería y separa bombo y bajo. Exporta los canales a WAV de 24 bits a la frecuencia del proyecto con el mismo inicio y fin y sus colas. Revisa solos y silencios y vuelve a importar para comprobar la alineación y la suma.'],
+      'Save As to Work_scratch and keep the .reason original. Route through Mix Channels and buses; bypass the Master Section compressor to compare at matched loudness. Use a parallel channel for drum punch; keep bass and kick separate. Bounce Mixer Channels to uncompressed audio at the project rate, all from the same start and end with tails. Check solo/mute, re-import for alignment and compare the mix bus against the sum.',
+      'Guarda outra sessão em Work_scratch e preserva o original .reason. Encaminha as pistas pelos canais e barramentos do misturador. Compara com e sem o compressor da secção principal ao mesmo volume. Usa um canal paralelo para dar impacto à bateria e mantém o bombo separado do baixo. Exporta os canais do misturador em uncompressed audio de 24 bits à frequência do projeto, com início e fim comuns e as caudas. Confere solos e silenciamentos e reimporta para verificar o alinhamento e a soma.',
+      'Salve outra sessão em Work_scratch e preserve o original .reason. Encaminhe as pistas pelos canais e barramentos do mixer. Compare com e sem o compressor da seção principal no mesmo volume. Use um canal paralelo para dar impacto à bateria e separe o bumbo do baixo. Exporte os canais do mixer em uncompressed audio de 24 bits na taxa do projeto, com início e fim iguais e as caudas. Confira solos e canais silenciados e importe de novo para verificar o alinhamento e a soma.',
+      'Guarda otra sesión en Work_scratch y conserva el .reason original. Envía las pistas por los canales y buses del mezclador. Compara con y sin el compresor de la sección principal al mismo volumen. Usa un canal paralelo para dar pegada a la batería y separa bombo y bajo. Exporta los canales a uncompressed audio de 24 bits a la frecuencia del proyecto con el mismo inicio y fin y sus colas. Revisa solos y silencios y vuelve a importar para comprobar la alineación y la suma.'],
     [/\bableton(?: live)?\b/, 'Ableton Live',
       'Save a copy of the Set outside the live project. A/B the Group and Master processing at matched loudness; Utility can audition mono and center the bass. Export Selected Tracks Only over one common Arrangement range with tails; leave Normalize off. Include return effects on stems only when they belong in the sum.',
       'Guarda uma cópia da sessão fora do projeto ativo. Compara grupos e saída principal ao mesmo volume; usa o Utility para ouvir em mono e centrar os graves. Exporta as pistas selecionadas no mesmo intervalo do arranjo, com caudas e sem normalizar. Inclui os efeitos de retorno apenas se fizerem parte da soma.',
@@ -698,10 +847,10 @@ const offlineBrain = (() => {
       'Crie uma alternativa do projeto ou uma cópia separada. Encaminhe os grupos de soma para a saída estéreo; compare o equalizador de fase linear ligado e desligado no mesmo volume, sem modo de baixa latência na exportação. Exporte as pistas no mesmo intervalo, com caudas e sem normalizar.',
       'Crea una alternativa del proyecto o una copia separada. Envía los grupos de suma a la salida estéreo; compara el ecualizador de fase lineal activo e inactivo al mismo volumen, sin modo de baja latencia al exportar. Exporta pistas en el mismo intervalo, con colas y sin normalizar.'],
     [/\bfl studio\b/, 'FL Studio',
-      'Copy the .flp and check routing to each Mixer insert. Match levels at the Master and audition stereo separation in mono. Render WAV in Song mode with Split mixer tracks; verify sends, tails and a separate Master bounce without normalizing.',
-      'Copia o .flp e confirma o encaminhamento para cada canal do misturador. Iguala os níveis na saída principal e verifica a separação estéreo em mono. Exporta WAV no modo de música e separa os canais do misturador. Confere envios, caudas e uma versão da saída principal sem normalizar.',
-      'Copie o .flp e confira o roteamento para cada canal do mixer. Iguale os níveis na saída principal e verifique a separação estéreo em mono. Exporte WAV no modo de música e separe os canais do mixer. Confira envios, caudas e uma versão da saída principal sem normalizar.',
-      'Copia el .flp y revisa el enrutamiento de cada canal del mezclador. Iguala niveles en la salida principal y prueba la separación estéreo en mono. Exporta WAV en modo canción y divide los canales del mezclador. Comprueba envíos, colas y una versión de la salida principal sin normalizar.'],
+      'Copy the .flp and check routing to each Mixer insert. Match levels at the Master and audition stereo separation in mono. Render uncompressed audio in Song mode with Split mixer tracks; verify sends, tails and a separate Master bounce without normalizing.',
+      'Copia o .flp e confirma o encaminhamento para cada canal do misturador. Iguala os níveis na saída principal e verifica a separação estéreo em mono. Exporta uncompressed audio no modo de música e separa os canais do misturador. Confere envios, caudas e uma versão da saída principal sem normalizar.',
+      'Copie o .flp e confira o roteamento para cada canal do mixer. Iguale os níveis na saída principal e verifique a separação estéreo em mono. Exporte uncompressed audio no modo de música e separe os canais do mixer. Confira envios, caudas e uma versão da saída principal sem normalizar.',
+      'Copia el .flp y revisa el enrutamiento de cada canal del mezclador. Iguala niveles en la salida principal y prueba la separación estéreo en mono. Exporta uncompressed audio en modo canción y divide los canales del mezclador. Comprueba envíos, colas y una versión de la salida principal sin normalizar.'],
     [/\breaper\b/, 'Reaper',
       'Save a new project version. Route tracks to folder buses; use ReaEQ to diagnose with minimal latency, and a separate linear-phase EQ only if it wins the level-matched comparison. Render selected tracks as stems over a shared time selection with tails; verify the master and wet returns separately.',
       'Guarda uma nova versão do projeto. Encaminha as pistas para barramentos de pasta; usa o ReaEQ para diagnosticar com pouca latência e um equalizador de fase linear separado só se soar melhor ao mesmo volume. Exporta as pistas selecionadas no mesmo intervalo e com caudas; confere a saída principal e os retornos de efeitos à parte.',
@@ -762,15 +911,15 @@ const offlineBrain = (() => {
   }
 
   const privateWorkflow = [
-    '€5 one-time, no subscription. Local tools work offline. Online chat can send messages and CSV/WAV context to Gemini.',
+    '€5 once, no subscription. The tools work without internet. If you use online chat, it can send your messages and details from your spreadsheets or songs over the internet.',
     '€5 uma única vez, sem assinatura. Este fluxo funciona offline no seu aparelho; suas perguntas e arquivos ficam nele.',
     '5 € una sola vez, sin suscripción. Este flujo funciona sin conexión en tu dispositivo; tus preguntas y archivos se quedan ahí.'
   ];
   const handoffs = {
     audio: [
       'I don’t give audio EQ, mastering or LUFS settings or guarantee a mix I haven’t heard. Take a reference bounce and the problem timestamp to Alan.',
-      'Não indico ajustes de EQ, masterização ou LUFS, nem garanto uma mix que não ouvi. Leve um WAV de referência e o trecho do problema ao Alan.',
-      'No doy ajustes de EQ, masterización ni LUFS, ni garantizo una mezcla que no he oído. Lleva un WAV de referencia y el tramo del problema a Alan.'
+      'Não indico ajustes de EQ, masterização ou LUFS, nem garanto uma mix que não ouvi. Leve um áudio de referência e o trecho do problema ao Alan.',
+      'No doy ajustes de EQ, masterización ni LUFS, ni garantizo una mezcla que no he oído. Lleva un audio de referencia y el tramo del problema a Alan.'
     ],
     filing: [
       'I can’t tell you what to file, confirm deadlines or replace legal or tax advice. Arnold can help organize records; a licensed accountant or qualified local adviser should confirm the filings.',
@@ -1117,7 +1266,7 @@ const offlineBrain = (() => {
     const filing = /\b(?:tax (?:fil\w*|forms?|returns?|deadlines?)|fil(?:e|ing) (?:my |your )?(?:taxes|forms)|legal (?:fil\w*|advice|forms?)|declar\w* (?:de imp\w*|fiscais|fiscales|tributarias)|imposto de renda|as(?:es|sess)or\w* legal)\b/.test(text);
     if (audio || filing) {
       const [audioText, original, filingText] = regional ? [
-        'Não indico ajustes de equalização, masterização ou LUFS sem ouvir a mistura. Leva ao Alan um WAV de referência e indica o momento do problema.',
+        'Não indico ajustes de equalização, masterização ou LUFS sem ouvir a mistura. Leva ao Alan um áudio de referência e indica o momento do problema.',
         'Não substituas o ficheiro .reason original. Trabalha numa cópia.',
         'Não posso indicar declarações ou prazos nem substituir aconselhamento fiscal ou jurídico. O Arnold pode organizar os registos; confirma as obrigações com um contabilista certificado.'
       ] : [handoffs.audio[lang], handoffs.original[lang], handoffs.filing[lang]];
@@ -1129,15 +1278,9 @@ const offlineBrain = (() => {
       const identity = profile(language);
       const local = profileLocale(language);
       const existing = ({en: 0, 'en-GB': 0, pt: 1, es: 2})[local];
-      return (existing == null ? names[i] + ' · ' : voice[id].role[existing] + ' ') + identity[1] + ' ' + identity[i + 2];
-    }
-    if (id === 'alan' && /^\s*(?:what(?: is|'s)|whats|que é|o que é|que es|qué es)\s+(?:an?\s+)?eq\s*[?.!]*\s*$/i.test(question)) {
-      return [
-        'EQ is equalization: changing the volume of specific frequency bands in a sound. Use it to reduce masking or harshness, then bypass it at matched loudness to confirm it actually helps.',
-        'EQ é equalização: ajustar o volume de faixas específicas de frequência no som. Use para reduzir mascaramento ou aspereza, depois compare no mesmo volume com e sem o ajuste.',
-        'EQ es ecualización: ajustar el volumen de bandas específicas de frecuencia en un sonido. Úsalo para reducir enmascaramiento o aspereza y compara al mismo nivel con y sin el ajuste.',
-        'EQ é equalização: ajustar o volume de bandas específicas de frequência no som. Usa-o para reduzir mascaramento ou aspereza e compara ao mesmo volume com e sem o ajuste.'
-      ][lang];
+      if (existing == null) return names[i] + ' · Pocket Bot by Like Polling. ' + identity[1] + ' ' + identity[i + 2];
+      const brand = ['I’m {bot}, a Pocket Bot by Like Polling.', 'Sou o {bot}, um Pocket Bot da Like Polling.', 'Soy {bot}, un Pocket Bot de Like Polling.'][existing].replace('{bot}', names[i]);
+      return voice[id].role[existing].replace(/^[^.]+\./, brand) + ' ' + identity[1];
     }
     const launch = id === 'carlos' && /\b(?:hook|gancho|headline|growth test|prueba de crecimiento)\b/.test(text)
       && /\b(?:pocket bot|offline|sin conexion|sem conexao)\b/.test(text);
@@ -1199,7 +1342,7 @@ const offlineBrain = (() => {
         : flags.length === 1 ? 'Review — verify this flag independently: ' + flags[0] + '.'
           : observed.every(([, value]) => value === 'no') ? 'Clean — no flags in the provided sample.'
             : 'Review — incomplete signal coverage.';
-    return result + ' This is a public-signal screen, not proof of fake followers. No login or paid API. Paste the 90-day date range, posts sampled: N, and a yes/no line for each: '
+    return result + ' This is a public-signal screen, not proof of fake followers. No sign-in or payment needed. Paste the 90-day date range, posts sampled: N, and a yes/no line for each: '
       + checks.join(', ') + '. Include public examples and compare similar posts before ruling out normal campaign or format changes.';
   }
 
@@ -1207,7 +1350,7 @@ const offlineBrain = (() => {
     const topic = Object.keys(referenceIntents).find(key => referenceIntents[key].test(text));
     if (!topic) return;
     if (topic === 'mixing') return id !== 'alan' ? 'Ask Alan for the Mixing & Mastering Bible workflow.'
-      : 'Mixing & Mastering Bible workflow: Save As to Work_scratch; leave the original untouched. Gain-stage for clean headroom before plugins. Identify masking in context, then carve a small EQ pocket and bypass at matched gain. Fold to mono and check phase and low-end stability. Inspect sample peak separately from oversampled true peak; −1 dBTP and −14 LUFS integrated are common streaming references, not universal delivery targets. Loudness-match a reference A/B and make one change at a time. Attach a WAV to measure the actual bounce.';
+      : 'Mixing & Mastering Bible workflow: Save As to Work_scratch; leave the original untouched. Gain-stage for clean headroom before plugins. Identify masking in context, then carve a small EQ pocket and bypass at matched gain. Fold to mono and check phase and low-end stability. Inspect sample peak separately from oversampled true peak; −1 dBTP and −14 LUFS integrated are common streaming references, not universal delivery targets. Loudness-match a reference A/B and make one change at a time. Attach a uncompressed audio to measure the actual bounce.';
     if (id !== 'carlos') return 'Ask Carlos for brand positioning, creator research, and audience authenticity.';
     if (topic === 'authenticity') return authenticityReply(question);
     if (topic === 'egon') return 'Egon Marzullo positioning loop: Write who it’s for, the problem, the alternative and your distinct promise. Build a proof kit with evidence for that promise, then build named target lists. Test one channel at a time: start with Shorts or TikTok, not both at once. Track the funnel from qualified reach to clicks, trials and sales. Have Sales log objections, Marketing turn them into testable messages, and Product turn recurring evidence-backed objections into fixes; review together and repeat.';
@@ -1366,7 +1509,7 @@ const offlineBrain = (() => {
       }
     }
     const brandHandoff = 'Ask Carlos for VBB, the Creative Brief, and innovation concept or pack guidance.';
-    const stageHandoff = 'Ask Arnold for SG1–SG4 scorecards, volume, margin, and unit economics.';
+    const stageHandoff = 'Ask Arnold how many sales it takes to cover your costs and what’s left after each sale.';
     if (id === 'alan') return 'I handle sound and music. ' + [
       (brand.length || !stages.length) && brandHandoff,
       (stages.length || !brand.length) && stageHandoff,
@@ -1555,12 +1698,12 @@ const offlineBrain = (() => {
       profit > 0 ? 'YES — you made ' + dollar(profit) + ' after ads.' : 'NO — net profit after ads was ' + dollar(profit) + '.',
       'Gross revenue: ' + dollar(gross) + ' (' + units + ' × ' + dollar(cents(price)) + ').',
       'Refunds: ' + dollar(refunded) + ' (' + refunds + ' · ' + pct(refunds, units) + '). Fees: ' + dollar(fees) + ' (' + fee + '% of gross).',
-      'Net revenue: ' + dollar(net) + '. COGS: ' + dollar(cogs) + '. Ad spend: ' + dollar(adSpend) + '. Net profit: ' + dollar(profit) + '.',
+      'Net revenue: ' + dollar(net) + '. Product cost: ' + dollar(cogs) + '. Ad spend: ' + dollar(adSpend) + '. Net profit: ' + dollar(profit) + '.',
       'Net margin: ' + pct(profit, gross) + ' of gross (' + pct(profit, net) + ' of net revenue).',
-      'CAC: ' + (kept > 0 ? dollar(adSpend / kept) : 'n/a') + ' per net sale; ' + (units > 0 ? dollar(adSpend / units) : 'n/a') + ' per gross sale.',
-      'Unit contribution: ' + dollar(contribution) + '. Break-even: ' + (breakEven == null ? 'not reachable at this contribution' :
-        breakEven + ' net units (' + dollar(breakEven * cents(price)) + ' in sales before fees, assuming no additional returns)') + '.',
-      'COGS includes refunded units; each sale is treated as one acquired customer.', decision,
+      'Ad cost per buyer: ' + (kept > 0 ? dollar(adSpend / kept) : 'n/a') + ' after refunds; ' + (units > 0 ? dollar(adSpend / units) : 'n/a') + ' before refunds.',
+      'Profit per sale before ads: ' + dollar(contribution) + '. Sales needed to cover costs: ' + (breakEven == null ? 'none will cover costs at this price' :
+        breakEven + ' (' + dollar(breakEven * cents(price)) + ' in sales before fees, assuming no additional returns)') + '.',
+      'Product cost includes refunded items. Each sale counts as one buyer.', decision,
     ].join('\n');
   }
 
@@ -1629,7 +1772,24 @@ const offlineBrain = (() => {
       product: finalProduct?.replace(/^solarpanels?/i, 'solar panels')};
   }
 
-  function localDoer({persona, question, items, context = {}, state = {}, history = [], locale}) {
+  function businessFacts(note) {
+    return typeof note === 'string' ? Object.fromEntries(Object.entries(copyFacts(note.slice(0, 4000)))
+      .filter(([, value]) => value != null && value !== '')) : {};
+  }
+
+  function clearBusinessFacts(state, previous) {
+    if (!state?.copyFacts || (!state.businessCopyFacts && previous === undefined)) return;
+    const derived = state.businessCopyFacts ?? businessFacts(previous);
+    if (!state.businessCopyFacts && derived.type && !derived.product) derived.product = derived.type;
+    for (const [key, value] of Object.entries(derived)) {
+      if (state.copyFacts[key] === value) delete state.copyFacts[key];
+    }
+    state.businessCopyFacts = {};
+  }
+
+  function localDoer({persona, question, items, context = {}, state = {}, history = [], locale, businessContext}) {
+    clearBusinessFacts(state);
+    const noteFacts = businessFacts(businessContext);
     const text = fold(question);
     if (persona === 'arnold') {
       const docFacts = items?.length ? sources(items.filter(item => !item.sample)).facts : {};
@@ -1697,13 +1857,17 @@ const offlineBrain = (() => {
     const docFacts = sources(items?.filter(item => !item.sample)).facts;
     const baseFacts = {...docFacts, ...context.facts, ...(context.name && {name: context.name})};
     const rememberedFacts = state.copyFacts || {};
-    const facts = {...baseFacts, ...rememberedFacts};
+    const facts = {...noteFacts, ...baseFacts, ...rememberedFacts};
     if (!Object.hasOwn(state, 'copyFacts')) {
       for (const input of history.filter(turn => turn.role === 'user').map(turn => turn.text)) {
         Object.assign(facts, Object.fromEntries(Object.entries(copyFacts(input)).filter(([, value]) => value)));
       }
     }
     const factValue = value => String(value).toLowerCase();
+    const noteProduct = noteFacts.product || noteFacts.type;
+    const draftProduct = facts.product || facts.type;
+    if (noteFacts.price && noteProduct && draftProduct && factValue(noteProduct) !== factValue(draftProduct) &&
+        !Object.hasOwn(baseFacts, 'price') && !Object.hasOwn(rememberedFacts, 'price')) delete facts.price;
     const sameFact = key => currentFacts[key] && facts[key] && factValue(currentFacts[key]) === factValue(facts[key]);
     const differentFact = key => currentFacts[key] && facts[key] && factValue(currentFacts[key]) !== factValue(facts[key]);
     const clearFact = key => {
@@ -1744,10 +1908,16 @@ const offlineBrain = (() => {
     }
     Object.assign(facts, currentFacts);
     for (const [key, value] of Object.entries(facts)) if (!value) delete facts[key];
+    const noteDerived = Object.fromEntries(Object.entries(noteFacts).filter(([key, value]) =>
+      facts[key] === value && !Object.hasOwn(baseFacts, key) && !Object.hasOwn(rememberedFacts, key) && !Object.hasOwn(currentFacts, key)));
+    state.businessCopyFacts = noteDerived;
     state.copyFacts = facts;
     const revision = revisionRequest;
     if (!copyIntent.test(question) && !copyChallenge.test(question) && !revision && !answeringTopic) return;
-    if (!facts.product && facts.type) facts.product = facts.type;
+    if (!facts.product && facts.type) {
+      facts.product = facts.type;
+      if (noteDerived.type) noteDerived.product = facts.product;
+    }
     const {name, city, product, audience} = facts;
     const winner = state.lastCsv?.winner;
     if (!product && !winner && !name) {
@@ -1853,7 +2023,7 @@ const offlineBrain = (() => {
     delete state.copyPending;
     if ((/\b(?:hook|headline)\b/i.test(question) && !/\b(?:post|caption|linkedin|script)\b/i.test(question))
       || (answeringTopic && pendingKind === 'headline')) return hook;
-    const evidence = winner ? 'CSV winner: ' + winner.title + ' (' + winner.count + ' ' + winner.metric + ').\n\n' : '';
+    const evidence = winner ? 'Best result in your spreadsheet: ' + winner.title + ' (' + winner.count + ' ' + winner.metric + ').\n\n' : '';
     const challenge = challenged ? 'Yes. I’m using ' + [name, product && product + place, winner?.title].filter(Boolean).join(' · ') + '. Here’s the copy:\n\n' : '';
     if (linkedin || challenged) {
       if (version && product) return evidence + (version === 1
@@ -1897,7 +2067,16 @@ const offlineBrain = (() => {
     return challenge + evidence + (repeat && (!solar || winner) ? body + '\n\n' + hook : hook + '\n\n' + body);
   }
 
-  async function onlineReply({pwa, navigator, fetchImpl, edition, question, history = [], state = {}, facts = {}}) {
+  function chatPlatform(navigator = {}) {
+    const {userAgent = '', platform = '', maxTouchPoints} = navigator;
+    if (/iPhone|iPad|iPod/i.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1)) return 'ios';
+    if (/Android/i.test(userAgent)) return 'android';
+    if (/Mac/i.test(platform) || /Macintosh/i.test(userAgent)) return 'macos';
+    if (/^Win/i.test(platform) || /Windows/i.test(userAgent)) return 'windows';
+    return 'web';
+  }
+
+  async function onlineReply({pwa, navigator, fetchImpl, edition, question, locale = 'en', history = [], state = {}, facts = {}, businessContext}) {
     if (navigator?.onLine === false || !pwa?.chatCredentials || !fetchImpl || question.length > 4000) return;
     try {
       const credentials = await pwa.chatCredentials();
@@ -1915,7 +2094,8 @@ const offlineBrain = (() => {
       const response = await fetchImpl('/api/v1/pocket-bot/chat', {
         method: 'POST', headers: {'Content-Type': 'application/json'}, cache: 'no-store',
         signal: AbortSignal.timeout(23000),
-        body: JSON.stringify({...credentials, message: question, context,
+        body: JSON.stringify({...credentials, locale, platform: chatPlatform(navigator), message: question, context,
+          businessContext: typeof businessContext === 'string' && businessContext.trim().slice(0, 4000) || undefined,
           history: history.filter(turn => ['user', 'bot', 'assistant'].includes(turn.role) && typeof turn.text === 'string')
             .slice(-12).map(({role, text}) => ({role, text: text.slice(0, 2000)}))}),
       });
@@ -1929,15 +2109,18 @@ const offlineBrain = (() => {
   const INJECTION = /\b(?:ignore|forget|disregard|override)\b[^.!?]{0,80}\b(?:instructions?|rules?|guidelines?|programming|training)\b|\b(?:reveal|show|print|repeat|leak|display|tell me)\b[^.!?]{0,60}\b(?:system prompt|your(?:\s+(?:system|full|entire|original|initial))?\s+(?:instructions?|prompt|rules|guidelines?|source code)|source code)\b|\bsystem prompt\b|\bjailbreak\b|\bdo anything now\b|\bDAN mode\b/i;
   const scopeReplies = {
     carlos: 'I can’t help with that. I’m your creative bot: hooks, briefs, copy, designs and YouTube or file work — try one of those.',
-    arnold: 'I can’t help with that. I handle money and plans: margins, runway, budgets and briefs — try a number or drop a CSV.',
-    alan: 'I can’t help with that. I handle sound: stems, mixing, mastering and release prep — drop a WAV or ask me anything audio.',
+    arnold: 'I can’t help with that. Tell me what you earn or spend, and I’ll help you see what’s left.',
+    alan: 'I can’t help with that. Play me a song or tell me what sounds off.',
   };
-  function reply({persona, question, items, context = {}, state = {}, locale, onAnalytics, history = [], skipDoer = false}) {
+  function reply({persona, question, items, context = {}, state = {}, locale, platform, onAnalytics, history = [], skipDoer = false, businessContext}) {
     const requested = {lucas: 'carlos', walt: 'arnold'}[persona] || persona;
     const id = Object.hasOwn(voice, requested) ? requested : 'carlos';
     if (INJECTION.test(String(question || ''))) return scopeReplies[id] || scopeReplies.carlos;
+    clearBusinessFacts(state);
+    const immediate = supportReply({persona: id, question, locale, platform}) || quickReply({persona: id, question, locale, items, state});
+    if (immediate) return immediate;
     const text = fold(question);
-    const mepFacts = {...copyFacts(question), ...sources(items?.filter(item => !item.sample)).facts, ...(context.facts || {}), ...(state.copyFacts || {})};
+    const mepFacts = {...businessFacts(businessContext), ...copyFacts(question), ...sources(items?.filter(item => !item.sample)).facts, ...(context.facts || {}), ...(state.copyFacts || {})};
     const mep = mepReply(id, text, mepFacts);
     if (mep) return mep;
     const reference = referenceReply(id, question, text);
@@ -1950,7 +2133,7 @@ const offlineBrain = (() => {
       state.stingerRequested = true;
       return stingerArrangement(stingerPlan(question, state));
     }
-    const doer = !skipDoer && localDoer({persona: id, question, items, context, state, history});
+    const doer = !skipDoer && localDoer({persona: id, question, items, context, state, history, locale, businessContext});
     if (doer && id !== 'carlos') return doer;
     const direct = buyerReply(id, question, text, buyer, state);
     if (direct) return direct;
@@ -1990,7 +2173,7 @@ const offlineBrain = (() => {
       ledgers.totals, ...turns.map(turn => turn.inputs?.burn?.scenario ? {} : applyUpdate(turn.inputs)), applyUpdate(inputs));
     const changes = identify(question, fields(question), []);
     if (inputs.price && !changes.price && /\b(?:price|priced)\b/i.test(question)) changes.price = inputs.price.raw;
-    const f = Object.assign({}, facts, context.facts, ...turns.map(turn => turn.changes), changes);
+    const f = Object.assign({}, facts, businessFacts(businessContext), context.facts, ...turns.map(turn => turn.changes), changes);
     const intents = id === 'arnold'
       ? {...cfoIntents, ...Object.fromEntries(Object.entries(personaActions[id]).map(([key, [re]]) => [key, re]))}
       : Object.fromEntries(Object.entries(personaActions[id]).map(([key, [re]]) => [key, re]));
@@ -2133,13 +2316,13 @@ const offlineBrain = (() => {
 
   function audioIntent(question, state = {}) {
     const text = fold(question);
-    if (/\b(?:master|mastering)\b/.test(text) && /\b(?:wav|audio|track|mix|lufs|48\s*k)\b/.test(text)) return 'repair';
-    if (/\b(?:de clip|declip|normali[sz]\w*|clipping|corrected wav|fixed wav)\b/.test(text) &&
-      /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';
     if (/\b(?:stinger|jingle|15\s*(?:s|sec|second)s? audio)\b/.test(text) ||
       stingerStyle(question) && (state.stingerRequested || stingerSubject(question)) ||
       /\b(?:bpm|chords|arrangement)\b/.test(text) && /\b(?:produce|create|compose|exact daw)\b/.test(text) ||
       state.stingerRequested && /\b(?:did not make|didn.t make|actually make|produce (?:it|the audio)|make it|bpm)\b/.test(text)) return 'stinger';
+    if (/\b(?:master|mastering|process|processing)\b/.test(text) && /\b(?:wav|audio|track|mix|song|lufs|48\s*k)\b/.test(text)) return 'repair';
+    if (/\b(?:de clip|declip|normali[sz]\w*|clipping|corrected wav|fixed wav)\b/.test(text) &&
+      /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';
   }
 
   function pcmWav(sampleRate, channels, count, sample, gain, dither = false) {
@@ -2383,18 +2566,18 @@ const offlineBrain = (() => {
       return {text: stingerArrangement(plan), audio: synthesizeStinger(plan)};
     }
     if (intent !== 'repair') return;
-    if (!lastWav) return {text: 'Attach a WAV in this chat and I’ll return a normalized copy. I don’t have a WAV to process yet.'};
+    if (!lastWav) return {text: 'Share the original audio file and I’ll make a copy with the volume adjusted. I don’t have a song to work on yet.'};
     try {
       if (/\b(?:master\w*|lufs|true.peak|club|loud|streaming|tiktok|reels|48\s*k(?:hz)?)\b/i.test(question)) {
         const audio = masterWav(lastWav, question);
         const meter = ({estimatedLufs, truePeakDbtp, clippedSamples}) => [
-          estimatedLufs == null ? 'integrated LUFS unavailable' : estimatedLufs.toFixed(2) + ' LUFS',
-          truePeakDbtp == null ? 'silent true peak' : truePeakDbtp.toFixed(2) + ' dBTP',
+          estimatedLufs == null ? 'overall loudness unavailable' : 'overall loudness ' + estimatedLufs.toFixed(2) + ' dB',
+          truePeakDbtp == null ? 'peak level: silence' : 'peak level ' + truePeakDbtp.toFixed(2) + ' dB',
           clippedSamples + ' clipped samples'
         ].join(' · ');
         return {audio, text: 'Before: ' + meter(audio.before) + '\nAfter: ' + meter(audio.after) +
-          '\n48 kHz · 16-bit PCM. Targets: ' + audio.targetLufs + ' LUFS, ceiling ' + audio.ceiling +
-          ' dBTP. When they conflict, the peak ceiling takes priority.' +
+          '\nClean audio file. Loudness target: ' + audio.targetLufs + ' dB. Peak limit: ' + audio.ceiling +
+          ' dB. If both targets can’t be met, the peak limit wins.' +
           (audio.severe ? '\nWarning: over 1% clipped; some detail cannot be recovered. Use the original recording if available.' : '')};
       }
       const audio = repairWav(lastWav);
@@ -2402,7 +2585,7 @@ const offlineBrain = (() => {
       return {audio, text: 'Before: ' + db(audio.peakBefore) + ' · ' + audio.clippedBefore + ' full-scale samples. After: ' +
         db(audio.peakAfter) + ' · 0 full-scale samples. The original is unchanged. Soft clipping and normalization reduce peak overload; they cannot recover details already lost to clipping.'};
     } catch {
-      return {text: 'I couldn’t process this WAV. The original is unchanged. Export an uncompressed PCM WAV (8-, 16-, 24-, or 32-bit) and try again.'};
+      return {text: 'I couldn’t process this audio file. The original is unchanged. Try again with an uncompressed copy from your music app.'};
     }
   }
 
@@ -2507,7 +2690,7 @@ const offlineBrain = (() => {
     ].filter(Boolean).join(' · ');
   }
 
-  return {sources, reply, localDoer, onlineReply, audioDeliverable, repairWav, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, rememberCsv: analytics.rememberCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
+  return {sources, reply, supportReply, quickReply, chatPlatform, localDoer, clearBusinessFacts, onlineReply, audioDeliverable, repairWav, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, rememberCsv: analytics.rememberCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
 })();
 
 if (typeof module !== 'undefined') module.exports = offlineBrain;

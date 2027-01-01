@@ -15,7 +15,7 @@ const appRange = (start, end) => {
 };
 const translations = appRange('const workspaceKeys', 'function briefProgress');
 const controls = appRange('const voiceSamples', "window.visualViewport?.addEventListener('resize'");
-const locales = ['en', 'en-GB', 'pt', 'pt-PT', 'es', 'fr', 'de', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja'];
+const locales = ['en', 'en-GB', 'pt', 'pt-PT', 'es', 'fr', 'de', 'it', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja'];
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function element() {
@@ -97,7 +97,7 @@ test('no speech model or recorder ships with the app', () => {
   assert.doesNotMatch(read('../src-tauri/Cargo.toml') + read('../Cargo.toml'), /pocket-bot-voice|whisper/);
 });
 
-test('every dictation hint is translated for all 13 locales', () => {
+test('every dictation hint is translated for all 14 locales', () => {
   const sandbox = vm.createContext({});
   vm.runInContext(translations, sandbox);
   const keys = vm.runInContext('voiceKeys', sandbox);

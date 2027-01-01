@@ -146,7 +146,7 @@ test('missing, vanity-only, malformed and unrelated inputs do not produce fabric
   assert.doesNotMatch(formatText(finance), /refund amount/);
   assert.match(formatText(finance), /Missing inputs: .*positive unit contribution/);
   assert.match(formatText(ask('alan', 'plays 0, skips 0')), /Missing inputs: .*nonzero plays/);
-  assert.match(formatText(ask('alan', 'plays,skips\n"broken')), /malformed CSV/);
+  assert.match(formatText(ask('alan', 'plays,skips\n"broken')), /couldn’t read the numbers in that spreadsheet/);
   assert.equal(ask('carlos', 'Hello'), null);
   assert.equal(ask('arnold', '', [{label: 'ledger.csv', text: 'type,amount\nrevenue,500'}]), null);
 });

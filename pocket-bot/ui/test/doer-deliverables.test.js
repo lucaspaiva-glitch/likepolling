@@ -24,7 +24,7 @@ test('Carlos writes finished copy around the CSV winner and clarifies nonsense w
   assert.match(ask(copyPrompt), /A solar plan starts.*\n\nAt Machu Picchu Energy.*Cusco/s);
   state.lastCsv = lastCsv;
   assert.equal(lastCsv.rows.length, 2);
-  assert.match(ask('Tomorrow’s 9am post using that CSV'), /CSV winner: Blackout in Cusco reel \(24 link clicks\).*solar.*Cusco/s);
+  assert.match(ask('Tomorrow’s 9am post using that CSV'), /Best result in your spreadsheet: Blackout in Cusco reel \(24 link clicks\).*solar.*Cusco/s);
   assert.match(ask('Are you actually reading or just giving the same startup advice?'), /Yes.*Machu Picchu Energy.*solar panels in Cusco.*Blackout in Cusco reel/s);
   assert.equal(ask('blorplex zincathon??? solarpanel cusco 9am pineapple'),
     'I’m not sure what you want me to do with that. Do you want the 9am Cusco post, or something else?');
@@ -118,7 +118,8 @@ test('Arnold computes and revises exact profit, fees, margin, CAC and break-even
   const result = ask(numbers);
   assert.match(result, /^YES.*\$264\.36/);
   for (const figure of ['$11,883.00', '$1,398.00', '$950.64', '$9,534.36', '$6,970.00', '$2,300.00',
-    '2.22%', '2.77%', '$153.33', '$135.29', '$233.08', '10 net units', 'FIX']) assert.ok(result.includes(figure), figure);
+    '2.22%', '2.77%', 'Ad cost per buyer: $153.33', '$135.29', 'Profit per sale before ads: $233.08',
+    'Sales needed to cover costs: 10', 'FIX']) assert.ok(result.includes(figure), figure);
   assert.match(ask('Actually fees are 12%'), /^NO.*-\$210\.96.*KILL/s);
   assert.match(ask('8%'), /^YES.*\$264\.36/);
   assert.match(ask('refunds are 19'), /refunds cannot exceed units sold/);
@@ -188,7 +189,7 @@ test('Arnold distinguishes decimal commas from thousands separators', () => {
   assert.match(ask('fees 8,5%'), /Fees: \$1,010\.06 \(8\.5% of gross\)/);
   assert.match(ask('8,5%'), /Fees: \$1,010\.06 \(8\.5% of gross\)/);
   assert.match(ask('Ad spend $1,398'), /Ad spend: \$1,398\.00/);
-  assert.match(ask('Unit cost $410,50'), /COGS: \$6,978\.50/);
+  assert.match(ask('Unit cost $410,50'), /Product cost: \$6,978\.50/);
 });
 
 test('Arnold does not mistake a sale count on the next line for ad spend', () => {
@@ -288,7 +289,7 @@ test('Alan saves the latest WAV bytes and returns a normalized copy without chan
   assert.equal(v.getUint32(40, true), 8);
   assert.ok(Math.abs(v.getInt16(46, true) / 32768 + 10 ** (-1 / 20)) < 0.00005);
   assert.equal(new DataView(original).getInt16(46, true), -32768);
-  assert.match(audioDeliverable(question, {}).text, /don’t have a WAV/);
+  assert.match(audioDeliverable(question, {}).text, /don’t have a song/);
   assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
   assert.equal(await rememberWav({...file, name: 'cusco.mp3'}), undefined);
 });
@@ -318,7 +319,9 @@ test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the enco
   const question = 'Master this WAV for Reels';
   const {text, audio} = audioDeliverable(question, {}, {name: 'launch.wav', buffer});
   assert.equal(audio.name, 'launch_AlanMaster_48k.wav');
-  assert.match(text, /Before: .* LUFS.*dBTP.*\nAfter: .* LUFS.*dBTP · 0 clipped samples/);
+  assert.match(text, /Before: overall loudness .*peak level.*\nAfter: overall loudness .*peak level.* · 0 clipped samples/);
+  assert.match(text, /Clean audio file/);
+  assert.doesNotMatch(text, /LUFS|dBTP|PCM/);
   assert.match(text, /Warning: over 1% clipped/);
   assert.ok(audio.before.clippedSamples > 0 && audio.before.clippingStarts.length === 5);
   assert.ok(audio.after.truePeakDbtp <= -1.4);
@@ -327,7 +330,7 @@ test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the enco
   assert.equal(pcm.getUint32(24, true), 48000);
   assert.equal(pcm.getUint16(34, true), 16);
   assert.equal(pcm.getUint32(40, true), 96000);
-  assert.match(audioDeliverable(question, {}).text, /don’t have a WAV/);
+  assert.match(audioDeliverable(question, {}).text, /don’t have a song/);
   assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
 });
 
@@ -335,14 +338,18 @@ test('online chat forwards per-edition credentials, bounded history, CSV and WAV
   const pwa = {chatCredentials: async () => ({edition: 'carlos', license_key: 'test-key', device_id: 'test-device'})};
   const state = {lastCsv: csv('carlos', 'creatives.csv', 'Title,Views\nBlackout in Cusco reel,24'),
     wavMetadata: {name: 'test.wav', sampleRate: 44100}, lastWav: {buffer: clippedFixture()}};
-  const input = {pwa, navigator: {onLine: true}, question: copyPrompt, history: [{role: 'user', text: 'x'.repeat(2100)}], state};
+  const input = {pwa, navigator: {onLine: true, userAgent: 'Mozilla/5.0 (Linux; Android 14)'}, locale: 'pt-PT',
+    businessContext: 'We sell handmade mugs.', question: copyPrompt, history: [{role: 'user', text: 'x'.repeat(2100)}], state};
   const answer = await onlineReply({...input, fetchImpl: async (url, options) => {
     assert.equal(url, '/api/v1/pocket-bot/chat');
     const body = JSON.parse(options.body);
     assert.equal(body.license_key, 'test-key');
     assert.equal(body.device_id, 'test-device');
     assert.equal(body.edition, 'carlos');
+    assert.equal(body.locale, 'pt-PT');
+    assert.equal(body.platform, 'android');
     assert.equal(body.message, copyPrompt);
+    assert.equal(body.businessContext, 'We sell handmade mugs.');
     assert.equal(body.history[0].text.length, 2000);
     assert.equal(body.context.csv.rows[0].title, 'Blackout in Cusco reel');
     assert.equal(body.context.wav.sampleRate, 44100);
@@ -356,6 +363,66 @@ test('online chat forwards per-edition credentials, bounded history, CSV and WAV
   assert.equal(await onlineReply({...input, fetchImpl: async () => { throw Error('offline'); }}), undefined);
   assert.equal(await onlineReply({...input, navigator: {onLine: false}, fetchImpl: assert.fail}), undefined);
   assert.equal(await onlineReply({...input, pwa: {chatCredentials: async () => undefined}, fetchImpl: assert.fail}), undefined);
+});
+
+test('Carlos uses saved business facts in a local draft without replacing the current request', () => {
+  const input = {persona: 'carlos', question: 'Write a LinkedIn post.', businessContext: 'We sell handmade mugs.'};
+  assert.match(reply(input), /handmade mugs/i);
+  assert.doesNotMatch(reply({...input, businessContext: ''}), /handmade mugs/i);
+});
+
+test('a revision does not restore a business-note price for a different product', () => {
+  const input = {persona: 'carlos', businessContext: 'We sell handmade mugs at $19.', state: {}};
+  assert.match(localDoer({...input, question: 'Write a LinkedIn post.'}), /\$19/);
+  const changed = localDoer({...input, question: 'Write a LinkedIn post about linen bags.'});
+  assert.match(changed, /linen bags/i);
+  assert.doesNotMatch(changed, /\$19/);
+  const revision = localDoer({...input, question: 'Rewrite it, less corporate.'});
+  assert.match(revision, /linen bags/i);
+  assert.doesNotMatch(revision, /\$19|handmade mugs/i);
+  localDoer({...input, question: '$29'});
+  assert.match(localDoer({...input, question: 'Write a LinkedIn post.'}), /\$29/);
+});
+
+test('Alan creates a stinger when audio processing is the podcast topic', () => {
+  const {audio} = audioDeliverable('Make a stinger for my audio processing podcast.', {});
+  assert.equal(audio.name, 'alan-launch-stinger-15s.wav');
+});
+
+test('editing and clearing a business note updates an existing draft without losing chat facts', () => {
+  const state = {};
+  const draft = (businessContext, question = 'Write a LinkedIn post.') =>
+    localDoer({persona: 'carlos', businessContext, question, state});
+  draft('We sell handmade mugs.', 'We sell handmade mugs in Lisbon.');
+  const independent = state.copyFacts.city;
+  assert.equal(independent, 'Lisbon');
+  const anotherState = {copyFacts: {city: independent}};
+  const input = {persona: 'carlos', question: 'Write a LinkedIn post.', state: anotherState};
+  assert.match(localDoer({...input, businessContext: 'We sell handmade mugs.'}), /handmade mugs/i);
+  const updated = localDoer({...input, businessContext: 'We sell linen bags.'});
+  assert.match(updated, /linen bags/i);
+  assert.doesNotMatch(updated, /handmade mugs/i);
+  assert.doesNotMatch(localDoer({...input, businessContext: ''}), /linen bags|handmade mugs/i);
+  assert.equal(anotherState.copyFacts.city, independent);
+});
+
+test('every online chat request has a normalized runtime platform and defaults to English', async () => {
+  for (const [navigator, platform] of [
+    [{platform: 'Win32'}, 'windows'], [{platform: 'MacIntel'}, 'macos'],
+    [{platform: 'MacIntel', maxTouchPoints: 5}, 'ios'], [{userAgent: 'iPhone'}, 'ios'],
+    [{platform: 'Linux x86_64'}, 'web'], [undefined, 'web'],
+  ]) {
+    const answer = await onlineReply({
+      pwa: {chatCredentials: async () => ({edition: 'alan', license_key: 'test-key', device_id: 'test-device'})},
+      navigator, question: 'How is my mix?', fetchImpl: async (url, options) => {
+        const body = JSON.parse(options.body);
+        assert.equal(body.platform, platform);
+        assert.equal(body.locale, 'en');
+        return Response.json({ok: true, reply: 'Mix notes'});
+      },
+    });
+    assert.equal(answer, 'Mix notes');
+  }
 });
 
 test('chat uses the proxy for Carlos, falls back on failure, and answers Arnold and Alan locally first', async () => {

@@ -168,6 +168,23 @@ test('Brand Book intake, copy and decision tasks keep YouTube links while regula
   ]);
 });
 
+test('channel aliases refresh the same saved channel and recall the latest upload', async () => {
+  let entry;
+  const partners = {list: async () => entry ? [entry] : [], save: async next => { entry = next; }};
+  const aliases = ['/@gardenlab', '/channel/' + channel.id, '/c/GardenLab'];
+  for (const [index, alias] of aliases.entries()) {
+    const url = 'https://www.youtube.com' + alias;
+    const title = 'Garden project ' + (index + 1);
+    const reply = await learnFromYouTube(url, {partners, fetchImpl: async (_path, options) => {
+      assert.equal(JSON.parse(options.body).url, url);
+      return Response.json({...channel, recentVideos: [{title}]});
+    }});
+    assert.match(reply, /Saved to Memory/);
+    assert.equal(entry.id, 'yt-channel-' + channel.id);
+    assert.match(await recallYouTubeMemory('What are the latest uploads from The Garden Lab?', partners), new RegExp(title));
+  }
+});
+
 test('an active beta tester can learn and reload without changing their existing receipt, workspace or memories', async () => {
   assert.match(ui, /<script src="youtube-learn\.js"><\/script>/);
   const card = {id: 'carlos', display_name: 'Carlos', edition: {window_title: 'Carlos'}};

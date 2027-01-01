@@ -2,7 +2,6 @@ window.pocketOffice = (() => {
   let cueTimer;
   const thinking = new Set();
   const editionNames = ['carlos', 'arnold', 'alan'];
-  let counts = {files: 0, vault: 0, checks: 0};
 
   function renderEditionStamp(edition, copyNumber) {
     const index = editionNames.indexOf(edition);
@@ -19,31 +18,31 @@ window.pocketOffice = (() => {
     const hardware = Object.hasOwn(roomHardware, edition) && roomHardware[edition];
     if (!scene || !hardware) return;
     renderEditionStamp(edition);
-    const {frame: [x, y, w, h], wall: [top, bottom, left, right]} = hardware;
+    const [x, y, w, h] = hardware.frame;
     const [upperSeam, lowerSeam] = hardware.seams;
     for (const [key, value] of Object.entries({
-      '--room-ratio': w / h,
       '--upper-band': (upperSeam - y) / w,
-      '--lower-band': (y + h - lowerSeam) / w,
-      '--wall-top': (upperSeam - top) / w,
-      '--wall-bottom': (bottom - lowerSeam) / w,
-      '--wall-left': (left - x) / w,
-      '--wall-right': (x + w - right) / w
+      '--lower-band': (y + h - lowerSeam) / w
     })) scene.parentElement.style.setProperty(key, value);
-    const [upper, lower] = instruments(edition, hardware);
     const band = (name, start, end, aspect, contents = '') =>
       `<svg class="office-band office-${name}-band" viewBox="${x} ${start} ${w} ${end - start}" preserveAspectRatio="${aspect}">
         <use href="#office-plate"/>
         ${contents}
       </svg>`;
+    const plate = `<image id="office-plate" href="rooms/${edition}-room-plate.webp" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>`;
+    const wall = band('wall', upperSeam, lowerSeam, 'none');
+    if (edition === 'arnold') {
+      scene.innerHTML = `<svg width="0" height="0" aria-hidden="true"><defs>${plate}</defs></svg>${wall}`;
+      return;
+    }
+    const [upper, lower] = instruments(edition, hardware);
     scene.innerHTML = `<svg width="0" height="0" aria-hidden="true"><defs>
-      <image id="office-plate" href="rooms/${edition}-room-plate.webp" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>
+      ${plate}
       <image id="office-atlas" href="rooms/${edition}-hardware.webp" x="${x}" y="${y}" width="${w}" height="${2 * h}"/>
       </defs></svg>
       ${band('upper', y, upperSeam, 'xMidYMin slice', '<use href="#office-atlas"/>' + upper)}
-      ${band('wall', upperSeam, lowerSeam, 'none')}
+      ${wall}
       ${band('lower', lowerSeam, y + h, 'xMidYMax slice', '<use href="#office-atlas"/>' + lower)}`;
-    renderCounts();
     setClockPhase();
   }
 
@@ -60,35 +59,25 @@ window.pocketOffice = (() => {
     const gradient = (id, color) => `<radialGradient id="${id}"><stop stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`;
     const glow = ([x,y,rx,ry], name, id) => `<ellipse class="${name}" cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#${id})"/>`;
     const needle = ([x,y,length], name) => anchored([x,y], `<path class="office-needle ${name}" d="M0 0V-${length}"/>`);
-    const flaps = ([x,y,w,height], labels, countKeys = []) => {
+    const flaps = ([x,y,w,height], labels) => {
       const width = w / labels.length;
       const middle = height / 2;
-      const countWidth = 39;
       return anchored([x,y], `<g class="office-flaps">
         <rect width="${w}" height="${height}" rx="3" fill="#171715"/>
         ${labels.map((label,i) => {
-          const key = countKeys[i];
-          const labelX = (width - (key ? countWidth : 0)) / 2;
           return anchored([i * width, 0], `<g class="office-flap">
             <rect width="${width - 1}" height="${middle}" rx="2" fill="#292826"/>
             <rect y="${middle}" width="${width - 1}" height="${middle}" rx="2" fill="#1d1c1a"/>
             <path d="M0 ${middle}h${width - 1}" stroke="#090909" stroke-width="2"/>
-            <text x="${labelX}" y="${middle}">${label}</text>
-            ${key ? `<path d="M${width - countWidth} 0v${height}" stroke="#050504"/>
-              <text x="${width - countWidth / 2}" y="${middle}" data-office-count="${key}">0</text>` : ''}
+            <text x="${width / 2}" y="${middle}">${label}</text>
           </g>`);
         }).join('')}
-        ${countKeys.length ? '' : labels.slice(1).map((_,i) =>
+        ${labels.slice(1).map((_,i) =>
           `<text class="office-flap-separator" x="${(i + 1) * width}" y="${middle}">·</text>`).join('')}
       </g>`);
     };
 
     switch (edition) {
-      case 'arnold':
-        return [flaps(r.flaps, ['FILES','VAULT','CHECK'], ['files','vault','checks']),
-          `${needle(r.balance, 'office-balance')}
-          <path class="office-receipt" d="M765 569q75 11 110 2l51 165q-56-7-116 10z"/>
-          ${sprite(r.stamp, 'office-stamp', 1370, 612)}`];
       case 'alan':
         return [`${r.reels.map(([x,y,w,h,cx,cy]) => sprite([x,y,w,h], 'office-reel', cx,cy)).join('')}
           ${r.meters.map(args => needle(args, 'office-vu')).join('')}`,
@@ -131,26 +120,6 @@ window.pocketOffice = (() => {
     cueTimer = setTimeout(() => card.removeAttribute('data-office-cue'), 700);
   }
 
-  function updateCounts(drafts, activeBook, isPersonal) {
-    const active = drafts[activeBook];
-    counts = {
-      files: active?.items.filter(item => item.kind === 'file' && item.signature && !item.sample).length ?? 0,
-      vault: Object.entries(drafts).filter(([goal, draft]) => isPersonal(goal) && draft.built).length,
-      checks: active?.thread?.filter(message => message.role === 'bot').length ?? 0
-    };
-    renderCounts();
-  }
-
-  function renderCounts() {
-    for (const cell of document.querySelectorAll('[data-office-count]')) {
-      const next = String(counts[cell.dataset.officeCount]);
-      if (cell.textContent !== next) {
-        cell.textContent = next;
-        cell.style.setProperty('--count-length', next.length);
-      }
-    }
-  }
-
   function reset() {
     const card = document.getElementById('chatCard');
     clearTimeout(cueTimer);
@@ -164,7 +133,7 @@ window.pocketOffice = (() => {
     document.getElementById('chatCard')?.toggleAttribute('data-office-thinking', thinking.size > 0);
   }
 
-  return {mount, renderEditionStamp, pulse, updateCounts, reset, setThinking};
+  return {mount, renderEditionStamp, pulse, reset, setThinking};
 })();
 
 window.pocketChat = (() => {
@@ -268,38 +237,3 @@ window.pocketChat = (() => {
 
   return {thinking, reply, reveal, flushReplies, afterPending};
 })();
-
-// Fades what runs past an edge of the chat scroller. Each bubble is masked rather than
-// the scroller, which would stop their backdrop-filter from seeing the room.
-window.pocketStreamEdges = (() => {
-  function update(stream) {
-    const box = stream.getBoundingClientRect();
-    const above = stream.scrollTop > 1;
-    const below = stream.scrollHeight - stream.clientHeight - stream.scrollTop > 1;
-    for (const item of stream.querySelectorAll(':scope > :not([data-history]), :scope > [data-history] > *')) {
-      const {top, height} = item.getBoundingClientRect();
-      const start = box.top - top;
-      const end = box.bottom - top;
-      const stops = [];
-      if (above && height && start + 40 > 0) stops.push(`transparent ${start + 2}px`, `#000 ${start + 40}px`);
-      if (below && height && end - 18 < height) stops.push(`#000 ${end - 18}px`, `transparent ${end}px`);
-      const mask = stops.length ? `linear-gradient(to bottom, ${stops.join(', ')})` : '';
-      item.style.webkitMaskImage = mask;
-      item.style.maskImage = mask;
-    }
-  }
-
-  function watch(stream) {
-    const refresh = () => update(stream);
-    for (const type of ['scroll', 'toggle', 'animationend']) stream.addEventListener(type, refresh, true);
-    new ResizeObserver(refresh).observe(stream);
-    new MutationObserver(refresh).observe(stream, {childList: true, subtree: true, attributeFilter: ['class', 'hidden', 'open']});
-  }
-
-  return {update, watch};
-})();
-
-globalThis.document?.addEventListener?.('DOMContentLoaded', () => {
-  const stream = document.getElementById('chatStream');
-  if (stream) window.pocketStreamEdges.watch(stream);
-});

@@ -91,9 +91,9 @@ test('MEP lane fences hand off without leaking the other edition’s workflow', 
     const arnold = ask('arnold', question);
     assert.match(arnold, /SG1 Innoscreen[\s\S]*SG2 Product Validation[\s\S]*SG3 Pack Validation[\s\S]*SG4 Mix Validation/);
     assert.doesNotMatch(arnold, /1\. Demand Segment/);
-    assert.match(ask('carlos', question), /Ask Arnold for SG1–SG4 scorecards, volume, margin, and unit economics/);
+    assert.match(ask('carlos', question), /Ask Arnold how many sales it takes to cover your costs and what’s left after each sale/);
     const alan = ask('alan', question);
-    assert.match(alan, /Ask Arnold for SG1–SG4 scorecards/);
+    assert.match(alan, /Ask Arnold how many sales it takes to cover your costs/);
     assert.doesNotMatch(alan, /ITP > 100|audible problem/);
   }
   assert.match(ask('alan', 'What is MEP?'), /Ask Carlos.*Ask Arnold/);
@@ -104,12 +104,12 @@ test('MEP lane fences hand off without leaking the other edition’s workflow', 
 });
 
 test('empty or malformed exam inputs do not fabricate measurements', async () => {
-  assert.match(reply({persona: 'alan', question: 'Inspect my WAV.'}), /Attach a WAV/);
+  assert.match(reply({persona: 'alan', question: 'Inspect my WAV.'}), /Share a copy of the song/);
   const audio = await analyzeAudio({arrayBuffer: async () => { throw Error('Unreadable WAV'); }});
   assert.match(reply({persona: 'alan', question: 'Inspect my WAV.', items: [{label: 'broken.wav', audio}]}),
     /broken\.wav: sample measurements unavailable/);
   assert.match(reply({persona: 'arnold', question: 'Analyze this margin and break-even CSV.',
-    items: [{label: 'empty.csv', text: 'Gross Revenue,COGS,Ad spend,Unit margin\nnope,,,n/a'}]}), /no results were calculated/);
+    items: [{label: 'empty.csv', text: 'Gross Revenue,COGS,Ad spend,Unit margin\nnope,,,n/a'}]}), /couldn’t read the numbers in that spreadsheet/);
 });
 
 test('critical JS has no-store on public and direct URLs and bypasses the old cache key', () => {
@@ -136,7 +136,7 @@ test('Carlos retrieves Egon positioning and the creator playbook without assumin
 
 test('Carlos screens pasted public evidence for authenticity without overstating the result', () => {
   const ask = evidence => reply({persona: 'carlos', question: 'Audience authenticity for the past 90 days; ' + evidence});
-  assert.match(ask(''), /^Review.*No login or paid API/);
+  assert.match(ask(''), /^Review.*No sign-in or payment needed/);
   assert.match(ask('Posts sampled: 12; Follower spikes: yes'), /^Review.*Follower spikes/);
   assert.match(ask('Posts sampled: 12; Follower spikes: yes; Repetitive comments: yes'), /^High Risk.*not proof of fake followers/);
   assert.match(ask('Posts sampled: 12; Follower spikes: no; Repetitive comments: no; Audience mismatch: no; Engagement anomalies: no'), /^Clean/);
@@ -146,7 +146,7 @@ test('Carlos screens pasted public evidence for authenticity without overstating
 test('Alan retrieves the mixing workflow by name or tracked video URL without taking brand work', () => {
   for (const question of ['What is the Mixing & Mastering Bible?', 'https://youtu.be/VHBzmkeJMGg']) {
     assert.equal(hasReferenceIntent(question), true);
-    assert.match(reply({persona: 'alan', question}), /Work_scratch.*Gain-stage.*masking.*EQ.*mono.*phase.*true peak.*−1 dBTP.*−14 LUFS.*reference A\/B.*WAV/);
+    assert.match(reply({persona: 'alan', question}), /Work_scratch.*Gain-stage.*masking.*EQ.*mono.*phase.*true peak.*−1 dBTP.*−14 LUFS.*reference A\/B.*uncompressed audio/);
     assert.match(reply({persona: 'carlos', question}), /^Ask Alan/);
   }
 });
@@ -172,7 +172,7 @@ test('Arnold upload keeps transaction ledgers available for follow-up as well as
   const draft = {items: []}, messages = [], saved = [];
   const sandbox = vm.createContext({
     currentPartner: {id: 'arnold'}, offlineBrain: require('../offline-brain.js'), nextContextId: 0,
-    getBrandDraft: () => draft, pdfSignature: file => file.name,
+    getBrandDraft: () => draft, pdfSignature: file => file.name, ui: label => label,
     window: {pocketPwa: {saveFiles: async files => saved.push(...files.map(file => file.name))}},
     addThreadMessage: (_goal, role, answer, _save, analytics) => messages.push({role, answer, analytics}),
     files: [
@@ -186,7 +186,7 @@ test('Arnold upload keeps transaction ledgers available for follow-up as well as
   assert.deepEqual(draft.items.map(item => item.label), ['ledger.csv']);
   assert.match(messages[1].answer, /ledger\.csv: revenue \$500\.00; cogs \$200\.00/);
   assert.ok(messages[3].analytics);
-  assert.match(messages[4].answer, /No usable analytics in: unrelated\.csv/);
+  assert.match(messages[4].answer, /couldn’t read the numbers in unrelated\.csv/);
   assert.deepEqual(saved, ['ledger.csv', 'checkout.csv']);
   assert.match(reply({persona: 'arnold', question: 'What is the gross margin?', items: draft.items}), /60%/);
 
