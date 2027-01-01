@@ -2185,7 +2185,7 @@ function persistPersonal() {
       personalBook(goal) && (draft.built || draft.items.length || draft.thread?.length)));
     const sound = pocketBridge.available || globalThis.window?.pocketPwa ? {muted, volume: cueVolume} : undefined;
     const serialized = JSON.stringify({books, activeBook, sound}, (key, value) =>
-      ['pending', 'pendingAudio', 'lastAudio', 'audioAttachmentCount', 'lastCsv'].includes(key) ? undefined : value);
+      ['pending', 'pendingAudio', 'lastAudio', 'audioAttachmentCount', 'audioError', 'lastCsv'].includes(key) ? undefined : value);
     if (pocketBridge.available) {
       const nativeBooks = Object.fromEntries(Object.keys(books).map(goal => [goal, nativeBook(goal)]));
       nativeSave = nativeSave.then(() => pocketBridge.brand_book_save({workspace: JSON.parse(serialized), books: nativeBooks}))
@@ -2496,6 +2496,10 @@ async function receiveEditionFiles(files, goal) {
   } else if (currentPartner.id === 'alan') {
     const draft = getBrandDraft(goal);
     const state = (draft.brainState ??= {}).alan ??= {};
+    if (addThreadMessage.masterUrl) {
+      URL.revokeObjectURL(addThreadMessage.masterUrl);
+      delete addThreadMessage.masterUrl;
+    }
     const filesToInspect = offlineBrain.rememberAudio(files, state);
     if (filesToInspect.length > 1) {
       addThreadMessage(goal, 'bot', offlineBrain.oneTrack);
@@ -2503,9 +2507,17 @@ async function receiveEditionFiles(files, goal) {
     }
     if (filesToInspect.length) {
       const pending = state.pendingAudio;
-      storeBrandFiles(draft, filesToInspect);
-      await Promise.all([pending, ...draft.items.map(item => item.pending)]);
+      await pending;
       if (state.pendingAudio !== pending) return;
+      if (state.audioError) {
+        addThreadMessage(goal, 'bot', state.audioError);
+        return;
+      }
+      if (state.lastAudio) {
+        storeBrandFiles(draft, filesToInspect, state.lastAudio);
+        await Promise.all(draft.items.map(item => item.pending));
+        if (state.pendingAudio !== pending) return;
+      }
       window.pocketPwa.saveFiles(filesToInspect).catch(() => {});
       for (const file of filesToInspect) {
         const item = draft.items.findLast(item => item.signature === pdfSignature(file));
@@ -2784,7 +2796,7 @@ async function intakeFiles(goal, fileList) {
   return [...targets];
 }
 
-function storeBrandFiles(draft, files) {
+function storeBrandFiles(draft, files, decodedAudio) {
   for (const file of files) {
     const signature = pdfSignature(file);
     if (draft.items.some(item => item.signature === signature)) continue;
@@ -2803,7 +2815,7 @@ function storeBrandFiles(draft, files) {
     }
     const audio = offlineBrain.isAudioFile(file);
     if (!audio && (!readable || file.pocketSource)) continue;
-    const extraction = audio ? offlineBrain.analyzeAudio(file, file.pocketSource?.audio).then(info => {
+    const extraction = audio ? offlineBrain.analyzeAudio(file, file.pocketSource?.audio, decodedAudio).then(info => {
       item.audio = info;
       item.text = [file.pocketSource?.text, offlineBrain.describeAudio(info)].filter(Boolean).join('\n');
       item.fileStatus = info.measurementUnavailable ? 'Sample measurements unavailable · original kept' : 'Measured audio on this device';
@@ -4558,6 +4570,10 @@ function addThreadMessage(goal, role, text, save = true, analytics, audio) {
     if (!analytics && !audio) globalThis.window?.pocketChat?.reveal(message, text);
     if (audio) {
       const url = URL.createObjectURL(audio.blob);
+      if (audio.before) {
+        if (addThreadMessage.masterUrl) URL.revokeObjectURL(addThreadMessage.masterUrl);
+        addThreadMessage.masterUrl = url;
+      }
       const player = document.createElement('audio');
       player.controls = true;
       player.preload = 'metadata';

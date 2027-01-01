@@ -281,10 +281,10 @@ test('Alan returns a processed copy without changing the original', async () => 
   const question = 'ok fix the clipping and give me the corrected wav file back';
   const {audio, text} = audioDeliverable(question, {}, wav);
   assert.match(text, /your download is ready. The original is unchanged/);
-  assert.equal(audio.name, 'cusco_AlanMaster_48k.wav');
+  assert.equal(audio.name, 'cusco_AlanMaster_24bit_48k.wav');
   const v = new DataView(await audio.blob.arrayBuffer());
   assert.equal(v.getUint32(24, true), 48000);
-  assert.equal(v.getUint32(40, true), 8);
+  assert.equal(v.getUint32(40, true), 12);
   assert.ok(audio.after.truePeakDbtp <= -1.4);
   assert.equal(new DataView(original).getInt16(46, true), -32768);
   assert.match(audioDeliverable(question, {}).text, /don’t have a song/);
@@ -304,7 +304,7 @@ test('Alan changes the score and actual WAV for different moods and explicit tem
   assert.notDeepEqual(a.subarray(44, 2048), b.subarray(44, 2048));
 });
 
-test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the encoded output', async () => {
+test('Alan masters real clipped PCM to dithered 24-bit WAV at the input rate and measures the encoded output', async () => {
   const frames = 44100, buffer = new ArrayBuffer(44 + frames * 2), view = new DataView(buffer);
   new Uint8Array(buffer).set(new Uint8Array(clippedFixture(), 0, 44));
   for (const [offset, n] of [[4, buffer.byteLength - 8], [24, 44100], [28, 88200], [40, frames * 2]]) {
@@ -315,7 +315,7 @@ test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the enco
   }
   const question = 'Master this WAV for Reels';
   const {text, audio} = audioDeliverable(question, {}, {name: 'launch.wav', buffer});
-  assert.equal(audio.name, 'launch_AlanMaster_48k.wav');
+  assert.equal(audio.name, 'launch_AlanMaster_24bit_44k1.wav');
   assert.match(text, /reduced distortion from overloaded spots/);
   assert.match(text, /your download is ready/);
   assert.doesNotMatch(text, /LUFS|dBTP|PCM/);
@@ -324,16 +324,125 @@ test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the enco
   assert.ok(audio.after.truePeakDbtp <= -1.4);
   assert.ok(Math.abs(audio.after.estimatedLufs + 14) < 0.05);
   const pcm = new DataView(await audio.blob.arrayBuffer());
-  assert.equal(pcm.getUint32(24, true), 48000);
-  assert.equal(pcm.getUint16(34, true), 16);
-  assert.equal(pcm.getUint32(40, true), 96000);
+  assert.equal(pcm.getUint32(24, true), 44100);
+  assert.equal(pcm.getUint16(34, true), 24);
+  assert.equal(pcm.getUint32(40, true), 44100 * 3);
   assert.match(audioDeliverable(question, {}).text, /don’t have a song/);
   assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
 });
 
+function highResWav({rate = 96000, bits = 32, tag = 3, extensible = false, frames = 17, fill = true}) {
+  const fmt = extensible ? 40 : 16, data = 28 + fmt, width = bits / 8, size = frames * width;
+  const buffer = new ArrayBuffer(data + size + size % 2), v = new DataView(buffer);
+  for (const [offset, id] of [[0, 0x52494646], [8, 0x57415645], [12, 0x666d7420], [20 + fmt, 0x64617461]]) v.setUint32(offset, id);
+  for (const [offset, n] of [[4, buffer.byteLength - 8], [16, fmt], [24, rate], [28, rate * width], [data - 4, size]]) v.setUint32(offset, n, true);
+  for (const [offset, n] of [[20, extensible ? 0xfffe : tag], [22, 1], [32, width], [34, bits]]) v.setUint16(offset, n, true);
+  if (extensible) {
+    v.setUint16(36, 22, true);
+    v.setUint16(38, bits, true);
+    v.setUint32(44, tag, true);
+    new Uint8Array(buffer).set([0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113], 48);
+  }
+  for (let i = 0; fill && i < frames; i++) {
+    const sample = [0.5, -0.5, 0.25, -0.25][i % 4], at = data + i * width;
+    if (tag === 3) v.setFloat32(at, sample, true);
+    else if (bits === 16) v.setInt16(at, sample * 32768, true);
+    else if (bits === 24) {
+      const n = sample * 8388608;
+      v.setUint16(at, n & 65535, true);
+      v.setUint8(at + 2, n >> 16 & 255);
+    } else v.setInt32(at, sample * 2147483648, true);
+  }
+  return buffer;
+}
+
+test('Alan parses integer, float and extensible WAV directly and writes native 24-bit PCM', async () => {
+  const {rememberAudio} = require('../offline-brain.js');
+  for (const [bits, tag, extensible, rate, label] of [
+    [16, 1, false, 44100, '44k1'], [24, 1, false, 88200, '88k2'], [32, 1, false, 96000, '96k'],
+    [32, 3, false, 96000, '96k'], [24, 1, true, 48000, '48k'], [32, 3, true, 96000, '96k']
+  ]) {
+    const buffer = highResWav({bits, tag, extensible, rate});
+    const state = {};
+    rememberAudio([{name: 'take.wav', arrayBuffer: async () => buffer}], state);
+    await state.pendingAudio;
+    assert.equal(state.lastAudio.rate, rate);
+    assert.deepEqual([...state.lastAudio.tracks[0].slice(0, 4)], [0.5, -0.5, 0.25, -0.25]);
+    const {audio} = audioDeliverable('master this', state);
+    assert.equal(audio.name, 'take_AlanMaster_24bit_' + label + '.wav');
+    assert.equal(state.lastAudio.tracks, undefined);
+    const v = new DataView(await audio.blob.arrayBuffer());
+    assert.equal(v.getUint32(4, true), v.byteLength - 8);
+    assert.equal(v.getUint16(20, true), 1);
+    assert.equal(v.getUint32(24, true), rate);
+    assert.equal(v.getUint32(28, true), rate * 3);
+    assert.equal(v.getUint16(32, true), 3);
+    assert.equal(v.getUint16(34, true), 24);
+    assert.equal(v.getUint32(40, true), 17 * 3);
+    assert.ok(v.getUint8(46) < 128 && v.getUint8(49) >= 128);
+  }
+});
+
+test('Alan only lowers the sample rate of WAVs above 96 kHz and says when he does', async () => {
+  const buffer = highResWav({rate: 192000, frames: 1920});
+  const {audio, text} = audioDeliverable('master this', {}, {name: 'zoom.wav', buffer});
+  const v = new DataView(await audio.blob.arrayBuffer());
+  assert.equal(v.getUint32(24, true), 96000);
+  assert.equal(v.getUint32(40, true), 960 * 3);
+  assert.equal(audio.name, 'zoom_AlanMaster_24bit_96k.wav');
+  assert.match(text, /saved the copy at 96 kHz because the original was higher/);
+});
+
+test('Alan exports compressed audio at the rate returned by the browser', async t => {
+  const {rememberAudio} = require('../offline-brain.js');
+  const decode = t.mock.fn(async () => {
+    const samples = Float32Array.of(0.5, -0.5, 0.25, -0.25);
+    return {numberOfChannels: 1, length: samples.length, sampleRate: 44100, getChannelData: () => samples};
+  });
+  Object.defineProperty(globalThis, 'AudioContext', {configurable: true, value: class { decodeAudioData = decode; }});
+  t.after(() => { delete globalThis.AudioContext; });
+  for (const ext of ['mp3', 'm4a', 'ogg', 'flac']) {
+    const state = {};
+    rememberAudio([{name: 'take.' + ext, arrayBuffer: async () => new ArrayBuffer(16)}], state);
+    await state.pendingAudio;
+    const {audio, text} = audioDeliverable('master this', state);
+    assert.equal(audio.name, 'take_AlanMaster_24bit_44k1.wav');
+    assert.equal(new DataView(await audio.blob.arrayBuffer()).getUint32(24, true), 44100);
+    assert.doesNotMatch(text, /original was higher/);
+  }
+  assert.equal(decode.mock.callCount(), 4);
+});
+
+test('Alan refuses mobile WAVs above the raw size or frame ceiling and enforces the desktop size cap', async t => {
+  const {rememberAudio} = require('../offline-brain.js');
+  const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => {
+    if (navigator) Object.defineProperty(globalThis, 'navigator', navigator);
+    else delete globalThis.navigator;
+  });
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {userAgent: 'iPhone'}});
+  const state = {};
+  const overSize = t.mock.fn();
+  const buffer = highResWav({bits: 16, tag: 1, frames: 30_000_001, fill: false});
+  const message = 'This 96 kHz file is over the mobile memory limit (5 min max at 96 kHz on phone). Trim it under 5 min, bounce at 48 kHz, or run it on desktop.';
+  for (const file of [
+    {name: 'big.wav', size: 150_000_001, arrayBuffer: overSize},
+    {name: 'long.wav', size: buffer.byteLength, arrayBuffer: async () => buffer}
+  ]) {
+    rememberAudio([file], state);
+    await state.pendingAudio;
+    assert.deepEqual(audioDeliverable('master this', state), {text: message});
+  }
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {userAgent: 'Desktop'}});
+  rememberAudio([{name: 'big.wav', size: 350_000_001, arrayBuffer: overSize}], state);
+  await state.pendingAudio;
+  assert.match(audioDeliverable('master this', state).text, /over the size limit/);
+  assert.equal(overSize.mock.callCount(), 0);
+});
+
 test('Alan decodes the newest attachment, ignores an older decode and never reuses it after a failure', async t => {
   const {rememberAudio, oneTrack} = require('../offline-brain.js');
-  let finishWav, closed = 0;
+  let finishDecode, closed = 0;
   const samples = Float32Array.from({length: 24000}, (_, i) => 0.6 * Math.sin(i * 2 * Math.PI * 300 / 48000));
   const decoded = {sampleRate: 48000, numberOfChannels: 1, length: samples.length, getChannelData: () => samples};
   const Audio = globalThis.AudioContext;
@@ -341,7 +450,7 @@ test('Alan decodes the newest attachment, ignores an older decode and never reus
   globalThis.AudioContext = class {
     decodeAudioData(bytes) {
       const kind = new Uint8Array(bytes)[0];
-      if (kind === 1) return new Promise(resolve => { finishWav = resolve; });
+      if (kind === 1) return new Promise(resolve => { finishDecode = resolve; });
       if (kind === 2) return Promise.resolve(decoded);
       return Promise.reject(Error('Unable to decode'));
     }
@@ -349,17 +458,17 @@ test('Alan decodes the newest attachment, ignores an older decode and never reus
   };
   const file = (name, kind) => ({name, size: 1, arrayBuffer: async () => Uint8Array.of(kind).buffer});
   const state = {};
-  rememberAudio([file('old.wav', 1)], state);
+  rememberAudio([file('old.ogg', 1)], state);
   const previous = state.pendingAudio;
   await Promise.resolve();
   rememberAudio([file('new-vocal.mp3', 2)], state);
   assert.equal(state.lastAudio, undefined);
   await state.pendingAudio;
-  finishWav(decoded);
+  finishDecode(decoded);
   await previous;
   for (const question of ['Fix a mix', 'Clean this up', 'master this']) {
     const {audio, text} = audioDeliverable(question, state);
-    assert.equal(audio.name, 'new-vocal_AlanMaster_48k.wav');
+    assert.equal(audio.name, 'new-vocal_AlanMaster_24bit_48k.wav');
     assert.equal(audio.tone.highPassHz, 80);
     assert.equal(audio.tone.rms.length, 5);
     assert.ok(audio.tone.gains[0] < -1.5 && audio.tone.gains[0] >= -4);
@@ -534,7 +643,7 @@ test('chat uses the proxy for Carlos, falls back on failure, and answers Arnold 
   assert.match((await ask(numbers)).text, /^YES.*\$264\.36/);
   currentPartner.id = 'alan';
   draft.brainState.alan = {lastAudio: {name: 'cusco.wav', buffer: clippedFixture()}};
-  assert.equal((await ask('Fix the clipping and give me the corrected WAV.')).audio.name, 'cusco_AlanMaster_48k.wav');
+  assert.equal((await ask('Fix the clipping and give me the corrected WAV.')).audio.name, 'cusco_AlanMaster_24bit_48k.wav');
   assert.equal(requests.length, 2);
 });
 

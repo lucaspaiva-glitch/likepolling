@@ -2292,7 +2292,7 @@ const offlineBrain = (() => {
         if (upper) harshnessPower += (upper(x) - lower(x)) ** 2;
       }
       dcOffset = Math.max(dcOffset, samples.length ? Math.abs(sum / samples.length) : 0);
-      truePeakValue = Math.max(truePeakValue, truePeak(samples));
+      truePeakValue = Math.max(truePeakValue, truePeak(samples, rate));
       clipRuns(samples, (start, end) => {
         clippedSamples += end - start;
         if (!rate) return;
@@ -2393,7 +2393,7 @@ const offlineBrain = (() => {
       /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';
   }
 
-  function pcmWav(sampleRate, channels, count, sample, gain, dither = false) {
+  function pcmWav(sampleRate, channels, count, sample, gain) {
     const buffer = new ArrayBuffer(44 + count * 2);
     const view = new DataView(buffer);
     view.setUint32(0, 0x52494646);
@@ -2411,33 +2411,51 @@ const offlineBrain = (() => {
     view.setUint32(40, count * 2, true);
     let peak = 0;
     for (let i = 0; i < count; i++) {
-      const noise = dither ? Math.random() - Math.random() : 0;
-      const value = Math.max(-32768, Math.min(32767, Math.round(sample(i) * gain * 32768 + noise)));
+      const value = Math.max(-32768, Math.min(32767, Math.round(sample(i) * gain * 32768)));
       view.setInt16(44 + i * 2, value, true);
       peak = Math.max(peak, Math.abs(value) / 32768);
     }
     return {blob: new Blob([buffer], {type: 'audio/wav'}), peak, buffer};
   }
 
-  function wavSamples(buffer) {
+  const isWave = view => view.byteLength >= 12 && view.getUint32(0) === 0x52494646 && view.getUint32(8) === 0x57415645;
+
+  function wavSamples(buffer, frameLimit = Infinity, channelLimit = 8) {
     const view = new DataView(buffer);
-    const end = Math.min(view.byteLength, (view.byteLength >= 8 ? view.getUint32(4, true) : 0) + 8);
-    if (end < 12 || view.getUint32(0) !== 0x52494646 || view.getUint32(8) !== 0x57415645) throw Error('Not a RIFF WAV.');
-    let format, data;
+    if (!isWave(view)) throw Error('Not a RIFF WAV.');
+    const end = view.getUint32(4, true) + 8;
+    if (end > view.byteLength) throw Error('Truncated WAV.');
+    let format, formatSize, data;
     for (let pos = 12; pos + 8 <= end;) {
       const id = view.getUint32(pos), length = view.getUint32(pos + 4, true), start = pos + 8;
       if (start + length > end) throw Error('Truncated WAV chunk.');
-      if (id === 0x666d7420 && length >= 16) format = start;
+      if (id === 0x666d7420 && length >= 16) {
+        format = start;
+        formatSize = length;
+      }
       if (id === 0x64617461 && !data) data = {start, length};
       pos = start + length + (length % 2);
     }
     if (!format || !data?.length) throw Error('Missing WAV audio.');
-    const encoding = view.getUint16(format, true), bits = view.getUint16(format + 14, true);
+    let encoding = view.getUint16(format, true);
+    const bits = view.getUint16(format + 14, true);
+    let validBits = bits;
+    if (encoding === 0xfffe) {
+      if (formatSize < 40 || view.getUint16(format + 16, true) < 22 ||
+          view.getUint32(format + 28) !== 0x00001000 ||
+          view.getUint32(format + 32) !== 0x800000aa ||
+          view.getUint32(format + 36) !== 0x00389b71) throw Error('Unsupported WAV format.');
+      encoding = view.getUint32(format + 24, true);
+      validBits = view.getUint16(format + 18, true);
+      if (!validBits || validBits > bits || encoding === 3 && validBits !== 32) throw Error('Unsupported WAV bit depth.');
+    }
     const channels = view.getUint16(format + 2, true), rate = view.getUint32(format + 4, true);
     const width = bits / 8, align = channels * width;
     if (!(encoding === 1 && [8, 16, 24, 32].includes(bits) || encoding === 3 && bits === 32) ||
-      !channels || channels > 8 || !rate || rate > 384000 || view.getUint16(format + 12, true) !== align ||
+      !channels || channels > channelLimit || !rate || rate > 384000 || view.getUint16(format + 12, true) !== align ||
       data.length % align !== 0) throw Error('Unsupported WAV format.');
+    const frames = data.length / align;
+    if (frames > frameLimit) throw new AudioSizeError();
     const sample = index => {
       const pos = data.start + width * index;
       if (encoding === 3) return view.getFloat32(pos, true);
@@ -2446,7 +2464,41 @@ const offlineBrain = (() => {
       if (width === 3) return (((view.getUint8(pos + 2) << 24) | (view.getUint16(pos, true) << 8)) >> 8) / 8388608;
       return view.getInt32(pos, true) / 2147483648;
     };
-    return {sample, count: data.length / width, channels, rate};
+    const tracks = Array.from({length: channels}, () => new Float32Array(frames));
+    for (let i = 0; i < frames; i++) {
+      for (let channel = 0; channel < channels; channel++) {
+        const value = sample(i * channels + channel);
+        if (!Number.isFinite(value)) throw Error('Invalid WAV sample.');
+        tracks[channel][i] = value;
+      }
+    }
+    return {tracks, rate, bitDepth: validBits};
+  }
+
+  function pcm24Wav(rate, tracks, gain) {
+    const align = tracks.length * 3, frames = tracks[0].length, length = frames * align;
+    const header = new DataView(new ArrayBuffer(44)), pad = length % 2;
+    for (const [offset, tag] of [[0, 0x52494646], [8, 0x57415645], [12, 0x666d7420], [36, 0x64617461]]) header.setUint32(offset, tag);
+    for (const [offset, value] of [[4, 36 + length + pad], [16, 16], [24, rate], [28, rate * align], [40, length]]) header.setUint32(offset, value, true);
+    for (const [offset, value] of [[20, 1], [22, tracks.length], [32, align], [34, 24]]) header.setUint16(offset, value, true);
+    const parts = [header.buffer];
+    const scale = 8388608;
+    for (let start = 0; start < frames; start += rate) {
+      const end = Math.min(start + rate, frames), bytes = new Uint8Array((end - start) * align);
+      let offset = 0;
+      for (let i = start; i < end; i++) {
+        for (const track of tracks) {
+          const v = Math.max(-scale, Math.min(scale - 1, Math.round(track[i] * gain * scale + Math.random() - Math.random())));
+          bytes[offset++] = v & 255;
+          bytes[offset++] = v >> 8 & 255;
+          bytes[offset++] = v >> 16 & 255;
+          track[i] = v / scale;
+        }
+      }
+      parts.push(bytes);
+    }
+    if (pad) parts.push(new Uint8Array(1));
+    return new Blob(parts, {type: 'audio/wav'});
   }
 
   const clipThreshold = 0.999;
@@ -2474,7 +2526,7 @@ const offlineBrain = (() => {
     }
   }
 
-  function truePeak(samples) {
+  function truePeak(samples, rate) {
     const {abs} = Math;
     let peak = 0;
     for (let i = 0; i < samples.length; i++) {
@@ -2482,22 +2534,18 @@ const offlineBrain = (() => {
       if (level > peak) peak = level;
     }
     if (!peak) return 0;
-    const padded = new Float32Array(samples.length + 30);
-    padded.set(samples, 15);
     let threshold = peak / truePeakBound;
-    let lastCandidate = -1;
-    const phases = truePeakPhases;
-    for (let i = 0; i < padded.length - 15; i++) {
+    let lastCandidate = -16;
+    const phases = rate > 48000 ? [truePeakPhases[1]] : truePeakPhases;
+    for (let i = -15; i < samples.length; i++) {
       const head = i + 15;
-      if (abs(padded[head]) >= threshold) lastCandidate = head;
+      if (abs(samples[head]) >= threshold) lastCandidate = head;
       if (lastCandidate < i) continue;
-      for (let phase = 0; phase < phases.length; phase++) {
-        const weights = phases[phase];
-        const interpolated = abs(
-          weights[0] * padded[i + 0] + weights[1] * padded[i + 1] + weights[2] * padded[i + 2] + weights[3] * padded[i + 3] +
-          weights[4] * padded[i + 4] + weights[5] * padded[i + 5] + weights[6] * padded[i + 6] + weights[7] * padded[i + 7] +
-          weights[8] * padded[i + 8] + weights[9] * padded[i + 9] + weights[10] * padded[i + 10] + weights[11] * padded[i + 11] +
-          weights[12] * padded[i + 12] + weights[13] * padded[i + 13] + weights[14] * padded[i + 14] + weights[15] * padded[i + 15]);
+      const start = Math.max(0, -i), end = Math.min(16, samples.length - i);
+      for (const weights of phases) {
+        let value = 0;
+        for (let j = start; j < end; j++) value += weights[j] * samples[i + j];
+        const interpolated = abs(value);
         if (interpolated > peak) {
           peak = interpolated;
           threshold = peak / truePeakBound;
@@ -2548,23 +2596,29 @@ const offlineBrain = (() => {
       rms[4] > 1e-10 && presence > 8 ? Math.min(2.5, 1 + (presence - 8) / 4) : 0,
       harshness > 0 ? -Math.min(3, 1.5 + harshness / 4) : 0];
     const highPassHz = vocalOnly ? 80 : 30;
-    const tracks = input.map(track => {
+    for (const track of input) {
       const highPass = biquad('highpass', rate, highPassHz, Math.SQRT1_2);
       const bells = [[300, 1.1], [3500, 0.9], [5500, 1.4]]
         .flatMap(([frequency, q], i) => gains[i] && frequency < rate / 2
           ? [biquad('bell', rate, frequency, q, gains[i])] : []);
-      return track.map(sample => bells.reduce((value, filter) => filter(value), highPass(sample)));
-    });
-    return {tracks, highPassHz, rms, gains};
+      for (let i = 0; i < track.length; i++) {
+        let value = highPass(track[i]);
+        for (const filter of bells) value = filter(value);
+        track[i] = value;
+      }
+    }
+    return {highPassHz, rms, gains};
   }
 
   function glueTracks(tracks, rate) {
     const attack = Math.exp(-1 / (rate * 0.015)), release = Math.exp(-1 / (rate * 0.120));
-    let reduction = 0, max = 0;
+    let reduction = 0, max = 0, power = 0;
     for (let i = 0; i < tracks[0].length; i++) {
-      let peak = 0;
-      for (const track of tracks) peak = Math.max(peak, Math.abs(track[i]));
-      const over = (db(peak) ?? -Infinity) + 16;
+      let linkedPower = 0;
+      for (const track of tracks) linkedPower = Math.max(linkedPower, track[i] ** 2);
+      const rmsTime = linkedPower > power ? attack : release;
+      power = rmsTime * power + (1 - rmsTime) * linkedPower;
+      const over = 10 * Math.log10(power) + 16;
       const target = Math.min(3.5, 0.6 * (over <= -3 ? 0 : over >= 3 ? over : (over + 3) ** 2 / 12));
       const time = target > reduction ? attack : release;
       reduction = time * reduction + (1 - time) * target;
@@ -2587,29 +2641,48 @@ const offlineBrain = (() => {
       subCorrelation: sl && sr ? cross / Math.sqrt(sl * sr) : null};
   }
 
-  function masterWav({buffer, decoded, name}, question) {
-    const pcmInput = decoded ? {
-      channels: decoded.numberOfChannels, rate: decoded.sampleRate, count: decoded.length * decoded.numberOfChannels,
-      sample: i => decoded.getChannelData(i % decoded.numberOfChannels)[Math.floor(i / decoded.numberOfChannels)]
-    } : wavSamples(buffer);
-    const {sample, count, channels, rate} = pcmInput;
-    const frames = count / channels, outputRate = 48000;
-    if (channels > 2 || rate < 8000 || frames / rate > 120) throw Error('Unsupported mastering input.');
-    const input = Array.from({length: channels}, (_, c) => Float32Array.from({length: frames}, (_, i) => {
-      const value = sample(i * channels + c);
-      if (!Number.isFinite(value)) throw Error('Invalid WAV sample.');
-      return value;
-    }));
-    const before = inspectSamples(audioView(input, rate));
-    const {tracks, highPassHz, rms, gains} = correctiveTone(input, rate,
+  function downsampleMaster(tracks, rate, outputRate) {
+    const ratio = rate / outputRate;
+    return tracks.map(track => {
+      const stages = [0, 1, 2, 3].map(i =>
+        biquad('lowpass', rate, outputRate * 0.42, 1 / (2 * Math.cos((2 * i + 1) * Math.PI / 16))));
+      for (let i = 0; i < track.length; i++) {
+        let value = track[i];
+        for (const filter of stages) value = filter(value);
+        track[i] = value;
+      }
+      const length = Math.max(1, Math.round(track.length / ratio));
+      for (let i = 0; i < length; i++) {
+        const x = i * ratio, lo = Math.floor(x);
+        track[i] = track[lo] + (x - lo) * (track[Math.min(lo + 1, track.length - 1)] - track[lo]);
+      }
+      return track.subarray(0, length);
+    });
+  }
+
+  function masterWav({tracks, rate, bitDepth, wave, name}, question) {
+    const frames = tracks[0].length, outputRate = wave ? Math.min(rate, 96000) : rate;
+    const before = inspectSamples(audioView(tracks, rate), bitDepth);
+    const clipped = before.clippedSamples ? tracks.map(track => {
+      const marks = new Uint8Array(Math.ceil(frames / 8));
+      clipRuns(track, (start, end) => {
+        for (let i = start; i < end; i++) marks[i >> 3] |= 1 << (i & 7);
+      });
+      return marks;
+    }) : [];
+    const tone = correctiveTone(tracks, rate,
       /\b(?:vocals?[- ]only|isolated vocals?|just (?:my |the )?vocals?|a cappella|acapella)\b/i.test(question) ||
       /(?:^|[ _-])(?:vocals?|a[ _-]?cappella)(?:\.[^.]+$)/i.test(name));
     const gainReduction = glueTracks(tracks, rate);
     let repaired = false;
-    const output = tracks.map((restored, channel) => {
-      const source = input[channel];
-      clipRuns(source, (start, end) => {
-        if (start < 2 || end + 1 >= frames) return;
+    for (const [channel, restored] of tracks.entries()) {
+      const marks = clipped[channel];
+      const marked = i => marks[i >> 3] & (1 << (i & 7));
+      for (let end = 0; marks && end < frames;) {
+        const start = end++;
+        if (!marked(start)) continue;
+        while (end < frames && marked(end)) end++;
+        if (start < 2 || end + 1 >= frames) continue;
         repaired = true;
         const a = restored[start - 1], b = restored[end], span = end - start + 1;
         const m0 = Math.max(-2, Math.min(2, (a - restored[start - 2]) * span));
@@ -2619,39 +2692,32 @@ const offlineBrain = (() => {
           restored[i] = (2 * t3 - 3 * t2 + 1) * a + (t3 - 2 * t2 + t) * m0 +
             (-2 * t3 + 3 * t2) * b + (t3 - t2) * m1;
         }
-      });
-      const dc = lowPass(rate, 10), antiAlias = rate > outputRate ? lowPass(rate, 18000) : null;
-      const preGain = 10 ** (-3 / 20);
-      for (let i = 0; i < frames; i++) {
-        const value = (restored[i] - dc(restored[i])) * preGain;
-        restored[i] = antiAlias ? antiAlias(value) : value;
       }
-      return Float32Array.from({length: Math.round(frames * outputRate / rate)}, (_, i) => {
-        const ix = i * rate / outputRate, lo = Math.min(frames - 1, Math.floor(ix));
-        return restored[lo] + (ix - lo) * (restored[Math.min(lo + 1, frames - 1)] - restored[lo]);
-      });
-    });
-    if (channels === 2 && correlations(...output, outputRate).subCorrelation < 0.85) {
-      const low = lowPass(outputRate, 120);
-      for (let i = 0; i < output[0].length; i++) {
-        const side = low((output[0][i] - output[1][i]) / 2);
-        output[0][i] -= side;
-        output[1][i] += side;
+      const dc = biquad('highpass', rate, 10, Math.SQRT1_2);
+      const preGain = 10 ** (-3 / 20);
+      for (let i = 0; i < frames; i++) restored[i] = dc(restored[i]) * preGain;
+    }
+    if (tracks.length === 2 && correlations(...tracks, rate).subCorrelation < 0.85) {
+      const low = biquad('lowpass', rate, 120, Math.SQRT1_2);
+      for (let i = 0; i < frames; i++) {
+        const side = low((tracks[0][i] - tracks[1][i]) / 2);
+        tracks[0][i] -= side;
+        tracks[1][i] += side;
       }
     }
+    const output = rate > outputRate ? downsampleMaster(tracks, rate, outputRate) : tracks;
     const targetLufs = -14, ceiling = -1.4;
     const lufs = estimateLoudness(audioView(output, outputRate));
-    const peak = Math.max(...output.map(truePeak));
+    const peak = Math.max(...output.map(track => truePeak(track, outputRate)));
     const gain = Math.min(lufs == null ? 1 : 10 ** ((targetLufs - lufs) / 20),
       peak ? 10 ** ((ceiling - 0.01) / 20) / peak : 1);
-    const encoded = pcmWav(outputRate, channels, output[0].length * channels,
-      i => output[i % channels][Math.floor(i / channels)], gain, peak > 0);
-    const pcm = wavSamples(encoded.buffer);
-    const after = inspectSamples(audioView(output.map((track, c) =>
-      Float32Array.from(track, (_, i) => pcm.sample(i * channels + c))), outputRate), 16);
-    return {blob: encoded.blob, name: name.replace(/\.[^.]+$/, '') + '_AlanMaster_48k.wav', before, after,
-      targetLufs, ceiling, repaired, severe: before.clippedSamples / count > 0.01,
-      tone: {highPassHz, rms, gains}, gainReduction};
+    const blob = pcm24Wav(outputRate, output, gain);
+    const after = inspectSamples(audioView(output, outputRate), 24);
+    const rateLabel = (outputRate / 1000).toString().includes('.')
+      ? (outputRate / 1000).toString().replace('.', 'k') : outputRate / 1000 + 'k';
+    return {blob, name: name.replace(/\.[^.]+$/, '') + '_AlanMaster_24bit_' + rateLabel + '.wav', before, after,
+      targetLufs, ceiling, repaired, severe: before.clippedSamples / (frames * tracks.length) > 0.01,
+      tone, gainReduction, inputRate: rate, outputRate};
   }
 
   function synthesizeStinger({profile, bpm, seed = 0} = {profile: 'acoustic', bpm: 96}) {
@@ -2683,27 +2749,51 @@ const offlineBrain = (() => {
 
   const oneTrack = "I process one track at a time right now — send your bounced mix or one track and I'll clean it up.";
   const isAudioFile = file => /^audio\//i.test(file.type || '') || /\.(wav|mp3|m4a|ogg|flac)$/i.test(file.name);
+  const mobileMemoryLimit = 'This 96 kHz file is over the mobile memory limit (5 min max at 96 kHz on phone). Trim it under 5 min, bounce at 48 kHz, or run it on desktop.';
+  class AudioSizeError extends Error {}
 
   function rememberAudio(files, state) {
     state.lastAudio = undefined;
     state.wavMetadata = undefined;
+    state.audioError = undefined;
     const tracks = files.filter(isAudioFile);
     state.audioAttachmentCount = tracks.length;
-    const pending = tracks.length === 1 ? decodeAudio(tracks[0]).then(decoded => {
-      if (state.pendingAudio === pending) state.lastAudio = {name: tracks[0].name, decoded};
-    }).catch(() => {}) : undefined;
+    const mobile = ['ios', 'android'].includes(chatPlatform(globalThis.navigator));
+    const file = tracks[0];
+    const pending = tracks.length === 1 ? decodeAudio(file, {
+      fileLimit: (mobile ? 150 : 350) * 1000 * 1000,
+      frameLimit: mobile ? 30_000_000 : Infinity,
+      channelLimit: 2
+    }).then(decoded => {
+      if (state.pendingAudio === pending) state.lastAudio = {name: file.name, ...decoded};
+    }).catch(error => {
+      if (state.pendingAudio === pending && error instanceof AudioSizeError) state.audioError = mobile
+        ? mobileMemoryLimit : 'This file is over the size limit. Trim it or save a smaller copy and try again.';
+    }) : undefined;
     state.pendingAudio = pending;
     return tracks;
   }
 
-  async function decodeAudio(file) {
-    if (file.size > 64 * 1024 * 1024) throw Error('Audio file too large.');
+  async function decodeAudio(file, {fileLimit, frameLimit = Infinity, channelLimit = 8}) {
+    if (file.size > fileLimit) throw new AudioSizeError();
     const bytes = await file.arrayBuffer();
+    if (bytes.byteLength > fileLimit) throw new AudioSizeError();
+    const header = new DataView(bytes);
+    if (isWave(header) || /\.wav$/i.test(file.name || '') || /^(?:audio\/(?:x-)?wav|audio\/wave)$/i.test(file.type || '')) {
+      return {...wavSamples(bytes, frameLimit, channelLimit), wave: true};
+    }
     const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
-    const Offline = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
-    const context = Audio ? new Audio({sampleRate: 48000}) : new Offline(1, 1, 48000);
+    if (!Audio) throw Error('Audio decoding unavailable.');
+    const flac = header.byteLength >= 42 && header.getUint32(0) === 0x664c6143 && (header.getUint8(4) & 127) === 0
+      ? header.getUint32(18) : 0;
+    const context = new Audio();
     try {
-      return await context.decodeAudioData(bytes);
+      const audio = await context.decodeAudioData(bytes);
+      if (audio.length > frameLimit) throw new AudioSizeError();
+      if (!audio.length || !audio.numberOfChannels || audio.numberOfChannels > channelLimit) throw Error('Unsupported audio format.');
+      return {rate: audio.sampleRate, sourceRate: flac ? flac >>> 12 : undefined,
+        bitDepth: flac ? ((flac >>> 4) & 31) + 1 : undefined,
+        tracks: Array.from({length: audio.numberOfChannels}, (_, i) => audio.getChannelData(i))};
     } finally {
       await context.close?.();
     }
@@ -2718,11 +2808,18 @@ const offlineBrain = (() => {
     }
     if (intent !== 'repair') return;
     if (state.audioAttachmentCount > 1) return {text: oneTrack};
+    if (state.audioError) return {text: state.audioError};
     if (!lastAudio) return {text: state.audioAttachmentCount
       ? 'I couldn’t open this audio file. The original is unchanged. Try another copy from your music app.'
       : 'Share one audio file and I’ll clean up a copy. I don’t have a song to work on yet.'};
     try {
-      const audio = masterWav(lastAudio, question);
+      const audio = lastAudio.buffer
+        ? masterWav({...wavSamples(lastAudio.buffer, Infinity, 2), wave: true, name: lastAudio.name}, question)
+        : lastAudio.master ??= masterWav(lastAudio, question);
+      if (lastAudio.tracks) {
+        lastAudio.measurement ??= trackMeasurement(lastAudio, audio.before);
+        delete lastAudio.tracks;
+      }
       const [mud, presence, harshness] = audio.tone.gains;
       const steps = ['Cut deep rumble', mud && 'cleared muddy tones', presence && 'brought out detail',
         harshness && 'softened sharp highs', audio.gainReduction >= 0.1 && 'smoothed volume jumps',
@@ -2730,6 +2827,7 @@ const offlineBrain = (() => {
         audio.after.estimatedLufs != null && Math.abs(audio.after.estimatedLufs - audio.targetLufs) < 0.5
           ? 'set the volume for streaming' : 'kept the loudest moments in check'].filter(Boolean);
       return {audio, text: steps.join(', ') + ' — your download is ready. The original is unchanged.' +
+        (audio.inputRate !== audio.outputRate ? ' I saved the copy at 96 kHz because the original was higher.' : '') +
         (audio.severe ? ' Some sound was lost in the recording and can’t be recovered.' : '')};
     } catch {
       return {text: 'I couldn’t process this audio file. The original is unchanged. Try again with an uncompressed copy from your music app.'};
@@ -2780,37 +2878,21 @@ const offlineBrain = (() => {
     return loudness(mean(blocks.filter(energy => energy > gate)));
   }
 
-  async function analyzeAudio(file, metadata = {}) {
-    const Audio = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
-    const info = {...metadata};
+  function trackMeasurement({tracks, rate, sourceRate, bitDepth, wave}, stats = inspectSamples(audioView(tracks, rate), bitDepth)) {
+    return {sampleRate: wave ? rate : sourceRate, bitDepth, channels: tracks.length,
+      duration: tracks[0].length / rate, measuredRate: rate, resampled: !wave && sourceRate !== rate, ...stats};
+  }
+
+  async function analyzeAudio(file, metadata = {}, cached) {
     try {
-      if (!Audio || file.size > 64 * 1024 * 1024 || info.duration > 600) throw new Error('Audio preview unavailable');
-      const bytes = await file.arrayBuffer();
-      const header = new DataView(bytes);
-      if (bytes.byteLength >= 42 && header.getUint32(0) === 0x664c6143 && (header.getUint8(4) & 127) === 0) {
-        const stream = header.getUint32(18);
-        info.sampleRate ??= stream >>> 12;
-        info.channels ??= ((stream >>> 9) & 7) + 1;
-        info.bitDepth ??= ((stream >>> 4) & 31) + 1;
-      } else if (bytes.byteLength >= 12 && header.getUint32(0) === 0x52494646 && header.getUint32(8) === 0x57415645) {
-        for (let pos = 12; pos + 8 <= bytes.byteLength;) {
-          const size = header.getUint32(pos + 4, true);
-          if (header.getUint32(pos) === 0x666d7420 && size >= 16 && pos + 24 <= bytes.byteLength) {
-            info.sampleRate ??= header.getUint32(pos + 12, true);
-            info.channels ??= header.getUint16(pos + 10, true);
-            info.bitDepth ??= header.getUint16(pos + 22, true);
-            break;
-          }
-          pos += 8 + size + (size % 2);
-        }
-      }
-      const audio = await new Audio(1, 1, info.sampleRate || 48000).decodeAudioData(bytes);
-      Object.assign(info, {channels: audio.numberOfChannels, duration: audio.duration, ...inspectSamples(audio, info.bitDepth)});
-      if (!info.sampleRate) info.resampled = true;
+      if (metadata.duration > 600 && !cached) throw Error('Audio preview unavailable.');
+      const decoded = cached || await decodeAudio(file, {fileLimit: 64 * 1024 * 1024});
+      const measurements = decoded.measurement ??= trackMeasurement(decoded);
+      return {...metadata, ...measurements, sampleRate: measurements.sampleRate ?? metadata.sampleRate,
+        bitDepth: measurements.bitDepth ?? metadata.bitDepth};
     } catch {
-      info.measurementUnavailable = true;
+      return {...metadata, measurementUnavailable: true};
     }
-    return info;
   }
 
   function describeAudio(info) {
@@ -2821,7 +2903,7 @@ const offlineBrain = (() => {
       info.fullScale != null && info.fullScale + ' full-scale samples' + (info.fullScale ? ' (possible clipping)' : ''),
       info.estimatedLufs != null ? number(info.estimatedLufs) + ' LUFS estimated integrated'
         : info.rmsDbfs != null && number(info.rmsDbfs) + ' dBFS unweighted RMS (integrated LUFS unavailable)',
-      info.truePeakDbtp != null && info.truePeakDbtp.toFixed(2) + ' dBTP (4× estimate)',
+      info.truePeakDbtp != null && info.truePeakDbtp.toFixed(2) + ' dBTP (' + (info.measuredRate > 48000 ? 2 : 4) + '× estimate)',
       info.clippedSamples != null && info.clippedSamples + ' samples in clipped runs' + (info.clippingStarts?.length
         ? ' at ' + info.clippingStarts.map(time => {
           const tenths = Math.round(time * 10);
@@ -2832,7 +2914,7 @@ const offlineBrain = (() => {
       info.stereoCorrelation != null && 'stereo correlation ' + info.stereoCorrelation.toFixed(2) + (info.stereoCorrelation < 0.2 ? ' (low)' : ''),
       info.subCorrelation != null && 'sub correlation ' + info.subCorrelation.toFixed(2) + (info.subCorrelation < 0.85 ? ' (low)' : ''),
       info.harshnessRatio != null && '2.5–6 kHz energy estimate ' + (100 * info.harshnessRatio).toFixed(1) + '%',
-      info.resampled && 'levels measured after decoding at 48 kHz',
+      info.resampled && 'levels measured after browser decoding',
       info.measurementUnavailable && 'sample measurements unavailable'
     ].filter(Boolean).join(' · ');
   }
