@@ -1591,8 +1591,9 @@ const offlineBrain = (() => {
       const nonMonthly = /\b(?:annual(?:ly)?|yearly|quarterly|weekly|daily|(?:per|each|a|this|next)\s+(?:year|quarter|week|day))\b|\/(?:yr|year|quarter|wk|week|day)\b/.test(text);
       const markedMoney = '(?=(?:' + currency + '|' + numeral + '\\s*' + currency + '))' + money;
       const goal = nonMonthly ? undefined : read(
-        '\\bprofit goal\\s*(?:is\\b|of\\b|:|=)?\\s*' + markedMoney + '(?!\\s*(?:sales|orders|units)\\b)',
-        '(?<![\\w.,-])' + markedMoney + '\\s+(?:(?:in|of)\\s+)?(?:monthly\\s+)?profit\\b');
+        '\\bprofit (?:goal|target)\\s*(?:is\\b|of\\b|:|=)?\\s*' + markedMoney + '(?!\\s*(?:sales|orders|units)\\b)',
+        '\\b(?:want|aim|hope|plan|need|target|hit|reach|earn|goal (?:of|is))\\s+(?:(?:to\\s+)?(?:make|earn|hit|reach)\\s+)?' +
+          markedMoney + '\\s+(?:(?:in|of)\\s+)?(?:monthly\\s+)?profit\\b');
       if ([price, cost, shipping, fee].every(value => Number.isFinite(value) && value >= 0) && fee <= 100) {
         if (currencies.size > 1) return 'I can’t combine different currencies. Restate the amounts in one currency.';
         const code = [...currencies][0] || 'USD';

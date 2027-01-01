@@ -572,6 +572,15 @@ test('Arnold does not turn annual profit goals or sales counts into monthly doll
   }
 });
 
+test('Arnold distinguishes past profit from an intended profit target', () => {
+  const sale = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. ';
+  const past = reply({persona: 'arnold', question: sale + 'I made $2,000 in profit last month.'});
+  assert.match(past, /Profit per sale: \$10\.54/);
+  assert.doesNotMatch(past, /Orders needed|Monthly profit goal/);
+  const goal = reply({persona: 'arnold', question: sale + 'I want to make $2,000 in profit.'});
+  assert.match(goal, /Orders needed: 190\/mo/);
+});
+
 test('Arnold binds each amount to its own label in multiline unit profit questions', () => {
   for (const question of [
     'What is my unit profit?\nPrice: $24\nUnit cost: $7.50\nShipping: $4.20\nEtsy: 6.5%+$0.20',
