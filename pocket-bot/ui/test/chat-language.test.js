@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const pocketLanguage = require('../chat-language');
-const {reply} = require('../offline-brain');
+const {reply, quickReply, supportReply} = require('../offline-brain');
 
 const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 const script = read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -157,6 +157,24 @@ test('offline download help knows its edition, language and device even when the
     assert.doesNotMatch(answer, /ChatGPT|OpenAI|Claude/);
   }
   assert.match(reply({persona: 'alan', question: 'Are you ChatGPT?', platform: 'ios'}), /Alan, a Pocket Bot by Like Polling/);
+});
+
+test('starter chips in other languages fall through instead of receiving the English script', () => {
+  for (const locale of ['fr', 'de', 'it', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja']) {
+    for (const [persona, prompts] of Object.entries(pocketLanguage.prompts)) {
+      for (const prompt of prompts) {
+        assert.equal(quickReply({persona, question: pocketLanguage.translate(locale, prompt), locale}), undefined, locale);
+      }
+    }
+  }
+});
+
+test('file and export questions do not get app-install support', () => {
+  for (const question of ['How do I download my spreadsheet?', 'Where can I download the report from Pocket Bot?',
+    'Como baixo minha planilha?', '¿Cómo descargar mi archivo?', 'Where can I download the export?']) {
+    assert.equal(supportReply({persona: 'arnold', question, platform: 'windows'}), undefined, question);
+  }
+  assert.match(supportReply({persona: 'arnold', question: 'How do I download Pocket Bot?', platform: 'windows'}), /Downloads/);
 });
 
 test('language detection avoids ambiguous input and offers a one-tap switch or dismissal', () => {

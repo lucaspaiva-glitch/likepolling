@@ -1057,6 +1057,7 @@
       <button class="icon-btn" id="partnerMemorySave" type="submit">Save</button>
       <span id="partnerMemoryStatus" role="status"></span>
     </div>
+    <ul id="partnerSavedMemories" aria-label="Saved memories" hidden></ul>
   </form>
 </dialog>
 <script>
@@ -2167,6 +2168,13 @@ function toggleEnterprise(goal) {
 
 let nativeSave = Promise.resolve();
 let nativeWorkspaceLoaded = false;
+function businessNoteChanged(edition, previous) {
+  for (const draft of Object.values(brandDrafts)) {
+    offlineBrain.clearBusinessFacts(draft.brainState?.[edition], previous);
+  }
+  persistPersonal();
+}
+
 function persistPersonal() {
   try {
     const books = Object.fromEntries(Object.entries(brandDrafts).filter(([goal, draft]) =>
@@ -4399,8 +4407,11 @@ function dispatchChatInput(text, starter = false) {
   const goal = workspace?.dataset.goal || activeBook;
   addThreadMessage(goal, 'user', text);
   const brain = typeof offlineBrain !== 'undefined' && offlineBrain;
-  const immediate = inChat && brain?.supportReply && {persona: typeof currentPartner !== 'undefined' && currentPartner?.id || 'carlos',
+  const persona = typeof currentPartner !== 'undefined' && currentPartner?.id || 'carlos';
+  const draft = inChat && typeof getBrandDraft === 'function' && getBrandDraft(goal);
+  const immediate = inChat && brain?.supportReply && {persona,
     question: text, locale: typeof curLang === 'undefined' ? 'en' : curLang,
+    items: draft?.items, state: draft?.brainState?.[persona],
     platform: brain.chatPlatform(globalThis.navigator)};
   const response = immediate && (brain.supportReply(immediate) || brain.quickReply(immediate));
   if (response) {
@@ -4460,7 +4471,7 @@ function dispatchChatInput(text, starter = false) {
   const wantsLive = !pocketBridge.available || (globalThis.navigator?.onLine === true && pocketBridge.net_fetch_v1 &&
     /\b(?:live|latest|today|current|agora|hoje|en vivo|hoy)\b/i.test(text));
   const publicQuery = wantsLive && webPublicDataQuery(text);
-  if (publicQuery && (!pocketBridge.available || publicQuery.domain)) {
+  if (publicQuery && (!pocketBridge.available || (publicQuery.domain && publicQuery.trend !== 'tech'))) {
     const fetchNative = pocketBridge.available && pocketBridge.net_fetch_v1?.bind(pocketBridge);
     const produce = () => webPublicDataReply(text, publicQuery, fetchNative);
     const show = reply => addThreadMessage(goal, 'bot', reply);
@@ -4574,13 +4585,13 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
   }
   let analytics, audio;
   const history = (draft.thread || []).slice(0, -1).slice(-12);
-  const notes = typeof businessNote === 'function' ? businessNote(persona) : '';
   const input = {persona, question: original, items: draft.items, history,
-    businessContext: notes,
     onAnalytics: readout => { analytics = readout; },
     context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang,
     platform: offlineBrain.chatPlatform?.(globalThis.navigator)};
   const produce = async () => {
+    const notes = typeof businessNote === 'function' ? await businessNote(persona).catch(() => '') : '';
+    input.businessContext = notes;
     if (persona === 'alan' && offlineBrain.audioDeliverable) {
       await state.pendingWav;
       const deliverable = offlineBrain.audioDeliverable(original, state, state.lastWav);

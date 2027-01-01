@@ -368,6 +368,23 @@ test('Carlos uses saved business facts in a local draft without replacing the cu
   assert.doesNotMatch(reply({...input, businessContext: ''}), /handmade mugs/i);
 });
 
+test('editing and clearing a business note updates an existing draft without losing chat facts', () => {
+  const state = {};
+  const draft = (businessContext, question = 'Write a LinkedIn post.') =>
+    localDoer({persona: 'carlos', businessContext, question, state});
+  draft('We sell handmade mugs.', 'We sell handmade mugs in Lisbon.');
+  const independent = state.copyFacts.city;
+  assert.equal(independent, 'Lisbon');
+  const anotherState = {copyFacts: {city: independent}};
+  const input = {persona: 'carlos', question: 'Write a LinkedIn post.', state: anotherState};
+  assert.match(localDoer({...input, businessContext: 'We sell handmade mugs.'}), /handmade mugs/i);
+  const updated = localDoer({...input, businessContext: 'We sell linen bags.'});
+  assert.match(updated, /linen bags/i);
+  assert.doesNotMatch(updated, /handmade mugs/i);
+  assert.doesNotMatch(localDoer({...input, businessContext: ''}), /linen bags|handmade mugs/i);
+  assert.equal(anotherState.copyFacts.city, independent);
+});
+
 test('every online chat request has a normalized runtime platform and defaults to English', async () => {
   for (const [navigator, platform] of [
     [{platform: 'Win32'}, 'windows'], [{platform: 'MacIntel'}, 'macos'],

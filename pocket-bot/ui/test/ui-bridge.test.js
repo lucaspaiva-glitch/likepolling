@@ -299,7 +299,7 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
     addEventListener(name, callback) { this.events[name] = callback; },
     setAttribute(name, value) { this[name] = value; },
     append(...children) { this.children.push(...children); },
-    replaceChildren() { this.children = []; }
+    replaceChildren(...children) { this.children = children; }
   });
   const nodes = new Map();
   const element = id => nodes.get(id) || nodes.set(id, node()).get(id);
@@ -327,19 +327,27 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   const client = sandbox.partnerClient(api, () => storage);
   await client.select('carlos');
   await client.save({id: 'one', category: 'taste', content: 'Private demo note', confidence: 1, updated_at: 1});
+  await client.save({id: 'yt-channel-demo', category: 'context', content: 'YouTube channel: Demo\nRecent uploads: Hello', confidence: 1, updated_at: 2});
   await sandbox.window.startPartners();
-  element('partnerMemoryButton').events.click();
+  await element('partnerMemoryButton').events.click();
   assert.equal(dialog.open, true);
+  const saved = element('partnerSavedMemories');
+  assert.equal(saved.hidden, false);
+  assert.equal(saved.children[0].children[0].textContent, 'YouTube channel: Demo');
+  await saved.children[0].children[1].events.click();
+  assert.equal(saved.children.length, 1);
+  assert.equal(saved.children[0].children[0].textContent, 'Private demo note');
+  assert.deepEqual(Array.from(await client.list(), item => item.id), ['one']);
   const note = element('partnerMemoryNote');
   assert.match(note.placeholder, /Tell Carlos/);
   note.value = 'We sell handmade mugs.';
-  element('partnerMemoryForm').events.submit({preventDefault: noop});
+  await element('partnerMemoryForm').events.submit({preventDefault: noop});
   assert.equal(element('partnerMemoryStatus').textContent, 'Saved');
-  assert.equal(sandbox.businessNote('carlos'), 'We sell handmade mugs.');
-  assert.equal(sandbox.businessNote('arnold'), '');
+  assert.equal(await vm.runInContext('businessNote("carlos")', sandbox), 'We sell handmade mugs.');
+  assert.equal(await vm.runInContext('businessNote("arnold")', sandbox), '');
   element('partnerMemoryClose').events.click();
   assert.equal(dialog.open, false);
-  element('partnerMemoryButton').events.click();
+  await element('partnerMemoryButton').events.click();
   assert.equal(note.value, 'We sell handmade mugs.');
   assert.equal(element('partnerNotice').textContent, undefined);
   assert.equal(element('roomName').textContent, 'Carlos');
@@ -360,8 +368,44 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   assert.equal(element('roomEmblem').parentElement.hidden, false);
   assert.equal(element('licenseEmblem').parentElement.hidden, false);
   assert.equal(dialog.open, false);
-  assert.equal(sandbox.businessNote('carlos'), '');
+  assert.equal(await vm.runInContext('businessNote("carlos")', sandbox), '');
+  await element('partnerMemoryButton').events.click();
+  assert.equal(saved.hidden, true);
   assert.doesNotThrow(() => sandbox.partnerClient({available: true}, assert.fail).reset());
+});
+
+test('desktop business notes use native memory IPC and migrate any previous local copy', async () => {
+  const nativeNotes = new Map();
+  const commands = [];
+  let failed = false;
+  const {api, sandbox} = load({core: {async invoke(command, {entry, id}) {
+    commands.push(command);
+    if (command === 'partner_memory_list') return [...nativeNotes.values()];
+    if (command === 'partner_memory_upsert') {
+      if (failed) throw Error('Save failed');
+      nativeNotes.set(entry.id, entry);
+      return entry;
+    }
+    if (command === 'partner_memory_delete') return nativeNotes.delete(id);
+    assert.fail(command);
+  }}});
+  vm.runInContext(read('partners.js'), sandbox);
+  const key = 'pocket-bot-business-note:carlos';
+  const legacy = new Map([[key, 'Existing business note']]);
+  const storage = () => ({getItem: key => legacy.get(key), removeItem: key => legacy.delete(key), setItem: assert.fail});
+  const client = sandbox.partnerClient(api, storage);
+  const notes = () => sandbox.businessNotes(api, client, storage);
+  failed = true;
+  await assert.rejects(notes().load('carlos'), /Save failed/);
+  assert.equal(legacy.get(key), 'Existing business note');
+  failed = false;
+  assert.equal(await notes().load('carlos'), 'Existing business note');
+  assert.equal(legacy.has(key), false);
+  await notes().save('carlos', 'New note');
+  assert.equal(await notes().load('carlos'), 'New note');
+  await notes().save('carlos', '   ');
+  assert.equal(await notes().load('carlos'), '');
+  assert.equal(commands.at(-2), 'partner_memory_delete');
 });
 
 test('spoken reply IPC can be stopped before playback completes', async () => {
@@ -1174,7 +1218,7 @@ test('organizer commands are treated as draft text while copy review is active',
 test('saved recall replies only contain live counts and categories, not memory text', async () => {
   const {sandbox} = load();
   const input = {value: 'What have you saved about me?'};
-  const notes = [{category: 'taste', content: 'A private phrase'}, {category: 'rule', content: 'A private rule'}];
+  const notes = [{id: '1', category: 'taste', content: 'A private phrase'}, {id: '2', category: 'rule', content: 'A private rule'}];
   const messages = [];
   Object.assign(sandbox, {
     notes, activeBook: 'personal',
@@ -1530,6 +1574,48 @@ test('browser public-data questions use live figures or say so, never the person
     assert.equal(answers.at(-1), question);
   }
   assert.equal(answers.length, 2);
+});
+
+test('connected desktop routes latest tech trends to the installed native data bundle', () => {
+  const input = {value: 'Latest tech trends'};
+  const requests = [];
+  const sandbox = vm.createContext({
+    navigator: {onLine: true}, activeBook: 'personal', pocketBridge: {available: true, net_fetch_v1: assert.fail},
+    requests, rejectWeb: assert.fail,
+    endVoice() {}, clearVoiceReview() {}, isPartnerRecallQuestion: () => false, addThreadMessage() {},
+    document: {getElementById: id => id === 'chatInput' ? input : {dataset: {view: 'chat'}}, querySelector: () => null},
+  });
+  vm.runInContext(native + appRange('function sendInput(', 'function addThreadMessage(') + `
+    webPublicDataReply = rejectWeb;
+    showNativeBrainChat = ({query, domain, trend}) => requests.push([query, domain, trend]);
+    sendInput();
+  `, sandbox);
+  assert.deepEqual(Array.from(requests[0]), ['github', 'github_ai', 'tech']);
+});
+
+test('beginner audio requests and attachments reach the full reply path', () => {
+  const input = {};
+  let items = [];
+  const requests = [], replies = [];
+  const sandbox = vm.createContext({
+    navigator: {onLine: true}, activeBook: 'personal', currentPartner: {id: 'alan'}, pocketBridge: {available: false},
+    offlineBrain: require('../offline-brain'), getBrandDraft: () => ({items}),
+    webPublicDataQuery: () => null, endVoice() {}, clearVoiceReview() {}, isPartnerRecallQuestion: () => false,
+    addThreadMessage: (_goal, role, reply) => { if (role === 'bot') replies.push(reply); },
+    answerBrandQuestion: (_goal, _low, text) => requests.push(text),
+    document: {getElementById: id => id === 'chatInput' ? input : {dataset: {view: 'chat'}}, querySelector: () => null},
+  });
+  vm.runInContext(appRange('function sendInput(', 'function addThreadMessage('), sandbox);
+  const ask = text => { input.value = text; vm.runInContext('sendInput()', sandbox); };
+  ask("I'm a beginner.");
+  assert.match(replies[0], /turning the volume down/);
+  ask("I'm a beginner; can you master this track?");
+  ask("I'm a beginner; can you process this song?");
+  items = [{label: 'Demo.wav'}];
+  ask("I'm a beginner, can you help with this?");
+  assert.deepEqual(requests, ["I'm a beginner; can you master this track?", "I'm a beginner; can you process this song?",
+    "I'm a beginner, can you help with this?"]);
+  assert.equal(replies.length, 1);
 });
 
 test('YouTube rankings about the economy stay in rankings', () => {

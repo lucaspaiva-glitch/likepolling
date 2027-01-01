@@ -712,14 +712,15 @@ const offlineBrain = (() => {
   const appTerms = /\b(?:app|aplicativo|aplicacion|pocket bot|installer|instalador|installationsdatei)\b/;
   const deviceTerms = /\b(?:downloads?|descargas?|transferencias|herunterladen|telechargements?|scaricare|scaricati|instal(?:l|a|o|e)\w*)\b/;
   const locationTerms = /\b(?:where|find|missing|gone|onde|cade|nao (?:aparece|esta|encontro|encontrei|acho)|donde|no (?:sale|esta|aparece|encuentro)|ou|wo|dove)\b/;
-  const platformQuestion = /^(?:(?:how (?:do|can) i|where (?:do|can) i) (?:install|download)|como (?:instalo|instalar|baixo|baixar|descargo|descargar))\b/;
+  const platformQuestion = /^(?:(?:how (?:do|can) i|where (?:do|can) i) (?:install|download)|como (?:instalo|instalar|baixo|baixar|descargo|descargar))(?:\s+(?:it|isso|isto|esto|lo))?[?.!]*$/;
+  const fileQuestion = /\b(?:spreadsheet|export|report|csv|pdf|spreadsheets|exports|reports|files?|songs?|videos?|planilhas?|relatorios?|arquivos?|ficheiros?|hojas de calculo|informes?|archivos?)\b/;
   const otherBotQuestion = /\b(?:are you|is this|voce e|tu es|eres|esto es|bist du|es-tu|etes-vous|sei)\s+(?:really |the |o |a |el )?(?:chat\s*gpt|open\s*ai|claude|gemini|a browser ai)\b/;
 
   function supportReply({persona, question, locale, platform = 'web'}) {
     if (typeof question !== 'string' || !question.trim() || question.length > 4000 || INJECTION.test(question)) return;
     const text = fold(question.trim());
-    const install = (appTerms.test(text) && (locationTerms.test(text) || deviceTerms.test(text))) ||
-      (platformQuestion.test(text) && !/\b(?:a|um|uma|un|una) (?:song|video|pdf|musica|arquivo|app)\b/.test(text));
+    const install = !fileQuestion.test(text) &&
+      ((appTerms.test(text) && (locationTerms.test(text) || deviceTerms.test(text))) || platformQuestion.test(text));
     const kind = otherBotQuestion.test(text);
     const identity = isIdentityQuestion(question);
     if (!install && !kind && !identity) return;
@@ -774,7 +775,7 @@ const offlineBrain = (() => {
     ],
   };
 
-  function quickReply({persona, question, locale}) {
+  function quickReply({persona, question, locale, items, state}) {
     if (typeof question !== 'string' || !Object.hasOwn(starterReplies, persona) || INJECTION.test(question)) return;
     const text = fold(question).trim().replace(/[.!?]+$/, '');
     const prompts = chatLanguage.prompts[persona];
@@ -784,6 +785,7 @@ const offlineBrain = (() => {
       const index = prompts.findIndex(prompt => fold(chatLanguage.translate(code, prompt) || prompt).replace(/[.!?]+$/, '') === text);
       if (index !== -1) {
         const language = code.startsWith('en') ? chosen || code : code;
+        if (!/^(?:en|pt|es)(?:-|$)/.test(language)) return;
         return starterReplies[persona][index][language.startsWith('pt') ? 1 : language === 'es' ? 2 : 0];
       }
     }
@@ -807,6 +809,7 @@ const offlineBrain = (() => {
       return meanings[lang];
     }
     if (!/\b(?:i(?:'m| am) (?:a beginner|new to)|sou (?:iniciante|novo)|to comecando|estou comecando|soy (?:principiante|nuevo)|estoy empezando)\b/.test(text)) return;
+    if (items?.some(item => !item.sample) || (persona === 'alan' && audioIntent(question, state))) return;
     const beginner = {
       arnold: ['Let’s start with one number: how much did you bring in this week?', 'Vamos começar com um número: quanto entrou esta semana?', 'Empecemos con un número: ¿cuánto dinero entró esta semana?'],
       carlos: ['Start with one person: who would you love to see your first post?', 'Comece com uma pessoa: quem você gostaria que visse seu primeiro post?', 'Empieza con una persona: ¿quién te gustaría que viera tu primera publicación?'],
@@ -1763,8 +1766,19 @@ const offlineBrain = (() => {
       .filter(([, value]) => value != null && value !== '')) : {};
   }
 
+  function clearBusinessFacts(state, previous) {
+    if (!state?.copyFacts || (!state.businessCopyFacts && previous === undefined)) return;
+    const derived = state.businessCopyFacts ?? businessFacts(previous);
+    if (!state.businessCopyFacts && derived.type && !derived.product) derived.product = derived.type;
+    for (const [key, value] of Object.entries(derived)) {
+      if (state.copyFacts[key] === value) delete state.copyFacts[key];
+    }
+    state.businessCopyFacts = {};
+  }
+
   function localDoer({persona, question, items, context = {}, state = {}, history = [], locale, businessContext}) {
-    if (businessContext) context = {...context, facts: {...businessFacts(businessContext), ...context.facts}};
+    clearBusinessFacts(state);
+    const noteFacts = businessFacts(businessContext);
     const text = fold(question);
     if (persona === 'arnold') {
       const docFacts = items?.length ? sources(items.filter(item => !item.sample)).facts : {};
@@ -1832,7 +1846,7 @@ const offlineBrain = (() => {
     const docFacts = sources(items?.filter(item => !item.sample)).facts;
     const baseFacts = {...docFacts, ...context.facts, ...(context.name && {name: context.name})};
     const rememberedFacts = state.copyFacts || {};
-    const facts = {...baseFacts, ...rememberedFacts};
+    const facts = {...noteFacts, ...baseFacts, ...rememberedFacts};
     if (!Object.hasOwn(state, 'copyFacts')) {
       for (const input of history.filter(turn => turn.role === 'user').map(turn => turn.text)) {
         Object.assign(facts, Object.fromEntries(Object.entries(copyFacts(input)).filter(([, value]) => value)));
@@ -1879,10 +1893,16 @@ const offlineBrain = (() => {
     }
     Object.assign(facts, currentFacts);
     for (const [key, value] of Object.entries(facts)) if (!value) delete facts[key];
+    const noteDerived = Object.fromEntries(Object.entries(noteFacts).filter(([key, value]) =>
+      facts[key] === value && !Object.hasOwn(baseFacts, key) && !Object.hasOwn(rememberedFacts, key) && !Object.hasOwn(currentFacts, key)));
+    state.businessCopyFacts = noteDerived;
     state.copyFacts = facts;
     const revision = revisionRequest;
     if (!copyIntent.test(question) && !copyChallenge.test(question) && !revision && !answeringTopic) return;
-    if (!facts.product && facts.type) facts.product = facts.type;
+    if (!facts.product && facts.type) {
+      facts.product = facts.type;
+      if (noteDerived.type) noteDerived.product = facts.product;
+    }
     const {name, city, product, audience} = facts;
     const winner = state.lastCsv?.winner;
     if (!product && !winner && !name) {
@@ -2081,11 +2101,11 @@ const offlineBrain = (() => {
     const requested = {lucas: 'carlos', walt: 'arnold'}[persona] || persona;
     const id = Object.hasOwn(voice, requested) ? requested : 'carlos';
     if (INJECTION.test(String(question || ''))) return scopeReplies[id] || scopeReplies.carlos;
-    if (businessContext) context = {...context, facts: {...businessFacts(businessContext), ...context.facts}};
-    const immediate = supportReply({persona: id, question, locale, platform}) || quickReply({persona: id, question, locale});
+    clearBusinessFacts(state);
+    const immediate = supportReply({persona: id, question, locale, platform}) || quickReply({persona: id, question, locale, items, state});
     if (immediate) return immediate;
     const text = fold(question);
-    const mepFacts = {...copyFacts(question), ...sources(items?.filter(item => !item.sample)).facts, ...(context.facts || {}), ...(state.copyFacts || {})};
+    const mepFacts = {...businessFacts(businessContext), ...copyFacts(question), ...sources(items?.filter(item => !item.sample)).facts, ...(context.facts || {}), ...(state.copyFacts || {})};
     const mep = mepReply(id, text, mepFacts);
     if (mep) return mep;
     const reference = referenceReply(id, question, text);
@@ -2098,7 +2118,7 @@ const offlineBrain = (() => {
       state.stingerRequested = true;
       return stingerArrangement(stingerPlan(question, state));
     }
-    const doer = !skipDoer && localDoer({persona: id, question, items, context, state, history});
+    const doer = !skipDoer && localDoer({persona: id, question, items, context, state, history, locale, businessContext});
     if (doer && id !== 'carlos') return doer;
     const direct = buyerReply(id, question, text, buyer, state);
     if (direct) return direct;
@@ -2138,7 +2158,7 @@ const offlineBrain = (() => {
       ledgers.totals, ...turns.map(turn => turn.inputs?.burn?.scenario ? {} : applyUpdate(turn.inputs)), applyUpdate(inputs));
     const changes = identify(question, fields(question), []);
     if (inputs.price && !changes.price && /\b(?:price|priced)\b/i.test(question)) changes.price = inputs.price.raw;
-    const f = Object.assign({}, facts, context.facts, ...turns.map(turn => turn.changes), changes);
+    const f = Object.assign({}, facts, businessFacts(businessContext), context.facts, ...turns.map(turn => turn.changes), changes);
     const intents = id === 'arnold'
       ? {...cfoIntents, ...Object.fromEntries(Object.entries(personaActions[id]).map(([key, [re]]) => [key, re]))}
       : Object.fromEntries(Object.entries(personaActions[id]).map(([key, [re]]) => [key, re]));
@@ -2281,7 +2301,7 @@ const offlineBrain = (() => {
 
   function audioIntent(question, state = {}) {
     const text = fold(question);
-    if (/\b(?:master|mastering)\b/.test(text) && /\b(?:wav|audio|track|mix|lufs|48\s*k)\b/.test(text)) return 'repair';
+    if (/\b(?:master|mastering|process|processing)\b/.test(text) && /\b(?:wav|audio|track|mix|song|lufs|48\s*k)\b/.test(text)) return 'repair';
     if (/\b(?:de clip|declip|normali[sz]\w*|clipping|corrected wav|fixed wav)\b/.test(text) &&
       /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';
     if (/\b(?:stinger|jingle|15\s*(?:s|sec|second)s? audio)\b/.test(text) ||
@@ -2655,7 +2675,7 @@ const offlineBrain = (() => {
     ].filter(Boolean).join(' · ');
   }
 
-  return {sources, reply, supportReply, quickReply, chatPlatform, localDoer, onlineReply, audioDeliverable, repairWav, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, rememberCsv: analytics.rememberCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
+  return {sources, reply, supportReply, quickReply, chatPlatform, localDoer, clearBusinessFacts, onlineReply, audioDeliverable, repairWav, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, rememberCsv: analytics.rememberCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
 })();
 
 if (typeof module !== 'undefined') module.exports = offlineBrain;

@@ -54,10 +54,46 @@ let speaking = 0;
 let resetDemoPartners;
 const businessNotePrefix = 'pocket-bot-business-note:';
 
-function businessNote(edition, storage = () => window.localStorage) {
-  try { return (storage().getItem(businessNotePrefix + edition) || '').slice(0, 4000); }
-  catch { return ''; }
+function businessNotes(api, client, storage = () => window.localStorage) {
+  const read = key => {
+    try { return (storage().getItem(key) || '').slice(0, 4000); }
+    catch { return ''; }
+  };
+  const writeNative = (id, content) => client.save({
+    id, category: 'context', content, confidence: 1, updated_at: Math.floor(Date.now() / 1000),
+  });
+  let pending = Promise.resolve();
+  const queue = fn => {
+    const result = pending.then(fn);
+    pending = result.catch(() => {});
+    return result;
+  };
+  return {
+    load: edition => queue(async () => {
+      const key = businessNotePrefix + edition;
+      if (!api.available) return read(key);
+      const stored = (await client.list()).find(entry => entry.id === key);
+      const legacy = read(key).trim();
+      if (legacy && !stored) await writeNative(key, legacy);
+      if (legacy) storage().removeItem(key);
+      return stored?.content.slice(0, 4000) ?? legacy;
+    }),
+    save: (edition, value) => queue(async () => {
+      const key = businessNotePrefix + edition;
+      const content = value.trim().slice(0, 4000);
+      if (api.available) {
+        if (content) await writeNative(key, content);
+        else await client.remove(key);
+        if (read(key)) storage().removeItem(key);
+      } else if (content) storage().setItem(key, content);
+      else storage().removeItem(key);
+      return content;
+    }),
+  };
 }
+
+let notesStore;
+const businessNote = edition => (notesStore ??= businessNotes(window.pocketBridge, partners)).load(edition);
 
 function localizeBusinessNotes() {
   const el = id => document.getElementById(id);
@@ -84,11 +120,11 @@ function isPartnerRecallQuestion(question) {
 }
 
 async function partnerRecallReply() {
-  const note = businessNote(currentPartner?.id || 'carlos');
-  if (note) return note;
   const drawer = 'Open “About my business” to tell me what matters to you.';
   try {
-    const entries = await partners.list();
+    const note = await businessNote(currentPartner?.id || 'carlos');
+    if (note) return note;
+    const entries = (await partners.list()).filter(entry => !entry.id.startsWith(businessNotePrefix));
     if (!entries.length) return 'I have no saved memories. ' + drawer;
     const categories = [...new Set(entries.map(note => note.category))].sort().join(', ');
     const count = entries.length === 1 ? '1 saved memory' : entries.length + ' saved memories';
@@ -174,6 +210,7 @@ window.startPartners = async function () {
   const memoryButton = el('partnerMemoryButton');
   const drawer = el('partnerMemory'), note = el('partnerMemoryNote');
   const form = el('partnerMemoryForm'), status = el('partnerMemoryStatus');
+  const saveButton = el('partnerMemorySave'), memories = el('partnerSavedMemories');
   const toggle = el('spokenVoice'), notice = el('partnerNotice');
   const announce = text => { notice.textContent = text; };
   const renderVoiceToggle = () => {
@@ -191,7 +228,28 @@ window.startPartners = async function () {
     status.dataset.label = label;
     status.textContent = label ? ui(label) : '';
   };
+  const renderMemories = async () => {
+    const entries = (await partners.list()).filter(entry => !entry.id.startsWith(businessNotePrefix));
+    memories.replaceChildren(...entries.map(entry => {
+      const row = document.createElement('li');
+      const label = document.createElement('span');
+      label.textContent = entry.content.split('\n')[0];
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', ui('Remove') + ': ' + label.textContent);
+      remove.addEventListener('click', async () => {
+        remove.disabled = true;
+        try { await partners.remove(entry.id); await renderMemories(); }
+        catch { notify('Could not save on this device'); remove.disabled = false; }
+      });
+      row.append(label, remove);
+      return row;
+    }));
+    memories.hidden = !entries.length;
+  };
   let savedMessage;
+  let loadedNote = '';
   resetDemoPartners = () => {
     if (pocketBridge.available) return;
     try {
@@ -203,12 +261,20 @@ window.startPartners = async function () {
     notify('');
     announce('');
   };
-  memoryButton.addEventListener('click', () => {
-    note.value = businessNote(edition());
+  memoryButton.addEventListener('click', async () => {
+    note.value = '';
+    memories.hidden = true;
+    memories.replaceChildren();
+    saveButton.disabled = note.readOnly = true;
     notify('');
     localizeBusinessNotes();
     drawer.showModal();
-    note.focus();
+    try {
+      note.value = loadedNote = await businessNote(edition());
+      saveButton.disabled = note.readOnly = false;
+      if (drawer.open) note.focus();
+      await renderMemories();
+    } catch { notify('Could not load saved memories'); }
   });
   el('partnerMemoryClose').addEventListener('click', () => drawer.close());
   drawer.addEventListener('click', event => { if (event.target === drawer) drawer.close(); });
@@ -216,17 +282,19 @@ window.startPartners = async function () {
     clearTimeout(savedMessage);
     document.querySelector('.head-settings > summary')?.focus();
   });
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (saveButton.disabled) return;
+    saveButton.disabled = true;
     clearTimeout(savedMessage);
     try {
-      const content = note.value.trim();
-      const key = businessNotePrefix + edition();
-      if (content) window.localStorage.setItem(key, content);
-      else window.localStorage.removeItem(key);
+      const content = await notesStore.save(edition(), note.value);
+      if (content !== loadedNote && typeof businessNoteChanged === 'function') businessNoteChanged(edition(), loadedNote);
+      loadedNote = content;
       notify('Saved');
       savedMessage = setTimeout(() => notify(''), 2200);
     } catch { notify('Could not save on this device'); }
+    finally { saveButton.disabled = false; }
   });
   toggle.addEventListener('click', async () => {
     toggle.disabled = true;
