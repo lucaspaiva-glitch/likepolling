@@ -2756,7 +2756,7 @@ const offlineBrain = (() => {
   class AudioSizeError extends Error {}
 
   function attachmentLimits(mobile) {
-    return {fileLimit: (mobile ? 150 : 350) * 1000 * 1000, frameLimit: mobile ? 30_000_000 : Infinity, channelLimit: 2};
+    return {fileLimit: (mobile ? 150 : 350) * 1000 * 1000, frameLimit: mobile ? 30_000_000 : Infinity};
   }
 
   function rememberAudio(files, state) {
@@ -2838,9 +2838,9 @@ const offlineBrain = (() => {
       : 'Share one audio file and I’ll clean up a copy. I don’t have a song to work on yet.'};
     try {
       const vocalOnly = vocalsOnly(question, lastAudio.name);
-      const audio = lastAudio.buffer
-        ? masterWav({...wavSamples(lastAudio.buffer, Infinity, 2), wave: true, name: lastAudio.name}, vocalOnly)
-        : lastAudio.master ??= masterWav(lastAudio, vocalOnly);
+      const input = lastAudio.buffer ? {...wavSamples(lastAudio.buffer), wave: true, name: lastAudio.name} : lastAudio;
+      if (input.tracks?.length > 2) return {text: 'I can check this recording, but I can only clean up mono or stereo. Send a mono or stereo copy to master.'};
+      const audio = input.master ??= masterWav(input, vocalOnly);
       if (lastAudio.tracks) {
         lastAudio.measurement ??= trackMeasurement(lastAudio, audio.before);
         delete lastAudio.tracks;

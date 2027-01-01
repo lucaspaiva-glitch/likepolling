@@ -331,19 +331,19 @@ test('Alan masters real clipped PCM to dithered 24-bit WAV at the input rate and
   assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
 });
 
-function highResWav({rate = 96000, bits = 32, tag = 3, extensible = false, frames = 17, fill = true}) {
-  const fmt = extensible ? 40 : 16, data = 28 + fmt, width = bits / 8, size = frames * width;
+function highResWav({rate = 96000, bits = 32, tag = 3, extensible = false, frames = 17, channels = 1, fill = true}) {
+  const fmt = extensible ? 40 : 16, data = 28 + fmt, width = bits / 8, align = width * channels, size = frames * align;
   const buffer = new ArrayBuffer(data + size + size % 2), v = new DataView(buffer);
   for (const [offset, id] of [[0, 0x52494646], [8, 0x57415645], [12, 0x666d7420], [20 + fmt, 0x64617461]]) v.setUint32(offset, id);
-  for (const [offset, n] of [[4, buffer.byteLength - 8], [16, fmt], [24, rate], [28, rate * width], [data - 4, size]]) v.setUint32(offset, n, true);
-  for (const [offset, n] of [[20, extensible ? 0xfffe : tag], [22, 1], [32, width], [34, bits]]) v.setUint16(offset, n, true);
+  for (const [offset, n] of [[4, buffer.byteLength - 8], [16, fmt], [24, rate], [28, rate * align], [data - 4, size]]) v.setUint32(offset, n, true);
+  for (const [offset, n] of [[20, extensible ? 0xfffe : tag], [22, channels], [32, align], [34, bits]]) v.setUint16(offset, n, true);
   if (extensible) {
     v.setUint16(36, 22, true);
     v.setUint16(38, bits, true);
     v.setUint32(44, tag, true);
     new Uint8Array(buffer).set([0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113], 48);
   }
-  for (let i = 0; fill && i < frames; i++) {
+  for (let i = 0; fill && i < frames * channels; i++) {
     const sample = [0.5, -0.5, 0.25, -0.25][i % 4], at = data + i * width;
     if (tag === 3) v.setFloat32(at, sample, true);
     else if (bits === 16) v.setInt16(at, sample * 32768, true);
@@ -438,6 +438,23 @@ test('Alan refuses mobile WAVs above the raw size or frame ceiling and enforces 
   await state.pendingAudio;
   assert.match(audioDeliverable('master this', state).text, /over the size limit/);
   assert.equal(overSize.mock.callCount(), 0);
+});
+
+test('Alan can inspect six-channel WAVs but asks for mono or stereo to master them', async t => {
+  const {attachedAudioDeliverable, analyzeAudio, rememberAudio} = require('../offline-brain.js');
+  const arrayBuffer = t.mock.fn(async () => highResWav({channels: 6, bits: 24, tag: 1, extensible: true}));
+  const file = {name: 'surround.wav', arrayBuffer};
+  const state = {};
+  rememberAudio([file], state);
+  await state.pendingAudio;
+  const inspection = await analyzeAudio(file, {}, state.lastAudio);
+  assert.equal(inspection.channels, 6);
+  assert.equal(inspection.sampleRate, 96000);
+  assert.ok(inspection.peakDbfs < 0);
+  assert.equal(arrayBuffer.mock.callCount(), 1);
+  assert.deepEqual(await attachedAudioDeliverable('master this', state), {
+    text: 'I can check this recording, but I can only clean up mono or stereo. Send a mono or stereo copy to master.'
+  });
 });
 
 test('Alan rereads the original recording when a master needs different settings', async t => {
