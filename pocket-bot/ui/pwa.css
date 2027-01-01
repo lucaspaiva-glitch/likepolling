@@ -366,11 +366,14 @@ html.pocket-web-app[data-edition]:has(#chatCard:is([data-view=chat], [data-view=
   overflow: auto;
   padding: clamp(12px, 3vw, 28px);
 }
+.pocket-web-app #licenseGate[data-purchase] { grid-template-columns: minmax(0, 1fr); }
 .pocket-web-app #licenseForm {
+  box-sizing: border-box;
   width: min(100%, 400px);
+  min-width: 0;
   margin: auto;
 }
-.unlock-code-row { display: flex; gap: 8px; }
+.unlock-code-row { display: flex; min-width: 0; gap: 8px; }
 .unlock-code-row #licenseKey { flex: 1 1 auto; min-width: 0; width: auto; }
 .unlock-code-row #purchasePaste { flex: 0 0 auto; width: auto; white-space: nowrap; }
 #licenseGate[data-purchase] #licenseForm {
@@ -588,6 +591,9 @@ html.pocket-web-app[data-edition]:has(#chatCard:is([data-view=chat], [data-view=
     padding: 14px 12px;
     gap: 10px;
     overflow-y: auto;
+  }
+  html.keyboard-open.pocket-web-app[data-edition] .chat-card[data-view=chat] .office-room .chat-stream {
+    padding-block-end: 18px;
   }
   .pocket-web-app .chat-stream .msg.bot {
     color: var(--ink);

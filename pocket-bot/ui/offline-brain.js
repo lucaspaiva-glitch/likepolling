@@ -713,7 +713,13 @@ const offlineBrain = (() => {
   const deviceTerms = /\b(?:downloads?|descargas?|transferencias|herunterladen|telechargements?|scaricare|scaricati|instal(?:l|a|o|e)\w*)\b/;
   const locationTerms = /\b(?:where|find|missing|gone|onde|cade|nao (?:aparece|esta|encontro|encontrei|acho)|donde|no (?:sale|esta|aparece|encuentro)|ou|wo|dove)\b/;
   const platformQuestion = /^(?:(?:how (?:do|can) i|where (?:do|can) i) (?:install|download)|como (?:instalo|instalar|baixo|baixar|descargo|descargar))(?:\s+(?:it|isso|isto|esto|lo))?[?.!]*$/;
-  const deviceSetup = /\b(?:install\w*|download\w*|instal\w*|baix\w*|descarg\w*)\b.*\b(?:windows|pc|mac(?:os|book)?|iphone|ipad|android|linux)\b/;
+  const namedDevice = /\b(iphone|ios|ipad|mac|macbook|macos|android|windows|pc|laptop|linux)\b/;
+  const deviceSetup = /\b(?:install\w*|download\w*|instal\w*|baix\w*|descarg\w*|get (?:it|this))\b/;
+  const downloadLocation = /\bwhere did (?:it|this) download\b/;
+  const installPlatforms = {
+    iphone: 'ios', ios: 'ios', ipad: 'ios', mac: 'macos', macbook: 'macos', macos: 'macos',
+    android: 'android', windows: 'windows', pc: 'windows', laptop: 'windows', linux: 'web',
+  };
   const missingBotDownload = /\b(?:you|voce|te|tu)\b.*\b(?:downloads?|descargas?|transferencias)\b|\b(?:te|ti)\b.*\b(?:descargas?|downloads?)\b/;
   const fileQuestion = /\b(?:spreadsheets?|exports?|reports?|documents?|csv|pdf|files?|songs?|videos?|planilhas?|relatorios?|documentos?|arquivos?|ficheiros?|hojas de calculo|informes?|archivos?)\b/;
   const otherBotQuestion = /\b(?:are you|is this|voce e|tu es|eres|esto es|bist du|es-tu|etes-vous|sei)\s+(?:really |the |o |a |el )?(?:chat\s*gpt|open\s*ai|claude|gemini|a browser ai)\b/;
@@ -721,9 +727,11 @@ const offlineBrain = (() => {
   function supportReply({persona, question, locale, platform = 'web'}) {
     if (typeof question !== 'string' || !question.trim() || question.length > 4000 || INJECTION.test(question)) return;
     const text = fold(question.trim());
+    const device = namedDevice.exec(text)?.[1];
     const install = !fileQuestion.test(text) &&
       ((appTerms.test(text) && (locationTerms.test(text) || deviceTerms.test(text))) ||
-        platformQuestion.test(text) || deviceSetup.test(text) || (locationTerms.test(text) && missingBotDownload.test(text)));
+        platformQuestion.test(text) || (device && deviceSetup.test(text)) || downloadLocation.test(text) ||
+        (locationTerms.test(text) && missingBotDownload.test(text)));
     const kind = otherBotQuestion.test(text);
     const identity = isIdentityQuestion(question);
     if (!install && !kind && !identity) return;
@@ -738,7 +746,8 @@ const offlineBrain = (() => {
     const lang = selected?.startsWith('pt') ? 1 : selected === 'es' ? 2 : 0;
     const intro = ['I’m {bot}, a Pocket Bot by Like Polling.', 'Sou o {bot}, um Pocket Bot da Like Polling.',
       'Soy {bot}, un Pocket Bot de Like Polling.'][lang];
-    const steps = install ? (Object.hasOwn(platformHelp, platform) ? platformHelp[platform] : platformHelp.web)[lang] : '';
+    const target = device ? installPlatforms[device] : platform;
+    const steps = install ? (Object.hasOwn(platformHelp, target) ? platformHelp[target] : platformHelp.web)[lang] : '';
     return [intro, steps].filter(Boolean).join(' ').replaceAll('{bot}', bot);
   }
 

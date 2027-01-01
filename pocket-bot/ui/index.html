@@ -4542,7 +4542,7 @@ function addThreadMessage(goal, role, text, save = true, analytics, audio) {
   message.dir = 'auto';
   message.dataset.latestMessage = '';
   if (save) message.dataset.chatArriving = '';
-  if (keyboardOpen && !save && role === 'bot') scrollLatestReply(stream, message);
+  if (keyboardOpen && !save && role === 'bot') scrollLatestReply(stream);
   if (save && role === 'bot') {
     if (!analytics && !audio) globalThis.window?.pocketChat?.reveal(message, text);
     if (audio) {
@@ -4561,7 +4561,7 @@ function addThreadMessage(goal, role, text, save = true, analytics, audio) {
       message.append(attachment);
     }
     document.getElementById('chatCard').dataset.view = 'chat';
-    if (keyboardOpen) scrollLatestReply(stream, message);
+    if (keyboardOpen) scrollLatestReply(stream);
     else if (message.offsetHeight > stream.clientHeight) message.scrollIntoView({block: 'start', behavior: 'instant'});
     else if (analytics) message.scrollIntoView({block: 'nearest', behavior: 'instant'});
     else stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
@@ -4570,12 +4570,8 @@ function addThreadMessage(goal, role, text, save = true, analytics, audio) {
   }
 }
 
-function scrollLatestReply(stream, message) {
-  const inset = parseFloat(getComputedStyle(stream).paddingBlockStart) || 0;
-  const top = message.offsetHeight + inset * 2 > stream.clientHeight
-    ? stream.scrollTop + message.getBoundingClientRect().top - stream.getBoundingClientRect().top - inset
-    : stream.scrollHeight;
-  stream.scrollTo({top, behavior: 'instant'});
+function scrollLatestReply(stream) {
+  stream.scrollTo({top: stream.scrollHeight, behavior: 'instant'});
 }
 
 function answerBrandQuestion(goal, question, original = question, analyticsFirst = false) {
@@ -4930,8 +4926,7 @@ window.addEventListener('offline', syncOnlineStatus);
     root.classList.toggle('keyboard-open', Boolean(shortViewport || (window.innerWidth <= 600 && inputFocused && vv && vv.height < window.innerHeight - 120)));
     if (root.classList.contains('keyboard-open')) {
       const stream = document.getElementById('chatStream');
-      const latestReply = stream.querySelector(':scope > .bot[data-latest-message]');
-      if (latestReply) scrollLatestReply(stream, latestReply);
+      if (stream.querySelector(':scope > .bot[data-latest-message]')) scrollLatestReply(stream);
     }
   };
   window.visualViewport?.addEventListener('resize', syncKeyboard);

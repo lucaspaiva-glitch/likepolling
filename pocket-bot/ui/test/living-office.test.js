@@ -331,6 +331,11 @@ test('a follow-up during the typing pause keeps the live and reopened Brand Book
   context.brandDrafts.personal = JSON.parse(saved);
   vm.runInContext("switchBook('personal')", context);
   checkTurns();
+  context.document.documentElement = {classList: {contains: name => name === 'keyboard-open'}};
+  vm.runInContext("addThreadMessage('personal', 'bot', 'Follow-up answer')", context);
+  assert.equal(scroll.at(-1), stream.scrollHeight);
+  vm.runInContext("addThreadMessage('personal', 'bot', 'Follow-up answer', false)", context);
+  assert.equal(scroll.at(-1), stream.scrollHeight);
 });
 
 test('the composer and chat bubbles use content-based direction and logical text alignment', () => {

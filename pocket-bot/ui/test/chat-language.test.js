@@ -191,6 +191,21 @@ test('buyer setup questions get steps for the supplied device', () => {
   }
 });
 
+test('buyers on Windows get steps for a named device or their current device if unnamed', () => {
+  for (const persona of ['arnold', 'carlos', 'alan']) {
+    for (const [question, locale, steps] of [
+      ['como instalo no iphone', 'pt', /Safari.*Tela de Início/],
+      ['do I need to download something on mac', 'en', /Safari.*Add to Dock/],
+      ['how do i get this on my laptop', 'en', /-Setup\.exe.*Downloads/],
+      ['where did it download to', 'en', /-Setup\.exe.*Downloads/],
+    ]) {
+      assert.match(supportReply({persona, question, platform: 'windows', locale}), steps, question);
+    }
+  }
+  assert.equal(supportReply({question: '', platform: 'windows'}), undefined);
+  assert.equal(supportReply({question: 'Where did it download my spreadsheet on my laptop?', platform: 'windows'}), undefined);
+});
+
 test('language detection avoids ambiguous input and offers a one-tap switch or dismissal', () => {
   const app = setup();
   for (const text of ['', 'https://example.com/ありがとう', '123', 'CSV']) assert.equal(pocketLanguage.detect(text), undefined);
