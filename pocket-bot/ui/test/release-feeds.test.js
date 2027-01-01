@@ -156,6 +156,7 @@ test('release workflow exports the brain, signs versioned feeds, and publishes o
   assert.match(workflow, /^  push:\s*\n    tags: \['pocket-bot-v\*'\]/m);
   assert.match(workflow, /^        edition: \[carlos, arnold, alan\]/m);
   assert.match(workflow, /^        os: \[windows-latest, macos-latest\]/m);
+  assert.match(workflow, /if: runner\.os == 'Windows'\n\s+shell: pwsh\n\s+run: \|\n\s+\$perl = 'C:\\Strawberry\\perl\\bin\\perl\.exe'[\s\S]*?& \$perl -MLocale::Maketext::Simple -e 1[\s\S]*?Add-Content -Path \$env:GITHUB_ENV -Value "OPENSSL_SRC_PERL=\$perl"/);
   assert.match(workflow, /mkdir -p pocket-bot\/src-tauri\/resources\s*\n\s*npm run export:brain/);
   assert.ok(workflow.includes("TAURI_SIGNING_PRIVATE_KEY: ${{ needs.prepare-brain.outputs.signed_updater == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}"));
   assert.match(workflow, /::error::Pocket Bot offline brain export requires.*SUPABASE_ACCESS_TOKEN.*SUPABASE_URL.*SUPABASE_SERVICE_ROLE_KEY/);

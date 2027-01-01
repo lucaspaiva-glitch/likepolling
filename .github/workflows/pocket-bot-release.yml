@@ -141,10 +141,20 @@ jobs:
       - name: Install Tauri CLI
         shell: bash
         run: cargo install tauri-cli --version "=$TAURI_CLI_VERSION" --locked
-      - name: Locate libclang on Windows
+      - name: Configure libclang and Strawberry Perl on Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Add-Content -Path $env:GITHUB_ENV -Value "LIBCLANG_PATH=C:\Program Files\LLVM\bin"
+        run: |
+          $perl = 'C:\Strawberry\perl\bin\perl.exe'
+          if (-not (Test-Path -LiteralPath $perl -PathType Leaf)) {
+            throw "Strawberry Perl not found at $perl. Vendored OpenSSL requires native Windows Perl; do not use Git Bash Perl."
+          }
+          & $perl -MLocale::Maketext::Simple -e 1
+          if ($LASTEXITCODE -ne 0) {
+            throw "Strawberry Perl at $perl cannot load Locale::Maketext::Simple, which is required to build vendored OpenSSL."
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "LIBCLANG_PATH=C:\Program Files\LLVM\bin"
+          Add-Content -Path $env:GITHUB_ENV -Value "OPENSSL_SRC_PERL=$perl"
       - name: Set release version and updater public key
         shell: bash
         env:
