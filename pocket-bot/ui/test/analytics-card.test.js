@@ -23,3 +23,13 @@ test('analytics card renders the computed profit and break-even line', () => {
   assert.match(output, /Break-even: 10 net units at 35 each/);
   assert.ok(output.indexOf('Net profit after ads') < output.indexOf('analytics-decision'));
 });
+
+test('analytics card leaves out the decision footer when the profit summary needs no decision', () => {
+  const sandbox = vm.createContext({escapeHtml: String});
+  vm.runInContext(script.slice(start, end), sandbox);
+  const {analyze} = require('../analytics-intel.js');
+  const question = ['revenue,cost,fees', ...Array.from({length: 10}, () => '190,67.50,12.50')].join('\n');
+  const output = sandbox.renderAnalyticsCard(analyze({persona: 'arnold', question}));
+  assert.match(output, /Net profit on the listed amounts: 1,100\./);
+  assert.doesNotMatch(output, /analytics-decision|FIX NEXT|Missing inputs/);
+});

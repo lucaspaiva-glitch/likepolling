@@ -17,6 +17,13 @@ test('Arnold reports net profit for a ten-row spreadsheet with cost but no refun
   assert.equal(ask('arnold', incomplete).profit, undefined);
 });
 
+test('Arnold shows the computed spreadsheet profit without a generic fix-next footer', () => {
+  const text = ['revenue,cost,fees', ...Array.from({length: 10}, () => '190,67.50,12.50')].join('\n');
+  const result = reply({persona: 'arnold', question: 'Analyze this spreadsheet', items: [{label: 'sales.csv', text}]});
+  assert.match(result, /Net profit on the listed amounts: 1,100\./);
+  assert.doesNotMatch(result, /FIX NEXT|Missing inputs/);
+});
+
 test('Arnold does not recommend scaling ads based on profit across currencies', () => {
   for (const text of [
     'revenue,cost,fees,ad spend,sales\n$100,€40,$5,$20,10',

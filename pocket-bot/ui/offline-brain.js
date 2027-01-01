@@ -1579,11 +1579,14 @@ const offlineBrain = (() => {
         sameLine('\\b' + label + '\\b\\s*(?:is\\b|=|:)\\s*' + money),
         sameLine('(?<![\\w.,-])' + money + '\\s+' + label + '\\b'),
         sameLine('\\b' + label + '\\b\\s+' + money));
-      const price = labeledAmount('(?:selling |unit )?price');
+      const price = labeledAmount('(?:selling |unit )?price')
+        ?? read(sameLine('(?<![\\w.,-])(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)'));
       const cost = labeledAmount('(?:cogs|unit cost|cost per unit)');
       const shipping = labeledAmount('ship(?:ping)?');
       const fee = read(numeric + '\\s*%');
       const fixedFee = read('%\\s*\\+\\s*' + money);
+      const goal = read('(?:\\bprofit goal|\\bgoal of)\\s*(?:is\\b|of\\b|:|=)?\\s*' + money,
+        '(?<![\\w.,-])(?=' + currency + ')' + money + '\\s+(?:(?:in|of)\\s+)?(?:monthly\\s+)?profit\\b');
       if ([price, cost, shipping, fee].every(value => Number.isFinite(value) && value >= 0) && fee <= 100) {
         if (currencies.size > 1) return 'I can’t combine different currencies. Restate the amounts in one currency.';
         const code = [...currencies][0] || 'USD';
@@ -1593,7 +1596,10 @@ const offlineBrain = (() => {
         const profit = cents(price) - cents(cost) - cents(shipping) - feeTotal;
         return 'Profit per sale: ' + display(profit) + ' (' + display(cents(price)) + ' price − ' +
           display(cents(cost)) + ' item cost − ' + display(cents(shipping)) + ' shipping − ' +
-          display(feeTotal) + ' fees). That’s before any unlisted costs or refunds.';
+          display(feeTotal) + ' fees). That’s before any unlisted costs or refunds.' +
+          (goal > 0 ? profit > 0
+            ? ' Monthly profit goal: ' + display(cents(goal)) + '. Orders needed: ' + Math.ceil(cents(goal) / profit) + '/mo.'
+            : ' More sales won’t reach your profit goal until each sale makes money.' : '');
       }
       currencies.clear();
     }

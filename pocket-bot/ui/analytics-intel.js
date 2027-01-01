@@ -341,6 +341,10 @@ const pocketAnalytics = (() => {
     if (fields.has('spend') && profit > 0 && netMargin > 0 && conversion > 0) {
       return verdict(r, 'KEEP', 'Keep this checkout as the control: it converted at ' + pct(conversion) + ' with a positive measured margin.');
     }
+    if (r.profit) {
+      delete r.decision;
+      delete r.reason;
+    }
     return r;
   }
 
@@ -396,7 +400,8 @@ const pocketAnalytics = (() => {
 
   function formatText({title, source, metrics, missing, notes, decision, reason, profit}) {
     return [title + ' · ' + source, ...metrics.map(({rank, label, value}) => '#' + rank + ' ' + label + ': ' + value),
-      ...(profit ? [profit] : []), ...notes, ...(missing.length && !profit ? ['Missing inputs: ' + missing.join('; ')] : []), decision + ' — ' + reason].join('\n');
+      ...(profit ? [profit] : []), ...notes, ...(missing.length && !profit ? ['Missing inputs: ' + missing.join('; ')] : []),
+      ...(decision ? [decision + ' — ' + reason] : [])].join('\n');
   }
 
   function rememberCsv(item, summary) {

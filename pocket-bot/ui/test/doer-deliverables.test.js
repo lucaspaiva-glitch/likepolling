@@ -536,6 +536,15 @@ test('Arnold calculates profit per item from a price, shipping and a percentage 
   assert.match(result, /\$7\.50 item cost.*\$4\.20 shipping.*\$1\.76 fees/);
 });
 
+test('Arnold calculates an Etsy monthly profit target from a labeled or natural list price', () => {
+  for (const price of ['$24', '$24 price']) {
+    const question = "I sell candles for " + price + ", my COGS is $7.50, shipping is $4.20, and Etsy takes 6.5% + $0.20. How many do I need to sell each month to make $2,000 profit?";
+    const result = reply({persona: 'arnold', question});
+    assert.match(result, /Profit per sale: \$10\.54/);
+    assert.match(result, /Monthly profit goal: \$2,000\.00\. Orders needed: 190\/mo\./);
+  }
+});
+
 test('Arnold binds each amount to its own label in multiline unit profit questions', () => {
   for (const question of [
     'What is my unit profit?\nPrice: $24\nUnit cost: $7.50\nShipping: $4.20\nEtsy: 6.5%+$0.20',

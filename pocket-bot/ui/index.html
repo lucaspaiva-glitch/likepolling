@@ -4524,8 +4524,8 @@ function renderAnalyticsCard({title, source, metrics, notes, missing, decision, 
     (rows ? '<dl>' + rows + '</dl>' : '') +
     (profit ? '<p class="analytics-profit">' + escape(profit) + '</p>' : '') +
     notes.map(note => '<p>' + escape(note) + '</p>').join('') +
-    (missing.length ? '<p><strong>Missing inputs:</strong> ' + escape(missing.join('; ')) + '</p>' : '') +
-    '<p class="analytics-decision"><strong>' + escape(decision) + '</strong> ' + escape(reason) + '</p></section>';
+    (missing.length && (!profit || decision) ? '<p><strong>Missing inputs:</strong> ' + escape(missing.join('; ')) + '</p>' : '') +
+    (decision ? '<p class="analytics-decision"><strong>' + escape(decision) + '</strong> ' + escape(reason) + '</p>' : '') + '</section>';
 }
 
 function addThreadMessage(goal, role, text, save = true, analytics, audio) {
