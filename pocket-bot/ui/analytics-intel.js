@@ -260,7 +260,7 @@ const pocketAnalytics = (() => {
     };
     const unitPrice = gross != null && sales > 0 && compatible('gross', 'sales') ? gross / sales : undefined;
     values.fees = feeTotal(rows, values.gross);
-    if (n('refundValue') == null && refunds > 0 && unitPrice != null && compatible('refunds', 'sales')) {
+    if (!values.net && n('refundValue') == null && refunds > 0 && unitPrice != null && compatible('refunds', 'sales')) {
       if (!profitPeriod('gross', 'sales', 'refunds')) return verdict(r, 'FIX NEXT', differentMonths);
       values.refundValue = {n: refunds * unitPrice, currency: code('gross'),
         periods: ['gross', 'sales', 'refunds'].flatMap(id => values[id].periods || [])};

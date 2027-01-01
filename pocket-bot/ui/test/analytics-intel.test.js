@@ -102,6 +102,13 @@ test('Arnold does not use a January refund rate to judge February ad spend', () 
   assert.match(result.reason, /different months, or some months are missing/);
 });
 
+test('Arnold uses supplied net revenue without estimating refunds from unrelated figures', () => {
+  const question = 'Checkout: January net revenue $80, January sales 10, refunds 1, revenue $100, January cost $40, January ad spend $20';
+  const result = ask('arnold', question);
+  assert.match(result.profit, /^Net profit after ads: \$20\.00/);
+  assert.doesNotMatch(result.profit, /of gross|each/);
+});
+
 test('Arnold requires periods for all dated profit inputs and omits gross comparisons from other months', () => {
   const missingPeriods = ask('arnold', 'Checkout: revenue $100, refunds 1, fees $5, January sales 10, January cost $40, January ad spend $20');
   assert.equal(missingPeriods.profit, undefined);
