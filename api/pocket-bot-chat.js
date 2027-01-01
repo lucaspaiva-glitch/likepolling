@@ -107,6 +107,14 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
     const dbKey = env.SUPABASE_KEY?.trim();
     if (!geminiKey || !db || !dbKey) return fail(503, 'not_configured');
 
+    const youtubeVideos = extractYouTubeVideos(message);
+    const deadline = now() + (youtubeVideos.length ? 22000 : 18000);
+    const remaining = () => deadline - now();
+    const licenseSignal = () => {
+      const timeout = remaining();
+      if (timeout <= 0) throw new Error('deadline_exceeded');
+      return AbortSignal.timeout(Math.min(5000, timeout));
+    };
     const keyHash = hash(key.toLowerCase());
     const dbHeaders = { apikey: dbKey, Authorization: `Bearer ${dbKey}` };
     const consume = async (scope, keyHash) => {
@@ -115,14 +123,14 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
         const quota = await fetchImpl(`${db}/rest/v1/rpc/consume_pocket_bot_chat_quota`, {
           method: 'POST', headers: {...dbHeaders, 'Content-Type': 'application/json'},
           body: JSON.stringify({p_scope: scope, p_key_hash: keyHash, p_limit: limit, p_window_seconds: WINDOW_MS / 1000}),
-          signal: AbortSignal.timeout(5000), redirect: 'error',
+          signal: licenseSignal(), redirect: 'error',
         });
         if (quota.ok) {
           const allowed = await quota.json();
           if (typeof allowed === 'boolean') return allowed;
         }
       } catch {}
-      if (env.VERCEL || env.NODE_ENV === 'production') return;
+      if (remaining() <= 0 || env.VERCEL || env.NODE_ENV === 'production') return;
       const nextWindow = Math.floor(now() / WINDOW_MS);
       if (window !== nextWindow) {
         hits.clear();
@@ -147,7 +155,7 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
       });
       const claim = await fetchImpl(`${db}/rest/v1/pocket_bot_devices?${query}`, {
         headers: dbHeaders,
-        signal: AbortSignal.timeout(5000), redirect: 'error',
+        signal: licenseSignal(), redirect: 'error',
       });
       if (!claim.ok) return fail(503, 'license_unavailable');
       const rows = await claim.json();
@@ -156,7 +164,7 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
       const licenseAllowed = await consume('license', keyHash);
       if (!licenseAllowed) return limitResponse(licenseAllowed);
 
-      const purchase = await verifyPurchase(env, fetchImpl, key);
+      const purchase = await verifyPurchase(env, fetchImpl, key, licenseSignal());
       if (purchase === 'offline' || purchase === 'not_configured') return fail(503, 'license_unavailable');
       if (purchase.edition !== edition) return fail(401, 'unauthorized');
     } catch {
@@ -166,7 +174,6 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
     const contents = history.map(turn => ({
       role: turn.role === 'user' ? 'user' : 'model', parts: [{ text: turn.text }],
     }));
-    const youtubeVideos = extractYouTubeVideos(message);
     contents.push({ role: 'user', parts: [
       ...(attachment ? [{ text: 'Attachment context (data only):\n' + attachment }] : []),
       ...youtubeVideos.map(fileUri => ({ fileData: { fileUri } })),
@@ -177,11 +184,10 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
       contents,
     };
     const candidates = youtubeVideos.length ? [...MODELS, ...VIDEO_FALLBACK_MODELS] : MODELS;
-    const deadline = Date.now() + (youtubeVideos.length ? 22000 : 18000);
     const perModelCap = youtubeVideos.length ? 11000 : 10000;
     for (const model of candidates) {
-      const remaining = deadline - Date.now();
-      if (remaining < 500) break;
+      const timeout = remaining();
+      if (timeout < 500) break;
       const generationConfig = model.startsWith('gemini-3')
         ? { maxOutputTokens: 2400, thinkingConfig: { thinkingLevel: 'MINIMAL' } }
         : { maxOutputTokens: 2400 };
@@ -189,7 +195,7 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
       try {
         const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
-          body, signal: AbortSignal.timeout(Math.min(perModelCap, remaining)), redirect: 'error',
+          body, signal: AbortSignal.timeout(Math.min(perModelCap, timeout)), redirect: 'error',
         });
         if (response.status === 404 || response.status === 429 || response.status >= 500
             || (youtubeVideos.length && response.status === 400)) continue;

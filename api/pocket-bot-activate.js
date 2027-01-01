@@ -24,7 +24,7 @@ function detectPurchasedEdition(purchase) {
   return editions.size === 1 ? [...editions][0] : null;
 }
 
-async function verifyPurchase(env, fetchImpl, key) {
+async function verifyPurchase(env, fetchImpl, key, signal = AbortSignal.timeout(5000)) {
   const product = (env.POCKET_BOT_GUMROAD_PRODUCT_ID ?? DEFAULT_PRODUCT_ID).trim();
   if (!product) return 'not_configured';
   const gumroad = await fetchImpl(VERIFY_URL, {
@@ -32,7 +32,7 @@ async function verifyPurchase(env, fetchImpl, key) {
     headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ product_id: product, license_key: key, increment_uses_count: 'false' }).toString(),
     redirect: 'error',
-    signal: AbortSignal.timeout(5000),
+    signal,
   });
   if (!gumroad.ok && ![400, 404].includes(gumroad.status)) return 'offline';
   const verification = await gumroad.json();

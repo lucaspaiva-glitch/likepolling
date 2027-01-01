@@ -182,3 +182,49 @@ test('retries next fallback model on timeout, 429, or 5xx', async () => {
   assert.equal(result.status, 200);
   assert.equal(result.body.reply, 'Recovered on fallback.');
 });
+
+test('quota, device lookup, purchase and model fallbacks share the request deadline', async t => {
+  let time = 0;
+  const timeouts = [];
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    timeouts.push(ms);
+    return new AbortController().signal;
+  });
+  const calls = [];
+  const handler = createHandler({env, now: () => time, fetchImpl: async (url, opts) => {
+    const {host, pathname} = new URL(url);
+    if (pathname.includes('/rpc/')) {
+      calls.push(JSON.parse(opts.body).p_scope);
+      time += 4900;
+      return Response.json(true);
+    }
+    if (host === 'example.supabase.co') {
+      calls.push('device');
+      time += 4900;
+      return Response.json([{edition: 'carlos'}]);
+    }
+    if (host === 'api.gumroad.com') {
+      calls.push('purchase');
+      time += 2400;
+      return Response.json({success: true, purchase: {variants: 'Carlos'}});
+    }
+    calls.push('model');
+    time += 500;
+    return new Response(null, {status: 429});
+  }});
+  assert.deepEqual((await send(handler)).body, {ok: false, error: 'assistant_unavailable'});
+  assert.deepEqual(calls, ['ip', 'device', 'license', 'purchase', 'model']);
+  assert.deepEqual(timeouts, [5000, 5000, 5000, 3300, 900]);
+});
+
+test('an exhausted authorization deadline stops the next request instead of falling back locally', async () => {
+  let time = 0;
+  const calls = [];
+  const handler = createHandler({env, now: () => time, fetchImpl: async url => {
+    calls.push(url);
+    time += 18000;
+    return new Response(null, {status: 503});
+  }});
+  assert.deepEqual((await send(handler)).body, {ok: false, error: 'quota_unavailable'});
+  assert.equal(calls.length, 1);
+});
