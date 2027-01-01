@@ -595,6 +595,14 @@ test('Arnold distinguishes past profit from an intended profit target', () => {
   assert.match(goal, /Orders needed: 190\/mo/);
 });
 
+test('Arnold reads the profit target period separately from the shipping schedule', () => {
+  const sale = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. I ship each day. ';
+  const monthly = reply({persona: 'arnold', question: sale + 'I want $2,000 profit per month.'});
+  assert.match(monthly, /Orders needed: 190\/mo/);
+  const annual = reply({persona: 'arnold', question: sale + 'I want $2,000 profit per year.'});
+  assert.doesNotMatch(annual, /Orders needed|Monthly profit goal/);
+});
+
 test('Arnold binds each amount to its own label in multiline unit profit questions', () => {
   for (const question of [
     'What is my unit profit?\nPrice: $24\nUnit cost: $7.50\nShipping: $4.20\nEtsy: 6.5%+$0.20',
