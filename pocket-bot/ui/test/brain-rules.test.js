@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {checkedReply, onlineReply, reply, smellCheckReply} = require('../offline-brain');
+const {checkedReply, isCashQuestion, localDoer, onlineReply, reply, smellCheckReply} = require('../offline-brain');
 
 test('unreadable or contradictory replies cannot reach the buyer; a real question can', () => {
   const input = {persona: 'arnold', question: 'How long can my business keep going?'};
@@ -103,4 +103,14 @@ test('a cost increase changes the saved price floor, including on a later remind
   const reminder = ask('What is my price floor again?');
   assert.match(reminder, /\$16\.88/);
   assert.doesNotMatch(reminder, /\$14\.28/);
+});
+
+test('a runway question reaches cash math even when it also mentions unpaid invoices', () => {
+  const question = 'Cash on hand is $12,000. Monthly deficit is $3,000. I have $10,000 in unpaid invoices. How much runway do I have?';
+  const input = {persona: 'arnold', question};
+  assert.equal(localDoer(input), undefined, 'the chat dispatcher must not take a generic answer instead of the cash path');
+  assert.equal(isCashQuestion(question), true);
+  const answer = reply({...input, skipDoer: true});
+  assert.match(answer, /\$12,000\.00.*\$3,000\.00.*4 months/);
+  assert.doesNotMatch(answer, /\$10,000/);
 });

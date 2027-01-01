@@ -2235,7 +2235,8 @@ const offlineBrain = (() => {
     const noteFacts = businessFacts(businessContext);
     const text = fold(question);
     if (persona === 'arnold') {
-      if (/\b(?:cash on hand|cash in the bank|bank balance)\b/.test(text) && /\b(?:paper profit|unpaid invoices?|unpaid sales)\b/.test(text)) {
+      if (!isCashQuestion(question) && /\b(?:cash on hand|cash in the bank|bank balance)\b/.test(text) &&
+          /\b(?:paper profit|unpaid invoices?|unpaid sales)\b/.test(text)) {
         return 'Keep those separate: paper profit can include sales you haven’t been paid for. Use only cash already available to decide what you can pay today. Check the bank balance before committing to a new bill.';
       }
       const docFacts = items?.length ? sources(items.filter(item => !item.sample)).facts : {};
