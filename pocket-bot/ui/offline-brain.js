@@ -963,12 +963,17 @@ const offlineBrain = (() => {
   const chorusGainQuestion = text => /\bchorus\b/.test(text) &&
     /\b(?:lift|gain|bigger|louder|impact|energy|hit harder|pop)\b/.test(text);
 
-  function narrowMixReply(text) {
+  function narrowMixReply(text, state) {
     if (chorusGainQuestion(text)) {
-      return 'Try one reversible move: automate the verse bus down 1 dB, then return it to unity on the first chorus downbeat. Bypass the automation to hear whether the chorus now lifts without changing its tone.';
+      const gain = state.verseCut ?? 1;
+      state.lastVerseCut = gain;
+      return 'Try one reversible move: automate the verse bus down ' + gain + ' dB, then return it to unity on the first chorus downbeat. Bypass the automation to hear whether the chorus now lifts without changing its tone.';
     }
     if (/\b(?:reference|reference track)\b/.test(text) && /\b(?:loud(?:er|ness)?|quiet(?:er)?|compar\w*|a\/b|levels?)\b/.test(text)) {
-      return 'Turn the reference down to match the perceived loudness of your mix, then A/B the same kind of section at equal level. Compare kick and bass balance, vocal placement and transients before deciding what to change.';
+      return 'Turn the reference down to match the perceived loudness of your mix, then compare the same kind of section at equal level. Listen for kick and bass balance, where the vocal sits, and how hard the hits land.';
+    }
+    if (/\b(?:muddy|mud|clash\w*|crowded|masking)\b/.test(text) && /\b(?:mix|eq|compress\w*|boost\w*|bass|vocal|kick)\b/.test(text)) {
+      return 'Start with one small cut on the track that sounds muddy or covers another sound, before boosting or adding compression. Match the playback volume, then switch the cut on and off in the same section. Undo it if the mix isn’t clearer.';
     }
     if (/\bkick\b/.test(text) && /\bbass\b/.test(text) && /\b(?:phase|polarity|cancel\w*|mono|thin\w*|disappear\w*|low end)\b/.test(text)) {
       return 'Loop the kick and bass together in mono and flip the polarity of just the bass to test for cancellation. If the low end changes, undo the flip and check their relative timing; compare a small alignment change at matched level. Then make room for the kick with a short bass duck or complementary EQ, rather than boosting both.';
@@ -1635,12 +1640,12 @@ const offlineBrain = (() => {
     const money = '(' + currency + ')?\\s*' + numeric + '(?:\\s*(' + currency + ')(?!\\s*\\d))?';
     const currencies = new Set();
     const consumed = new Set();
-    const readFrom = (source, ...patterns) => {
+    const readAt = (source, offset, ...patterns) => {
       for (const pattern of patterns) {
         const match = source.match(new RegExp(pattern, 'd'));
         if (!match) continue;
         const [, prefix, digits, suffix] = match;
-        if (digits != null) consumed.add(match.indices[2][0]);
+        if (digits != null) consumed.add(offset + match.indices[2][0]);
         for (const sign of digits == null ? [] : [prefix, suffix].filter(Boolean)) {
           currencies.add(isoCurrency(saleSigns[sign] || sign.toUpperCase()));
         }
@@ -1652,7 +1657,10 @@ const offlineBrain = (() => {
         return parsedAmount;
       }
     };
+    const readFrom = (source, ...patterns) => readAt(source, 0, ...patterns);
     const read = (...patterns) => readFrom(text, ...patterns);
+    const unusedMoney = (source = text) => [...source.matchAll(new RegExp(money, 'dg'))].some(match =>
+      (match[1] || match[3]) && !consumed.has(match.indices[2][0]));
     const sameLine = pattern => pattern.replaceAll('\\s', '[^\\S\\r\\n]');
     const labeledAmount = label => read(
       sameLine('\\b' + label + '\\b\\s*(?:is\\b|=|:)\\s*' + money),
@@ -1683,6 +1691,10 @@ const offlineBrain = (() => {
       const laterAds = periods.find(({month, figures}) => profits[0]?.month !== month && /\b(?:ad spend|spent on ads)\b/.test(figures));
       if (profits.length === 1 && laterAds) {
         const {month, revenue, cogs} = profits[0];
+        const marked = figures => [...figures.matchAll(new RegExp(money, 'g'))].filter(match => match[1] || match[3]).length;
+        if (periods.some(period => marked(period.figures) > (period.month === month ? 2 : period === laterAds ? 1 : 0))) {
+          return 'I can’t tell which month or cost every amount belongs to. Label each amount before using these figures.';
+        }
         if (currencies.size > 1) return 'I can’t combine different currencies. Restate that month’s revenue and costs in one currency.';
         return month + ' profit on the figures provided: ' + formatMoney(revenue - cogs) + ' before any unlisted expenses. ' +
           laterAds.month + ' ad spend belongs to a different reporting period. HOLD — don’t scale until you have ' + laterAds.month + ' profit after ads.';
@@ -1702,19 +1714,25 @@ const offlineBrain = (() => {
       const cost = total('(?:production|manufacturing|product) costs?|cogs', '(?:total|batch)\\s+');
       const shipping = total('shipping(?: costs?)?|postage', '(?:total|batch)\\s+');
       if ([units, price, refunds, fees, cost, shipping].every(value => value != null)) {
-        const nextAmount = label => next && readFrom(next[1], money + '\\s+(?:' + label + ')\\b',
+        const nextAmount = label => next && readAt(next[1], next.index + next[0].length - next[1].length, money + '\\s+(?:' + label + ')\\b',
           '\\b(?:' + label + ')\\s*(?:is|will be|:)?\\s*' + money);
         const nextCost = nextAmount('production|manufacturing|item costs?');
         const nextShipping = nextAmount('shipping|postage');
         const nextFee = nextAmount('fees?');
+        const reportedGross = total('(?:gross sales|gross revenue|sales total)');
         if (currencies.size > 1) return 'I can’t combine different currencies. Restate the amounts in one currency.';
+        if (reportedGross != null && Math.round(reportedGross * 100) !== Math.round(units * price * 100))
+          return 'The sales total doesn’t match the number sold times the price. Which figure should I use?';
+        if (unusedMoney() || [nextCost, nextShipping, nextFee].some(value => value != null) &&
+            [nextCost, nextShipping, nextFee].some(value => value == null))
+          return 'I can’t work out both amounts yet. Label every cost and supply the item cost, shipping and fees for the next sale.';
         if (!Number.isSafeInteger(units) || units <= 0 || [price, refunds, fees, cost, shipping, nextCost, nextShipping, nextFee].some(value => value < 0) || refunds > units * price)
           return 'Check the batch figures: use a positive whole sales count, non-negative costs, and refunds no higher than sales.';
         const profit = units * price - refunds - fees - cost - shipping;
         const margin = nextCost != null && nextShipping != null && nextFee != null ? price - nextCost - nextShipping - nextFee : null;
         return 'Batch profit: ' + formatMoney(profit) + '.' +
-          (margin != null ? ' Marginal contribution on the next sale: ' + formatMoney(margin) + ' at the same price.' : '') +
-          (/\bscale\b/.test(text) ? ' HOLD — don’t scale until you know what it will cost to sell the additional units.' : '');
+          (margin != null ? ' What you keep on the next sale: ' + formatMoney(margin) + ' at the same price.' : '') +
+          (/\bscale\b/.test(text) ? ' HOLD — don’t scale until you know what it will cost to sell the additional units. Make just a few more first so unsold stock can’t tie up much cash.' : '');
       }
       currencies.clear();
     }
@@ -1789,19 +1807,22 @@ const offlineBrain = (() => {
       (sale.fee == null && sale.fixedFee == null && /\bfees?\b/.test(text));
     const pricing = state.salePricing;
     const movingAmount = costUpdate && new RegExp(changedAmount).test(text);
+    const repeatPrice = pricing && /\b(?:price floor|lowest price)\b/.test(text) && /\b(?:again|remind me)\b/.test(text) &&
+      !/\d/.test(text);
     const revisePrice = pricing && costUpdate && (/\b(?:price|floor|margin|markup)\b/.test(text) || !state.perSale && movingAmount);
-    if (revisePrice || /\bcost[ -]plus\b|\bmark[ -]?up\b/.test(text) || targetMargin != null && /\b(?:price|charge|sell at|sell for)\b/.test(text)) {
+    if (revisePrice || repeatPrice || /\bcost[ -]plus\b|\bmark[ -]?up\b/.test(text) || targetMargin != null && /\b(?:price|charge|sell at|sell for)\b/.test(text)) {
       const sale = revisePrice && movingAmount
         ? saleChange && changedField(undefined, readFrom(saleChange[2], money))
         : readSaleInputs(true);
       if (!sale || revisePrice && (missingSaleField(sale) || movingAmount && sale.price != null)) return unparsedSale();
-      const {shipping = 0, fee = 0, fixedFee = 0} = {...(revisePrice && pricing), ...Object.fromEntries(
+      const useSavedPrice = revisePrice || repeatPrice;
+      const {shipping = 0, fee = 0, fixedFee = 0} = {...(useSavedPrice && pricing), ...Object.fromEntries(
         Object.entries(sale).filter(([, value]) => value != null))};
       const unitCost = sale.cost ?? (revisePrice ? explicitCostUpdate(withoutScopedCosts) : undefined);
       if (revisePrice && [unitCost, sale.shipping, sale.fee, sale.fixedFee, markup, targetMargin].every(value => value == null))
         return unparsedSale();
-      const appliedMarkup = markup ?? (revisePrice ? pricing.markup : undefined);
-      const appliedMargin = targetMargin ?? (revisePrice ? pricing.margin : undefined);
+      const appliedMarkup = markup ?? (useSavedPrice ? pricing.markup : undefined);
+      const appliedMargin = targetMargin ?? (useSavedPrice ? pricing.margin : undefined);
       const items = '(?:items?|units?|products?|pieces?)';
       const costLabel = '(?:(?:total|batch|monthly|quarterly|annual)\\s+)+(?:batch |production |manufacturing )?costs?';
       const costJoin = '\\s*(?:(?:is|are|runs?)\\b|[=:])?\\s*';
@@ -1815,24 +1836,25 @@ const offlineBrain = (() => {
       const batchQuantity = '(?<quantity>' + quantity + ')';
       const totalAmount = '(?<cost>' + money + ')';
       const total = exactUnitCost == null ? [
-        '\\b' + costLabel + costJoin + totalAmount + '\\s+(?:for|across)\\s+(?:(?:a|the)\\s+)?' + batchQuantity,
+          '\\b' + costLabel + costJoin + totalAmount + '\\s+(?:for|across)\\s+(?:(?:a|the)\\s+)?' + batchQuantity,
         '\\bcosts?(?: me| us)?' + costJoin + totalAmount + '\\s+to (?:make|produce)\\s+' + batchQuantity,
         totalAmount + '\\s+(?=batch of\\b)' + batchQuantity,
         batchQuantity + '\\s+costs?' + costJoin + totalAmount,
-      ].map(pattern => text.match(new RegExp(pattern))).find(Boolean)?.groups : undefined;
-      const batchCost = total ? readFrom(total.cost, money)
+      ].map(pattern => text.match(new RegExp(pattern, 'd'))).find(Boolean) : undefined;
+      const batchCost = total ? readAt(total.groups.cost, total.indices.groups.cost[0], money)
         : exactUnitCost == null ? labeledAmount(costLabel) : undefined;
-      const batchSize = amount(total?.quantity.match(new RegExp(numeral))?.[0])?.value;
+      const batchSize = amount(total?.groups.quantity.match(new RegExp(numeral))?.[0])?.value;
       if (batchCost != null && (!Number.isSafeInteger(batchSize) || batchSize <= 0))
         return 'How many units does that total cost cover? I need a positive unit count to work out the per-sale price.';
       if (exactUnitCost == null && unitCost == null && batchCost == null && withoutScopedCosts !== withoutShipping)
         return 'How many items does that batch or period cost cover? I need the cost per item to work out the price.';
       const cost = exactUnitCost ?? (batchCost != null ? batchCost / batchSize
-        : unitCost ?? (revisePrice ? pricing.cost : labeledAmount('(?:all.in |product |production )?costs?')));
-      const code = isoCurrency([...currencies][0] || (revisePrice && pricing.currency));
+        : unitCost ?? (useSavedPrice ? pricing.cost : labeledAmount('(?:all.in |product |production )?costs?')));
+      const code = isoCurrency([...currencies][0] || (useSavedPrice && pricing.currency));
       if (currencies.size > 1 || revisePrice && currencies.size && pricing.currency !== code)
         return 'I can’t price this using costs in different currencies.';
       if (cost == null) return 'What does one sale cost you before percentage fees?';
+      if (unusedMoney()) return unparsedSale();
       if (appliedMarkup != null && appliedMargin != null) return 'Markup and margin are different. Which one should the price target?';
       if (appliedMarkup == null && appliedMargin == null) return 'What percentage markup on cost do you want?';
       const feeRate = fee / 100;
@@ -1841,12 +1863,20 @@ const offlineBrain = (() => {
         return 'No valid cost-plus price for those inputs. Costs and rates must be non-negative, and fees plus target margin must be below 100%.';
       }
       const base = cost + shipping + fixedFee;
-      const price = Math.ceil(100 * base * (1 + (appliedMarkup ?? 0) / 100) / (1 - feeRate - marginRate) - 1e-9) / 100;
-      state.salePricing = {cost, shipping, fee, fixedFee, markup: appliedMarkup, margin: appliedMargin, currency: code};
       const display = new Intl.NumberFormat('en-US', {style: 'currency', currency: code});
+      const minor = 10 ** display.resolvedOptions().maximumFractionDigits;
+      const target = base * (1 + (appliedMarkup ?? 0) / 100);
+      const left = value => value * (1 - marginRate) - Math.round(value * feeRate * minor) / minor;
+      let price = Math.ceil(minor * target / (1 - feeRate - marginRate) - 1e-9) / minor;
+      if (left(price) + 1e-9 < target) {
+        price = Math.ceil((minor * target + 0.5) / (1 - feeRate - marginRate)) / minor;
+      }
+      if (!Number.isFinite(price) || left(price) + 1e-9 < target) return 'I can’t find a price that covers those costs and fees.';
+      state.salePricing = {cost, shipping, fee, fixedFee, markup: appliedMarkup, margin: appliedMargin, currency: code};
       return 'Charge at least ' + display.format(price) + ' per sale. That covers ' + display.format(base) + ' in listed per-sale costs and '
         + (appliedMarkup != null ? 'a ' + appliedMarkup + '% markup on those costs' : 'a ' + appliedMargin + '% margin on the selling price')
-        + (fee ? ', after the ' + fee + '% selling fee.' : '.');
+        + (fee ? ', after the ' + fee + '% selling fee.' : '.') +
+        ' Try the price on a few sales before changing it everywhere; if orders drop, you can switch back.';
     }
     function perSaleProfit(sale) {
       const markedMoney = '(?=(?:' + currency + '|' + numeral + '\\s*' + currency + '))' + money;
@@ -1886,8 +1916,7 @@ const offlineBrain = (() => {
         const outsideSale = new RegExp(scopedCost + '|\\b(?:ad spend\\s*(?:is|was|:)?\\s*' + money +
           '|' + money + '\\s+ad spend|(?:i|we) made\\s+' + money + '\\s+in profit\\s+last (?:month|year|quarter|week))\\b', 'g');
         const saleText = text.replace(outsideSale, mask);
-        if ([...text.matchAll(new RegExp(money, 'dg'))].some(match =>
-          (match[1] || match[3]) && !consumed.has(match.indices[2][0]) && /\S/.test(saleText[match.indices[2][0]]))) return unparsedSale();
+        if (unusedMoney(saleText)) return unparsedSale();
         state.perSale = values;
         if (sale.cost != null && !saleChange) {
           const subject = withoutScopedCosts.match(new RegExp('\\b([\\p{L}-]+)\\s+costs?\\s*(?=' + currency + ')' + money, 'u'));
@@ -1959,6 +1988,9 @@ const offlineBrain = (() => {
     const active = state.unitEconomics;
     if (adDecision && inputs.ads != null && inputs.units != null && !active && !state.lastCsv &&
         inputs.price == null && inputs.cost == null) {
+      if (currencies.size > 1 || salePeriods(text) || unusedMoney()) {
+        return 'HOLD — don’t increase spend. Match the spend and orders to one period and label each amount in the same currency.';
+      }
       if (inputs.ads < 0 || !Number.isSafeInteger(inputs.units) || inputs.units <= 0)
         return 'HOLD — don’t increase spend. Use a positive whole order count to calculate ad cost per order.';
       return 'Ad cost: ' + formatMoney(inputs.ads / inputs.units) + '/order. HOLD — don’t increase spend yet. ' +
@@ -2000,6 +2032,7 @@ const offlineBrain = (() => {
     if (Object.values(period).some(parts => parts.length > 1)) {
       return 'FIX — I can’t combine different reporting periods. Restate all figures for one period.';
     }
+    if (unusedMoney()) return unparsedSale();
     if (standaloneNet) {
       const {units, price, refunds = 0, fee = 0} = parsed;
       const gross = units * cents(price);
@@ -2038,7 +2071,7 @@ const offlineBrain = (() => {
     const contribution = cents(price) - cents(cost) - cents(values.shipping ?? 0) - Math.round(cents(price) * fee / 100) - cents(values.fixedFee ?? 0);
     const breakEven = contribution > 0 ? Math.ceil(adSpend / contribution) : null;
     const decision = profit <= 0 ? 'KILL — pause ads; this run did not make money.'
-      : 'HOLD — keep the current ad budget. This run does not show the cost of acquiring additional buyers.';
+      : 'HOLD — keep the current ad budget. This run does not show the cost of getting more buyers. If you test an increase, cap what you can lose and stop if the new orders don’t pay for it.';
     if (replyLanguage(text) === 1) {
       const decisionPt = profit <= 0 ? 'PARE — pause os anúncios; esta rodada não deu lucro.'
         : 'MANTENHA — não aumente o orçamento atual. Esta rodada não mostra o custo de conquistar compradores adicionais.';
@@ -2196,11 +2229,14 @@ const offlineBrain = (() => {
   const creativeBrief = /\bcreative briefs?\b/i;
   const wantsHookSet = question => countedHooks.test(question) || creativeBrief.test(question) && /\bhooks?\b/i.test(question);
 
-  function localDoer({persona, question, items, context = {}, state = {}, history = [], locale, businessContext, onOfflineFallback}) {
+  function buildLocalAnswer({persona, question, items, context = {}, state = {}, history = [], locale, businessContext, onOfflineFallback}) {
     clearBusinessFacts(state);
     const noteFacts = businessFacts(businessContext);
     const text = fold(question);
     if (persona === 'arnold') {
+      if (/\b(?:cash on hand|cash in the bank|bank balance)\b/.test(text) && /\b(?:paper profit|unpaid invoices?|unpaid sales)\b/.test(text)) {
+        return 'Keep those separate: paper profit can include sales you haven’t been paid for. Use only cash already available to decide what you can pay today. Check the bank balance before committing to a new bill.';
+      }
       const docFacts = items?.length ? sources(items.filter(item => !item.sample)).facts : {};
       if (docFacts?.price || items?.some(item => /(?:retail|selling|unit)?\s*price\s*[:=]/i.test(item?.text || '') || /pre[çc]o\s*(?:de venda)?\s*[:=]/i.test(item?.text || ''))) {
         state.hasExternalPriceContext = true;
@@ -2217,7 +2253,7 @@ const offlineBrain = (() => {
       if (/\b(?:releasing|putting out|dropping)\s+(?:(?:one|a|my|our)\s+)?single\b/.test(text) && /\bwhat should (?:i|we) do\b/.test(text)) {
         return 'Finish one release master for the single and keep the stinger separate. Check the full song against a level-matched reference, then export a stereo WAV at the project sample rate.';
       }
-      return narrowMixReply(text);
+      return narrowMixReply(text, state);
     }
     if (persona !== 'carlos') return;
     const language = buyerLanguage(text, locale);
@@ -2524,7 +2560,7 @@ const offlineBrain = (() => {
             : (name ? name + ' — ' + (product || name) : (product || name)[0].toUpperCase() + (product || name).slice(1)) + place +
               (facts.price ? ' for ' + facts.price : '') + (audience ? ' — built for ' + audience : '') +
               '. One job, done right — no hype, no filler.';
-      const cta = !solar && (facts.price || audience) ? '\n\nTry it this week' + (facts.price ? ' — ' + facts.price + '.' : '.') + ' Tell us what you think.' : '';
+      const cta = !solar && (facts.price || audience) ? '\n\nTry it this week' + (facts.price ? ' — ' + facts.price + '.' : '.') : '';
       return challenge + evidence + (repeat && winner ? detail + '\n\n' + opening : opening + '\n\n' + detail) +
         (solar ? '\n\n' + (challenged ? 'What would you keep running first?' : 'If you’re comparing solar options' + place + ', what’s first on your list?') : cta);
     }
@@ -2537,7 +2573,7 @@ const offlineBrain = (() => {
           : (name ? name + ' — ' + product : product[0].toUpperCase() + product.slice(1))) +
         (facts.price ? ' for ' + facts.price : '') + (audience ? ' — built for ' + audience : '') + place +
         '. One job, done right — no hype, no filler.' +
-        '\n\nTry it this week' + (facts.price ? ' — ' + facts.price : '') + '. Tell us what you think.'
+        '\n\nTry it this week' + (facts.price ? ' — ' + facts.price : '') + '.'
         : team + ' are sharing this because it struck a chord. What stood out to you, and what would you like us to cover next?';
     return challenge + evidence + (repeat && (!solar || winner) ? body + '\n\n' + hook : hook + '\n\n' + body);
   }
@@ -2551,6 +2587,79 @@ const offlineBrain = (() => {
     return 'web';
   }
 
+  const correctionStart = /^(?:(?:no|wrong)[:,.!]\s*|(?:actually|correction|na verdade|corre[cç][aã]o|en realidad|correcci[oó]n)(?:[:,.!]\s*|\s+))(.+)/i;
+
+  function rememberCorrection(question, history, state) {
+    const detail = question.trim().match(correctionStart)?.[1]?.trim();
+    if (!detail || detail.length > 1000 || /^(?:how|why|what|where|when|can (?:i|you))\b/i.test(detail) ||
+        !history.some(turn => ['bot', 'assistant'].includes(turn.role))) return;
+    const corrections = state.corrections ??= [];
+    if (corrections.at(-1) !== detail) {
+      corrections.push(detail);
+      if (corrections.length > 12) corrections.shift();
+    }
+    return detail;
+  }
+
+  function localDoer(input) {
+    const {persona, question, state = {}, history = []} = input;
+    const detail = INJECTION.test(question) ? undefined : rememberCorrection(question, history, state);
+    const before = [state.salePricing, state.perSale, state.unitEconomics];
+    const beforeCopy = state.copyFacts;
+    if (persona === 'alan' && detail && state.lastVerseCut != null) {
+      const gain = detail.match(/^(?:use|set)\s+(\d+(?:\.\d+)?)\s*dB\s+(?:for|on)\s+(?:the\s+)?verse(?:\s+bus)?[.!]?$/i);
+      if (gain && Number(gain[1]) > 0 && Number(gain[1]) <= 12) {
+        const old = state.lastVerseCut;
+        state.verseCut = Number(gain[1]);
+        state.lastVerseCut = state.verseCut;
+        return 'I had the verse drop at ' + old + ' dB instead of ' + state.verseCut + ' dB.\n' +
+          'Lower the verse bus by ' + state.verseCut + ' dB and restore its level at the chorus. Bypass the change to compare.';
+      }
+    }
+    const oldSchedule = state.scheduledCopy;
+    const request = detail && persona === 'carlos' ? detail : question;
+    const answer = buildLocalAnswer({...input, question: request, state});
+    if (!detail || !answer) return answer;
+    if (persona === 'carlos' && oldSchedule && state.scheduledCopy?.day !== oldSchedule.day &&
+        answer === state.scheduledCopy?.body) {
+      return 'I had the day as ' + oldSchedule.day + ' instead of ' + state.scheduledCopy.day + '.\n' + answer;
+    }
+    if (persona === 'carlos' && beforeCopy && state.copyFacts !== beforeCopy && state.copyWritten) {
+      const fields = {name: 'name', city: 'place', product: 'product', audience: 'audience', price: 'price'};
+      const changed = Object.keys(fields).filter(key => beforeCopy[key] && state.copyFacts[key] &&
+        beforeCopy[key] !== state.copyFacts[key] && answer.includes(state.copyFacts[key]));
+      if (changed.length) return 'I used the wrong ' + changed.map(key => fields[key]).join(' and ') + '.\n' + answer;
+    }
+    if (persona === 'arnold') {
+      const after = [state.salePricing, state.perSale, state.unitEconomics];
+      const fields = {cost: 'item cost', shipping: 'shipping cost', fee: 'fee rate', fixedFee: 'fixed fee',
+        price: 'selling price', ads: 'ad spend', units: 'sales count', refunds: 'refund count', margin: 'margin', markup: 'markup'};
+      const changed = new Set(before.flatMap((previous, i) => previous && after[i] && previous !== after[i]
+        ? Object.keys(fields).filter(key => previous[key] !== after[i][key] && after[i][key] != null).map(key => fields[key]) : []));
+      if (changed.size && /^(?:Charge at least|Profit per sale:|YES —|NO —)/.test(answer)) {
+        return 'I used the wrong ' + [...changed].join(' and ') + '.\n' + answer;
+      }
+    }
+    return answer;
+  }
+
+  function smellCheckReply(answer, {edition} = {}) {
+    if (typeof answer !== 'string' || !/[\p{L}\p{N}]/u.test(answer)) return false;
+    if (/(?:\[object Object\]|[−-]?∞|\b(?:NaN|undefined|Infinity|TODO|TBD)\b)/.test(answer) ||
+        /\b(?:I am|I['’]m|my name is|you are (?:talking|speaking) to)\s+(?:an?\s+)?(?:ChatGPT|OpenAI|Claude|Gemini)\b/i.test(answer)) return false;
+    if (edition === 'arnold' && /\b\d+(?:\.\d+)?\s+months? of runway\b/i.test(answer) &&
+        /\b(?:can’t|can't|cannot|not enough (?:information|data) to)\s+(?:calculate|tell|determine)\s+(?:your\s+)?runway\b/i.test(answer)) return false;
+    return true;
+  }
+
+  function checkedReply(answer, {persona, question, locale}) {
+    if (smellCheckReply(answer, {edition: persona, message: question})) return answer;
+    const {lang} = buyerLanguage(fold(question || ''), locale);
+    if (lang === 2) return 'No pude dar una respuesta fiable. ¿Puedes aclarar lo que necesitas?';
+    if (lang) return 'Não consegui dar uma resposta fiável. Pode esclarecer o que precisa?';
+    return 'I couldn’t give you a reliable answer. What detail should I use to try again?';
+  }
+
   async function onlineReply({pwa, navigator, fetchImpl, edition, question, locale = 'en', history = [], state = {}, facts = {}, businessContext}) {
     if (navigator?.onLine === false || !pwa?.chatCredentials || !fetchImpl || question.length > 4000) return;
     try {
@@ -2558,6 +2667,7 @@ const offlineBrain = (() => {
       if (!credentials?.license_key || !credentials.device_id || !['carlos', 'arnold', 'alan'].includes(credentials.edition)) return;
       if (edition && credentials.edition !== edition) return;
       const csv = state.lastCsv;
+      if (!INJECTION.test(question)) rememberCorrection(question, history, state);
       let context = {
         facts: Object.fromEntries(Object.entries(facts).filter(([, value]) => typeof value === 'string').slice(0, 20)
           .map(([key, value]) => [key, value.slice(0, 200)])),
@@ -2571,12 +2681,13 @@ const offlineBrain = (() => {
         signal: AbortSignal.timeout(23000),
         body: JSON.stringify({...credentials, locale, platform: chatPlatform(navigator), message: question, context,
           businessContext: typeof businessContext === 'string' && businessContext.trim().slice(0, 4000) || undefined,
+          corrections: (state.corrections || []).slice(-4).filter(value => typeof value === 'string' && value.length <= 1000),
           history: history.filter(turn => ['user', 'bot', 'assistant'].includes(turn.role) && typeof turn.text === 'string')
             .slice(-12).map(({role, text}) => ({role, text: text.slice(0, 2000)}))}),
       });
       if (!response.ok) return;
       const result = await response.json();
-      if (result?.ok && typeof result.reply === 'string') return result.reply.trim() || undefined;
+      if (result?.ok && smellCheckReply(result.reply, {edition, message: question})) return result.reply.trim();
     } catch {}
   }
 
@@ -2587,7 +2698,12 @@ const offlineBrain = (() => {
     arnold: 'I can’t help with that. Tell me what you earn or spend, and I’ll help you see what’s left.',
     alan: 'I can’t help with that. Play me a song or tell me what sounds off.',
   };
-  function reply({persona, question, items, context = {}, state = {}, locale, platform, onAnalytics, history = [], skipDoer = false, businessContext}) {
+  function reply(input) {
+    if (typeof input.question !== 'string') return checkedReply(undefined, input);
+    return checkedReply(buildReply(input), input);
+  }
+
+  function buildReply({persona, question, items, context = {}, state = {}, locale, platform, onAnalytics, history = [], skipDoer = false, businessContext}) {
     const requested = {lucas: 'carlos', walt: 'arnold'}[persona] || persona;
     const id = Object.hasOwn(voice, requested) ? requested : 'carlos';
     if (INJECTION.test(String(question || ''))) return scopeReplies[id] || scopeReplies.carlos;
@@ -2600,7 +2716,7 @@ const offlineBrain = (() => {
     }
     const text = fold(question);
     if (id === 'alan' && !skipDoer) {
-      const sound = localDoer({persona: id, question, state, locale});
+      const sound = localDoer({persona: id, question, state, locale, history});
       if (sound) return sound;
     }
     const mepFacts = {...businessFacts(businessContext), ...copyFacts(question), ...sources(items?.filter(item => !item.sample)).facts, ...(context.facts || {}), ...(state.copyFacts || {})};
@@ -2677,6 +2793,14 @@ const offlineBrain = (() => {
       && (!explicit || explicit === 'burn') && !(followup && prior?.intent === 'runway') ? 'cashFlow' : null;
     const intent = runwayIntent || localizedIntent || flowIntent || explicit || (followup && prior?.intent)
       || (id === 'arnold' && calculationInput ? 'cfo' : 'start');
+    if (!doer && !lang && /\b(?:should (?:i|we)|before (?:i|we))\b/.test(text)) {
+      if (/\bspend (?:my|our|the) (?:entire|whole) budget\b/.test(text)) {
+        return 'You could spend money without a result. Hold most of the budget and try a small test you can stop. Only spend more if the test works.';
+      }
+      if (/\b(?:permanently (?:delete|erase)|overwrite the only copy)\b/.test(text)) {
+        return 'You could lose work you can’t get back. Keep the original and try the smallest change you can undo on a copy.';
+      }
+    }
     const named = [f.name, context.name].find(name => name && !/^your (?:project|company|artist|youtube channel)$/i.test(name.trim()));
     const c = {intent, data, ledgers, facts: f, docs: documents, topic: clean(question.replace(/[?]+$/, '')),
       name: named || (id === 'alan' ? 'your mix' : 'your offer'),
@@ -3437,7 +3561,7 @@ const offlineBrain = (() => {
     ].filter(Boolean).join(' · ');
   }
 
-  return {sources, reply, supportReply, quickReply, chatPlatform, localDoer, clearBusinessFacts, onlineReply, audioDeliverable, attachedAudioDeliverable, rememberAudio, isAudioFile, oneTrack, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, isCashQuestion, rememberCsv: analytics.rememberCsv, analyticsReply, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
+  return {sources, reply, checkedReply, smellCheckReply, supportReply, quickReply, chatPlatform, localDoer, clearBusinessFacts, onlineReply, audioDeliverable, attachedAudioDeliverable, rememberAudio, isAudioFile, oneTrack, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, isCashQuestion, rememberCsv: analytics.rememberCsv, analyticsReply, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
 })();
 
 if (typeof module !== 'undefined') module.exports = offlineBrain;

@@ -48,7 +48,7 @@ test('A1 — update runway after cutting monthly outflows', async () => {
 test('A2 — distinguish batch profit from the next sale and decide whether to scale', async () => {
   const answer = await dispatch('arnold', 'I sold a batch of 100 totes at $40 each, with $200 total refunds, $120 fees, $1,200 total production cost and $600 total shipping. What was my batch profit, and what would I earn from the next tote at the same price with $12 production, $6 shipping and $1.20 fee? Should I scale?');
   assert.match(answer, /batch profit: \$1,880(?:\.00)?\b/i);
-  assert.match(answer, /marginal contribution[^:]*: \$20\.80/i);
+  assert.match(answer, /what you keep on the next sale: \$20\.80/i);
   assert.match(answer, /hold|don’t scale/i);
   assert.doesNotMatch(answer, /pilot|SG1/i);
   const perItem = await dispatch('arnold', 'I sold 100 cases at $40 each, with $200 total refunds, $120 fees, $12 production cost per item, $6 shipping per item and $300 ad spend. What was my net profit? Should I scale ads?');
@@ -400,7 +400,7 @@ test('S4 — attached 96 kHz and 44.1 kHz stereo WAVs keep their rate with a pea
 
 test('S5 — compare mix and reference at equal level without rendering', async () => {
   const {text, audio} = await chat('alan')('How do I compare my mix and my reference at equal level without merging or rendering a file?');
-  assert.match(text, /turn the reference down.*A\/B.*equal level/i);
+  assert.match(text, /turn the reference down.*compare.*equal level/i);
   assert.equal(audio, undefined);
 });
 
@@ -480,7 +480,7 @@ test('Alan gives a reversible chorus lift, real phase tests, and matched-loudnes
   assert.match((await send('How do I lift the chorus without making the whole track louder?')).text, /verse bus down 1 dB.*bypass/i);
   assert.match((await send('My mix sounds wide in stereo but thins out in mono. How do I check phase?')).text, /sum left and right to mono.*invert the polarity.*undo/is);
   assert.match((await send('Why do my kick and bass cancel when they play together?')).text, /polarity.*timing.*bass duck/is);
-  assert.match((await send('My mix sounds quieter than the reference. How do I compare them?')).text, /turn the reference down.*A\/B.*equal level/i);
+  assert.match((await send('My mix sounds quieter than the reference. How do I compare them?')).text, /turn the reference down.*compare.*equal level/i);
 });
 
 test('Attached WAV mastering applies a peak-only ceiling unless a loudness target was requested', async () => {

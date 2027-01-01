@@ -714,7 +714,7 @@
 <script src="room-packs.js"></script>
 <script src="partners.js?v=edition-role"></script>
 <script src="analytics-intel.js?v=doers"></script>
-<script src="offline-brain.js?v=doers"></script>
+<script src="offline-brain.js?v=brain-check"></script>
 <script src="license.js?v=go-cta"></script>
 <script src="drop.js?v=mobile-v2"></script>
 <script src="native.js"></script>
@@ -4596,7 +4596,10 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
     }
     return local || offlineFallback || offlineBrain.reply({...input, skipDoer: true});
   };
-  const show = answer => addThreadMessage(goal, 'bot', answer, true, analytics, audio);
+  const show = answer => {
+    const checked = offlineBrain.checkedReply?.(answer, input) ?? answer;
+    addThreadMessage(goal, 'bot', checked, true, checked === answer ? analytics : undefined, checked === answer ? audio : undefined);
+  };
   return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
 }
 
