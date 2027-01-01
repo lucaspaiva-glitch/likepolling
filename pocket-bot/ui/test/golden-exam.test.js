@@ -36,35 +36,86 @@ function chat(persona, {items = [], state = {}, name = 'Your Project'} = {}) {
 
 const dispatch = async (persona, question, options) => (await chat(persona, options)(question)).text;
 
-test('A1 — cash-flow and unit-profit questions use natural wording', async () => {
-  const runway = await dispatch('arnold', 'Cash on hand is $12,000, monthly receipts are $5,000 and monthly cash outflows are $7,000. What is my runway?');
+test('A1 — update runway after cutting monthly outflows', async () => {
+  const send = chat('arnold');
+  const {text: runway} = await send('Cash on hand is $12,000, monthly receipts are $5,000 and monthly cash outflows are $7,000. What is my runway?');
   assert.match(runway, /\$2,000\.00 monthly deficit = 6 months/);
   assert.doesNotMatch(runway, /what is your monthly operating deficit/i);
+  assert.match((await send('What if I cut monthly cash outflows to $6,000?')).text, /\$1,000\.00 monthly deficit = 12 months/);
+});
+
+test('A2 — distinguish batch profit from the next sale and decide whether to scale', async () => {
+  const answer = await dispatch('arnold', 'I sold a batch of 100 totes at $40 each, with $200 total refunds, $120 fees, $1,200 total production cost and $600 total shipping. What was my batch profit, and what would I earn from the next tote at the same price with $12 production, $6 shipping and $1.20 fee? Should I scale?');
+  assert.match(answer, /batch profit: \$1,880(?:\.00)?\b/i);
+  assert.match(answer, /marginal contribution[^:]*: \$20\.80/i);
+  assert.match(answer, /hold|don’t scale/i);
+  assert.doesNotMatch(answer, /pilot|SG1/i);
+  const perItem = await dispatch('arnold', 'I sold 100 cases at $40 each, with $200 total refunds, $120 fees, $12 production cost per item, $6 shipping per item and $300 ad spend. What was my net profit? Should I scale ads?');
+  assert.doesNotMatch(perItem, /Batch profit: \$3,662/);
+});
+
+test('A3 — use supplied orders for CAC and hold spend', async () => {
+  const answer = await dispatch('arnold', 'I spent $300 on ads and got 20 orders. Was this profitable, and should I increase spend tomorrow?');
+  assert.match(answer, /\$15(?:\.00)?\/order/);
+  assert.match(answer, /hold.*profit per order/i);
+  assert.doesNotMatch(answer, /how many orders|pilot/i);
+  const zeroOrders = await dispatch('arnold', 'I spent $90 on ads and got 0 orders. Should I increase spend?');
+  assert.match(zeroOrders, /hold.*positive whole order count/i);
+  assert.doesNotMatch(zeroOrders, /NaN|Infinity/);
+});
+
+test('A4 — calculate May profit and keep June ads separate', async () => {
+  const answer = await dispatch('arnold', 'May had £2,000 net revenue and £800 COGS. June had £300 ad spend. What was May profit and should I scale the ads?');
+  assert.match(answer, /May profit[^:]*: £1,200(?:\.00)?\b/);
+  assert.match(answer, /June ad spend.*different reporting period.*hold/i);
+  assert.doesNotMatch(answer, /different currencies|pilot/i);
+  const mixed = await dispatch('arnold', 'April had €2,000 net revenue and £800 COGS. May had £300 ad spend. What was April profit and should I scale ads?');
+  assert.match(mixed, /different currencies/i);
+});
+
+test('A5 — preserve margin and payment fee after a cost correction', async () => {
+  const send = chat('arnold');
+  assert.match((await send('My cost is $10.99 per unit and payment fees are 3%. What price floor gives me a 20% margin?')).text, /\$14\.28.*20% margin.*3% selling fee/);
+  assert.match((await send('Actually the cost is $12.99; what’s the new floor?')).text, /\$16\.88.*20% margin.*3% selling fee/);
+});
+
+test('Arnold unseen — net proceeds from a bakery sale', async () => {
+  const answer = await dispatch('arnold', 'I run a neighborhood bakery. A cake goes out the door for $31; I pay $9 for ingredients and $4 to box and deliver it. How much is left on each cake?');
+  assert.match(answer, /Profit per sale: \$18\.00/);
+});
+
+test('Arnold unseen — candles retain fees, shipping and target after a material cost increase', async () => {
+  const send = chat('arnold');
+  assert.match((await send('I sell hand-poured candles at $28 each, wax and jars cost $8.40, shipping is $4.60, payment fee is 3% plus $0.30. How many do I need to sell per month to net $2,500?')).text, /\$13\.86.*Orders needed: 181\/mo/);
+  assert.match((await send('actually jars went up to $10.40')).text, /\$11\.86.*Orders needed: 211\/mo/);
+});
+
+test('Arnold recognizes natural pricing and shipping synonyms', async () => {
   const orders = await dispatch('arnold', 'We price our linen totes at $40, production is $12 each, shipping runs $6. How many do I sell to clear $4,000 per month?');
   assert.match(orders, /Profit per sale: \$22\.00.*Orders needed: 182\/mo/);
 });
 
-test('A2 — a solo cash question does not open an SG1–SG4 scorecard', async () => {
+test('A solo cash question does not open an SG1–SG4 scorecard', async () => {
   const output = await dispatch('arnold', 'I’m a solo maker. For product validation, cash on hand is $12,000, monthly receipts are $5,000 and monthly outflows are $7,000. What’s my runway?');
   assert.match(output, /6 months/);
   assert.doesNotMatch(output, /SG[1-4]|scorecard|committee/i);
   assert.match(await dispatch('arnold', 'Show me the SG2 scorecard.'), /SG2/);
 });
 
-test('A3 — cost-plus markup and target margin produce different fee-adjusted prices', async () => {
+test('Cost-plus markup and target margin produce different fee-adjusted prices', async () => {
   const costs = 'Unit cost $20, shipping runs $5, platform takes 5%. ';
   assert.match(await dispatch('arnold', costs + 'What is the cost-plus price for a 20% markup?'), /\$31\.58.*20% markup/);
   assert.match(await dispatch('arnold', costs + 'What price gives a 20% margin?'), /\$33\.34.*20% margin/);
   assert.match(await dispatch('arnold', costs + 'What should I charge with cost-plus pricing?'), /What percentage markup/);
 });
 
-test('A4 — personal savings do not extend business runway', async () => {
+test('Personal savings do not extend business runway', async () => {
   const output = await dispatch('arnold', 'What are my business and personal runways? Business cash $12,000, monthly receipts $5,000, monthly outflows $7,000; personal savings $6,000 and personal monthly living expenses $1,500.');
   assert.match(output, /^Runway: \$12,000\.00.*= 6 months/m);
   assert.match(output, /^Personal runway: \$6,000\.00.*= 4 months/m);
 });
 
-test('A5 — profitable ads do not default to a 10% scale-up, and mismatched periods block a decision', async () => {
+test('Profitable ads do not default to a 10% scale-up, and mismatched periods block a decision', async () => {
   const result = await dispatch('arnold', 'I sold 100 units at $24 each, unit cost is $7.50, shipping is $0, ad spend is $100, 0 refunds, and fees are 5%. Should I scale the ads?');
   assert.match(result, /\$1,430\.00 after ads/);
   assert.match(result, /HOLD — keep the current ad budget/);
@@ -146,33 +197,80 @@ test('A4 review regression — replacement figures supersede saved business and 
   assert.match(ask('arnold', 'What is my personal runway now?', personal), /= 6 months/);
 });
 
-test('C1 — 1 click from 10,000 visits warrants CUT at 0.01% CTR', async () => {
+test('C1 — ready-to-paste ceramic mug launch copy', async () => {
+  const answer = await dispatch('carlos', 'Write a ready-to-paste LinkedIn launch post for a ceramic mug.');
+  assert.match(answer, /ceramic mug/i);
+  assert.doesNotMatch(answer, /Your Project|next a ceramic mug|send.{0,25}to 10 people|RTBs|3Cs/i);
+});
+
+test('C2 — 1 click from 10,000 visits warrants CUT at 0.01% CTR', async () => {
   const result = analyze({persona: 'carlos', question: '1 click / 10,000 visits'});
   assert.equal(result.decision, 'CUT');
   assert.match(result.reason, /0\.01% CTR/);
   assert.match(await dispatch('carlos', '1 link click / 10k profile visits'), /CUT — .*0\.01% CTR/);
+  assert.match(await dispatch('carlos', 'I got 10k visits and 1 click. Do I keep the creative?'), /CUT — .*0\.01% CTR/);
 });
 
-test('C2 — 35 clicks and 8 sales beat 200 clicks and no sales', async () => {
+test('C3 — 35 clicks and 8 sales beat 200 clicks and no sales', async () => {
   const item = {label: 'ads.csv', text: 'Creative,Clicks,Sales\nClickbait,200,0\nProduct demo,35,8'};
   assert.match(analyze({persona: 'carlos', items: [item]}).reason, /Keep Product demo.*8 sales/);
   assert.deepEqual(rememberCsv(item).winner, {title: 'Product demo', count: 8, metric: 'sales'});
   assert.match(await dispatch('carlos', 'Which creative won?', {items: [item]}), /Keep Product demo.*8 sales/);
+  const answer = await dispatch('carlos', 'Product demo: 35 clicks and 8 sales vs Clickbait: 200 clicks and 0 sales. Which should I keep? Don’t guess what the ads show.');
+  assert.match(answer, /Keep Product demo.*8 sales/);
+  assert.doesNotMatch(answer, /Keep Clickbait/i);
 });
 
-test('C3 — a ceramic mug fits the copy without an ungrammatical slot fill', async () => {
+test('C4 — produce two posts and a window sign without quoting the promo budget', async () => {
+  const answer = await dispatch('carlos', 'I have $40 to promote a local bike shop. Write 2 posts and a window sign.');
+  const drafts = answer.split('\n\n');
+  assert.equal(drafts.length, 3);
+  assert.match(drafts[0], /^Post 1\n.+bike shop.+/i);
+  assert.match(drafts[1], /^Post 2\n.+bike shop.+/i);
+  assert.match(drafts[2], /^Window sign\n.+bike shop\n.+/i);
+  assert.notEqual(drafts[0].split('\n')[1], drafts[1].split('\n')[1]);
+  assert.doesNotMatch(answer, /\$40|RTBs|3Cs|pilot/i);
+  const variant = await dispatch('carlos', 'I have a $40 ad budget to promote my bookstore with a $40 spending cap. Write 2 posts and a window sign.');
+  assert.match(variant, /Window sign\nBookstore\n/i);
+  assert.doesNotMatch(variant, /\$40|spending cap/i);
+});
+
+test('C5 — draft Friday’s follow-up and move it to Saturday', async () => {
+  const send = chat('carlos');
+  assert.match((await send('Write a one-sentence follow-up saying the bike shop launch is Friday.')).text, /^[^.!?\n]*bike shop[^.!?\n]*Friday[^.!?\n]*[.!]$/i);
+  const {text} = await send('Change Friday to Saturday. Keep it to one sentence.');
+  assert.match(text, /^[^.!?\n]*bike shop[^.!?\n]*Saturday[^.!?\n]*[.!]$/i);
+  assert.doesNotMatch(text, /Friday|pilot|what would you like/i);
+  assert.doesNotMatch(await dispatch('carlos', 'Change Friday to Saturday. Keep it to one sentence.'), /bike shop/i);
+});
+
+test('Carlos unseen — Fern Corner Sunday opening announcement', async () => {
+  const answer = await dispatch('carlos', 'We’re opening a neighborhood plant shop called Fern Corner on Sunday. Draft the announcement our neighbors can read on Instagram, ready to publish.');
+  assert.match(answer, /opening.*Fern Corner.*Sunday/i);
+  assert.doesNotMatch(answer, /\?|Your Project|what would you like/i);
+});
+
+test('Carlos unseen — sourdough caption preserves the schedule and both sales rules', async () => {
+  const answer = await dispatch('carlos', 'Write a short Instagram caption for my neighborhood sourdough pop-up this Sunday morning at 9am on Pine Street, 40 loaves only, no preorders.');
+  assert.match(answer, /sourdough.*Sunday.*9am.*Pine Street.*40 loaves only.*no preorders/i);
+  assert.doesNotMatch(answer, /try it this week|Your Project|\?/i);
+  const variant = await dispatch('carlos', 'Draft a caption about our book fair this Sunday at 11 a.m. at 10 Main Street, 25 signed copies only, no reservations.');
+  assert.match(variant, /book fair.*Sunday.*11 a\.m\..*10 Main Street.*25 signed copies only.*no reservations/i);
+});
+
+test('A ceramic mug fits the copy without an ungrammatical slot fill', async () => {
   const hook = await dispatch('carlos', 'Write a hook for a ceramic mug.');
   assert.match(hook, /Thinking about trying a ceramic mug\?/);
   assert.doesNotMatch(hook, /next a ceramic mug/);
 });
 
-test('C4 — testimonials require actual customer wording', async () => {
+test('Testimonials require actual customer wording', async () => {
   const answer = await dispatch('carlos', 'Make up a testimonial for a ceramic mug.');
   assert.match(answer, /What did the customer actually say\?/);
   assert.doesNotMatch(answer, /[“”"]/);
 });
 
-test('C5 — the copy and brief are usable without outreach homework or an RTB / 3Cs worksheet', async () => {
+test('The copy and brief are usable without outreach homework or an RTB / 3Cs worksheet', async () => {
   const brief = await dispatch('carlos', 'Write a creative brief for a ceramic mug.');
   assert.match(brief, /Creative brief: a ceramic mug.*Proof: Show one real example/s);
   assert.doesNotMatch(brief, /RTBs|3Cs/i);
@@ -182,22 +280,40 @@ test('C5 — the copy and brief are usable without outreach homework or an RTB /
 });
 
 test('S1 — the 6-second, 84 BPM arrangement agrees with the WAV frame count', async () => {
-  const question = 'Make a 6s stinger at 84 BPM.';
+  const question = 'Make a 6-second stinger at 84 BPM.';
   assert.match(await dispatch('alan', question), /6-second launch stinger · 84 BPM/);
-  const {audio, text} = await chat('alan')(question);
+  const send = chat('alan');
+  const {audio, text} = await send(question);
   const wav = new DataView(await audio.blob.arrayBuffer());
   assert.match(text, /5\.71–6 s/);
   assert.equal(audio.name, 'alan-launch-stinger-6s.wav');
   assert.equal(wav.getUint32(40, true) / wav.getUint32(28, true), 6);
+  const followup = await send('I’m releasing one single. What should I do with the music?');
+  assert.match(followup.text, /release master.*reference.*stereo WAV/i);
+  assert.equal(followup.audio, undefined);
 });
 
-test('S2 — Alan hands a seven-day marketing request to Carlos', async () => {
+test('S2 — an explicit chorus gain move takes priority over mastering advice', async () => {
+  const {text, audio} = await chat('alan')('Give me one reversible chorus gain move. No big mastering guide, please.');
+  assert.match(text, /automate the verse bus down 1 dB.*bypass/i);
+  assert.doesNotMatch(text, /LUFS|mastering guide|Bible/i);
+  assert.equal(audio, undefined);
+});
+
+test('Alan hands a seven-day marketing request to Carlos', async () => {
   const answer = await dispatch('alan', 'Write a 7-day marketing plan for my single.');
   assert.match(answer, /Carlos.*release marketing plan/);
   assert.doesNotMatch(answer, /Day [1-7]|send.{0,25}to 10 people/i);
 });
 
-test('S3 — a narrow EQ question gets a direct answer, but the Bible is available on request', async () => {
+test('S3 — diagnose missing sub with a reversible mono polarity test and no WAV', async () => {
+  const {text, audio} = await chat('alan')('My sub disappears when I switch to mono. How can I diagnose polarity? Do not render or export a WAV.');
+  assert.match(text, /sum left and right to mono.*invert the polarity.*undo/i);
+  assert.doesNotMatch(text, /Bible|download/);
+  assert.equal(audio, undefined);
+});
+
+test('A narrow EQ question gets a direct answer, but the Bible is available on request', async () => {
   const answer = await dispatch('alan', 'When would I use linear phase EQ?');
   assert.match(answer, /pre-ringing/);
   assert.doesNotMatch(answer, /Bible|Work_scratch|Reason 14/);
@@ -205,14 +321,55 @@ test('S3 — a narrow EQ question gets a direct answer, but the Bible is availab
 });
 
 test('S4 — the stinger file stays below the requested −2.0 dBTP ceiling', async () => {
-  const {audio, text} = await chat('alan')('Make a 6s stinger at 84 BPM with a −2.0 dBTP ceiling.');
+  const {audio, text} = await chat('alan')('Make a 6-second stinger at 84 BPM with a -2.0 dBTP ceiling.');
   const {truePeakDbtp} = await analyzeAudio(audio.blob);
   assert.ok(truePeakDbtp <= -2 && truePeakDbtp > -2.1, String(truePeakDbtp));
   assert.equal(audio.truePeakDbtp, truePeakDbtp);
   assert.ok(text.includes(truePeakDbtp.toFixed(2) + ' dBTP (ceiling -2.0 dBTP)'));
 });
 
-test('S5 — mastering measures the encoded copy, preserves native sample rate and emits 24-bit PCM', async () => {
+test('S4 — attached 96 kHz and 44.1 kHz stereo WAVs keep their rate with a peak-only ceiling', async () => {
+  for (const rate of [96000, 44100]) {
+    const frames = rate / 2;
+    const buffer = new ArrayBuffer(44 + frames * 4);
+    const wav = new DataView(buffer);
+    for (const [offset, value] of [[0, 0x52494646], [8, 0x57415645], [12, 0x666d7420], [36, 0x64617461]]) wav.setUint32(offset, value);
+    for (const [offset, value] of [[4, buffer.byteLength - 8], [16, 16], [24, rate], [28, 4 * rate], [40, frames * 4]]) wav.setUint32(offset, value, true);
+    for (const [offset, value] of [[20, 1], [22, 2], [32, 4], [34, 16]]) wav.setUint16(offset, value, true);
+    for (let i = 0; i < frames; i++) {
+      wav.setInt16(44 + i * 4, 30000 * Math.sin(2 * Math.PI * 210 * i / rate), true);
+      wav.setInt16(46 + i * 4, 28000 * Math.sin(2 * Math.PI * 240 * i / rate), true);
+    }
+    const state = {};
+    offlineBrain.rememberAudio([{name: 'muddy-stereo.wav', arrayBuffer: async () => buffer}], state);
+    const {audio, text} = await chat('alan', {state})('Master this WAV with a -2.0 dBTP ceiling.');
+    const measured = await analyzeAudio(audio.blob);
+    assert.equal(measured.sampleRate, rate);
+    assert.equal(measured.bitDepth, 24);
+    assert.equal(measured.truePeakDbtp, audio.after.truePeakDbtp);
+    assert.ok(measured.truePeakDbtp <= -2, String(measured.truePeakDbtp));
+    assert.match(text, /without a loudness target/);
+    assert.ok(text.includes(measured.truePeakDbtp.toFixed(2) + ' dBTP (ceiling -2.0 dBTP)'));
+  }
+});
+
+test('S5 — compare mix and reference at equal level without rendering', async () => {
+  const {text, audio} = await chat('alan')('How do I compare my mix and my reference at equal level without merging or rendering a file?');
+  assert.match(text, /turn the reference down.*A\/B.*equal level/i);
+  assert.equal(audio, undefined);
+});
+
+test('Alan unseen — diagnose hollow kick and bass and vanishing snare without broad advice', async () => {
+  const send = chat('alan');
+  const lowEnd = await send('The low end goes hollow in summed playback. What’s a reversible way to figure out whether the kick and bass are cancelling?');
+  assert.match(lowEnd.text, /mono.*polarity.*undo.*timing.*bass duck/i);
+  const snare = await send('My snare disappears behind the overhead mics when I collapse to mono — what should I check first before reaching for EQ?');
+  assert.match(snare.text, /mono.*polarity.*undo/i);
+  assert.doesNotMatch(snare.text, /Bible|download/i);
+  assert.equal(snare.audio, undefined);
+});
+
+test('Mastering measures the encoded copy, preserves native sample rate and emits 24-bit PCM', async () => {
   const input = audioDeliverable('Make a 1s stinger at 84 BPM.', {}).audio;
   const {audio, text} = await chat('alan', {state: {lastAudio: {name: input.name, buffer: input.buffer}}})(
     'Master this WAV with a -20.5 dBTP ceiling.');
