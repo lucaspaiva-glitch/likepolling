@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {createHandler} = require('../api/v1');
-const {parseYouTubeUrl, parseCaptionExcerpt, parseChannelPage} = require('../lib/pocket-bot-youtube');
+const {parseYouTubeUrl, parseCaptionExcerpt, parseChannelPage, createYouTubeHandler} = require('../lib/pocket-bot-youtube');
 const {rewrites} = require('../vercel.json');
 
 const origin = 'https://www.youtube.com';
@@ -229,6 +229,25 @@ test('redirects to non-YouTube hosts are never followed', async () => {
   assert.equal(code, 502);
 });
 
+test('redirect hops share one deadline and stop below the minimum remaining time', async t => {
+  let time = 0;
+  const timeouts = [];
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    timeouts.push(ms);
+    return new AbortController().signal;
+  });
+  const urls = [];
+  const handler = createYouTubeHandler({now: () => time, env: {}, fetchImpl: async url => {
+    urls.push(url);
+    time += urls.length === 1 ? 2100 : 700;
+    return new Response(null, {status: 301, headers: {location: '/@Hop' + urls.length}});
+  }});
+  const {code} = await send(handler, 'GET', origin + '/c/Creator');
+  assert.equal(code, 502);
+  assert.deepEqual(urls, [origin + '/c/Creator', origin + '/@Hop1']);
+  assert.deepEqual(timeouts, [3000, 900]);
+});
+
 test('blocked captions are surfaced instead of silent metadata-only reads', async () => {
   const html = page({
     videoDetails: {title: 'A video', channelId, author: 'Creator', shortDescription: 'About things.'},
@@ -278,6 +297,7 @@ test('falls back to InnerTube player and Gemini native YouTube fileData when wat
     if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
     if (url.includes('/youtubei/v1/player')) {
       const payload = JSON.parse(opts.body);
+      if (payload.context.client.clientName === 'IOS') return Response.json({});
       assert.equal(payload.videoId, videoId);
       assert.equal(payload.context.client.clientName, 'ANDROID');
       return Response.json({
@@ -419,4 +439,60 @@ test('continues to next Gemini video model when first returns 400', async () => 
   assert.equal(models.length, 2);
   assert.equal(body.transcriptSource, 'gemini_video');
   assert.equal(body.transcriptExcerpt, 'Fallback Gemini model read the video.');
+});
+
+test('tries iOS caption bodies when Android advertises tracks but timedtext is empty or blocked', async () => {
+  const clients = [];
+  const handler = createYouTubeHandler({env: {}, fetchImpl: async (url, opts) => {
+    if (url === videoUrl) return new Response('<html></html>');
+    if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+    if (url.includes('/youtubei/v1/player')) {
+      const name = JSON.parse(opts.body).context.client.clientName;
+      clients.push(name);
+      return Response.json({captions: {playerCaptionsTracklistRenderer: {captionTracks: [
+        {baseUrl: origin + '/api/timedtext?client=' + name, languageCode: 'en'},
+      ]}}});
+    }
+    if (url.includes('client=ANDROID')) {
+      return url.includes('fmt=json3') ? Response.json({events: []}) : new Response(null, {status: 429});
+    }
+    if (url.includes('client=IOS')) {
+      return Response.json({events: [{segs: [{utf8: 'Actual speech from the iOS caption track.'}]}]});
+    }
+    return new Response(null, {status: 404});
+  }});
+  const {body} = await send(handler, 'GET', videoUrl);
+  assert.deepEqual(clients, ['ANDROID', 'IOS']);
+  assert.equal(body.transcriptStatus, 'ok');
+  assert.equal(body.transcriptSource, 'captions');
+  assert.equal(body.transcriptExcerpt, 'Actual speech from the iOS caption track.');
+});
+
+test('keeps metadata-only status for inaccessible video and logs Gemini errors without the key', async t => {
+  const warning = t.mock.method(console, 'warn', () => {});
+  const models = [];
+  const handler = createYouTubeHandler({env: {VERCEL: '1', GEMINI_API_KEY: 'test-key'}, fetchImpl: async (url, opts) => {
+    if (url.startsWith(origin + '/oembed?')) return Response.json(embed);
+    if (!url.startsWith('https://generativelanguage.googleapis.com/')) return new Response(null, {status: 429});
+    models.push(new URL(url).pathname.split('/').pop());
+    const config = JSON.parse(opts.body).generationConfig;
+    assert.deepEqual(config, models.length === 1
+      ? {maxOutputTokens: 512, thinkingConfig: {thinkingLevel: 'MINIMAL'}}
+      : {maxOutputTokens: 512});
+    if (models.length === 1) return Response.json({error: {message: 'Rejected test-key'}}, {status: 403});
+    if (models.length === 2) return Response.json({candidates: [{content: {parts: [{text: 'VIDEO_UNAVAILABLE'}]}}]});
+    return Response.json({candidates: []});
+  }});
+  const {body} = await send(handler, 'GET', videoUrl);
+  assert.deepEqual(models, [
+    'gemini-3.1-flash-lite:generateContent', 'gemini-2.5-flash:generateContent', 'gemini-2.5-flash-lite:generateContent',
+  ]);
+  assert.equal(body.transcriptStatus, 'none');
+  assert.equal(body.transcriptExcerpt, '');
+  assert.equal(body.transcriptSource, undefined);
+  assert.deepEqual(warning.mock.calls[0].arguments, ['pocket_bot_youtube_gemini', {
+    model: 'gemini-3.1-flash-lite', status: 403, message: 'Rejected [redacted]',
+  }]);
+  assert.equal(warning.mock.calls[1].arguments[1].reason, 'video_unavailable');
+  assert.equal(warning.mock.calls[2].arguments[1].reason, 'empty_output');
 });
