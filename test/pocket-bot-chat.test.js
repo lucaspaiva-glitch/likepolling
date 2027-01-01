@@ -128,6 +128,8 @@ test('named untracked countries never silently ground chat with US data', async 
   for (const [message, locale] of [
     ['YouTube charts in Australia', 'en'],
     ['What are the headlines in Canada?', 'en'],
+    ['Headlines in Canada this morning', 'en'],
+    ['What are canada headlines this morning?', 'en'],
     ['What is the GDP of New Zealand?', 'en'],
     ['Manchetes da Suécia', 'pt-PT'],
     ["Australia's YouTube charts", 'en'],
@@ -147,6 +149,7 @@ test('a creator with a country for a first name still gets Creator News Wire gro
     assert.deepEqual(records.map(({title}) => title), ['Jordan Matter shares a video milestone']);
   }
   assert.deepEqual((await ground('Creator news from Jordan', [])).calls, []);
+  assert.deepEqual((await ground('Headlines from Chad this morning', [])).calls, []);
 });
 
 test('macro selects the latest observation for all six WB indicators, dates it separately, and bounds countries', async () => {

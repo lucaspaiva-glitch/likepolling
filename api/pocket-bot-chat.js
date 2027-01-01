@@ -66,24 +66,30 @@ const NEWS_LOCALES = new Set(['en', 'pt', 'pt-PT', 'es', 'de', 'ru', 'uk', 'ko',
 const NO_YOUTUBE = new Set(['RU', 'CN']);
 const REGION_LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const UNSUPPORTED_REGIONS = REGION_LETTERS.flatMap((a) => REGION_LETTERS.map((b) => a + b)).filter((cc) => !MAIN.includes(cc));
+const AMBIGUOUS_REGIONS = new Set(['DM', 'GE', 'IL', 'JO', 'KE', 'ML', 'TD']);
 const unsupportedCountryPatterns = new Map();
-const normalizeGroundingText = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const stripGroundingAccents = (s) => s.normalize('NFD').replace(/\p{M}/gu, '');
+const normalizeGroundingText = (s) => stripGroundingAccents(s).toLowerCase();
 const countryNamesPattern = (names) => '(?:' + names
   .map((name) => normalizeGroundingText(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')';
 const countryPattern = (names) => new RegExp('(?:^|[^\\p{L}\\p{N}])' + countryNamesPattern(names) + '(?=$|[^\\p{L}\\p{N}])', 'u');
 
-function hasUnsupportedCountry(text, locale) {
+function hasUnsupportedCountry(message, locale) {
   const lang = locale || 'en';
   if (!unsupportedCountryPatterns.has(lang)) {
     const displays = [...new Set(['en', lang])].map((language) => new Intl.DisplayNames([language], {type: 'region', fallback: 'none'}));
-    const names = new Set(UNSUPPORTED_REGIONS.flatMap((code) => displays.map((display) => display.of(code))).filter(Boolean));
-    const country = countryNamesPattern([...names]);
-    const location = '\\b(?:in|of|for|from|about|across|between|versus|vs|em|da|do|das|dos|de|del|en|dans|au|aux|du|des|aus|fur|uber)\\s+';
-    const ending = '(?=$|[?!.,;:]|\\s*(?:$|[?!.,;:])|\\s+(?:and|or|vs|versus|today|now|right now|this week|in|e|y|et|und|hoje|hoy|heute)\\b)';
-    const heading = '^' + country + "(?:['’]s\\b|\\s+(?:youtube|news|headlines?|gdp|pib|population)\\b)";
-    unsupportedCountryPatterns.set(lang, new RegExp('(?:' + location + country + ending + '|' + heading + ')', 'u'));
+    const names = (ambiguous) => [...new Set(UNSUPPORTED_REGIONS.filter((code) => AMBIGUOUS_REGIONS.has(code) === ambiguous)
+      .flatMap((code) => displays.map((display) => display.of(code))).filter(Boolean))];
+    const location = '\\b(?:in|of|for|from|across|between|versus|vs|em|no|na|nos|nas|da|do|das|dos|de|del|en|dans|au|aux|du|des|aus|fur)\\s+';
+    unsupportedCountryPatterns.set(lang, {
+      unambiguous: countryPattern(names(false)),
+      ambiguous: new RegExp(location + countryNamesPattern(names(true)) + '(?=$|[^\\p{L}\\p{N}])', 'giu'),
+    });
   }
-  return unsupportedCountryPatterns.get(lang).test(text);
+  const {unambiguous, ambiguous} = unsupportedCountryPatterns.get(lang);
+  const text = stripGroundingAccents(message);
+  if (unambiguous.test(text.toLowerCase())) return true;
+  return [...text.matchAll(ambiguous)].some((match) => !/^\s+\p{Lu}\p{Ll}/u.test(text.slice(match.index + match[0].length)));
 }
 
 function groundingCountries(message, locale) {
@@ -98,7 +104,7 @@ function groundingCountries(message, locale) {
     if (name || code) matches.push({country, index: Math.min(name?.index ?? Infinity, code?.index ?? Infinity)});
   }
   if (matches.length) return matches.sort((a, b) => a.index - b.index).map(({country}) => country);
-  return hasUnsupportedCountry(text, locale) ? [] : [LOCALE_COUNTRY[locale] || 'US'];
+  return hasUnsupportedCountry(message, locale) ? [] : [LOCALE_COUNTRY[locale] || 'US'];
 }
 
 function groundingPlan(message, locale) {
