@@ -92,6 +92,15 @@ test('Arnold does not use a January refund rate to judge February ad spend', () 
   assert.match(formatText(result), /Reporting period mismatch/);
 });
 
+test('Arnold requires periods for all dated profit inputs and omits gross comparisons from other months', () => {
+  const missingPeriods = ask('arnold', 'Checkout: revenue $100, refunds 1, fees $5, January sales 10, January cost $40, January ad spend $20');
+  assert.equal(missingPeriods.profit, undefined);
+  assert.match(missingPeriods.reason, /different months, or some months are missing/);
+  const gross = ask('arnold', 'Checkout: January revenue $180, February sales 10, February net revenue $100, February cost $40, February ad spend $20');
+  assert.match(gross.profit, /Net profit after ads: \$40\.00/);
+  assert.doesNotMatch(gross.profit, /of gross|each/);
+});
+
 test('Arnold still recommends pausing if unit contribution cannot cover costs and refund amounts are unknown', () => {
   const question = 'Checkout: ad spend $20, refund rate 50%, unit margin ';
   const loss = ask('arnold', question + '$0');

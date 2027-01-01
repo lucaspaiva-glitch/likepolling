@@ -238,6 +238,7 @@ const pocketAnalytics = (() => {
     const n = id => values[id]?.n, code = id => values[id]?.currency;
     const same = (...ids) => ids.every(id => values[id]) && new Set(ids.map(code)).size === 1;
     const mismatches = new Set();
+    const differentMonths = 'These numbers are from different months, or some months are missing. Use numbers from the same month.';
     const samePeriod = (...ids) => {
       const periods = ids.flatMap(id => values[id]?.periods || []);
       const labels = new Set(periods.map(period => period.split(' ')[0]));
@@ -245,6 +246,11 @@ const pocketAnalytics = (() => {
       if (labels.size <= 1 && years.size <= 1) return true;
       periods.forEach(period => mismatches.add(period));
       return false;
+    };
+    const profitPeriod = (...ids) => {
+      const supplied = [...new Set(ids)].filter(id => values[id]);
+      return samePeriod(...supplied) && (!supplied.some(id => values[id].periods?.length)
+        || supplied.every(id => values[id].periods?.length));
     };
     const gross = n('gross'), sales = n('sales'), refunds = n('refunds'), cogs = n('cogs');
     const compatible = (...ids) => {
@@ -255,13 +261,15 @@ const pocketAnalytics = (() => {
     const unitPrice = gross != null && sales > 0 && compatible('gross', 'sales') ? gross / sales : undefined;
     values.fees = feeTotal(rows, values.gross);
     if (n('refundValue') == null && refunds > 0 && unitPrice != null && compatible('refunds', 'sales')) {
-      values.refundValue = {n: refunds * unitPrice, currency: code('gross'), periods: values.refunds?.periods || []};
+      if (!profitPeriod('gross', 'sales', 'refunds')) return verdict(r, 'FIX NEXT', differentMonths);
+      values.refundValue = {n: refunds * unitPrice, currency: code('gross'),
+        periods: ['gross', 'sales', 'refunds'].flatMap(id => values[id].periods || [])};
     }
     const noRefunds = noReportedRefunds(rows, fields, refunds);
     const netKeys = noRefunds ? ['gross', 'fees'] : ['gross', 'fees', 'refundValue'];
     const derivedNetPeriods = noRefunds ? [...netKeys, 'refunds', 'refundRate'] : netKeys;
     const netPeriods = values.net ? ['net'] : derivedNetPeriods;
-    const net = n('net') ?? (same(...netKeys) && samePeriod(...netPeriods) ? gross - n('fees') - (n('refundValue') ?? 0) : undefined);
+    const net = n('net') ?? (same(...netKeys) && profitPeriod(...netPeriods) ? gross - n('fees') - (n('refundValue') ?? 0) : undefined);
     const netCode = code('net') ?? code('gross');
     const conversions = sales != null ? 'sales' : 'signups';
     const traffic = values.clicks ? 'clicks' : 'views';
@@ -287,7 +295,9 @@ const pocketAnalytics = (() => {
     const profitInputs = [...netPeriods, ...profitCosts];
     const hasProfitInputs = net != null && profitCosts.every(id => values[id]);
     const profitCurrenciesMatch = hasProfitInputs && profitCosts.every(id => code(id) === netCode);
-    const profit = profitCurrenciesMatch && samePeriod(...profitInputs) ? net - cogs - (n('spend') ?? 0) : undefined;
+    const blockedPeriod = profitCurrenciesMatch && !profitPeriod(...profitInputs)
+      || net == null && same(...netKeys) && !profitPeriod(...netPeriods);
+    const profit = profitCurrenciesMatch && !blockedPeriod ? net - cogs - (n('spend') ?? 0) : undefined;
     if (mismatches.size) {
       r.notes.push('Reporting period mismatch: ' + [...mismatches].join(', ') + '; cross-period calculations were left out.');
     }
@@ -295,7 +305,7 @@ const pocketAnalytics = (() => {
       r.missing.push('net revenue, COGS and any ad spend in the same currency');
       return verdict(r, 'FIX NEXT', 'Provide figures in the same currency to establish net profit.');
     }
-    if (profit != null && fields.has('spend') && sales > 0 && compatible(...profitInputs, 'sales')) {
+    if (profit != null && fields.has('spend') && sales > 0 && profitPeriod(...profitInputs, 'sales')) {
       const refundedOrders = refunds != null && compatible('sales', 'spend', 'refunds') ? refunds
         : compatible('sales', 'spend', 'refundRate') && rows.every(({values}) => values.refundRate)
           ? rows.reduce((sum, {values}) => sum + values.sales.n * values.refundRate.n / 100, 0)
@@ -304,7 +314,7 @@ const pocketAnalytics = (() => {
       const contribution = sales > 0 ? (net - cogs) / sales : 0;
       const breakEvenUnits = contribution > 0 ? Math.ceil(n('spend') / contribution) : undefined;
       const money = amount => cash(amount, netCode);
-      const comparableGross = netCode === code('gross') && compatible(...profitInputs, 'gross');
+      const comparableGross = netCode === code('gross') && profitPeriod(...profitInputs, 'sales', 'gross');
       const profitShare = comparableGross ? pct(rate(profit, gross)) : undefined;
       r.profit = 'Net profit after ads: ' + money(profit) + (profitShare ? ' (' + profitShare + ' of gross)' : '') + '.'
         + (kept > 0 ? ' CAC: ' + money(n('spend') / kept) + ' per net sale.' : '')
@@ -318,6 +328,7 @@ const pocketAnalytics = (() => {
       r.profit = 'Net profit' + (fields.has('spend') ? ' after ads' : ' on the listed amounts') + ': ' + cash(profit, netCode) + '.';
     }
     if (n('unit') <= 0 && comparableCosts) return verdict(r, 'CUT', 'Pause spending on this offer: the supplied unit contribution cannot cover its costs.');
+    if (blockedPeriod) return verdict(r, 'FIX NEXT', differentMonths);
     if (mismatches.size) return verdict(r, 'FIX NEXT', 'Provide figures for the same reporting period before comparing them.');
     if (net == null && !noRefunds && !values.refundValue && fields.has('refundRate')) {
       return verdict(r, 'FIX NEXT', 'Provide the total money refunded or the net revenue before changing the ad budget.');
