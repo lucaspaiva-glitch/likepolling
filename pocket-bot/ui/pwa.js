@@ -421,7 +421,7 @@
           // The first takeover is the initial install claiming a fresh page: already up to date, never reload.
           // Later takeovers are real updates and fall through to the reload.
           if (firstClaimPending) { firstClaimPending = false; return; }
-          const typing = element('licenseKey')?.value || document.getElementById('chatInput')?.value;
+          const typing = [...document.querySelectorAll('textarea, input[type="text"]')].some(field => !field.hidden && field.value);
           if (busy || typing) { updateWaiting = true; return; }
           reloading = true;
           window.location.reload();
