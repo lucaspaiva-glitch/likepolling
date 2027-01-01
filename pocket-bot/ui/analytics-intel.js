@@ -259,7 +259,8 @@ const pocketAnalytics = (() => {
     }
     const noRefunds = noReportedRefunds(rows, fields, refunds);
     const netKeys = noRefunds ? ['gross', 'fees'] : ['gross', 'fees', 'refundValue'];
-    const netPeriods = noRefunds ? [...netKeys, 'refunds', 'refundRate'] : netKeys;
+    const derivedNetPeriods = noRefunds ? [...netKeys, 'refunds', 'refundRate'] : netKeys;
+    const netPeriods = values.net ? ['net'] : derivedNetPeriods;
     const net = n('net') ?? (same(...netKeys) && samePeriod(...netPeriods) ? gross - n('fees') - (n('refundValue') ?? 0) : undefined);
     const netCode = code('net') ?? code('gross');
     const conversions = sales != null ? 'sales' : 'signups';
@@ -267,7 +268,7 @@ const pocketAnalytics = (() => {
     const conversion = n('conversion') ?? (samePeriod(conversions, traffic) ? rate(n(conversions), n(traffic)) : undefined);
     const grossMargin = n('grossMargin') ?? (same('gross', 'cogs') && samePeriod('gross', 'cogs') ? rate(gross - cogs, gross) : undefined);
     const netMargin = n('margin') ?? (net != null && same('gross', 'cogs') && netCode === code('gross')
-      && samePeriod('gross', 'cogs', ...(values.net ? ['net'] : netPeriods)) ? rate(net - cogs, gross) : undefined);
+      && samePeriod('gross', 'cogs', ...netPeriods) ? rate(net - cogs, gross) : undefined);
     const cac = n('cac') ?? (sales > 0 && values.spend && samePeriod('sales', 'spend') ? n('spend') / sales : undefined);
     const refundRate = n('refundRate') ?? (samePeriod('refunds', 'sales') ? rate(refunds, sales) : undefined);
     const costs = ['fixed', 'spend'].filter(id => values[id]);
@@ -282,19 +283,19 @@ const pocketAnalytics = (() => {
     add(r, 4, 'Refund rate', [pct(refundRate), 'Refunds per sale', 'refund count and nonzero sales']);
     add(r, 5, 'Break-even', [fmt(breakEven), 'Units', 'fixed/ad costs and positive unit contribution in the same currency']);
     if (new Set(rows.flatMap(row => Object.values(row.values).map(entry => entry.currency)).filter(Boolean)).size > 1) r.notes.push('Mixed currencies are not combined.');
-    const profitPeriodsMatch = net != null && cogs != null && n('spend') != null && sales > 0
-      && samePeriod('gross', 'cogs', 'spend', 'sales', ...(values.net ? ['net'] : netPeriods));
+    const profitCosts = ['cogs', ...(fields.has('spend') ? ['spend'] : [])];
+    const profitInputs = [...netPeriods, ...profitCosts];
+    const hasProfitInputs = net != null && profitCosts.every(id => values[id]);
+    const profitCurrenciesMatch = hasProfitInputs && profitCosts.every(id => code(id) === netCode);
+    const profit = profitCurrenciesMatch && samePeriod(...profitInputs) ? net - cogs - (n('spend') ?? 0) : undefined;
     if (mismatches.size) {
       r.notes.push('Reporting period mismatch: ' + [...mismatches].join(', ') + '; cross-period calculations were left out.');
-      return verdict(r, 'FIX NEXT', 'Provide figures for the same reporting period before comparing them.');
     }
-    const profitCosts = ['cogs', ...(fields.has('spend') ? ['spend'] : [])];
-    if (net != null && profitCosts.every(id => values[id]) && profitCosts.some(id => code(id) !== netCode)) {
+    if (hasProfitInputs && !profitCurrenciesMatch) {
       r.missing.push('net revenue, COGS and any ad spend in the same currency');
       return verdict(r, 'FIX NEXT', 'Provide figures in the same currency to establish net profit.');
     }
-    if (profitPeriodsMatch && same('cogs', 'spend') && netCode === code('cogs')) {
-      const profit = net - cogs - n('spend');
+    if (profit != null && fields.has('spend') && sales > 0 && compatible(...profitInputs, 'sales')) {
       const refundedOrders = refunds != null && compatible('sales', 'spend', 'refunds') ? refunds
         : compatible('sales', 'spend', 'refundRate') && rows.every(({values}) => values.refundRate)
           ? rows.reduce((sum, {values}) => sum + values.sales.n * values.refundRate.n / 100, 0)
@@ -303,21 +304,20 @@ const pocketAnalytics = (() => {
       const contribution = sales > 0 ? (net - cogs) / sales : 0;
       const breakEvenUnits = contribution > 0 ? Math.ceil(n('spend') / contribution) : undefined;
       const money = amount => cash(amount, netCode);
-      const profitShare = netCode === code('gross') ? pct(rate(profit, gross)) : undefined;
+      const comparableGross = netCode === code('gross') && compatible(...profitInputs, 'gross');
+      const profitShare = comparableGross ? pct(rate(profit, gross)) : undefined;
       r.profit = 'Net profit after ads: ' + money(profit) + (profitShare ? ' (' + profitShare + ' of gross)' : '') + '.'
         + (kept > 0 ? ' CAC: ' + money(n('spend') / kept) + ' per net sale.' : '')
-        + (breakEvenUnits != null ? ' Break-even: ' + breakEvenUnits + ' net units' + (unitPrice != null && netCode === code('gross') ? ' at ' + money(unitPrice) + ' each' : '') + '.' : ' Break-even is not reachable at this contribution margin.');
+        + (breakEvenUnits != null ? ' Break-even: ' + breakEvenUnits + ' net units' + (unitPrice != null && comparableGross ? ' at ' + money(unitPrice) + ' each' : '') + '.' : ' Break-even is not reachable at this contribution margin.');
       r.missing = r.missing.filter(entry => entry !== 'sales or signups and nonzero checkout clicks or views'
         && entry !== 'fixed/ad costs and positive unit contribution in the same currency');
       if (profit > 0) return verdict(r, 'KEEP', 'Net profit after ads was ' + money(profit) + '; keep this checkout as the control and raise spend only after margin holds.');
       return verdict(r, 'CUT', 'Net profit after ads was ' + money(profit) + '; pause spending on this offer until costs or refunds come down.');
     }
-    if (net != null && cogs != null && netCode === code('cogs') &&
-        (!fields.has('spend') || n('spend') != null && code('spend') === netCode)
-        && samePeriod('cogs', ...(values.net ? ['net'] : netPeriods), 'spend')) {
-      const profit = net - cogs - (n('spend') ?? 0);
+    if (profit != null) {
       r.profit = 'Net profit' + (fields.has('spend') ? ' after ads' : ' on the listed amounts') + ': ' + cash(profit, netCode) + '.';
     }
+    if (mismatches.size) return verdict(r, 'FIX NEXT', 'Provide figures for the same reporting period before comparing them.');
     if (net == null && !noRefunds && !values.refundValue && fields.has('refundRate')) {
       return verdict(r, 'FIX NEXT', 'Provide the total money refunded or the net revenue before changing the ad budget.');
     }

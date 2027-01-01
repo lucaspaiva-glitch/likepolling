@@ -74,6 +74,17 @@ test('Arnold uses reported refund rates to calculate cost per net sale', () => {
   }
 });
 
+test('Arnold computes same-period profit even when unused figures are from another period', () => {
+  const question = 'Checkout: January revenue $180, February net revenue $100, February cost $40, February ad spend $20';
+  const withSales = ask('arnold', question + ', February sales 10');
+  assert.match(withSales.profit, /^Net profit after ads: \$40\.00/);
+  assert.doesNotMatch(withSales.profit, /of gross|each/);
+  assert.equal(withSales.decision, 'KEEP');
+  assert.equal(ask('arnold', question).profit, 'Net profit after ads: $40.00.');
+  assert.equal(ask('arnold', question + ', January sales 10').profit, 'Net profit after ads: $40.00.');
+  assert.equal(ask('arnold', question.replace('February ad spend', 'January ad spend')).profit, undefined);
+});
+
 test('Arnold does not use a January refund rate to judge February ad spend', () => {
   const result = ask('arnold', 'Checkout: revenue $100, cost $40, fees $5, February ad spend $20, sales 10, January refund rate 0%');
   assert.equal(result.profit, undefined);
