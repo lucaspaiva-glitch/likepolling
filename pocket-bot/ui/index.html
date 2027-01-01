@@ -4281,7 +4281,7 @@ function syncOnlineStatus() {
 
 function welcomeText(editionId) {
   const bot = {carlos: 'Carlos', arnold: 'Arnold', alan: 'Alan'}[editionId] || 'Carlos';
-  return pocketLanguage.format(curLang, 'Hey, I’m {bot}. How are you doing?', {bot});
+  return pocketLanguage.format(curLang, 'I’m {bot}.', {bot});
 }
 
 function ensureWelcomeMessage(editionId) {
@@ -4458,7 +4458,7 @@ function isOrganizeIntent(text) {
     || /^[¿¡]?(?:(?:por favor|podes|pode|puedes|podrias)\s*,?\s+)?(?:arrum(?:a|e|ar)|organi(?:za|ze|zar|ce)|orden(?:a|e|ar))\s+(?:(?:os|los)\s+)?(?:(?:meus|mis)\s+)?(?:ficheiros|arquivos|archivos)(?:\s*,?\s+por favor)?[.!?]*$/.test(prompt);
 }
 
-function renderAnalyticsCard({title, source, metrics, notes, missing, decision, reason, profit}) {
+function renderAnalyticsCard({title, source, metrics, notes, decision, reason, profit}) {
   const escape = escapeHtml;
   const rows = metrics.map(({rank, label, value}) =>
     '<div class="analytics-row"><dt>#' + escape(String(rank)) + ' ' + escape(label) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
@@ -4466,7 +4466,6 @@ function renderAnalyticsCard({title, source, metrics, notes, missing, decision, 
     (rows ? '<dl>' + rows + '</dl>' : '') +
     (profit ? '<p class="analytics-profit">' + escape(profit) + '</p>' : '') +
     notes.map(note => '<p>' + escape(note) + '</p>').join('') +
-    (missing.length && (!profit || decision) ? '<p><strong>Missing inputs:</strong> ' + escape(missing.join('; ')) + '</p>' : '') +
     (decision ? '<p class="analytics-decision"><strong>' + escape(decision) + '</strong> ' + escape(reason) + '</p>' : '') + '</section>';
 }
 
@@ -4571,7 +4570,11 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
       }
     }
     const local = offlineBrain.localDoer?.(input);
-    if (local && persona === 'arnold') return local;
+    if (local && (persona === 'arnold' || persona === 'alan')) return local;
+    if (persona === 'carlos' && !local) {
+      const readout = offlineBrain.analyticsReply?.(input, false);
+      if (readout) return readout;
+    }
     const youtube = globalThis.window?.pocketYouTube;
     if (!analyticsFirst && youtube && !youtube.extractYouTubeUrl(original)) {
       const recalled = await youtube.recallYouTubeMemory(original, partners);

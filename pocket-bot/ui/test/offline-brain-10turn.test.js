@@ -134,7 +134,7 @@ test('Arnold repeats calculated financial results and calculates raw figures wit
   const ask = question => reply({persona: 'arnold', question, state});
   assert.match(ask('Gross profit: revenue $1000 and COGS $400'), /Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
   const repeated = ask('Gross profit: revenue $1000 and COGS $400');
-  assert.match(repeated, /^Same inputs, same result\. Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
+  assert.match(repeated, /^Gross profit: \$1,000\.00 revenue − \$400\.00 COGS = \$600\.00/);
   assert.doesNotMatch(repeated, /inputs don’t change that result|Compare a revised amount|Protect the current decision|launch lead/);
   const rawState = {};
   const raw = reply({persona: 'arnold', question: 'Revenue $1000; COGS $400; operating expenses $300', state: rawState});
@@ -174,6 +174,34 @@ test('Arnold keeps percentages separate from currency and applies the newest cos
   assert.match(ask('Gross profit with COGS $300 instead?'), /\$300\.00 COGS = \$700\.00/);
   assert.match(ask('What is gross profit if revenue is $2,000 and COGS 12.5%?'), /\$250\.00 COGS = \$1,750\.00/);
   assert.match(reply({persona: 'arnold', question: 'Operating burn 40%; revenue $1000; COGS $400'}), /Use operating burn excluding COGS/);
+});
+
+test('Arnold computes runway from receipts and outflows without asking for a calculated deficit', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  const output = ask('I’m a solo maker. For product validation, cash on hand is $12,000, monthly receipts are $5,000 and monthly cash outflows are $7,000. What’s my runway?');
+  assert.match(output, /\$2,000\.00 monthly deficit = 6 months/);
+  assert.doesNotMatch(output, /SG[1-4]|scorecard|committee|I need/);
+  assert.match(ask('monthly cash outflows run $6,000. How much runway now?'), /\$1,000\.00 monthly deficit = 12 months/);
+  assert.match(ask('Show me the SG2 scorecard.'), /SG2/);
+  assert.match(reply({persona: 'arnold', question: 'Runway: monthly receipts $1,000.'}), /What are your cash outflows for the same period\?/);
+  assert.match(reply({persona: 'arnold', question: 'Monthly cash inflows $1,000, monthly cash outflows $1,300. Am I running a cash deficit?'}), /\$300\.00 deficit/);
+});
+
+test('Arnold quotes separate personal and business runway without pooling reserves', () => {
+  const state = {};
+  const ask = question => reply({persona: 'arnold', question, state});
+  const output = ask('What are my business and personal runways? Business cash $12,000, monthly receipts $5,000, monthly outflows $7,000; personal savings $6,000 and personal monthly living expenses $1,500.');
+  assert.match(output, /Runway: \$12,000\.00.*= 6 months/);
+  assert.match(output, /Personal runway: \$6,000\.00.*= 4 months/);
+  assert.match(ask('What is my personal runway?'), /Personal runway: \$6,000\.00.*= 4 months/);
+  assert.match(reply({persona: 'arnold', question: 'What is my personal runway? Business cash $8,000, monthly personal expenses $2,000.'}), /how much personal cash or savings/);
+});
+
+test('Arnold refuses to divide cash by a mix of monthly and quarterly flows', () => {
+  const ask = question => reply({persona: 'arnold', question});
+  assert.match(ask('Runway: cash $12,000, monthly receipts $5,000, quarterly cash outflows $21,000.'), /Reporting periods don’t match/);
+  assert.match(ask('Runway: cash $12,000, monthly receipts $5,000 per year, monthly cash outflows $7,000.'), /monthly vs\. annual/);
 });
 
 test('Arnold keeps reporting periods separate and normalizes annual deficit for runway', () => {

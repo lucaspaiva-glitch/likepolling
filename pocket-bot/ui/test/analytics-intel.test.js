@@ -6,6 +6,27 @@ const {reply} = require('../offline-brain.js');
 const ask = (persona, question, items) => analyze({persona, question, items});
 const metric = (result, rank) => result.metrics.find(row => row.rank === rank)?.value;
 
+test('C1: Carlos cuts a 0.01% click-through rate instead of rewarding one click', () => {
+  for (const question of ['1 click / 10,000 visits', 'Instagram: link clicks 1, profile visits 10000']) {
+    const result = ask('carlos', question);
+    assert.equal(result.decision, 'CUT');
+    assert.match(result.reason, /1 click from 10,000 visits \(0\.01% CTR\)/);
+  }
+  assert.equal(ask('carlos', '1 click / 0 visits').decision, 'HOLD');
+});
+
+test('C2: Carlos ranks comparable outcomes over clicks in the readout and CSV memory', () => {
+  const item = {label: 'creatives.csv', text: 'Creative,Clicks,Sales\nClickbait,200,0\nProduct demo,35,8'};
+  assert.deepEqual(rememberCsv(item).winner, {title: 'Product demo', count: 8, metric: 'sales'});
+  assert.match(ask('carlos', '', [item]).reason, /Keep Product demo.*8 sales/);
+  assert.match(ask('carlos', '200 clicks / 0 sales vs 35 clicks / 8 sales').reason, /Option 2.*8 sales/);
+  const revenue = {label: 'creatives.csv', text: 'Creative,Clicks,Revenue\nClickbait,200,$0\nProduct demo,35,$80'};
+  assert.equal(rememberCsv(revenue).winner.title, 'Product demo');
+  const zero = {...item, text: item.text.replace(',35,8', ',35,0')};
+  assert.equal(rememberCsv(zero).winner, undefined);
+  assert.equal(ask('carlos', '', [zero]).decision, 'HOLD');
+});
+
 test('Arnold reports net profit for a ten-row spreadsheet with cost but no refunds column', () => {
   const header = 'revenue,cost,fees';
   const text = [header, ...Array.from({length: 10}, () => '24,7.50,1.76')].join('\n');
@@ -32,8 +53,8 @@ test('Arnold does not recommend scaling ads based on profit across currencies', 
   ]) {
     const result = ask('arnold', text);
     assert.equal(result.profit, undefined);
-    assert.equal(result.decision, 'FIX NEXT');
-    assert.match(formatText(result), /Missing inputs: .*net revenue, COGS and any ad spend in the same currency/);
+    assert.equal(result.decision, 'HOLD');
+    assert.match(formatText(result), /Hold ad spend: the supplied currencies don’t match/);
   }
 });
 
@@ -44,8 +65,8 @@ test('Arnold requires an actual refund amount rather than using a positive order
   for (const input of [text, text + '\n$50,$20,$5,$15,5,0%']) {
     const result = ask('arnold', input);
     assert.equal(result.profit, undefined);
-    assert.equal(result.decision, 'FIX NEXT');
-    assert.match(result.reason, /total money refunded or the net revenue/);
+    assert.equal(result.decision, 'HOLD');
+    assert.match(result.reason, /What was the total amount refunded\?/);
     assert.match(decide(input), /lacks net revenue after fees and refunds/);
   }
 
@@ -113,17 +134,17 @@ test('Arnold bases spend advice on verified profit even when sales cannot be com
   assert.equal(loss.decision, 'CUT');
   const incomplete = ask('arnold', question.replace('$50', 'unknown'));
   assert.equal(incomplete.profit, 'Net profit on the listed amounts: $40.00.');
-  assert.equal(incomplete.decision, 'FIX NEXT');
+  assert.equal(incomplete.decision, 'HOLD');
   const blankSpend = ask('arnold', 'net revenue,revenue,cost,ad spend,sales,clicks\n$80,$100,$40,,10,100');
   assert.equal(blankSpend.profit, undefined);
-  assert.equal(blankSpend.decision, 'FIX NEXT');
+  assert.equal(blankSpend.decision, 'HOLD');
 });
 
 test('Arnold does not use a January refund rate to judge February ad spend', () => {
   const result = ask('arnold', 'Checkout: revenue $100, cost $40, fees $5, February ad spend $20, sales 10, January refund rate 0%');
   assert.equal(result.profit, undefined);
-  assert.equal(result.decision, 'FIX NEXT');
-  assert.match(result.reason, /different months, or some months are missing/);
+  assert.equal(result.decision, 'HOLD');
+  assert.match(result.reason, /reporting periods don’t match, or some are missing/);
 });
 
 test('Arnold uses supplied net revenue without estimating refunds from unrelated figures', () => {
@@ -136,7 +157,7 @@ test('Arnold uses supplied net revenue without estimating refunds from unrelated
 test('Arnold requires periods for all dated profit inputs and omits gross comparisons from other months', () => {
   const missingPeriods = ask('arnold', 'Checkout: revenue $100, refunds 1, fees $5, January sales 10, January cost $40, January ad spend $20');
   assert.equal(missingPeriods.profit, undefined);
-  assert.match(missingPeriods.reason, /different months, or some months are missing/);
+  assert.match(missingPeriods.reason, /reporting periods don’t match, or some are missing/);
   const gross = ask('arnold', 'Checkout: January revenue $180, February sales 10, February net revenue $100, February cost $40, February ad spend $20');
   assert.match(gross.profit, /Net profit after ads: \$40\.00/);
   assert.doesNotMatch(gross.profit, /of gross|each/);
@@ -148,7 +169,7 @@ test('Arnold still recommends pausing if unit contribution cannot cover costs an
   assert.equal(loss.profit, undefined);
   assert.equal(loss.decision, 'CUT');
   assert.match(loss.reason, /Pause spending.*unit contribution cannot cover its costs/);
-  assert.equal(ask('arnold', question + '$4').decision, 'FIX NEXT');
+  assert.equal(ask('arnold', question + '$4').decision, 'HOLD');
 });
 
 test('Carlos ranks Instagram outcome, hook, depth, intent and net growth from pasted numbers', () => {
@@ -231,7 +252,7 @@ test('Arnold treats currency-bearing sales as revenue and plain sales as order c
     'Clicks,Sales\n500,$250']) {
     const result = ask('arnold', input);
     assert.equal(metric(result, 1), 'Gross: $250.00');
-    assert.match(formatText(result), /Missing inputs: sales or signups/);
+    assert.match(formatText(result), /HOLD — Hold ad spend/);
   }
   const result = ask('arnold', 'Checkout: 500 clicks, sales $250, 25 orders, $40 ad spend');
   assert.match(metric(result, 1), /Conversion: 5%.*Gross: \$250\.00/);
@@ -245,7 +266,7 @@ test('Arnold refuses cross-period checkout calculations but keeps same-period re
   assert.equal(metric(mixed, 2), 'Gross after COGS: 76%');
   for (const rank of [3, 4, 5]) assert.equal(metric(mixed, rank), undefined);
   assert.match(formatText(mixed), /Reporting period mismatch: .*dec.*nov.*q4 2025.*q1 2026/);
-  assert.equal(mixed.decision, 'FIX NEXT');
+  assert.equal(mixed.decision, 'HOLD');
 
   const same = ask('arnold', 'Dec 2025 clicks 500, 25 sales in December 2025, Q4 ad spend $40, Q4 unit margin $4, December refunds 2');
   assert.match(metric(same, 1), /Conversion: 5%/);
@@ -286,11 +307,11 @@ test('Checkout captures punctuated period headers and dotted month abbreviations
 test('missing, vanity-only, malformed and unrelated inputs do not produce fabricated metrics', () => {
   const vanity = ask('carlos', 'Instagram: likes 300, impressions 10000, followers 900');
   assert.equal(vanity.metrics.length, 0);
-  assert.match(formatText(vanity), /Vanity-only.*\nMissing inputs: .*link\/bio clicks.*average watch duration/);
+  assert.match(formatText(vanity), /Vanity-only.*\nHOLD — Keep the current creative/);
   const finance = ask('arnold', 'Gumroad: 500 clicks, 25 sales, $125 revenue, $15 fees, $40 ad spend, 2 refunds');
   assert.doesNotMatch(formatText(finance), /refund amount/);
-  assert.match(formatText(finance), /Missing inputs: .*positive unit contribution/);
-  assert.match(formatText(ask('alan', 'plays 0, skips 0')), /Missing inputs: .*nonzero plays/);
+  assert.match(formatText(finance), /HOLD — Hold ad spend/);
+  assert.match(formatText(ask('alan', 'plays 0, skips 0')), /HOLD — Keep the current edit/);
   assert.match(formatText(ask('alan', 'plays,skips\n"broken')), /couldn’t read the numbers in that spreadsheet/);
   assert.equal(ask('carlos', 'Hello'), null);
   assert.equal(ask('arnold', '', [{label: 'ledger.csv', text: 'type,amount\nrevenue,500'}]), null);
@@ -306,7 +327,7 @@ test('edition handoffs report no foreign metrics; plain-text brain replies use t
   ]) {
     const result = ask(persona, text);
     assert.deepEqual(result.metrics, []);
-    assert.match(formatText(result), new RegExp('FIX NEXT — Send these inputs to ' + target));
+    assert.match(formatText(result), new RegExp('HANDOFF — Send these inputs to ' + target));
     assert.equal(reply({persona, question: text}), formatText(result));
   }
 });

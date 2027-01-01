@@ -61,23 +61,23 @@ const pocketLanguage = (() => {
     ja: "効果音|曲を送ってくれたら聴いてみるね。|売上や出費の表を送ってくれたら見てみるね。|{name} の数字を読み取れなかったよ。売上リストや出費の表を送ってみてね。",
   };
   const greetingCopy = {
-    en: 'Hey, I’m {bot}. How are you doing?',
-    'en-GB': 'Hey, I’m {bot}. How are you doing?',
-    pt: 'Oi, eu sou o {bot}. Como você está?',
-    'pt-PT': 'Olá, sou o {bot}. Como estás?',
-    es: 'Hola, soy {bot}. ¿Cómo estás?',
-    fr: 'Salut, moi c’est {bot}. Comment tu vas ?',
-    de: 'Hey, ich bin {bot}. Wie geht es dir?',
-    it: 'Ciao, sono {bot}. Come stai?',
-    ru: 'Привет, я {bot}. Как ты?',
-    uk: 'Привіт, я {bot}. Як ти?',
-    zh: '嗨，我是 {bot}。你好吗？',
-    hi: 'हैलो, मैं {bot} हूँ। तुम कैसे हो?',
-    ko: '안녕, 나는 {bot}야. 어떻게 지내?',
-    ja: 'こんにちは、{bot}です。元気にしてる？',
+    en: 'I’m {bot}.',
+    'en-GB': 'I’m {bot}.',
+    pt: 'Eu sou o {bot}.',
+    'pt-PT': 'Sou o {bot}.',
+    es: 'Soy {bot}.',
+    fr: 'Je suis {bot}.',
+    de: 'Ich bin {bot}.',
+    it: 'Sono {bot}.',
+    ru: 'Я {bot}.',
+    uk: 'Я {bot}.',
+    zh: '我是 {bot}。',
+    hi: 'मैं {bot} हूँ।',
+    ko: '나는 {bot}야.',
+    ja: '{bot}です。',
   };
   for (const [locale, text] of Object.entries(greetingCopy)) {
-    copy[locale]['Hey, I’m {bot}. How are you doing?'] = text;
+    copy[locale]['I’m {bot}.'] = text;
   }
   const installDoneCopy = {
     en: 'Installed! Open {bot} from your home screen, or continue below.',

@@ -10,21 +10,21 @@ test('the room role identifies the selected edition, not the shared chat introdu
   assert.equal(editionRole(''), '');
 });
 
-test('each edition introduces its own lane as a personal brand manager in every UI language', () => {
+test('each edition introduces its own lane as a Pocket Bot in every UI language', () => {
   const prompts = {
-    'en-US': ['Who are you?', /personal brand manager/i],
-    'en-GB': ['Who are you?', /personal brand manager/i],
-    'pt-PT': ['Quem és tu?', /teu gestor pessoal de marca/],
-    'pt-BR': ['Quem é você?', /gestor pessoal de marca/],
-    'es-ES': ['¿Quién eres?', /gestor personal de marca/],
-    fr: ['Qui êtes-vous ?', /gestionnaire de marque personnel/],
-    de: ['Wer bist du?', /persönlicher Markenmanager/],
-    ru: ['Кто ты?', /личный бренд-менеджер/],
-    uk: ['Хто ти?', /особистий бренд-менеджер/],
-    zh: ['你是谁？', /专属品牌经理/],
-    hi: ['आप कौन हैं?', /निजी ब्रैंड प्रबंधक/],
-    ko: ['누구세요?', /개인 브랜드 매니저/],
-    ja: ['誰ですか？', /専属のブランドマネージャー/]
+    'en-US': ['Who are you?', /Pocket Bot/i],
+    'en-GB': ['Who are you?', /Pocket Bot/i],
+    'pt-PT': ['Quem és tu?', /Pocket Bot/],
+    'pt-BR': ['Quem é você?', /Pocket Bot/],
+    'es-ES': ['¿Quién eres?', /Pocket Bot/],
+    fr: ['Qui êtes-vous ?', /Pocket Bot/],
+    de: ['Wer bist du?', /Pocket Bot/],
+    ru: ['Кто ты?', /Pocket Bot/],
+    uk: ['Хто ти?', /Pocket Bot/],
+    zh: ['你是谁？', /Pocket Bot/],
+    hi: ['आप कौन हैं?', /Pocket Bot/],
+    ko: ['누구세요?', /Pocket Bot/],
+    ja: ['誰ですか？', /Pocket Bot/]
   };
   for (const [locale, [question, cue]] of Object.entries(prompts)) {
     assert.match(brandManagerCue(locale), cue);
@@ -40,20 +40,20 @@ test('each edition introduces its own lane as a personal brand manager in every 
 
 test('direct questions about being a brand manager get an introduction', () => {
   for (const [locale, question, answer] of [
-    ['en-US', 'Are you a personal brand manager?', /I’m your personal brand manager/],
-    ['en-US', 'Are you a brand manager?', /I’m your personal brand manager/],
-    ['pt-PT', 'És um gestor de marca?', /Sou o teu gestor pessoal de marca/],
-    ['pt-BR', 'Você é um gestor de marca?', /Sou seu gestor pessoal de marca/],
-    ['es-ES', '¿Eres un gestor de marca?', /Soy tu gestor personal de marca/]
+    ['en-US', 'Are you a personal brand manager?', /I’m a Pocket Bot by Like Polling/],
+    ['en-US', 'Are you a brand manager?', /I’m a Pocket Bot by Like Polling/],
+    ['pt-PT', 'És um gestor de marca?', /Sou um Pocket Bot da Like Polling/],
+    ['pt-BR', 'Você é um gestor de marca?', /Sou um Pocket Bot da Like Polling/],
+    ['es-ES', '¿Eres un gestor de marca?', /Soy un Pocket Bot de Like Polling/]
   ]) assert.match(ask('alan', question, {locale}), answer);
 });
 
 test('an explicitly requested introduction language wins over the interface locale', () => {
-  assert.match(ask('alan', 'En español, ¿quién eres?', {locale: 'en-US'}), /Soy tu gestor personal de marca/);
-  assert.match(ask('alan', 'Em português, quem é você?', {locale: 'es-ES'}), /Sou seu gestor pessoal de marca/);
-  assert.match(ask('alan', 'In English, who are you?', {locale: 'pt-PT'}), /I’m your personal brand manager/);
-  assert.match(ask('alan', 'Who are you? Please answer in Spanish.', {locale: 'en-US'}), /Soy tu gestor personal de marca/);
-  assert.match(ask('alan', 'I write lyrics in Spanish. Who are you?', {locale: 'en-US'}), /I’m your personal brand manager/);
+  assert.match(ask('alan', 'En español, ¿quién eres?', {locale: 'en-US'}), /Soy un Pocket Bot de Like Polling/);
+  assert.match(ask('alan', 'Em português, quem é você?', {locale: 'es-ES'}), /Sou um Pocket Bot da Like Polling/);
+  assert.match(ask('alan', 'In English, who are you?', {locale: 'pt-PT'}), /I’m a Pocket Bot by Like Polling/);
+  assert.match(ask('alan', 'Who are you? Please answer in Spanish.', {locale: 'en-US'}), /Soy un Pocket Bot de Like Polling/);
+  assert.match(ask('alan', 'I write lyrics in Spanish. Who are you?', {locale: 'en-US'}), /I’m a Pocket Bot by Like Polling/);
 });
 
 test('general replies use the selected language for all three bots, even for ambiguous or English prompts', () => {
@@ -151,7 +151,7 @@ test('Arnold computes inline sales, checks currency and distinguishes unknown de
 
 test('a brand-manager framing prefix does not override an inline sales request', () => {
   assert.match(ask('arnold', 'As my brand manager, compute net from 30 sales at £12 with £20 in fees.'), /£360 gross.*£340 net/);
-  assert.match(ask('arnold', 'Are you my personal brand manager?'), /I’m your personal brand manager/);
+  assert.match(ask('arnold', 'Are you my personal brand manager?'), /I’m a Pocket Bot by Like Polling/);
 });
 
 test('Arnold calculates runway and gross margin without falling back to English', () => {

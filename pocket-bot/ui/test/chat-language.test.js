@@ -95,13 +95,13 @@ test('language picker appears with no saved selection and selection re-renders c
   assert.equal(app.node('pwaLicenseNote').textContent, 'Está no e-mail do recibo');
   assert.equal(app.node('pwaEditionRole').textContent, 'Finanças e negócios');
   assert.equal(app.install.data, 'No Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.');
-  assert.match(app.welcome.textContent, /^Oi, eu sou o Arnold/);
+  assert.match(app.welcome.textContent, /^Eu sou o Arnold/);
   const reload = setup({storage: app.storage, locale: 'ja'});
   assert.equal(reload.sandbox.document.documentElement.lang, 'pt');
   assert.equal(reload.node('languagePicker').open, undefined);
   app.stream.turn = true;
   app.run('setLang("ja")');
-  assert.match(app.welcome.textContent, /^Oi, eu sou o Arnold/);
+  assert.match(app.welcome.textContent, /^Eu sou o Arnold/);
 });
 
 test('the unlock screen and all localized welcomes use everyday words', () => {
@@ -118,7 +118,7 @@ test('the unlock screen and all localized welcomes use everyday words', () => {
         app.node('licenseLabel').textContent, app.node('pwaLicenseNote').textContent]) assert.doesNotMatch(value, banned);
     }
     app.run('setLang("en")');
-    if (edition === 'arnold') assert.match(app.welcome.textContent, /^Hey, I’m Arnold\. How are you doing\?$/);
+    if (edition === 'arnold') assert.match(app.welcome.textContent, /^I’m Arnold\.$/);
   }
 });
 
@@ -248,7 +248,7 @@ test('starter suggestion chips are gone so the chat opens like a calm friend', (
   assert.doesNotMatch(html, /id="starterChips"|id="starterOptions"|renderStarterChips/);
   assert.doesNotMatch(read('native.css'), /starter-chips|starterOptions/);
   const app = setup();
-  assert.match(app.welcome.textContent, /^Hey, I’m Arnold\. How are you doing\?$/);
+  assert.match(app.welcome.textContent, /^I’m Arnold\.$/);
 });
 
 test('the first greeting is a simple friendly hello in all 14 languages for every edition', () => {
@@ -256,9 +256,9 @@ test('the first greeting is a simple friendly hello in all 14 languages for ever
     const app = setup({edition});
     for (const locale of Object.keys(pocketLanguage.names)) {
       app.run(`setLang(${JSON.stringify(locale)})`);
-      const expected = pocketLanguage.format(locale, 'Hey, I’m {bot}. How are you doing?', {bot});
+      const expected = pocketLanguage.format(locale, 'I’m {bot}.', {bot});
       assert.equal(app.welcome.textContent, expected, `${edition}/${locale}`);
-      assert.notEqual(expected, 'Hey, I’m {bot}. How are you doing?', locale);
+      assert.notEqual(expected, 'I’m {bot}.', locale);
     }
   }
   const blocked = {get() { throw Error('disabled'); }, set() { throw Error('disabled'); }};
