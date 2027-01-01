@@ -130,6 +130,7 @@ test('named untracked countries never silently ground chat with US data', async 
     ['What are the headlines in Canada?', 'en'],
     ['What is the GDP of New Zealand?', 'en'],
     ['Manchetes da Suécia', 'pt-PT'],
+    ["Australia's YouTube charts", 'en'],
   ]) {
     assert.deepEqual((await ground(message, [], locale)).calls, [], message);
   }
@@ -137,6 +138,15 @@ test('named untracked countries never silently ground chat with US data', async 
   assert.ok(mixed.calls.length && mixed.calls.every(({params}) => params.get('country_code') === 'in.(JP)'));
   const unspecified = await ground('YouTube charts', []);
   assert.ok(unspecified.calls.length && unspecified.calls.every(({params}) => params.get('country_code') === 'in.(US)'));
+});
+
+test('a creator with a country for a first name still gets Creator News Wire grounding', async () => {
+  for (const message of ['Creator news about Jordan Matter', 'Creator news from Jordan Matter']) {
+    const {records} = await ground(message, (table) => table === 'news_wire'
+      ? [{title: 'Jordan Matter shares a video milestone', published_at: ago(1)}] : []);
+    assert.deepEqual(records.map(({title}) => title), ['Jordan Matter shares a video milestone']);
+  }
+  assert.deepEqual((await ground('Creator news from Jordan', [])).calls, []);
 });
 
 test('macro selects the latest observation for all six WB indicators, dates it separately, and bounds countries', async () => {

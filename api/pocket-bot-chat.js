@@ -68,15 +68,20 @@ const REGION_LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const UNSUPPORTED_REGIONS = REGION_LETTERS.flatMap((a) => REGION_LETTERS.map((b) => a + b)).filter((cc) => !MAIN.includes(cc));
 const unsupportedCountryPatterns = new Map();
 const normalizeGroundingText = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const countryPattern = (names) => new RegExp('(?:^|[^\\p{L}\\p{N}])(?:' + names
-  .map((name) => normalizeGroundingText(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?=$|[^\\p{L}\\p{N}])', 'u');
+const countryNamesPattern = (names) => '(?:' + names
+  .map((name) => normalizeGroundingText(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')';
+const countryPattern = (names) => new RegExp('(?:^|[^\\p{L}\\p{N}])' + countryNamesPattern(names) + '(?=$|[^\\p{L}\\p{N}])', 'u');
 
 function hasUnsupportedCountry(text, locale) {
   const lang = locale || 'en';
   if (!unsupportedCountryPatterns.has(lang)) {
     const displays = [...new Set(['en', lang])].map((language) => new Intl.DisplayNames([language], {type: 'region', fallback: 'none'}));
     const names = new Set(UNSUPPORTED_REGIONS.flatMap((code) => displays.map((display) => display.of(code))).filter(Boolean));
-    unsupportedCountryPatterns.set(lang, countryPattern([...names]));
+    const country = countryNamesPattern([...names]);
+    const location = '\\b(?:in|of|for|from|about|across|between|versus|vs|em|da|do|das|dos|de|del|en|dans|au|aux|du|des|aus|fur|uber)\\s+';
+    const ending = '(?=$|[?!.,;:]|\\s*(?:$|[?!.,;:])|\\s+(?:and|or|vs|versus|today|now|right now|this week|in|e|y|et|und|hoje|hoy|heute)\\b)';
+    const heading = '^' + country + "(?:['’]s\\b|\\s+(?:youtube|news|headlines?|gdp|pib|population)\\b)";
+    unsupportedCountryPatterns.set(lang, new RegExp('(?:' + location + country + ending + '|' + heading + ')', 'u'));
   }
   return unsupportedCountryPatterns.get(lang).test(text);
 }
