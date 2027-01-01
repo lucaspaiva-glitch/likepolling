@@ -159,6 +159,24 @@
   background: #fff;
   box-shadow: inset 3px 0 0 var(--red);
 }
+.pwa-windows-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid #141414;
+  background: #fff;
+  color: #141414;
+  text-decoration: none;
+  font: 600 13px var(--font);
+}
+#purchaseWindowsNote:not([hidden]) {
+  display: grid;
+  gap: 3px;
+}
+.pwa-windows-download + span { font: 400 clamp(11px, 3vw, 12px)/1.4 system-ui, sans-serif; }
 .pwa-device-title {
   display: flex;
   align-items: center;

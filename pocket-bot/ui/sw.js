@@ -1,10 +1,10 @@
-const shellCache = 'pocket-bot-shell-20270101-4';
+const shellCache = 'pocket-bot-shell-20270101-5';
 const shell = '/pocket-bot/go';
 const scripts = [
-  'tauri-bridge.js', 'chat-language.js', 'pwa.js?v=mobile-v2', 'preview-editions.js', 'room-packs.js', 'partners.js?v=edition-role',
+  'tauri-bridge.js', 'chat-language.js', 'pwa.js?v=windows-download', 'preview-editions.js', 'room-packs.js', 'partners.js?v=edition-role',
   'analytics-intel.js?v=doers', 'offline-brain.js?v=doers', 'license.js?v=edition-binding', 'drop.js?v=mobile-v2',
   'native.js', 'updater.js', 'issue-report.js', 'youtube-learn.js', 'living-office.js',
-  'native.css?v=mobile-v2', 'living-office.css?v=mobile-v2', 'pwa.css?v=mobile-v2', 'drop.css?v=mobile-v2',
+  'native.css?v=mobile-v2', 'living-office.css?v=mobile-v2', 'pwa.css?v=windows-download', 'drop.css?v=mobile-v2',
 ];
 const core = [shell, ...scripts.map(path => '/pocket-bot/' + path)];
 
