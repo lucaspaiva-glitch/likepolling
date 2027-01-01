@@ -1832,7 +1832,7 @@ const offlineBrain = (() => {
       || question.match(/\b(?:for|para)\s+((?:remote|night[- ]shift|young|busy|first[- ]time|local|freelance|indie|solo|small|gamers?|students?|nurses?|workers?|creators?)[^,.!?\n]{0,37}?)(?=[,.!?\n]|$)/i)?.[1];
     let finalProduct = product, finalCity = location ? location[0].toUpperCase() + location.slice(1) : undefined;
     if (/^(?:another|different|a new)\s+(?:client|account)$/i.test(finalProduct || '')) finalProduct = undefined;
-    if (!finalCity && finalProduct) {
+    if (!finalCity && finalProduct && !(finalProduct === brief && wantsHookSet(question))) {
       const split = finalProduct.match(/^([\p{Lu}][\p{L}’'-]{2,})\s+(\p{Ll}[^\n]*)$/u);
       if (split) { finalCity = split[1]; finalProduct = split[2]; }
     }
@@ -2009,37 +2009,49 @@ const offlineBrain = (() => {
       const subject = product || name || winner?.title || 'this offer';
       const buyer = audience || 'people already looking for ' + subject;
       const topics = [subject, ...(facts.benefit ? [facts.benefit] : []), ...[
-        'the price', 'the first try', 'your daily routine', 'the time it takes', 'what you use now', 'the results you want',
+        'where to start', 'your daily routine', 'the time it takes', 'what you use now', 'the results you want',
         'the easiest place to start', 'what other buyers ask'
       ]];
       const angles = [
-        topic => 'What would make you give ' + topic + ' a second look?',
-        topic => 'Before you choose ' + subject + ', ask yourself what matters most about ' + topic + '.',
-        topic => 'Here’s what to look for: ' + topic + '.'
+        topic => 'Curious about ' + subject + '? Let’s start with ' + topic + '.',
+        topic => 'Thinking about ' + subject + '? Here’s what to know about ' + topic + '.',
+        topic => 'Let’s look at ' + subject + ' and talk about ' + topic + '.'
       ];
-      const launchHooks = /\b(?:drop|launch|release|rollout)\b/i.test(subject) ? [
+      const isLaunch = /\b(?:drop|launch|release|rollout)\b/i.test(subject);
+      const isFood = /\b(?:tacos?|pizza|burgers?|brunch|dinner|lunch|breakfast)\b/i.test(subject);
+      const openings = isLaunch ? [
         'Let’s take a look at what’s in ' + subject + '.',
         'Curious what’s in ' + subject + '? Let’s take a look.',
         'Planning to check out ' + subject + '? Here’s where to start.',
         'Here’s one detail to look for in ' + subject + '.',
         'What caught your eye in ' + subject + '?'
-      ] : [];
+      ] : isFood ? [
+        'Hungry? Check out our ' + subject + '.',
+        'Here’s a close-up of our ' + subject + '.',
+        'Need a bite? Take a look at our ' + subject + '.',
+        'Who would you bring along for our ' + subject + '?'
+      ] : [
+        'Curious about ' + subject + '? Here’s a closer look.',
+        'Here’s what to know before you try ' + subject + '.',
+        'Is ' + subject + ' right for you? Let’s take a look.',
+        'Not sure where to begin with ' + subject + '? Start here.'
+      ];
       const hooks = Array.from({length: count}, (_, i) => {
-        if (i < launchHooks.length) return (i + 1) + '. ' + launchHooks[i];
-        const topic = topics[Math.floor(i / angles.length) % topics.length];
-        const hook = angles[i % angles.length](topic);
-        return (i + 1) + '. ' + (i < topics.length * angles.length ? hook
-          : hook.replace(/\.$/, '') + ' — what would change your mind?') +
-          (launchHooks.length && !hook.includes(subject) ? ' Take a look at ' + subject + '.' : '');
+        if (i < openings.length) return (i + 1) + '. ' + openings[i];
+        const j = i - openings.length;
+        const topic = topics[Math.floor(j / angles.length) % topics.length];
+        const hook = angles[j % angles.length](topic);
+        return (i + 1) + '. ' + hook + (j < topics.length * angles.length ? '' : ' What would you like to see next?');
       });
       const brief = needsBrief ? [
         'Creative brief: ' + subject,
-        'Goal: Get ' + buyer + ' to take a closer look.',
-        'Message: ' + (facts.benefit || (launchHooks.length
+        'Goal: ' + (isFood && !audience ? 'Get hungry viewers to come in or place an order.' : 'Get ' + buyer + ' to take a closer look.'),
+        'Message: ' + (facts.benefit || (isLaunch
           ? 'Give a sneak peek at ' + subject + ' and tell viewers where to find it.'
-          : 'Show when ' + subject + ' is useful and why someone would try it.')),
-        'Proof: ' + (facts.proof || 'Show one real example in a short demo. Don’t promise a result you can’t show.'),
-        'Next step: End with one invitation to see or try it. Test the openings with the same offer and count clicks.'
+          : isFood ? 'Show what comes with the ' + subject + ' and tell viewers when and where to order.'
+            : 'Show what ' + subject + ' looks like in use and who it’s for.')),
+        'Proof: ' + (facts.proof || (isFood ? 'Film the actual dish being served.' : 'Show one real example in a short demo.')),
+        isFood ? 'Next step: Invite viewers to stop by or order.' : 'Next step: Invite viewers to see or try it, then compare clicks across the hooks.'
       ].join('\n') : '';
       state.copyWritten = true;
       state.copyKind = 'post';

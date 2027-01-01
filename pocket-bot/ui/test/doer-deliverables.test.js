@@ -721,6 +721,18 @@ test('Carlos counts platform-qualified hooks and keeps each asset about the requ
   }
 });
 
+test('Carlos writes four natural hooks and a brief for the full Friday night taco subject', () => {
+  const question = 'Give me 4 Instagram Reel hooks and a short creative brief for our Friday night taco special';
+  const result = reply({persona: 'carlos', question});
+  const hooks = result.split('\n').filter(line => /^\d+\. /.test(line));
+  assert.equal(hooks.length, 4);
+  assert.equal(new Set(hooks.map(hook => hook.slice(3))).size, 4);
+  assert.ok(hooks.every(hook => hook.includes('Friday night taco special')));
+  assert.match(result, /^Creative brief: Friday night taco special$/m);
+  assert.match(result, /^Message: .*when and where to order\.$/m);
+  assert.doesNotMatch(result, /the price|give .* a second look/i);
+});
+
 test('Carlos does not imply a prior preview for a first announcement', () => {
   const result = reply({persona: 'carlos', question: "Write 5 Instagram Reels hooks for this weekend's drop. This is the first announcement."});
   const hooks = result.split('\n').filter(line => /^\d+\. /.test(line));
