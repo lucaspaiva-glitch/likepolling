@@ -215,6 +215,13 @@ test('Arnold follows the most recent manual or CSV ad calculation unless the CSV
   assert.match(ask('Should I pause the ads tomorrow?'), /^YES.*SCALE/);
 });
 
+test('Arnold answers phrasal ad decisions using the uploaded spreadsheet', () => {
+  const state = {lastCsv: csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD')};
+  for (const question of ['Should I scale up the ads?', 'Should I stop running ads?']) {
+    assert.match(reply({persona: 'arnold', question, state}), /^YES.*SCALE.*ads\.csv/);
+  }
+});
+
 test('Arnold uses the remembered CSV for implicit ad decisions but not new net revenue', () => {
   const state = {lastCsv: csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD')};
   const ask = question => reply({persona: 'arnold', question, state});
