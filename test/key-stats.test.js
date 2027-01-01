@@ -75,3 +75,34 @@ test('worldbank routine batches countries by indicator and fails only when none 
   assert.ok(saves[0].every((row) => row.saved_at === '2026-12-07T05:20:00.000Z'));
   await assert.rejects(run(env, { fetch: async () => json(null, false), pause: async () => {}, log: () => {}, countries: ['PT'] }));
 });
+
+test('worldbank routine gives each write a timeout and logs actual country freshness without stopping on an aborted write', async (t) => {
+  const signals = new Map();
+  const messages = [];
+  t.mock.method(AbortSignal, 'timeout', (ms) => {
+    assert.equal(ms, 8000);
+    const controller = new AbortController();
+    signals.set(controller.signal, controller);
+    return controller.signal;
+  });
+  const env = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_KEY: 'k' };
+  const now = () => Date.parse('2026-12-07T05:20:00Z');
+  const fetch = async (_url, { method, body, signal }) => {
+    if (method !== 'POST') return json([{}, ['BR', 'PT'].map((id) => ({ date: '2025', value: 1, country: { id } }))]);
+    const country = JSON.parse(body)[0].country_code;
+    assert.ok(signals.has(signal));
+    if (country === 'PT') return { ok: true };
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      signals.get(signal).abort();
+    });
+  };
+  const result = await run(env, { fetch, now, countries: ['BR', 'PT', 'FR'], log: (line) => messages.push(line) });
+  assert.deepEqual(result, { done: ['PT'], failed: ['BR', 'FR'] });
+  assert.deepEqual(messages, [
+    'BR: save failed (timeout)',
+    'PT: saved_at=2026-12-07T05:20:00.000Z; newest observation year=2025; rows=6',
+    'FR: not refreshed (no observations returned)',
+    'World Bank numbers saved for 1 countries; failed: BR, FR.',
+  ]);
+});

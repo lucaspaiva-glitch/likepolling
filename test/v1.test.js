@@ -115,6 +115,25 @@ test('trending: validates the country and flags the fastest video', async () => 
   assert.equal((await run({ route: 'trending', country: 'XX' }, { fetch: mockFetch({}) })).statusCode, 400);
 });
 
+test('chart routes use one query and derive updated_at from the newest returned row', async () => {
+  for (const [route, table] of [['trending', 'youtube_trending'], ['music', 'youtube_music_chart']]) {
+    const fetch = mockFetch({ [table]: [
+      { rank: 1, fetched_at: '2026-10-20T03:00:00+02:00' },
+      { rank: 2, fetched_at: '2026-10-20T02:00:00Z' },
+      { rank: 3 },
+    ] });
+    const full = await run({ route, country: 'BR' }, { fetch });
+    assert.equal(full.statusCode, 200);
+    assert.equal(full.body.updated_at, '2026-10-20T02:00:00Z');
+    assert.deepEqual(full.body.items.map(({ rank }) => rank), [1, 2, 3]);
+    assert.equal(fetch.calls.length, 1);
+    assert.ok(fetch.calls[0].startsWith(table + '?select=rank,'));
+    const empty = mockFetch({});
+    assert.equal((await run({ route, country: 'BR' }, { fetch: empty })).body.updated_at, null);
+    assert.equal(empty.calls.length, 1);
+  }
+});
+
 test('gaming: reads only saved Gaming rows in chart order and preserves YouTube stats', async () => {
   const first = { rank: 3, video_id: 'game', title: 'Gaming video', channel_title: 'Channel', view_count: 1234, fetched_at: '2026-10-20T21:00:00Z' };
   const rows = Array.from({ length: 7 }, (_, i) => ({ country_code: 'BR', ...first, rank: first.rank + i }));
