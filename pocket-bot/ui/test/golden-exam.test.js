@@ -239,6 +239,40 @@ test('Unseen local opening copy preserves the name, place, and schedule instead 
   assert.doesNotMatch(answer, /Your Project|RTBs|3Cs|send.{0,20}10 people/i);
 });
 
+test('Arnold formats rupees, won and rubles in pricing and unit-profit replies', async () => {
+  for (const [sign, currency] of [['₹', 'INR'], ['₩', 'KRW'], ['₽', 'RUB']]) {
+    const fmt = amount => new Intl.NumberFormat('en-US', {style: 'currency', currency}).format(amount);
+    assert.ok((await dispatch('arnold', 'Unit cost ' + sign + '20. What should I charge with a 20% markup?')).includes(fmt(24)));
+    const result = await dispatch('arnold', 'We sell boxes for ' + sign + '40 each. Unit cost ' + currency + ' 20. What is my profit per item?');
+    assert.ok(result.includes('Profit per sale: ' + fmt(20)), result);
+  }
+  const unknown = await dispatch('arnold', 'Actually, unit cost is 20.', {state: {perSale: {price: 40, cost: 10, currency: '?'}}});
+  assert.match(unknown, /\$20\.00/);
+});
+
+test('Business and household cash-flow clauses keep independent runway figures', async () => {
+  for (const personal of ['Personally, I bring in $3,000 a month and pay out $4,000 a month. Personal savings $6,000.',
+    'My household has a deficit of $1,000 a month and household savings $6,000.']) {
+    const answer = await dispatch('arnold', 'Business cash $12,000. My business brings in $5,000 a month and pays out $7,000 a month. ' +
+      personal + ' What are my business and personal runways?');
+    assert.match(answer, /^Runway: \$12,000\.00.*\$2,000\.00 monthly deficit = 6 months/m);
+    assert.match(answer, /^Personal runway: \$6,000\.00.*\$1,000\.00 monthly deficit = 6 months/m);
+  }
+});
+
+test('Batch and monthly overhead are not treated as per-item production costs', async () => {
+  const details = 'I sell bakery boxes for $20 each. Shipping $2, fees 5%. ';
+  for (const cost of ['Packaging costs $100 per batch.', 'Materials cost $100 per month.']) {
+    const missing = await dispatch('arnold', details + cost + ' What is my profit per box?');
+    assert.match(missing, /How many items does that batch or period cost cover/);
+    assert.doesNotMatch(missing, /Profit per sale/);
+    const withUnitCost = await dispatch('arnold', details + cost + ' Unit cost $5. What is my profit per box?');
+    assert.match(withUnitCost, /Profit per sale: \$12\.00/);
+  }
+  assert.match(await dispatch('arnold', 'Packaging costs $100 per batch. What should I charge with a 20% markup?'),
+    /How many items does that batch or period cost cover/);
+});
+
 test('Alan gives a reversible chorus lift, real phase tests, and matched-loudness reference advice', async () => {
   const send = chat('alan');
   assert.match((await send('How do I lift the chorus without making the whole track louder?')).text, /verse bus down 1 dB.*bypass/i);

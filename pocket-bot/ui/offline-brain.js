@@ -164,8 +164,8 @@ const offlineBrain = (() => {
   const financeKeys = {
     revenue: 'revenue|sales|net sales', cogs: 'cogs|cost of goods sold', burn: '(?<!\\b(?:net\\s+|operating\\s+|(?:personal|household)\\s+)(?:cash\\s+)?)burn|(?<!\\b(?:personal|household)\\s+)(?:operating (?:burn|expenses)|opex)',
     deficit: '(?<!\\b(?:personal|household|operating|net)\\s+)(?:net\\s+(?:cash\\s+)?burn|(?:operating )?deficit)',
-    receipts: '(?<!\\b(?:personal|household)\\s+)(?<!\\bcash\\s)(?:cash receipts|receipts|(?:cash )?inflows?|(?:cash|money) coming in|money in|bring in)',
-    outflows: '(?<!\\b(?:personal|household)\\s+)(?<!\\bcash\\s)(?:(?:cash )?outflows?|cash expenses|cash spend(?:ing)?|(?:cash|money) going out|money out|pay out)',
+    receipts: '(?<!\\bcash\\s)(?:cash receipts|receipts|(?:cash )?inflows?|(?:cash|money) coming in|money in|brings? in)',
+    outflows: '(?<!\\bcash\\s)(?:(?:cash )?outflows?|cash expenses|cash spend(?:ing)?|(?:cash|money) going out|money out|pays? out)',
     cash: '(?<!\\b(?:personal|household)\\s+)cash (?:balance|on hand|reserves)|(?<!\\b(?:personal|household)\\s+)cash(?!\\s+(?:receipts|inflows?|outflows?|expenses|spend(?:ing)?))',
     personalCash: '(?:personal|household)\\s+(?:cash(?:\\s+(?:balance|reserves|on hand))?|savings)|emergency (?:fund|savings)',
     personalIn: '(?:personal|household)\\s+(?:income|cash inflows?)|take.home pay',
@@ -202,13 +202,17 @@ const offlineBrain = (() => {
     const values = {};
     const explicitMonths = new Set();
     const monthPeriod = /^(?:monthly|january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?$/;
-    const lines = text.split(/[\r\n;]+/);
+    const lines = text.split(/[\r\n;!?]+|\.(?=\s|$)/);
+    const personalKeys = {receipts: 'personalIn', outflows: 'personalOut', deficit: 'personalBurn', burn: 'personalBurn'};
     for (const [key, words] of Object.entries(financeKeys)) {
-      const re = new RegExp('\\b(?:(?<before>' + periodToken + ')\\s+)?(?:business\\s+)?(?:' + words + ')\\b'
+      const re = new RegExp('\\b(?:(?<before>' + periodToken + ')\\s+)?(?:business\\s+)?(?<label>' + words + ')\\b'
         + '(?:\\s+(?:for|in)\\s+(?<between>' + periodToken + ')\\b|\\s+(?<cadence>monthly|annually|quarterly)\\b)?'
         + '(?:\\s+(?:is|are|was|were|of|at|to|now|total|run|runs))?\\s*[:=]?\\s*(?<raw>' + moneyToken + ')(?!\\d|[.,]\\d)(?<percent>\\s*%)?'
         + '(?:\\s*(?:(?:for|in)\\s+)?(?<after>' + periodToken + '|(?:(?:per|a|each)\\s+|/\\s*)(?:month|year|quarter|mo|yr))\\b)?', 'gi');
-      for (const {groups} of lines.flatMap(line => [...line.matchAll(re)])) {
+      for (const {groups, index, input, 0: match} of lines.flatMap(line => [...line.matchAll(re)])) {
+        const scope = personalKeys[key] && [...input.slice(0, index + match.indexOf(groups.label))
+          .matchAll(/\b(personal(?:ly)?|household|business|company)\b/gi)].at(-1)?.[1]?.toLowerCase();
+        const field = /^(?:personal(?:ly)?|household)$/.test(scope) ? personalKeys[key] : key;
         const raw = groups.raw.trim();
         const result = amount(raw);
         if (!result) continue;
@@ -225,7 +229,7 @@ const offlineBrain = (() => {
             values.cogs = null;
           }
         } else {
-          values[key] = {...result, raw, period, ...(tags.length > 1 && {periodConflict: tags})};
+          values[field] = {...result, raw, period, ...(tags.length > 1 && {periodConflict: tags})};
           if (key === 'cogs') values.cogsPct = null;
         }
       }
@@ -1001,8 +1005,10 @@ const offlineBrain = (() => {
   };
 
   const saleSigns = {'r$': 'BRL', 'us$': 'USD', '$': 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY',
+    '₹': 'INR', '₩': 'KRW', '₽': 'RUB', 's/': 'PEN', 's/.': 'PEN',
     euro: 'EUR', euros: 'EUR', dollar: 'USD', dollars: 'USD', dolares: 'USD', reais: 'BRL', real: 'BRL',
     pound: 'GBP', pounds: 'GBP', libra: 'GBP', libras: 'GBP'};
+  const isoCurrency = code => /^[A-Z]{3}$/.test(code || '') ? code : 'USD';
   const saleSign = /(?:R\$|US\$|USD|BRL|EUR|GBP|CHF|CAD|AUD|JPY|\$|€|£|¥)/.source;
   const saleSuffix = /(?:(?:R\$|US\$|\$|€|£|¥)|(?:USD|BRL|EUR|GBP|CHF|CAD|AUD|JPY|euros?|dollars?|d[oó]lares|reais|pounds?|libras?)\b)(?!\s*\d)/.source;
   const saleNumber = numeral + /(?:\s*(?:million|thousand|[km])\b)?/.source;
@@ -1622,7 +1628,7 @@ const offlineBrain = (() => {
   function unitEconomics(question, state) {
     const text = fold(question);
     const numeric = '(' + numeral + ')(?!\\d|[.,]\\d)';
-    const currency = /(?:\b(?:usd|eur|gbp|brl|pen|cad|aud|nzd|chf|jpy|cny|inr|mxn|ars|clp|cop|zar|sek|nok|dkk|pln|krw|sgd|hkd|aed)\b|\b(?:reais|real|euros?|d[oó]lares|dollars?|libras|pounds?)\b|r\$|us\$|s\/\.?|[€£¥₹₩₽$])/.source;
+    const currency = /(?:\b(?:usd|eur|gbp|brl|pen|cad|aud|nzd|chf|jpy|cny|inr|mxn|ars|clp|cop|zar|sek|nok|dkk|pln|krw|rub|sgd|hkd|aed)\b|\b(?:reais|real|euros?|d[oó]lares|dollars?|libras|pounds?)\b|r\$|us\$|s\/\.?|[€£¥₹₩₽$])/.source;
     const money = '(' + currency + ')?\\s*' + numeric + '(?:\\s*(' + currency + ')(?!\\s*\\d))?';
     const currencies = new Set();
     const readFrom = (source, ...patterns) => {
@@ -1631,7 +1637,7 @@ const offlineBrain = (() => {
         if (!match) continue;
         const [, prefix, digits, suffix] = match;
         for (const sign of digits == null ? [] : [prefix, suffix].filter(Boolean)) {
-          currencies.add(saleSigns[sign] || sign.toUpperCase());
+          currencies.add(isoCurrency(saleSigns[sign] || sign.toUpperCase()));
         }
         const parsedAmount = amount(digits ?? prefix)?.value;
         const brlMarked = [prefix, suffix].filter(Boolean).some(sign => /r\$|reais?/i.test(sign));
@@ -1663,18 +1669,23 @@ const offlineBrain = (() => {
       '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b',
       '\\b(?:(?:etsy|stripe|paypal|(?:the )?(?:platform|payment processor|processor))(?: takes| charges| keeps)?|fees?)\\s*[:=]?\\s*' + numeric + '\\s*%',
       numeric + '\\s*%(?=\\s*\\+)'];
+    const costCadence = '(?:batch(?:es)?|lots?|runs?|dozens?|days?|weeks?|months?|quarters?|years?|mo|wk|yr)';
+    const perItemCost = '(?:each|per\\s+(?!' + costCadence + '\\b)\\w+)\\b';
+    const costScope = '\\s*(?:(?:per|each|a|every)\\s+|/\\s*)' + costCadence + '\\b';
     const costPatterns = [sameLine('\\beach\\s+costs?\\s+' + money + '(?:\\s+to\\s+(?:make|produce))?'),
       sameLine('\\b(?:production|manufacturing|materials?)(?: costs?)?\\s*(?:is\\b|are\\b|runs?\\b|=|:)?\\s*' + money + '(?:\\s+(?:each|per (?:item|unit)))\\b'),
       sameLine('\\bcosts?(?: me| us)?\\s+' + money + '\\s+to (?:make|produce)\\b'),
       '\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
       money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money,
-      '\\b(?:ingredients|materials|production|packaging)(?: (?:and|plus) (?:ingredients|materials|production|packaging))?(?: costs?)?\\s*(?:costs?|is|are|run|runs|=|:)?\\s*' + money + '\\s*(?:each|per\\s+\\w+)\\b',
-      '\\bcosts?(?: me| us)?\\s*' + money + '\\s+(?:each|per\\s+\\w+|to (?:bake|make|produce))\\b',
+      '\\b(?:ingredients|materials|production|packaging)(?: (?:and|plus) (?:ingredients|materials|production|packaging))?(?: costs?)?\\s*(?:costs?|is|are|run|runs|=|:)?\\s*' + money + '(?!' + costScope + ')\\s+' + perItemCost,
+      '\\bcosts?(?: me| us)?\\s*' + money + '(?!' + costScope + ')\\s+(?:' + perItemCost + '|to (?:bake|make|produce)\\b)',
       '\\bcusto(?:\\s+(?:unit[aá]rio|por unidade))?\\s*(?:[eé]|is|de|=|:)?\\s*' + money, money + '\\s+de custo\\b'];
     const shippingPattern = sameLine('\\b(?:' + shippingLabel + '|delivery)\\b\\s*(?:is\\b|runs?\\b|costs?\\b|=|:)?\\s*' + money + '\\s*(?:each\\b|per (?:sale|unit|order)\\b)?');
     const withoutShipping = text.replace(new RegExp(shippingPattern, 'g'), ' ');
+    const scopedCost = '\\b(?:(?:ingredients|materials|production|packaging)(?:\\s+costs?)?|costs?)(?:\\s+(?:is|are|costs?|run|runs|me|us))?\\s*[:=]?\\s*' + money + costScope;
+    const withoutScopedCosts = withoutShipping.replace(new RegExp(scopedCost, 'g'), ' ');
     const cogsPattern = sameLine('\\bcogs(?: per unit)?\\b\\s*(?:is\\b|=|:)?\\s*' + money + '(?:\\s+(?:each|per unit)\\b)?');
-    const withoutCosts = [...costPatterns, cogsPattern].reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), ' '), withoutShipping);
+    const withoutCosts = [...costPatterns, cogsPattern].reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), ' '), withoutScopedCosts);
     const readSaleInputs = unitContext => ({
       price: labeledAmount('(?:selling |unit )?price') ?? read(itemCharge, sellingFor, itemListPrice, '\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
         '\\b(?:i|we)\\s+(?:sell|charge)\\s+[^,;.!?\\r\\n]+?\\s+(?:at|for)\\s+' + money,
@@ -1686,7 +1697,7 @@ const offlineBrain = (() => {
         ?? readFrom(withoutCosts, '(?<![\\w.,-])' + money + '\\s+per unit\\b',
           '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b', money + '\\s+cada\\b', '\\bpor\\s+' + money, '\\bvendas?\\s+de\\s*' + money, '\\b(?:pedidos?|encomendas?|unidades?|vendas?)\\s+a\\s*' + money),
       cost: (unitContext ? labeledAmount('(?:cogs(?: per unit)?|unit cost|cost per unit)') : undefined)
-        ?? readFrom(withoutShipping, ...costPatterns),
+        ?? readFrom(withoutScopedCosts, ...costPatterns),
       shipping: read(shippingPattern) ?? labeledAmount(shippingLabel),
       fee: read(...feePatterns),
       fixedFee: fixedSaleFee(),
@@ -1720,6 +1731,8 @@ const offlineBrain = (() => {
       const batchSize = amount(total?.quantity.match(new RegExp(numeral))?.[0])?.value;
       if (batchCost != null && (!Number.isSafeInteger(batchSize) || batchSize <= 0))
         return 'How many units does that total cost cover? I need a positive unit count to work out the per-sale price.';
+      if (exactUnitCost == null && unitCost == null && batchCost == null && withoutScopedCosts !== withoutShipping)
+        return 'How many items does that batch or period cost cover? I need the cost per item to work out the price.';
       const cost = exactUnitCost ?? (batchCost != null ? batchCost / batchSize
         : unitCost ?? labeledAmount('(?:all.in |product |production )?costs?'));
       if (currencies.size > 1) return 'I can’t price this using costs in different currencies.';
@@ -1733,7 +1746,7 @@ const offlineBrain = (() => {
       }
       const base = cost + shipping + fixedFee;
       const price = Math.ceil(100 * base * (1 + (markup ?? 0) / 100) / (1 - feeRate - marginRate) - 1e-9) / 100;
-      const code = [...currencies][0] || 'USD';
+      const code = isoCurrency([...currencies][0]);
       const display = new Intl.NumberFormat('en-US', {style: 'currency', currency: code});
       return 'Charge at least ' + display.format(price) + ' per sale. That covers ' + display.format(base) + ' in listed per-sale costs and '
         + (markup != null ? 'a ' + markup + '% markup on those costs' : 'a ' + targetMargin + '% margin on the selling price')
@@ -1762,7 +1775,7 @@ const offlineBrain = (() => {
       if (!perSaleAsk && !revising && newGoal == null && (sale.shipping == null || sale.fee == null)) return;
       const supplied = Object.fromEntries(Object.entries(sale).filter(([, value]) => value != null));
       if (!Object.keys(supplied).length && newGoal == null && !perSaleAsk) return;
-      const code = [...currencies][0] || (revising && prior.currency) || 'USD';
+      const code = isoCurrency([...currencies][0] || (revising && prior.currency));
       if (currencies.size > 1 || revising && currencies.size && prior.currency !== code)
         return 'I can’t combine different currencies. Restate the amounts in one currency.';
       const values = {...(revising && prior), ...supplied, currency: code};
@@ -1794,7 +1807,9 @@ const offlineBrain = (() => {
         /\b(?:cogs|shipping|ship|delivery|etsy|profit (?:goal|target)|target profit)\b/.test(text))) {
       const sale = readSaleInputs(true);
       if (costCorrection && sale.cost == null)
-        sale.cost = labeledAmount('(?:item |product |production |ingredients? )?costs?');
+        sale.cost = readFrom(withoutScopedCosts, '\\b(?:item |product |production |ingredients? )?costs?\\s*(?:is\\b|are\\b|[:=])?\\s*' + money);
+      if (sale.cost == null && withoutScopedCosts !== withoutShipping && (perSaleAsk || costCorrection))
+        return 'How many items does that batch or period cost cover? I need the cost per item to calculate profit.';
       const profit = perSaleProfit(sale);
       if (profit) return profit;
       currencies.clear();
@@ -1839,7 +1854,7 @@ const offlineBrain = (() => {
     const standaloneNet = netOnly && parsed.units != null && parsed.price != null;
     const complete = Object.keys(inputs).every(key => parsed[key] != null);
     const priorCurrency = state.unitEconomicsCurrency;
-    const currencyCode = [...currencies][0] || (!(complete || standaloneNet) && priorCurrency) || 'USD';
+    const currencyCode = isoCurrency([...currencies][0] || (!(complete || standaloneNet) && priorCurrency));
     if (currencies.size > 1 ||
         priorCurrency && !(complete || standaloneNet) && currencyCode !== priorCurrency) {
       if (!active && !state.lastCsv && Object.keys(parsed).length === 1 && parsed.cost != null) return;
