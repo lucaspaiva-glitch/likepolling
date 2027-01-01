@@ -63,6 +63,17 @@ test('Arnold converts percentage fees to money before calculating profit from a 
   }
 });
 
+test('Arnold uses reported refund rates to calculate cost per net sale', () => {
+  const text = 'net revenue,cost,ad spend,sales,refund rate\n$100,$40,$20,10,50%';
+  assert.match(ask('arnold', text).profit, /CAC: \$4\.00 per net sale/);
+  assert.match(ask('arnold', text + '\n$40,$20,$20,5,0%').profit, /CAC: \$4\.00 per net sale/);
+  for (const rate of ['', '100%']) {
+    const result = ask('arnold', text.replace('50%', rate));
+    assert.match(result.profit, /Net profit after ads: \$40\.00/);
+    assert.doesNotMatch(result.profit, /per net sale/);
+  }
+});
+
 test('Arnold does not use a January refund rate to judge February ad spend', () => {
   const result = ask('arnold', 'Checkout: revenue $100, cost $40, fees $5, February ad spend $20, sales 10, January refund rate 0%');
   assert.equal(result.profit, undefined);

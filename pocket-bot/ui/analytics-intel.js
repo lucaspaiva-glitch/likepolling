@@ -295,12 +295,17 @@ const pocketAnalytics = (() => {
     }
     if (profitPeriodsMatch && same('cogs', 'spend') && netCode === code('cogs')) {
       const profit = net - cogs - n('spend');
-      const kept = sales - (refunds || 0);
+      const refundedOrders = refunds != null && compatible('sales', 'spend', 'refunds') ? refunds
+        : compatible('sales', 'spend', 'refundRate') && rows.every(({values}) => values.refundRate)
+          ? rows.reduce((sum, {values}) => sum + values.sales.n * values.refundRate.n / 100, 0)
+          : noRefunds && compatible('sales', 'spend', 'refunds', 'refundRate') ? 0 : undefined;
+      const kept = refundedOrders == null ? undefined : sales - refundedOrders;
       const contribution = sales > 0 ? (net - cogs) / sales : 0;
       const breakEvenUnits = contribution > 0 ? Math.ceil(n('spend') / contribution) : undefined;
       const money = amount => cash(amount, netCode);
       const profitShare = netCode === code('gross') ? pct(rate(profit, gross)) : undefined;
-      r.profit = 'Net profit after ads: ' + money(profit) + (profitShare ? ' (' + profitShare + ' of gross)' : '') + '. CAC: ' + money(n('spend') / Math.max(kept, 1)) + ' per net sale.'
+      r.profit = 'Net profit after ads: ' + money(profit) + (profitShare ? ' (' + profitShare + ' of gross)' : '') + '.'
+        + (kept > 0 ? ' CAC: ' + money(n('spend') / kept) + ' per net sale.' : '')
         + (breakEvenUnits != null ? ' Break-even: ' + breakEvenUnits + ' net units' + (unitPrice != null && netCode === code('gross') ? ' at ' + money(unitPrice) + ' each' : '') + '.' : ' Break-even is not reachable at this contribution margin.');
       r.missing = r.missing.filter(entry => entry !== 'sales or signups and nonzero checkout clicks or views'
         && entry !== 'fixed/ad costs and positive unit contribution in the same currency');
