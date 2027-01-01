@@ -6,6 +6,17 @@ const {reply} = require('../offline-brain.js');
 const ask = (persona, question, items) => analyze({persona, question, items});
 const metric = (result, rank) => result.metrics.find(row => row.rank === rank)?.value;
 
+test('Arnold reports net profit for a ten-row spreadsheet with cost but no refunds column', () => {
+  const header = 'revenue,cost,fees';
+  const text = [header, ...Array.from({length: 10}, () => '24,7.50,1.76')].join('\n');
+  const result = ask('arnold', 'Analyze this spreadsheet', [{label: 'sales.csv', text}]);
+  assert.match(result.profit, /Net profit on the listed amounts: 147\.4/);
+  assert.match(metric(result, 1), /Net: 222\.4/);
+  assert.match(metric(result, 2), /Net after COGS: 61\.42%/);
+  const incomplete = [header + ',refunds', ...Array.from({length: 10}, () => '24,7.50,1.76,')].join('\n');
+  assert.equal(ask('arnold', incomplete).profit, undefined);
+});
+
 test('Carlos ranks Instagram outcome, hook, depth, intent and net growth from pasted numbers', () => {
   const result = ask('carlos', 'Instagram Reel: link clicks 42, profile visits 310, 3s hold 68%, avg % viewed 74%, avg watch 18s, saves 95, shares 60, reach 4200, followers gained 38, lost 5');
   assert.equal(result.source, 'Instagram Insights');

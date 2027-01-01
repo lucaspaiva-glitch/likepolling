@@ -5,7 +5,6 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 const {reply, localDoer, audioDeliverable, onlineReply} = require('../offline-brain.js');
 const {rememberCsv, analyze, formatText} = require('../analytics-intel.js');
-const {rememberWav} = require('../drop.js');
 
 const copyPrompt = 'Write the actual LinkedIn post for Machu Picchu Energy. We sell solar panels in Cusco.';
 const numbers = 'solar kits cost us 410 usd each, we spent 2300 usd ads, sold 17 units at 699 usd, had 2 refunds, fees maybe 8%';
@@ -276,22 +275,20 @@ test('Alan produces a playable 15-second PCM stinger and remembers a creation ch
   assert.equal(audioDeliverable('You did not make anything.', state).audio.name, audio.name);
 });
 
-test('Alan saves the latest WAV bytes and returns a normalized copy without changing its original', async () => {
+test('Alan returns a processed copy without changing the original', async () => {
   const original = clippedFixture();
-  const file = {name: 'cusco.WAV', size: original.byteLength, arrayBuffer: async () => original};
-  const wav = await rememberWav(file);
+  const wav = {name: 'cusco.WAV', buffer: original};
   const question = 'ok fix the clipping and give me the corrected wav file back';
   const {audio, text} = audioDeliverable(question, {}, wav);
-  assert.match(text, /Before: 0.00 dBFS · 2 full-scale samples. After: -1.00 dBFS · 0 full-scale samples/);
-  assert.equal(audio.name, 'cusco-fixed.wav');
+  assert.match(text, /your download is ready. The original is unchanged/);
+  assert.equal(audio.name, 'cusco_AlanMaster_48k.wav');
   const v = new DataView(await audio.blob.arrayBuffer());
   assert.equal(v.getUint32(24, true), 48000);
   assert.equal(v.getUint32(40, true), 8);
-  assert.ok(Math.abs(v.getInt16(46, true) / 32768 + 10 ** (-1 / 20)) < 0.00005);
+  assert.ok(audio.after.truePeakDbtp <= -1.4);
   assert.equal(new DataView(original).getInt16(46, true), -32768);
   assert.match(audioDeliverable(question, {}).text, /don’t have a song/);
   assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
-  assert.equal(await rememberWav({...file, name: 'cusco.mp3'}), undefined);
 });
 
 test('Alan changes the score and actual WAV for different moods and explicit tempos', async () => {
@@ -319,10 +316,10 @@ test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the enco
   const question = 'Master this WAV for Reels';
   const {text, audio} = audioDeliverable(question, {}, {name: 'launch.wav', buffer});
   assert.equal(audio.name, 'launch_AlanMaster_48k.wav');
-  assert.match(text, /Before: overall loudness .*peak level.*\nAfter: overall loudness .*peak level.* · 0 clipped samples/);
-  assert.match(text, /Clean audio file/);
+  assert.match(text, /reduced distortion from overloaded spots/);
+  assert.match(text, /your download is ready/);
   assert.doesNotMatch(text, /LUFS|dBTP|PCM/);
-  assert.match(text, /Warning: over 1% clipped/);
+  assert.match(text, /Some sound was lost in the recording/);
   assert.ok(audio.before.clippedSamples > 0 && audio.before.clippingStarts.length === 5);
   assert.ok(audio.after.truePeakDbtp <= -1.4);
   assert.ok(Math.abs(audio.after.estimatedLufs + 14) < 0.05);
@@ -332,6 +329,71 @@ test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the enco
   assert.equal(pcm.getUint32(40, true), 96000);
   assert.match(audioDeliverable(question, {}).text, /don’t have a song/);
   assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
+});
+
+test('Alan decodes the newest attachment, ignores an older decode and never reuses it after a failure', async t => {
+  const {rememberAudio, oneTrack} = require('../offline-brain.js');
+  let finishWav, closed = 0;
+  const samples = Float32Array.from({length: 24000}, (_, i) => 0.6 * Math.sin(i * 2 * Math.PI * 300 / 48000));
+  const decoded = {sampleRate: 48000, numberOfChannels: 1, length: samples.length, getChannelData: () => samples};
+  const Audio = globalThis.AudioContext;
+  t.after(() => { if (Audio) globalThis.AudioContext = Audio; else delete globalThis.AudioContext; });
+  globalThis.AudioContext = class {
+    decodeAudioData(bytes) {
+      const kind = new Uint8Array(bytes)[0];
+      if (kind === 1) return new Promise(resolve => { finishWav = resolve; });
+      if (kind === 2) return Promise.resolve(decoded);
+      return Promise.reject(Error('Unable to decode'));
+    }
+    close() { closed++; }
+  };
+  const file = (name, kind) => ({name, size: 1, arrayBuffer: async () => Uint8Array.of(kind).buffer});
+  const state = {};
+  rememberAudio([file('old.wav', 1)], state);
+  const previous = state.pendingAudio;
+  await Promise.resolve();
+  rememberAudio([file('new-vocal.mp3', 2)], state);
+  assert.equal(state.lastAudio, undefined);
+  await state.pendingAudio;
+  finishWav(decoded);
+  await previous;
+  for (const question of ['Fix a mix', 'Clean this up', 'master this']) {
+    const {audio, text} = audioDeliverable(question, state);
+    assert.equal(audio.name, 'new-vocal_AlanMaster_48k.wav');
+    assert.equal(audio.tone.highPassHz, 80);
+    assert.equal(audio.tone.rms.length, 5);
+    assert.ok(audio.tone.gains[0] < -1.5 && audio.tone.gains[0] >= -4);
+    assert.ok(audio.gainReduction >= 1.5 && audio.gainReduction <= 3.5);
+    assert.match(text, /cleared muddy tones/);
+    assert.equal(new DataView(await audio.blob.arrayBuffer()).getUint32(24, true), 48000);
+  }
+  rememberAudio([file('corrupt.m4a', 3)], state);
+  assert.equal(state.lastAudio, undefined);
+  await state.pendingAudio;
+  assert.match(audioDeliverable('master this', state).text, /couldn’t open/);
+  assert.equal(audioDeliverable('master this', state).audio, undefined);
+  assert.equal(closed, 3);
+  rememberAudio([file('first.mp3', 2), file('second.ogg', 2)], state);
+  assert.deepEqual(audioDeliverable('Clean this up', state), {text: oneTrack});
+  assert.equal(oneTrack, "I process one track at a time right now — send your bounced mix or one track and I'll clean it up.");
+});
+
+test('Arnold calculates profit per item from a price, shipping and a percentage plus flat fee', () => {
+  const result = reply({persona: 'arnold', question: 'What is my unit profit? $24 price, $7.50 COGS, $4.20 ship, 6.5%+$0.20 Etsy'});
+  assert.match(result, /Profit per sale: \$10\.54/);
+  assert.match(result, /\$7\.50 item cost.*\$4\.20 shipping.*\$1\.76 fees/);
+});
+
+test('Carlos returns the requested number of hooks plus the requested creative brief', () => {
+  const ask = question => reply({persona: 'carlos', question});
+  const result = ask('Write 3 hooks and 1 creative brief for meal kits for busy parents.');
+  const hooks = result.split('\n').filter(line => /^\d+\. /.test(line));
+  assert.equal(hooks.length, 3);
+  assert.equal(new Set(hooks.map(line => line.replace(/^\d+\. /, ''))).size, 3);
+  assert.match(result, /Creative brief: meal kits/i);
+  assert.match(result, /Goal:.*busy parents/);
+  assert.match(result, /Proof:.*\nNext step:/);
+  assert.equal(ask('Write five hooks for a coffee shop.').split('\n').filter(line => /^\d+\. /.test(line)).length, 5);
 });
 
 test('online chat forwards per-edition credentials, bounded history, CSV and WAV metadata; failures allow local fallback', async () => {
@@ -459,8 +521,8 @@ test('chat uses the proxy for Carlos, falls back on failure, and answers Arnold 
   sandbox.partners = {};
   assert.match((await ask(numbers)).text, /^YES.*\$264\.36/);
   currentPartner.id = 'alan';
-  draft.brainState.alan = {lastWav: {name: 'cusco.wav', buffer: clippedFixture()}};
-  assert.equal((await ask('Fix the clipping and give me the corrected WAV.')).audio.name, 'cusco-fixed.wav');
+  draft.brainState.alan = {lastAudio: {name: 'cusco.wav', buffer: clippedFixture()}};
+  assert.equal((await ask('Fix the clipping and give me the corrected WAV.')).audio.name, 'cusco_AlanMaster_48k.wav');
   assert.equal(requests.length, 2);
 });
 

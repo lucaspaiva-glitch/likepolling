@@ -2185,7 +2185,7 @@ function persistPersonal() {
       personalBook(goal) && (draft.built || draft.items.length || draft.thread?.length)));
     const sound = pocketBridge.available || globalThis.window?.pocketPwa ? {muted, volume: cueVolume} : undefined;
     const serialized = JSON.stringify({books, activeBook, sound}, (key, value) =>
-      ['pending', 'pendingWav', 'lastWav', 'lastCsv'].includes(key) ? undefined : value);
+      ['pending', 'pendingAudio', 'lastAudio', 'audioAttachmentCount', 'lastCsv'].includes(key) ? undefined : value);
     if (pocketBridge.available) {
       const nativeBooks = Object.fromEntries(Object.keys(books).map(goal => [goal, nativeBook(goal)]));
       nativeSave = nativeSave.then(() => pocketBridge.brand_book_save({workspace: JSON.parse(serialized), books: nativeBooks}))
@@ -2279,7 +2279,7 @@ function openBrandBuilder(goal, more = false, preview = false) {
       ${more ? `<button class="act-btn" type="button" onclick="cancelBrandView('${goal}')">Back to Brand Manager</button>` : ''}
       <button class="act-btn" type="button" data-use-scan>Try with sample files</button>
     </div>
-    <p class="meta-foot">${pocketBridge.available ? 'Files stay on this device. Links are saved as references, not opened.' : 'Files stay in this browser. Links and media are saved as references, not opened.'}</p>
+    <p class="meta-foot">Original files stay untouched. Online chat can send excerpts or summaries to the AI.</p>
     <p class="meta-foot" role="status" data-born-status></p>
   `, 'intake');
   workspace.dataset.born = '';
@@ -2379,7 +2379,7 @@ function openBrandEditor(goal) {
     <div class="brand-drop">
       <button type="button" class="act-btn" onclick="playCue('tap'); this.nextElementSibling.click()">+ Upload files / history</button>
       <input type="file" multiple hidden aria-label="Upload files or history">
-      <p class="meta-foot">Drop files here or browse. Files stay local.</p>
+      <p class="meta-foot">Drop files here or browse. Original files stay untouched. Online chat can send excerpts or summaries to the AI.</p>
     </div>
     <form onsubmit="event.preventDefault(); saveFileDirections('${goal}', this)">
       <label class="brand-field">Which files or folders should I use?
@@ -2494,28 +2494,25 @@ async function receiveEditionFiles(files, goal) {
     const csv = files.filter(file => /\.csv$/i.test(file.name));
     if (csv.length) return receiveAnalyticsFiles(csv, goal, false);
   } else if (currentPartner.id === 'alan') {
-    const filesToInspect = files.filter(file => /\.(wav|mp3|flac)$/i.test(file.name));
+    const draft = getBrandDraft(goal);
+    const state = (draft.brainState ??= {}).alan ??= {};
+    const filesToInspect = offlineBrain.rememberAudio(files, state);
+    if (filesToInspect.length > 1) {
+      addThreadMessage(goal, 'bot', offlineBrain.oneTrack);
+      return;
+    }
     if (filesToInspect.length) {
-      const draft = getBrandDraft(goal);
-      const state = (draft.brainState ??= {}).alan ??= {};
-      const wav = filesToInspect.findLast(file => /\.wav$/i.test(file.name));
-      let pending;
-      if (wav) {
-        state.lastWav = undefined;
-        state.wavMetadata = undefined;
-        pending = window.pocketDrop.rememberWav(wav).then(result => {
-          if (state.pendingWav === pending) state.lastWav = result;
-        });
-        state.pendingWav = pending;
-      }
+      const pending = state.pendingAudio;
       storeBrandFiles(draft, filesToInspect);
-      await Promise.all([state.pendingWav, ...draft.items.map(item => item.pending)]);
+      await Promise.all([pending, ...draft.items.map(item => item.pending)]);
+      if (state.pendingAudio !== pending) return;
       window.pocketPwa.saveFiles(filesToInspect).catch(() => {});
       for (const file of filesToInspect) {
         const item = draft.items.findLast(item => item.signature === pdfSignature(file));
-        if (file === wav && state.pendingWav === pending) state.wavMetadata = {name: file.name, ...item?.audio};
+        if (state.lastAudio) state.wavMetadata = {name: file.name, ...item?.audio};
         addThreadMessage(goal, 'user', file.name);
-        addThreadMessage(goal, 'bot', offlineBrain.reply({persona: 'alan', question: 'Inspect this audio file.', items: item ? [item] : []}));
+        addThreadMessage(goal, 'bot', state.lastAudio ? 'Track added. Ask me to clean it up or tell me what sounds off.'
+          : 'I couldn’t open this audio file. Try another copy from your music app.');
       }
       return;
     }
@@ -2804,7 +2801,7 @@ function storeBrandFiles(draft, files) {
     if (file.pocketSource) {
       Object.assign(item, file.pocketSource, {pocketPath: file.pocketPath});
     }
-    const audio = /\.(wav|mp3|flac)$/i.test(file.name);
+    const audio = offlineBrain.isAudioFile(file);
     if (!audio && (!readable || file.pocketSource)) continue;
     const extraction = audio ? offlineBrain.analyzeAudio(file, file.pocketSource?.audio).then(info => {
       item.audio = info;
@@ -4568,7 +4565,7 @@ function addThreadMessage(goal, role, text, save = true, analytics, audio) {
       const download = document.createElement('a');
       download.href = url;
       download.download = audio.name;
-      download.textContent = 'Download ' + audio.name;
+      download.textContent = 'Download audio';
       const attachment = document.createElement('div');
       attachment.className = 'chat-wav';
       attachment.append(player, download);
@@ -4613,8 +4610,12 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
     const notes = typeof businessNote === 'function' ? await businessNote(persona).catch(() => '') : '';
     input.businessContext = notes;
     if (persona === 'alan' && offlineBrain.audioDeliverable) {
-      await state.pendingWav;
-      const deliverable = offlineBrain.audioDeliverable(original, state, state.lastWav);
+      while (state.pendingAudio) {
+        const pending = state.pendingAudio;
+        await pending;
+        if (state.pendingAudio === pending) break;
+      }
+      const deliverable = offlineBrain.audioDeliverable(original, state);
       if (deliverable) {
         audio = deliverable.audio;
         return deliverable.text;

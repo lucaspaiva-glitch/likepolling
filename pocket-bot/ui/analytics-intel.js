@@ -12,7 +12,7 @@ const pocketAnalytics = (() => {
     clicks: 'clicks|checkout clicks|product clicks', sales: 'sales|orders|units sold|units|purchases',
     signups: 'signups|sign ups|registrations', conversion: 'conversion rate|checkout conversion rate',
     gross: 'gross revenue|revenue|gross sales', net: 'net revenue|net sales', fees: 'fees|gumroad fees|processing fees',
-    cogs: 'cogs|cost of goods sold', refundValue: 'refund amount|refund value|refunded revenue',
+    cogs: 'cogs|cost of goods sold|cost', refundValue: 'refund amount|refund value|refunded revenue',
     spend: 'ad spend|promo spend|advertising spend', refunds: 'refunds|refund count|refunded orders', refundRate: 'refund rate',
     fixed: 'fixed cost|fixed costs', unit: 'unit margin|unit contribution|contribution per unit',
     cac: 'cac|customer acquisition cost', margin: 'margin|net margin', grossMargin: 'gross margin',
@@ -217,7 +217,7 @@ const pocketAnalytics = (() => {
     if (Number.isFinite(n)) return {n, currency: entries[0].currency, periods: entries.flatMap(entry => entry.periods || []), percent: entries.every(entry => entry.percent) || undefined};
   }
 
-  function checkout(rows) {
+  function checkout(rows, fields) {
     const r = card('arnold', 'Sales & checkout');
     const values = Object.fromEntries(finance.concat('views').map(id => [id, totals(rows, id)]));
     const n = id => values[id]?.n, code = id => values[id]?.currency;
@@ -242,8 +242,9 @@ const pocketAnalytics = (() => {
     if (n('refundValue') == null && refunds > 0 && unitPrice != null && compatible('refunds', 'sales')) {
       values.refundValue = {n: refunds * unitPrice, currency: code('gross'), periods: values.refunds?.periods || []};
     }
-    const netKeys = refunds === 0 && n('refundValue') == null ? ['gross', 'fees'] : ['gross', 'fees', 'refundValue'];
-    const netPeriods = refunds === 0 && n('refundValue') == null ? [...netKeys, 'refunds'] : netKeys;
+    const noRefunds = !fields.has('refundValue') && (!fields.has('refunds') || refunds === 0);
+    const netKeys = noRefunds ? ['gross', 'fees'] : ['gross', 'fees', 'refundValue'];
+    const netPeriods = noRefunds ? [...netKeys, 'refunds'] : netKeys;
     const net = n('net') ?? (same(...netKeys) && samePeriod(...netPeriods) ? gross - n('fees') - (n('refundValue') ?? 0) : undefined);
     const netCode = code('net') ?? code('gross');
     const conversions = sales != null ? 'sales' : 'signups';
@@ -282,6 +283,12 @@ const pocketAnalytics = (() => {
         && entry !== 'fixed/ad costs and positive unit contribution in the same currency');
       if (profit > 0) return verdict(r, 'KEEP', 'Net profit after ads was ' + money(profit) + '; keep this checkout as the control and raise spend only after margin holds.');
       return verdict(r, 'CUT', 'Net profit after ads was ' + money(profit) + '; pause spending on this offer until costs or refunds come down.');
+    }
+    if (net != null && cogs != null && netCode === code('cogs') &&
+        (!fields.has('spend') || n('spend') != null && code('spend') === netCode)
+        && samePeriod('cogs', ...(values.net ? ['net'] : netPeriods), 'spend')) {
+      const profit = net - cogs - (n('spend') ?? 0);
+      r.profit = 'Net profit' + (fields.has('spend') ? ' after ads' : ' on the listed amounts') + ': ' + cash(profit, netCode) + '.';
     }
     if (n('unit') <= 0 && comparableCosts) return verdict(r, 'CUT', 'Pause spending on this offer: the supplied unit contribution cannot cover its costs.');
     if (conversion === 0) return verdict(r, 'FIX NEXT', 'Review the checkout before adding traffic: the supplied conversion rate is 0%.');
@@ -328,7 +335,7 @@ const pocketAnalytics = (() => {
     }
     const usable = !data.invalid && rows.some(row => Object.keys(row.values).length);
     const input = usable ? rows : [];
-    const r = persona === 'carlos' ? creator(input, source) : persona === 'arnold' ? checkout(input) : listener(input);
+    const r = persona === 'carlos' ? creator(input, source) : persona === 'arnold' ? checkout(input, fields) : listener(input);
     if (vanityOnly) {
       r.notes.push('Vanity-only input: raw likes, impressions and follower totals are not ranked evidence.');
       return verdict(r, 'FIX NEXT', 'Provide ranked inputs before changing anything based on vanity totals.');
@@ -354,16 +361,17 @@ const pocketAnalytics = (() => {
     const ranked = Object.keys(metrics).map(id => ({id, rows: rows.filter(row => row.title && row.values[id])}))
       .find(group => group.rows.some(row => row.values[group.id].n > 0));
     const best = ranked?.rows.reduce((a, b) => a.values[ranked.id].n >= b.values[ranked.id].n ? a : b);
-    return {name: item.label, summary, rows, winner: best ? {
+    return {name: item.label, summary, rows, fields: [...parsed.fields], winner: best ? {
       title: best.title, count: best.values[ranked.id].n, metric: metrics[ranked.id],
     } : undefined};
   }
 
-  function adDecision({name, rows}) {
+  function adDecision({name, rows, fields = [...new Set(rows.flatMap(row => Object.keys(row.values)))]}) {
     const gross = totals(rows, 'gross'), net = totals(rows, 'net'), spend = totals(rows, 'spend');
     const fees = totals(rows, 'fees'), refund = totals(rows, 'refundValue'), refunds = totals(rows, 'refunds');
     const cogs = totals(rows, 'cogs'), sales = totals(rows, 'sales');
-    const receipts = net || (gross && fees && (refund || refunds?.n === 0) &&
+    const noRefunds = !fields.includes('refundValue') && (!fields.includes('refunds') || refunds?.n === 0);
+    const receipts = net || (gross && fees && (refund || noRefunds) &&
       [fees, refund ?? gross].every(metric => metric.currency === gross.currency)
       ? {n: gross.n - fees.n - (refund?.n || 0), currency: gross.currency} : undefined);
     const sameCurrency = receipts && spend && cogs && receipts.currency === spend.currency && receipts.currency === cogs.currency;
@@ -376,6 +384,10 @@ const pocketAnalytics = (() => {
         name + ' shows ' + cash(receipts.n, receipts.currency) + ' net revenue − ' +
         cash(cogs.n, cogs.currency) + ' COGS − ' + cash(spend.n, spend.currency) + ' ad spend = ' +
         cash(profit, receipts.currency) + ' profit after ads.';
+    }
+    if (receipts && cogs?.currency === receipts.currency && !fields.includes('spend')) {
+      return name + ' shows ' + cash(receipts.n - cogs.n, receipts.currency) +
+        ' net profit on the listed amounts. No ad spend was listed, so I can’t tell whether to change the ad budget.';
     }
     const missing = [!receipts && 'net revenue after fees and refunds', !cogs && 'COGS', !spend && 'ad spend'].filter(Boolean);
     return 'FIX — do not raise tomorrow’s ad budget. ' + name + ' shows ' +
