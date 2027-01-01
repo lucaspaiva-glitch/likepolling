@@ -206,6 +206,17 @@ test('buyers on Windows get steps for a named device or their current device if 
   assert.equal(supportReply({question: 'Where did it download my spreadsheet on my laptop?', platform: 'windows'}), undefined);
 });
 
+test('a generic laptop question uses the current platform instead of assuming Windows', () => {
+  for (const persona of ['arnold', 'carlos', 'alan']) {
+    const question = 'how do i get this on my laptop';
+    const mac = supportReply({persona, question, platform: 'macos', locale: 'en'});
+    assert.match(mac, /Safari.*Add to Dock/);
+    assert.doesNotMatch(mac, /\.exe/);
+    assert.match(supportReply({persona, question, platform: 'linux', locale: 'en'}), /right here in your browser/);
+    assert.match(supportReply({persona, question: 'How do I install Pocket Bot on Win?', platform: 'macos', locale: 'en'}), /-Setup\.exe/);
+  }
+});
+
 test('language detection avoids ambiguous input and offers a one-tap switch or dismissal', () => {
   const app = setup();
   for (const text of ['', 'https://example.com/ありがとう', '123', 'CSV']) assert.equal(pocketLanguage.detect(text), undefined);

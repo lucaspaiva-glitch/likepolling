@@ -713,12 +713,12 @@ const offlineBrain = (() => {
   const deviceTerms = /\b(?:downloads?|descargas?|transferencias|herunterladen|telechargements?|scaricare|scaricati|instal(?:l|a|o|e)\w*)\b/;
   const locationTerms = /\b(?:where|find|missing|gone|onde|cade|nao (?:aparece|esta|encontro|encontrei|acho)|donde|no (?:sale|esta|aparece|encuentro)|ou|wo|dove)\b/;
   const platformQuestion = /^(?:(?:how (?:do|can) i|where (?:do|can) i) (?:install|download)|como (?:instalo|instalar|baixo|baixar|descargo|descargar))(?:\s+(?:it|isso|isto|esto|lo))?[?.!]*$/;
-  const namedDevice = /\b(iphone|ios|ipad|mac|macbook|macos|android|windows|pc|laptop|linux)\b/;
+  const namedDevice = /\b(iphone|ios|ipad|mac|macbook|macos|android|windows|win|pc)\b/;
   const deviceSetup = /\b(?:install\w*|download\w*|instal\w*|baix\w*|descarg\w*|get (?:it|this))\b/;
   const downloadLocation = /\bwhere did (?:it|this) download\b/;
   const installPlatforms = {
     iphone: 'ios', ios: 'ios', ipad: 'ios', mac: 'macos', macbook: 'macos', macos: 'macos',
-    android: 'android', windows: 'windows', pc: 'windows', laptop: 'windows', linux: 'web',
+    android: 'android', windows: 'windows', win: 'windows', pc: 'windows',
   };
   const missingBotDownload = /\b(?:you|voce|te|tu)\b.*\b(?:downloads?|descargas?|transferencias)\b|\b(?:te|ti)\b.*\b(?:descargas?|downloads?)\b/;
   const fileQuestion = /\b(?:spreadsheets?|exports?|reports?|documents?|csv|pdf|files?|songs?|videos?|planilhas?|relatorios?|documentos?|arquivos?|ficheiros?|hojas de calculo|informes?|archivos?)\b/;
@@ -730,7 +730,7 @@ const offlineBrain = (() => {
     const device = namedDevice.exec(text)?.[1];
     const install = !fileQuestion.test(text) &&
       ((appTerms.test(text) && (locationTerms.test(text) || deviceTerms.test(text))) ||
-        platformQuestion.test(text) || (device && deviceSetup.test(text)) || downloadLocation.test(text) ||
+        platformQuestion.test(text) || ((device || /\blaptop\b/.test(text)) && deviceSetup.test(text)) || downloadLocation.test(text) ||
         (locationTerms.test(text) && missingBotDownload.test(text)));
     const kind = otherBotQuestion.test(text);
     const identity = isIdentityQuestion(question);
