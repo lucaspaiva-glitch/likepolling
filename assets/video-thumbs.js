@@ -833,6 +833,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   function pick(row) {
     if (document.hidden) { if (!loud()) stop(); return; }
     if (box && !box.isConnected) stop();
+    if (paused && !activated && !loud() && isHomeFeed(box) && !inView(box)) stop();
     if ((activated || paused || loud()) && box?.isConnected) {
       const activeRow = box.closest?.(ROWS);
       if (!isHomeFeed(box) && row && row === activeRow && inView(row) && !revealedRows.has(row)) {

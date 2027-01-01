@@ -865,6 +865,32 @@ test('a finger swipe works in the phone layout even with a primary mouse', () =>
   assert.equal(rig.iframes.at(-1).parentNode, rig.tracks[0]);
 });
 
+test('a paused automatic homepage preview keeps its poster until it leaves view', () => {
+  const rig = multiTrackRig(false, true, 390, { homeFeed: true });
+  rig.see([rig.tracks[0]]);
+  rig.tick();
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, muted: true, currentTime: .3 });
+  const controls = rig.tracks[0].children.find((node) => node.classList.contains('lp-pvc-touch'));
+  controls.dispatch('click', {
+    target: { closest: () => controls.children[2] },
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  rig.scroll();
+  assert.equal(iframe.isConnected, true);
+  assert.equal(iframe.classList.contains('lp-paused'), true);
+  assert.equal(rig.np, null);
+
+  rig.tracks[0].setInView(false);
+  rig.row.scrollLeft = 320;
+  rig.see([rig.tracks[1]]);
+  assert.equal(iframe.isConnected, false);
+  assert.equal(rig.np, null);
+  rig.tick();
+  assert.equal(rig.iframes.at(-1).parentNode, rig.tracks[1]);
+});
+
 test('turning on sound while a touch preview is paused leaves it ready to resume', () => {
   const rig = multiTrackRig(false, true);
   rig.see([rig.tracks[0]]);
