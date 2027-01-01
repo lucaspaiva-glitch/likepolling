@@ -217,6 +217,15 @@ const pocketAnalytics = (() => {
     if (Number.isFinite(n)) return {n, currency: entries[0].currency, periods: entries.flatMap(entry => entry.periods || []), percent: entries.every(entry => entry.percent) || undefined};
   }
 
+  function refundFromRates(rows, gross) {
+    if (!gross || !rows.every(({values}) => values.gross && values.refundRate)) return;
+    return {
+      n: rows.reduce((sum, {values}) => sum + values.gross.n * values.refundRate.n / 100, 0),
+      currency: gross.currency,
+      periods: [...gross.periods, ...rows.flatMap(({values}) => values.refundRate.periods || [])]
+    };
+  }
+
   function checkout(rows, fields) {
     const r = card('arnold', 'Sales & checkout');
     const values = Object.fromEntries(finance.concat('views').map(id => [id, totals(rows, id)]));
@@ -242,7 +251,8 @@ const pocketAnalytics = (() => {
     if (n('refundValue') == null && refunds > 0 && unitPrice != null && compatible('refunds', 'sales')) {
       values.refundValue = {n: refunds * unitPrice, currency: code('gross'), periods: values.refunds?.periods || []};
     }
-    const noRefunds = !fields.has('refundValue') && (!fields.has('refunds') || refunds === 0);
+    if (!values.refundValue && !fields.has('refundValue')) values.refundValue = refundFromRates(rows, values.gross);
+    const noRefunds = !fields.has('refundValue') && !fields.has('refundRate') && (!fields.has('refunds') || refunds === 0);
     const netKeys = noRefunds ? ['gross', 'fees'] : ['gross', 'fees', 'refundValue'];
     const netPeriods = noRefunds ? [...netKeys, 'refunds'] : netKeys;
     const net = n('net') ?? (same(...netKeys) && samePeriod(...netPeriods) ? gross - n('fees') - (n('refundValue') ?? 0) : undefined);
@@ -278,7 +288,9 @@ const pocketAnalytics = (() => {
     }
     if (net != null && same('cogs', 'spend') && netCode === code('cogs') && sales > 0 && compatible('gross', 'cogs', 'spend', 'sales')) {
       const profit = net - cogs - n('spend');
-      const kept = sales - (refunds || 0);
+      const rateRefunds = rows.every(({values}) => values.sales && values.refundRate)
+        ? rows.reduce((sum, {values}) => sum + values.sales.n * values.refundRate.n / 100, 0) : undefined;
+      const kept = sales - (refunds ?? rateRefunds ?? 0);
       const contribution = sales > 0 ? (net - cogs) / sales : 0;
       const breakEvenUnits = contribution > 0 ? Math.ceil(n('spend') / contribution) : undefined;
       const money = amount => cash(amount, netCode);
@@ -374,9 +386,10 @@ const pocketAnalytics = (() => {
 
   function adDecision({name, rows, fields = [...new Set(rows.flatMap(row => Object.keys(row.values)))]}) {
     const gross = totals(rows, 'gross'), net = totals(rows, 'net'), spend = totals(rows, 'spend');
-    const fees = totals(rows, 'fees'), refund = totals(rows, 'refundValue'), refunds = totals(rows, 'refunds');
+    const fees = totals(rows, 'fees'), refunds = totals(rows, 'refunds');
+    const refund = totals(rows, 'refundValue') ?? (!fields.includes('refundValue') ? refundFromRates(rows, gross) : undefined);
     const cogs = totals(rows, 'cogs'), sales = totals(rows, 'sales');
-    const noRefunds = !fields.includes('refundValue') && (!fields.includes('refunds') || refunds?.n === 0);
+    const noRefunds = !fields.includes('refundValue') && !fields.includes('refundRate') && (!fields.includes('refunds') || refunds?.n === 0);
     const receipts = net || (gross && fees && (refund || noRefunds) &&
       [fees, refund ?? gross].every(metric => metric.currency === gross.currency)
       ? {n: gross.n - fees.n - (refund?.n || 0), currency: gross.currency} : undefined);

@@ -1,6 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {analyze, formatText} = require('../analytics-intel.js');
+const {analyze, formatText, rememberCsv, adDecision} = require('../analytics-intel.js');
 const {reply} = require('../offline-brain.js');
 
 const ask = (persona, question, items) => analyze({persona, question, items});
@@ -28,6 +28,25 @@ test('Arnold does not recommend scaling ads based on profit across currencies', 
     assert.equal(result.decision, 'FIX NEXT');
     assert.match(formatText(result), /Missing inputs: .*net revenue, COGS and any ad spend in the same currency/);
   }
+});
+
+test('Arnold estimates refunds from the supplied rate when no refund amount or count was listed', () => {
+  const header = 'revenue,cost,fees,ad spend,sales,refund rate';
+  const text = header + '\n$100,$40,$5,$20,10,50%';
+  const result = ask('arnold', text);
+  const decide = text => adDecision(rememberCsv({label: 'sales.csv', text}));
+  assert.match(metric(result, 1), /Net: \$45\.00/);
+  assert.match(result.profit, /-\$15\.00 .*CAC: \$4\.00 per net sale/);
+  assert.equal(result.decision, 'CUT');
+  assert.match(decide(text), /NO — not profitable.*-\$15\.00 profit after ads/);
+
+  const multiple = text + '\n$50,$20,$5,$15,5,20%';
+  assert.match(ask('arnold', multiple).profit, /-\$15\.00/);
+  assert.match(decide(multiple), /-\$15\.00 profit after ads/);
+
+  const incomplete = header + '\n$100,$40,$5,$20,10,';
+  assert.equal(ask('arnold', incomplete).profit, undefined);
+  assert.match(decide(incomplete), /lacks net revenue after fees and refunds/);
 });
 
 test('Carlos ranks Instagram outcome, hook, depth, intent and net growth from pasted numbers', () => {
