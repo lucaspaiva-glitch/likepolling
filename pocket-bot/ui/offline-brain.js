@@ -162,15 +162,15 @@ const offlineBrain = (() => {
   }
 
   const financeKeys = {
-    revenue: 'revenue|sales|net sales', cogs: 'cogs|cost of goods sold', burn: '(?<!\\b(?:net\\s+(?:cash\\s+)?|personal\\s+))burn|operating (?:burn|expenses)|opex',
-    deficit: '(?<!\\bpersonal\\s+)(?:net\\s+(?:cash\\s+)?burn|(?:operating )?deficit)',
+    revenue: 'revenue|sales|net sales', cogs: 'cogs|cost of goods sold', burn: '(?<!\\b(?:net\\s+|operating\\s+|(?:personal|household)\\s+)(?:cash\\s+)?)burn|(?<!\\b(?:personal|household)\\s+)(?:operating (?:burn|expenses)|opex)',
+    deficit: '(?<!\\b(?:personal|household|operating|net)\\s+)(?:net\\s+(?:cash\\s+)?burn|(?:operating )?deficit)',
     receipts: '(?<!\\b(?:personal|household)\\s+)(?<!\\bcash\\s)(?:cash receipts|receipts|(?:cash )?inflows?|money in)',
     outflows: '(?<!\\b(?:personal|household)\\s+)(?<!\\bcash\\s)(?:(?:cash )?outflows?|cash expenses|cash spend(?:ing)?|money out)',
     cash: '(?<!\\b(?:personal|household)\\s+)cash (?:balance|on hand|reserves)|(?<!\\b(?:personal|household)\\s+)cash(?!\\s+(?:receipts|inflows?|outflows?|expenses|spend(?:ing)?))',
     personalCash: '(?:personal|household)\\s+(?:cash(?:\\s+(?:balance|reserves|on hand))?|savings)|emergency (?:fund|savings)',
     personalIn: '(?:personal|household)\\s+(?:income|cash inflows?)|take.home pay',
     personalOut: '(?:personal|household)\\s+(?:(?:living )?expenses|(?:cash )?outflows?|spend(?:ing)?)|living (?:expenses|costs)',
-    personalBurn: '(?:personal|household)\\s+(?:net (?:cash )?burn|burn|deficit)',
+    personalBurn: '(?:personal|household)\\s+(?:net (?:cash )?burn|burn|(?:operating )?deficit)',
     units: 'units sold|units|volume',
     price: 'unit price|price per unit|selling price|retail price|price',
     unitCost: 'unit cost|cost per unit|cogs per unit', fees: 'fees per unit|unit fees', budget: 'budget|spend cap'
@@ -198,7 +198,7 @@ const offlineBrain = (() => {
   }
 
   function financial(text) {
-    text = text.replace(/\b(personal|household|business) (monthly|annual|quarterly) /gi, '$2 $1 ');
+    text = text.replace(/\b(personal|household|business)\s+(monthly|annual|quarterly)\s+/gi, '$2 $1 ');
     const values = {};
     const explicitMonths = new Set();
     const monthPeriod = /^(?:monthly|january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?$/;
@@ -207,13 +207,16 @@ const offlineBrain = (() => {
       const re = new RegExp('\\b(?:(?<before>' + periodToken + ')\\s+)?(?:business\\s+)?(?:' + words + ')\\b'
         + '(?:\\s+(?:for|in)\\s+(?<between>' + periodToken + ')\\b|\\s+(?<cadence>monthly|annually|quarterly)\\b)?'
         + '(?:\\s+(?:is|are|was|were|of|at|to|now|total|run|runs))?\\s*[:=]?\\s*(?<raw>' + moneyToken + ')(?!\\d|[.,]\\d)(?<percent>\\s*%)?'
-        + '(?:\\s*(?:(?:for|in)\\s+)?(?<after>' + periodToken + '|(?:per |/)(?:month|year|quarter|mo|yr))\\b)?', 'gi');
+        + '(?:\\s*(?:(?:for|in)\\s+)?(?<after>' + periodToken + '|(?:(?:per|a|each)\\s+|/\\s*)(?:month|year|quarter|mo|yr))\\b)?', 'gi');
       for (const {groups} of lines.flatMap(line => [...line.matchAll(re)])) {
         const raw = groups.raw.trim();
         const result = amount(raw);
         if (!result) continue;
-        const tags = [...new Set([groups.before, groups.between, groups.cadence, groups.after].filter(Boolean).map(raw => reportingPeriod(raw.toLowerCase()
-          .replace(/^(?:per |\/)mo(?:nth)?$/, 'monthly').replace(/^(?:per |\/)y(?:r|ear)$/, 'annual').replace(/^(?:per |\/)quarter$/, 'quarterly'))))];
+        const tags = [...new Set([groups.before, groups.between, groups.cadence, groups.after].filter(Boolean).map(raw => {
+          const cadence = raw.toLowerCase().match(/^(?:(?:per|a|each)\s+|\/\s*)(month|year|quarter|mo|yr)$/)?.[1];
+          return cadence ? {month: 'monthly', mo: 'monthly', year: 'annual', yr: 'annual', quarter: 'quarterly'}[cadence]
+            : reportingPeriod(raw);
+        }))];
         const period = tags[0];
         tags.filter(tag => monthPeriod.test(tag)).forEach(tag => explicitMonths.add(tag));
         if (groups.percent) {
@@ -1672,7 +1675,17 @@ const offlineBrain = (() => {
       '\\b(?:gross |profit |target )?margin\\s+(?:of\\s+)?' + numeric + '\\s*%');
     if (/\bcost[ -]plus\b|\bmark[ -]?up\b/.test(text) || targetMargin != null && /\b(?:price|charge|sell at|sell for)\b/.test(text)) {
       const {cost: unitCost, shipping = 0, fee = 0, fixedFee = 0} = readSaleInputs(true);
-      const cost = unitCost ?? labeledAmount('(?:all.in |total |product |production )?costs?');
+      const items = '(?:items?|units?|products?|pieces?)';
+      const batchSize = read('\\bbatch of\\s+' + numeric, '(?<![$€£\\w.,-])' + numeric + '\\s+' + items + '\\b');
+      const batchCost = labeledAmount('(?:total|batch|monthly|quarterly|annual)(?: (?:batch|production|manufacturing))? costs?')
+        ?? read(
+          money + '\\s+(?:for\\s+(?:(?:a|the)\\s+)?|to (?:make|produce)\\s+)(?:batch\\b|' + numeral + '\\s+' + items + '\\b)',
+          money + '\\s+batch\\s+of\\b',
+          '\\bbatch of\\s+' + numeral + '(?:\\s+' + items + ')?\\s+costs?\\s+' + money);
+      if (batchCost != null && (!Number.isInteger(batchSize) || batchSize <= 0))
+        return 'How many units does that total cost cover? I need a positive unit count to work out the per-sale price.';
+      const cost = batchCost != null ? batchCost / batchSize
+        : unitCost ?? labeledAmount('(?:all.in |product |production )?costs?');
       if (currencies.size > 1) return 'I can’t price this using costs in different currencies.';
       if (cost == null) return 'What does one sale cost you before percentage fees?';
       if (markup != null && targetMargin != null) return 'Markup and margin are different. Which one should the price target?';
@@ -2372,13 +2385,14 @@ const offlineBrain = (() => {
       }
     }
     const applyUpdate = update => {
-      if (!Object.hasOwn(update, 'deficit') && (update.receipts || update.outflows)) {
-        return {...update, deficit: null};
-      }
-      if (!Object.hasOwn(update, 'deficit') && (update.revenue || update.cogs || update.cogsPct || update.burn)) {
-        return {...update, deficit: null};
-      }
-      return update;
+      const cashFlow = update.receipts || update.outflows;
+      const operating = update.revenue || update.cogs || update.cogsPct || update.burn;
+      return {
+        ...(operating && !cashFlow && {receipts: null, outflows: null}),
+        ...((cashFlow || operating) && {deficit: null}),
+        ...((update.personalIn || update.personalOut) && {personalBurn: null}),
+        ...update,
+      };
     };
     const data = Object.assign({}, ...documents.filter(doc => !/\.csv$/i.test(doc.name)).map(doc => financial(doc.text)),
       ledgers.totals, ...turns.map(turn => turn.inputs?.burn?.scenario ? {} : applyUpdate(turn.inputs)), applyUpdate(inputs));

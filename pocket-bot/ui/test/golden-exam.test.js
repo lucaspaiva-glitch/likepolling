@@ -47,6 +47,45 @@ test('A5 — profitable ads do not default to a 10% scale-up, and mismatched per
   assert.doesNotMatch(mismatch, /= \d+ months/);
 });
 
+test('A3 review regression — total batch cost is divided by the number of items', () => {
+  for (const details of ['My total cost is $2,000 for a batch of 100 items.',
+    'The monthly production costs are $2,000 for 100 items.', 'I have a $2,000 batch of 100 items.']) {
+    const answer = ask('arnold', details + ' What should I charge with a 20% markup?');
+    assert.match(answer, /\$24\.00 per sale.*\$20\.00 in listed per-sale costs/);
+  }
+  for (const size of ['', ' for 0 items']) {
+    assert.match(ask('arnold', 'My total cost is $2,000' + size + '. What should I charge with a 20% markup?'),
+      /How many units does that total cost cover\?/);
+  }
+});
+
+test('A4 review regression — household deficits cannot replace business cash flows', () => {
+  for (const label of ['monthly household deficit', 'household monthly operating deficit', 'monthly household net cash burn']) {
+    const output = ask('arnold', 'What are my personal and business runways? Business cash $12,000, monthly receipts $5,000, monthly outflows $7,000. Household savings $6,000; ' + label + ' $1,000.');
+    assert.match(output, /^Runway: \$12,000\.00.*\$2,000\.00 monthly deficit = 6 months/m);
+    assert.match(output, /^Personal runway: \$6,000\.00.*\$1,000\.00 monthly deficit = 6 months/m);
+  }
+});
+
+test('A5 review regression — a month and a quarter are recognized as different reporting periods', () => {
+  const details = 'Cash on hand $12,000, receipts $5,000 a month, cash outflows $7,000 ';
+  const output = ask('arnold', details + 'a quarter. What is my runway?');
+  assert.match(output, /Reporting periods don’t match: receipts \(monthly\), outflows \(quarterly\)/);
+  assert.doesNotMatch(output, /= \d+ months/);
+  assert.match(ask('arnold', details + 'a month. What is my runway?'), /6 months, if the monthly inputs hold/);
+});
+
+test('A4 review regression — replacement figures supersede saved business and personal shortfalls', () => {
+  const business = {state: {}};
+  assert.match(ask('arnold', 'Cash on hand $12,000, monthly receipts $5,000 and monthly cash outflows $7,000. What is my runway?', business), /= 6 months/);
+  assert.match(ask('arnold', 'Actually, monthly revenue $6,000, monthly COGS $3,000 and monthly operating burn $4,000. What is my runway?', business), /\$1,000\.00 monthly deficit = 12 months/);
+  assert.match(ask('arnold', 'What is my runway now?', business), /= 12 months/);
+  const personal = {state: {}};
+  assert.match(ask('arnold', 'Personal savings $6,000 and personal monthly deficit $1,500. What is my personal runway?', personal), /= 4 months/);
+  assert.match(ask('arnold', 'Actually, monthly personal income $1,000 and monthly personal expenses $2,000. What is my personal runway?', personal), /\$1,000\.00 monthly deficit = 6 months/);
+  assert.match(ask('arnold', 'What is my personal runway now?', personal), /= 6 months/);
+});
+
 test('C1 — 1 click from 10,000 visits warrants CUT at 0.01% CTR', () => {
   const result = analyze({persona: 'carlos', question: '1 click / 10,000 visits'});
   assert.equal(result.decision, 'CUT');
