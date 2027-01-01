@@ -562,6 +562,13 @@ test('Arnold does not use an ad budget as the selling price', () => {
   assert.doesNotMatch(result, /Profit per sale:/);
 });
 
+test('Arnold reads what the seller charges as the sale price', () => {
+  const question = 'I charge $24, my COGS is $7.50, shipping is $4.20, and Etsy takes 6.5% + $0.20. How many orders do I need to make $2,000 profit?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /Profit per sale: \$10\.54/);
+  assert.match(result, /Orders needed: 190\/mo/);
+});
+
 test('Arnold does not turn annual profit goals or sales counts into monthly dollar goals', () => {
   const sale = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. ';
   for (const goal of ['My annual profit goal is $2,000.', 'I want $2,000 profit per year.',

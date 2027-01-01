@@ -1580,6 +1580,7 @@ const offlineBrain = (() => {
         sameLine('(?<![\\w.,-])' + money + '\\s+' + label + '\\b'),
         sameLine('\\b' + label + '\\b\\s+' + money));
       const price = labeledAmount('(?:selling |unit )?price')
+        ?? read(sameLine('\\b(?:i|we)\\s+charg(?:e|ing)\\s+' + money))
         ?? read(sameLine('(?:^\\s*|[.!?]\\s+|\\b(?:sell|selling)\\b[^,;.!?\\r\\n]*?\\s+for\\s+)(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)'));
       const cost = labeledAmount('(?:cogs|unit cost|cost per unit)');
       const shipping = labeledAmount('ship(?:ping)?');
