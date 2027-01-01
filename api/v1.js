@@ -305,7 +305,7 @@ function toCsv(rows) {
 function createHandler(deps = {}) {
   const rateLimited = createRateLimiter('v1');
   const issueReport = createIssueReportHandler({ env: deps.env, fetchImpl: deps.fetch });
-  const pocketYouTube = createYouTubeHandler({fetchImpl: deps.fetch});
+  const pocketYouTube = createYouTubeHandler({fetchImpl: deps.fetch, env: deps.env});
   return async function handler(req, res) {
     const env = deps.env || process.env;
     const now = deps.now ? deps.now() : Date.now();

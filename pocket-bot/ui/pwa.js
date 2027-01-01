@@ -177,35 +177,75 @@
   function installControl(window) {
     const {document, navigator} = window;
     const button = document.getElementById('pwaInstallButton');
+    const dialog = document.getElementById('pwaInstallGuide');
+    const steps = document.getElementById('pwaInstallSteps');
+    const installNow = document.getElementById('pwaInstallNow');
+    const menu = document.getElementById('pwaMenu');
     const display = window.matchMedia?.('(display-mode: standalone)');
     let deferred;
-    const sync = () => { button.hidden = Boolean(display?.matches || navigator.standalone); };
+    const isStandalone = () => Boolean(display?.matches || navigator.standalone);
+    const sync = () => {
+      const standalone = isStandalone();
+      if (button) button.hidden = standalone;
+      if (installNow) installNow.hidden = standalone || !deferred;
+    };
     sync();
     display?.addEventListener?.('change', sync);
     window.addEventListener?.('beforeinstallprompt', event => {
       event.preventDefault();
       deferred = event;
+      sync();
     });
     window.addEventListener?.('appinstalled', () => {
       deferred = undefined;
-      button.hidden = true;
+      sync();
+      if (dialog?.open) dialog.close?.();
     });
-    button.onclick = async () => {
-      if (deferred) {
-        const install = deferred;
-        deferred = undefined;
-        try {
-          await install.prompt();
-          const choice = await install.userChoice;
-          if (choice?.outcome === 'accepted') button.hidden = true;
-          return;
-        } catch {}
-      }
-      document.getElementById('pwaInstallSteps').textContent = activationPlatform(navigator) === 'ios_pwa'
-        ? '1. In Safari, tap Share (the square with an arrow).\n2. Tap Add to Home Screen.'
-        : 'Open your browser menu (⋯ or ⋮) and choose Install Pocket Bot, Add to Home screen, or Apps → Install this site as an app.';
-      document.getElementById('pwaInstallGuide').showModal();
+    const triggerNativeInstall = async () => {
+      if (!deferred) return false;
+      const install = deferred;
+      deferred = undefined;
+      sync();
+      try {
+        await install.prompt();
+        const choice = await install.userChoice;
+        if (choice?.outcome === 'accepted') {
+          if (button) button.hidden = true;
+          if (dialog?.open) dialog.close?.();
+        }
+        return true;
+      } catch { return false; }
     };
+    const openGuide = () => {
+      if (menu) menu.open = false;
+      const platform = activationPlatform(navigator);
+      if (steps) {
+        steps.textContent = platform === 'ios_pwa'
+          ? '1. In Safari, tap Share (the square with an arrow).\n2. Tap Add to Home Screen.'
+          : 'Open your browser menu (⋯ or ⋮) and choose Install Pocket Bot, Add to Home screen, or Apps → Install this site as an app.';
+      }
+      const list = document.getElementById('pwaInstallDevices');
+      if (list?.querySelectorAll) {
+        for (const item of list.querySelectorAll('[data-device]')) {
+          const current = item.dataset.device === platform;
+          item.toggleAttribute?.('data-current', current);
+          const badge = item.querySelector?.('.pwa-device-badge');
+          if (badge) badge.hidden = !current;
+        }
+      }
+      sync();
+      if (dialog && !dialog.open) dialog.showModal?.();
+    };
+    if (installNow) installNow.onclick = () => triggerNativeInstall();
+    if (button) {
+      button.onclick = () => {
+        if (menu) menu.open = false;
+        openGuide();
+      };
+    }
+    const api = {openGuide, isStandalone};
+    window.pocketInstall = api;
+    return api;
   }
 
   async function activate(store, fetchImpl, {key, edition, deviceId, platform = 'ios_pwa', verifyOnly = false}) {
@@ -393,6 +433,8 @@
           };
         }
         element('pwaKeyButton').onclick = () => {
+          const menu = element('pwaMenu');
+          if (menu) menu.open = false;
           if (busy) return;
           if (gate.hidden) navigate(card.id, true);
           else if (addingKey) navigate(card.id);
@@ -410,7 +452,7 @@
             const url = new URL(window.location.href);
             url.searchParams.delete('key-entry');
             window.history.replaceState(null, '', url);
-            element('pwaKeyButton').textContent = 'Switch / Add Key';
+            element('pwaKeyButton').textContent = 'Add key';
           }
           input.value = '';
           gate.hidden = true;
@@ -429,7 +471,12 @@
             const error = await activate(store, window.fetch.bind(window), {key, edition: card.id, deviceId, platform});
             if (!error) {
               navigator.storage?.persist?.().catch(() => {});
-              return await unlock(card);
+              await unlock(card);
+              if (normalizePathname(window.location.pathname) === '/pocket-bot/go' &&
+                  window.pocketInstall && !window.pocketInstall.isStandalone()) {
+                window.pocketInstall.openGuide();
+              }
+              return;
             }
             showError(error);
             input.disabled = false;

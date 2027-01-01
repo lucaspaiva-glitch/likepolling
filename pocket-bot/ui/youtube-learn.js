@@ -74,8 +74,9 @@
       if (video && data.keywords?.length) return `The creator lists these topics: ${data.keywords.slice(0, 5).join(', ')}.`;
     }
     const wanted = terms(ask);
+    const transcriptLabel = data.transcriptSource === 'gemini_video' ? 'video summary' : 'available captions';
     const sources = video
-      ? [['available captions', data.transcriptExcerpt], ['video description', data.description]]
+      ? [[transcriptLabel, data.transcriptExcerpt], ['video description', data.description]]
       : [['channel description', data.description], ...list(data.recentVideos).map(item => [item.title, item.description])];
     let best;
     for (const [label, text] of sources) {
@@ -110,8 +111,8 @@
     if (data.kind === 'video') return [title, byline(data), ...list(data.takeaways),
       data.publishedAt && !list(data.takeaways).some(point => point.startsWith('Published:')) && 'Published: ' + data.publishedAt.slice(0, 10),
       Number.isFinite(data.viewCount) && `Views at lookup: ${data.viewCount.toLocaleString('en-US')}`,
-      data.transcriptExcerpt && !list(data.takeaways).some(point => point.startsWith('From the captions:')) &&
-      'Caption excerpt: ' + short(data.transcriptExcerpt, 350)].filter(Boolean).join('\n');
+      data.transcriptExcerpt && !list(data.takeaways).some(point => /^(?:From the captions:|From the video:)/.test(point)) &&
+      (data.transcriptSource === 'gemini_video' ? 'Video summary: ' : 'Caption excerpt: ') + short(data.transcriptExcerpt, 350)].filter(Boolean).join('\n');
     const titles = recent(data).map(item => short(item.title, 100));
     return [title, [data.handle, data.subscriberText].filter(Boolean).join(' · '), data.summary,
       titles.length && 'Recent uploads: ' + titles.join(' · ')].filter(Boolean).join('\n');
@@ -129,7 +130,7 @@
       } catch {}
     } else try {
       const response = await fetchImpl(endpoint, {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({url: link.url}), signal: AbortSignal.timeout(10000)});
+        body: JSON.stringify({url: link.url}), signal: AbortSignal.timeout(22000)});
       if (response.status === 400) return 'That link doesn’t look like a supported YouTube video, playlist or channel.';
       if (response.ok) data = await response.json();
     } catch {}

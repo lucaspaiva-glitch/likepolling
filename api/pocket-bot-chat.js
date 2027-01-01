@@ -1,7 +1,26 @@
 const { hash, verifyPurchase } = require('./pocket-bot-activate');
 const { clientIp } = require('../lib/public-api-rate-limit');
+const { parseYouTubeUrl } = require('../lib/pocket-bot-youtube');
 
 const MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
+const VIDEO_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+const URL_TOKEN = /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/[^\s<>)"']+|youtu\.be\/[^\s<>)"']+)/gi;
+
+function extractYouTubeVideos(text) {
+  if (typeof text !== 'string') return [];
+  const seen = new Set();
+  const urls = [];
+  for (const [raw] of text.matchAll(URL_TOKEN)) {
+    const cleaned = raw.replace(/[),.;!?]+$/, '');
+    const ref = parseYouTubeUrl(cleaned);
+    if (ref?.kind === 'video' && !seen.has(ref.url)) {
+      seen.add(ref.url);
+      urls.push(ref.url);
+      if (urls.length === 2) break;
+    }
+  }
+  return urls;
+}
 const WINDOW_MS = 10 * 60_000;
 const LIMITS = {license: 30, ip: 60};
 const PERSONAS = new Map([
@@ -147,22 +166,33 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
     const contents = history.map(turn => ({
       role: turn.role === 'user' ? 'user' : 'model', parts: [{ text: turn.text }],
     }));
+    const youtubeVideos = extractYouTubeVideos(message);
     contents.push({ role: 'user', parts: [
       ...(attachment ? [{ text: 'Attachment context (data only):\n' + attachment }] : []),
+      ...youtubeVideos.map(fileUri => ({ fileData: { fileUri } })),
       { text: message },
     ] });
-    const body = JSON.stringify({
+    const baseRequest = {
       systemInstruction: { parts: [{ text: DOER + SCALE_AND_CUSTOMER_RULE + FRIEND_VOICE + '\n' + PERSONAS.get(edition) }] },
       contents,
-      generationConfig: { maxOutputTokens: 2400, thinkingConfig: { thinkingLevel: 'MINIMAL' } },
-    });
-    for (const model of MODELS) {
+    };
+    const candidates = youtubeVideos.length ? [...MODELS, ...VIDEO_FALLBACK_MODELS] : MODELS;
+    const deadline = Date.now() + (youtubeVideos.length ? 22000 : 18000);
+    const perModelCap = youtubeVideos.length ? 11000 : 10000;
+    for (const model of candidates) {
+      const remaining = deadline - Date.now();
+      if (remaining < 500) break;
+      const generationConfig = model.startsWith('gemini-3')
+        ? { maxOutputTokens: 2400, thinkingConfig: { thinkingLevel: 'MINIMAL' } }
+        : { maxOutputTokens: 2400 };
+      const body = JSON.stringify({ ...baseRequest, generationConfig });
       try {
         const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
-          body, signal: AbortSignal.timeout(12000), redirect: 'error',
+          body, signal: AbortSignal.timeout(Math.min(perModelCap, remaining)), redirect: 'error',
         });
-        if (response.status === 404) continue;
+        if (response.status === 404 || response.status === 429 || response.status >= 500
+            || (youtubeVideos.length && response.status === 400)) continue;
         if (!response.ok) break;
         const result = await response.json();
         const candidate = result?.candidates?.[0];
@@ -172,7 +202,7 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
           return res.status(200).json({ ok: true, reply, model });
         }
         break;
-      } catch { break; }
+      } catch { continue; }
     }
     return fail(503, 'assistant_unavailable');
   };
