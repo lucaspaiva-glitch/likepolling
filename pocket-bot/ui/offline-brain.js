@@ -525,14 +525,13 @@ const offlineBrain = (() => {
     margin: /\b(margin|gross profit|cogs %|cogs percentage)\b/i
   };
   function asksWhatCountsAsCash(question) {
-    if (cfoIntents.runway.test(question) || !/\b(?:cash on hand|cash in the bank|bank balance)\b/i.test(question) ||
-        !/\b(?:paper profit|unpaid invoices?|unpaid sales)\b/i.test(question) ||
-        !/\b(?:count\w*|includ\w*|consider\w*|treat\w*|same as|difference between)\b/i.test(question)) return false;
-    const {receipts, outflows} = financial(question);
-    return !(receipts && outflows);
+    if (!/\b(?:cash on hand|cash in the bank|bank balance)\b/i.test(question) ||
+        !/\b(?:paper profit|unpaid invoices?|unpaid sales)\b/i.test(question)) return false;
+    const f = financial(question);
+    return !((f.cash && (f.burn || f.deficit)) || (f.receipts && f.outflows));
   }
-  const isCashQuestion = question => cfoIntents.runway.test(question) ||
-    /\b(?:cash flow|cash receipts|cash outflows)\b/i.test(question) && !asksWhatCountsAsCash(question);
+  const isCashQuestion = question => !asksWhatCountsAsCash(question) &&
+    (cfoIntents.runway.test(question) || /\b(?:cash flow|cash receipts|cash outflows)\b/i.test(question));
   const alternatives = {
     carlos: {
       audit: c => 'Keep the current pack as control. Mock one alternate, hide the brand name, and see which one ' + c.who + ' can still identify. That tells us whether to optimize the cue or redesign it.',
