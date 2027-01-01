@@ -4371,10 +4371,8 @@ function renderPwaNudge(editionId = currentPartner?.id) {
   } else {
     action.textContent = say('Add icon');
     action.onclick = async () => {
-      if (await window.pocketInstall?.triggerNativeInstall?.()) {
-        dismissPwaNudge();
-        return;
-      }
+      // A canceled prompt must not hide the nudge: the appinstalled event dismisses it for real installs.
+      if (await window.pocketInstall?.triggerNativeInstall?.()) return;
       window.pocketInstall?.openGuide?.();
     };
   }
