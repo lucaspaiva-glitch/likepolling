@@ -1633,7 +1633,7 @@ const offlineBrain = (() => {
     const refundAmount = /\bnet revenue\b/.test(text) ? read('\\brefunds?(?: amount)?\\s*[:=]?\\s*(?=' + currency + ')' + money,
       '(?=' + currency + ')' + money + '\\s+(?:in )?refunds?\\b') : undefined;
     const inputs = {
-      cost: read(...costPatterns) ?? labeledAmount('(?:cogs|unit cost|cost per unit)'),
+      cost: read(...costPatterns),
       ads: read('\\b' + adLabel + '\\b[^\\S\\r\\n]*(?:(?:is|was|to|of)\\b[^\\S\\r\\n]*)?(?:[:=]\\s*|[^\\S\\r\\n]*)' + adMoney,
         '\\bspent[^\\S\\r\\n]+' + adMoney + '[^\\S\\r\\n]+on[^\\S\\r\\n]+[^,;.!?\r\n]*?\\bads\\b',
         adMoney + '[^\\S\\r\\n]+(?:on )?' + adLabel + '\\b',
@@ -1657,7 +1657,8 @@ const offlineBrain = (() => {
         '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b',
         '\\b(?:etsy(?: takes| charges)?|fees?)\\s*[:=]?\\s*' + numeric + '\\s*%'),
     };
-    const batchProfit = (inputs.units != null || inputs.ads != null) && (inputs.ads != null || inputs.refunds != null);
+    const batchProfit = inputs.units != null && (inputs.ads != null || inputs.refunds != null);
+    if (batchProfit) inputs.cost = labeledAmount('cogs per unit') ?? inputs.cost;
     if (!adDecision && !batchProfit && /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|cogs|shipping|ship|etsy)\b/.test(text)) {
       const batchCurrencies = [...currencies];
       currencies.clear();
