@@ -3,6 +3,7 @@ const test = require('node:test');
 const { createHandler, getGrounding } = require('../api/pocket-bot-chat');
 const { hash } = require('../api/pocket-bot-activate');
 const { WB } = require('../lib/key-stats');
+const { FEEDS } = require('../scripts/news-wire-routine');
 
 const env = { GEMINI_API_KEY: 'gemini-test', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_KEY: 'service-test' };
 const body = { edition: 'carlos', message: 'Write the post using the CSV winner.', license_key: ' Test-Key ', device_id: 'device-test' };
@@ -96,7 +97,7 @@ test('chart and headline freshness boundaries use the correct columns and do not
       assert.doesNotMatch(translated.text, /original|not requested/);
     }
     if (feed === 'news_wire') {
-      assert.equal(params.get('lang'), 'eq.pt');
+      assert.equal(params.get('lang'), 'eq.pt-PT');
       assert.equal(params.get('category'), 'eq.creators');
       const youtube = await ground('YouTube headlines', [], 'es');
       assert.equal(youtube.calls[1].params.get('lang'), 'eq.es');
@@ -111,6 +112,16 @@ test('YouTube headlines include the YouTuber coverage stored as creators', async
       .map((category) => ({category, title: category === 'creators' ? 'YouTuber wins an award' : 'YouTube changes its player', published_at: ago(1)}))
     : []);
   assert.deepEqual(records.map(({title}) => title), ['YouTuber wins an award', 'YouTube changes its player']);
+});
+
+test('headline grounding uses every stored wire locale and falls back to English when no edition exists', async () => {
+  const editions = [...new Set(FEEDS.map(({lang}) => lang))];
+  for (const [locale, edition] of [...editions.map((lang) => [lang, lang]), ['en-GB', 'en'], ['it', 'en']]) {
+    const {calls, records} = await ground('Headlines', (table, params) => table === 'news_wire' && params.get('lang') === 'eq.' + edition
+      ? [{title: 'Wire story from ' + edition, published_at: ago(1)}] : [], locale);
+    assert.equal(calls.find(({table}) => table === 'news_wire').params.get('lang'), 'eq.' + edition);
+    assert.deepEqual(records.map(({title}) => title), ['Wire story from ' + edition]);
+  }
 });
 
 test('named untracked countries never silently ground chat with US data', async () => {
