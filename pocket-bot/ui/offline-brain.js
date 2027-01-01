@@ -1582,15 +1582,36 @@ const offlineBrain = (() => {
     const fixedSaleFee = () => read(sameLine('%\\s*\\+\\s*' + money))
       ?? labeledAmount('(?:(?:fixed|flat|per[- ]sale|per[- ]order) fees?)');
     const adDecision = /\b(?:kill|scale(?:\s+up)?|pause|hold|increase|cut|stop(?:\s+running)?)\s+(?:(?:the|my|our|your|this|these|current|next|paid)\s+)*(?:(?:ad|ads)\b|(?:spend|spending)\s+on\s+ads\b)/.test(text);
-    function perSaleProfit() {
-      const price = labeledAmount('(?:selling |unit )?price')
-        ?? read(sameLine('\\b(?:i|we)\\s+charg(?:e|ing)\\s+' + money +
-          '(?!\\s+(?:(?:for|in|toward)\\s+)?(?:(?:the|a|an|my|our)\\s+)?(?:shipping|delivery|postage|fees?|handling|tax(?:es)?)\\b)'))
-        ?? read(sameLine('(?:^\\s*|[.!?]\\s+|\\b(?:sell|selling)\\b[^,;.!?\\r\\n]*?\\s+for\\s+)(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)'));
-      const cost = labeledAmount('(?:cogs|unit cost|cost per unit)');
-      const shipping = labeledAmount(shippingLabel);
-      const fee = read(numeric + '\\s*%');
-      const fixedFee = fixedSaleFee();
+    const perSaleAsk = /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|before ads)\b/.test(text);
+    const batchAsk = /\b(?:(?:total|batch|overall|net) profit|profit (?:in total|after ads|for (?:this|the|that) batch)|(?:did|do) (?:i|we) (?:make money|profit)|are we making money)\b/.test(text);
+    const itemCharge = sameLine('\\b(?:(?:i|we)\\s+charge|charging)\\s+' + money +
+      '(?!\\s+(?:(?:for|in|toward)\\s+)?(?:(?:the|a|an|my|our)\\s+)?(?:shipping|delivery|postage|fees?|handling|tax(?:es)?)\\b)');
+    const itemListPrice = sameLine('(?:^\\s*|[.!?]\\s+|\\b(?:sell|selling)\\b[^,;.!?\\r\\n]*?\\s+for\\s+)(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)');
+    const feePatterns = ['\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b',
+      '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b',
+      '\\b(?:etsy(?: takes| charges)?|fees?)\\s*[:=]?\\s*' + numeric + '\\s*%'];
+    const costPatterns = ['\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
+      money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money,
+      '\\bcusto(?:\\s+(?:unit[aá]rio|por unidade))?\\s*(?:[eé]|is|de|=|:)?\\s*' + money, money + '\\s+de custo\\b'];
+    const shippingPattern = sameLine('\\b' + shippingLabel + '\\b\\s*(?:is\\b|=|:)?\\s*' + money + '\\s*(?:each\\b|per (?:sale|unit|order)\\b)?');
+    const withoutShipping = text.replace(new RegExp(shippingPattern, 'g'), ' ');
+    const withoutCosts = costPatterns.reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), ' '), withoutShipping);
+    const readSaleInputs = unitContext => ({
+      price: labeledAmount('(?:selling |unit )?price') ?? read(itemCharge, itemListPrice, '\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
+        '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
+        '\\b(?:priced at|retailing at)\\s*' + money,
+        '\\bpre[çc]o(?:\\s+de venda)?\\s*(?:[eé]|is|de|=|:)?\\s*' + money,
+        '\\bsell(?:ing)?\\s+[^,;.!?\r\n]+?\\s+at\\s+' + money, '@\\s*' + money)
+        ?? readFrom(withoutCosts, '(?<![\\w.,-])' + money + '\\s+per unit\\b',
+          '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b', money + '\\s+cada\\b', '\\bpor\\s+' + money, '\\bvendas?\\s+de\\s*' + money, '\\b(?:pedidos?|encomendas?|unidades?|vendas?)\\s+a\\s*' + money),
+      cost: (unitContext ? labeledAmount('(?:cogs(?: per unit)?|unit cost|cost per unit)') : undefined)
+        ?? readFrom(withoutShipping, ...costPatterns),
+      shipping: labeledAmount(shippingLabel),
+      fee: read(...feePatterns),
+      fixedFee: fixedSaleFee(),
+    });
+    function perSaleProfit({price, cost, shipping, fee, fixedFee}) {
+      fee ??= read(numeric + '\\s*%');
       if (price == null && [cost, shipping, fee].every(Number.isFinite)) {
         return 'What do you charge for one sale? I need the selling price to work out your profit.';
       }
@@ -1624,16 +1645,18 @@ const offlineBrain = (() => {
             : ' More sales won’t reach your profit goal until each sale makes money.' : '');
       }
     }
+    if (perSaleAsk || !adDecision && !batchAsk && /\b(?:cogs|shipping|ship|etsy)\b/.test(text)) {
+      const profit = perSaleProfit(readSaleInputs(true));
+      if (profit) return profit;
+      currencies.clear();
+    }
     const adLabel = '(?:ads|ad spend|ad budget|an[úu]ncios?|anunsios?|gasto com an[úu]ncios?|gasto em an[úu]ncios?|publicidade)';
     const adMoney = sameLine(money);
-    const costPatterns = ['\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
-      money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money,
-      '\\bcusto(?:\\s+(?:unit[aá]rio|por unidade))?\\s*(?:[eé]|is|de|=|:)?\\s*' + money, money + '\\s+de custo\\b'];
-    const withoutCost = costPatterns.reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), ' '), text);
     const refundAmount = /\bnet revenue\b/.test(text) ? read('\\brefunds?(?: amount)?\\s*[:=]?\\s*(?=' + currency + ')' + money,
       '(?=' + currency + ')' + money + '\\s+(?:in )?refunds?\\b') : undefined;
+    const sale = readSaleInputs(batchAsk || adDecision);
     const inputs = {
-      cost: read(...costPatterns),
+      cost: sale.cost,
       ads: read('\\b' + adLabel + '\\b[^\\S\\r\\n]*(?:(?:is|was|to|of)\\b[^\\S\\r\\n]*)?(?:[:=]\\s*|[^\\S\\r\\n]*)' + adMoney,
         '\\bspent[^\\S\\r\\n]+' + adMoney + '[^\\S\\r\\n]+on[^\\S\\r\\n]+[^,;.!?\r\n]*?\\bads\\b',
         adMoney + '[^\\S\\r\\n]+(?:on )?' + adLabel + '\\b',
@@ -1642,39 +1665,20 @@ const offlineBrain = (() => {
         '(?<![\\w.,-])' + numeric + '\\s+(?:unidades?|vendidas?)\\b', '\\b(?:unidades?|vendas?)\\s*[:=]?\\s*' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)',
         numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b', '\\bunits sold\\s*[:=]?\\s*' + numeric,
         '(?<![\\w.,-])' + numeric + '[^\\S\\r\\n]+sold\\b', '\\bvendi\\s+' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)', '(?<![\\w.,-])' + numeric + '\\s+vendas?\\s+de\\b', '\\bforam\\s+' + numeric + '\\s+vendas?\\b', '\\b(?:fiz|fez)\\s+' + numeric + '\\s*(?:pedidos?|encomendas?|vendas?)\\b', '(?<![\\w.,-])' + numeric + '\\s+(?:pedidos?|encomendas?|unidades?)\\b'),
-      price: read('\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
-        '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
-        '\\b(?:charging|priced at|retailing at)\\s*' + money,
-        '\\bpre[çc]o(?:\\s+de venda)?\\s*(?:[eé]|is|de|=|:)?\\s*' + money,
-        '\\bsell(?:ing)?\\s+[^,;.!?\r\n]+?\\s+at\\s+' + money, '@\\s*' + money) ?? labeledAmount('(?:selling |unit )?price') ?? readFrom(withoutCost,
-        '(?<![\\w.,-])' + money + '\\s+per unit\\b',
-        '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b', money + '\\s+cada\\b', '\\bpor\\s+' + money, '\\bvendas?\\s+de\\s*' + money, '\\b(?:pedidos?|encomendas?|unidades?|vendas?)\\s+a\\s*' + money),
+      price: sale.price,
       refunds: refundAmount != null ? undefined : read('(?<![\\d.,-])' + numeric + '\\s+refunds?\\b',
         '\\brefunds?\\s*(?:are|to|=|:)?\\s*' + numeric + '(?!\\s*%)',
         '(?<![\\d.,-])' + numeric + '\\s+reembolsos?\\b', '\\breembolsos?\\s*[:=]?\\s*' + numeric + '(?!\\s*%)',
         '(?<![\\d.,-])' + numeric + '\\s+devoluc(?:ao|oes)\\b', '\\bdevoluc(?:ao|oes)\\s*[:=]?\\s*' + numeric + '(?!\\s*%)', '(?<![\\d.,-])' + numeric + '\\s+(?:estornos?|chargebacks?)\\b', '\\bestornos?\\s*[:=]?\\s*' + numeric + '(?!\\s*%)'),
-      fee: read('\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b',
-        '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b',
-        '\\b(?:etsy(?: takes| charges)?|fees?)\\s*[:=]?\\s*' + numeric + '\\s*%'),
+      fee: sale.fee,
     };
-    const batchProfit = inputs.units != null && (inputs.ads != null || inputs.refunds != null);
-    if (batchProfit) inputs.cost = labeledAmount('cogs per unit') ?? inputs.cost;
-    if (!adDecision && !batchProfit && /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|cogs|shipping|ship|etsy)\b/.test(text)) {
-      const batchCurrencies = [...currencies];
-      currencies.clear();
-      const profit = perSaleProfit();
-      if (profit) return profit;
-      currencies.clear();
-      for (const code of batchCurrencies) currencies.add(code);
-    }
-    const saleCosts = {shipping: labeledAmount(shippingLabel), fixedFee: fixedSaleFee()};
     const active = state.unitEconomics;
     const csvReference = /\b(?:csv|(?:that|the|this) (?:spreadsheet|export|file))\b/.test(text);
     const csvDecision = state.lastCsv && (csvReference && /\b(?:ads?|kill|scale|decision|tomorrow)\b/.test(text) ||
       adDecision && state.arnoldDecisionSource !== 'manual');
     if (inputs.fee == null && (active || csvDecision || inputs.cost != null && inputs.ads != null)) inputs.fee =
       read('^\\s*' + numeric + '\\s*%[?\\s]*$', '(?:^|[,;])\\s*' + numeric + '\\s*%(?:[.,;!?]|$)');
-    const parsed = Object.fromEntries(Object.entries({...inputs, ...saleCosts}).filter(([, value]) => value !== undefined));
+    const parsed = Object.fromEntries(Object.entries({...inputs, shipping: sale.shipping, fixedFee: sale.fixedFee}).filter(([, value]) => value !== undefined));
     const hasFigures = Object.keys(parsed).length > 0;
     const netOnly = /\bnet revenue\b/.test(text) &&
       !/\b(?:profit\w*|margin|cac|break[ -]even|scale|kill|making money)\b/.test(text);
@@ -1727,17 +1731,17 @@ const offlineBrain = (() => {
       missing.map(key => ({cost: 'custo por unidade', ads: 'gasto com anúncios', units: 'unidades vendidas', price: 'preço de venda', refunds: 'número de devoluções (zero se não houve)', fee: 'percentual de taxas (zero se não houve)'})[key]).join(', ') + '.';
     if (missing.length) return 'FIX — I can’t tell whether this makes money yet. I’m missing: ' +
       missing.map(key => ({cost: 'cost per unit', ads: 'ad spend', units: 'units sold', price: 'selling price', refunds: 'refund count (zero if none)', fee: 'fee percentage (zero if none)'})[key]).join(', ') + '.';
-    const {cost, ads, units, price, refunds, fee, shipping = 0, fixedFee = 0} = values;
+    const {cost, ads, units, price, refunds, fee} = values;
     if (!Object.values(values).every(value => Number.isFinite(value) && value >= 0) || !Number.isSafeInteger(units) ||
         !Number.isSafeInteger(refunds) || refunds > units || fee > 100) return 'FIX — Check the inputs: refunds cannot exceed units sold, counts must be whole numbers, and fees must be 0–100%.';
     const pct = (numerator, denominator) => denominator > 0 ? (100 * numerator / denominator).toFixed(2) + '%' : 'n/a';
     const gross = units * cents(price), refunded = refunds * cents(price);
-    const fees = Math.round(gross * fee / 100) + units * cents(fixedFee);
-    const shippingTotal = units * cents(shipping);
+    const fees = Math.round(gross * fee / 100) + units * cents(values.fixedFee ?? 0);
+    const shippingTotal = units * cents(values.shipping ?? 0);
     const net = gross - refunded - fees, cogs = units * cents(cost), adSpend = cents(ads);
     if (hasFigures) state.arnoldDecisionSource = 'manual';
     const profit = net - cogs - shippingTotal - adSpend, kept = units - refunds;
-    const contribution = cents(price) - cents(cost) - cents(shipping) - Math.round(cents(price) * fee / 100) - cents(fixedFee);
+    const contribution = cents(price) - cents(cost) - cents(values.shipping ?? 0) - Math.round(cents(price) * fee / 100) - cents(values.fixedFee ?? 0);
     const breakEven = contribution > 0 ? Math.ceil(adSpend / contribution) : null;
     const decision = profit <= 0 ? 'KILL — pause ads; this run did not make money.'
       : profit < gross * 0.1 ? 'FIX — hold the current ad budget; do not scale until refunds or acquisition costs fall.'

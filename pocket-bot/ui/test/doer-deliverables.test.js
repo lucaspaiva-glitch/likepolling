@@ -609,6 +609,31 @@ test('Arnold answers a batch-profit question with shipping, refunds, and ad spen
   assert.match(result, /Shipping: \$420\.00\. Ad spend: \$200\.00/);
 });
 
+test('Arnold shares explicit price, item cost, shipping and fee parsing with batch profit', () => {
+  const question = 'I sold 100 units. I charge $24; $7.50 COGS; shipping $4.20 each; Etsy takes 6.5% + $0.20; $200 ad spend and 5 refunds. What was my total profit?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /^YES — you made \$734\.00 after ads\./);
+  assert.match(result, /100 × \$24\.00/);
+  assert.match(result, /Product cost: \$750\.00\. Shipping: \$420\.00/);
+  assert.match(result, /Fees: \$176\.00/);
+});
+
+test('Arnold asks for the selling price rather than treating shipping as that price in a batch', () => {
+  const question = 'I sold 100 units, $7.50 COGS, shipping $4.20 each, Etsy takes 6.5% + $0.20, $200 ad spend and 5 refunds. What was my total profit?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /missing: selling price/);
+  assert.doesNotMatch(result, /Net profit:|SCALE —/);
+});
+
+test('Arnold honors per-sale or before-ads wording despite batch inputs', () => {
+  const sale = 'I sold 100 units at $24 each, $7.50 COGS, shipping $4.20 each, Etsy takes 6.5% + $0.20, $200 ad spend and 5 refunds. ';
+  for (const ask of ['What is my profit per sale?', 'What is my profit before ads?']) {
+    const result = reply({persona: 'arnold', question: sale + ask});
+    assert.match(result, /^Profit per sale: \$10\.54/);
+    assert.doesNotMatch(result, /Ad spend:|SCALE —/);
+  }
+});
+
 test('Arnold keeps unit profit math when the cost-cutting question targets shipping, not ads', () => {
   const question = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. Should I cut shipping costs before running ads?';
   const result = reply({persona: 'arnold', question});
