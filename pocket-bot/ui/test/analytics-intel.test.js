@@ -92,6 +92,15 @@ test('Arnold does not use a January refund rate to judge February ad spend', () 
   assert.match(formatText(result), /Reporting period mismatch/);
 });
 
+test('Arnold still recommends pausing if unit contribution cannot cover costs and refund amounts are unknown', () => {
+  const question = 'Checkout: ad spend $20, refund rate 50%, unit margin ';
+  const loss = ask('arnold', question + '$0');
+  assert.equal(loss.profit, undefined);
+  assert.equal(loss.decision, 'CUT');
+  assert.match(loss.reason, /Pause spending.*unit contribution cannot cover its costs/);
+  assert.equal(ask('arnold', question + '$4').decision, 'FIX NEXT');
+});
+
 test('Carlos ranks Instagram outcome, hook, depth, intent and net growth from pasted numbers', () => {
   const result = ask('carlos', 'Instagram Reel: link clicks 42, profile visits 310, 3s hold 68%, avg % viewed 74%, avg watch 18s, saves 95, shares 60, reach 4200, followers gained 38, lost 5');
   assert.equal(result.source, 'Instagram Insights');

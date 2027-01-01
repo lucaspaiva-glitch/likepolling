@@ -317,11 +317,11 @@ const pocketAnalytics = (() => {
     if (profit != null) {
       r.profit = 'Net profit' + (fields.has('spend') ? ' after ads' : ' on the listed amounts') + ': ' + cash(profit, netCode) + '.';
     }
+    if (n('unit') <= 0 && comparableCosts) return verdict(r, 'CUT', 'Pause spending on this offer: the supplied unit contribution cannot cover its costs.');
     if (mismatches.size) return verdict(r, 'FIX NEXT', 'Provide figures for the same reporting period before comparing them.');
     if (net == null && !noRefunds && !values.refundValue && fields.has('refundRate')) {
       return verdict(r, 'FIX NEXT', 'Provide the total money refunded or the net revenue before changing the ad budget.');
     }
-    if (n('unit') <= 0 && comparableCosts) return verdict(r, 'CUT', 'Pause spending on this offer: the supplied unit contribution cannot cover its costs.');
     if (conversion === 0) return verdict(r, 'FIX NEXT', 'Review the checkout before adding traffic: the supplied conversion rate is 0%.');
     if (netMargin != null && netMargin <= 0) return verdict(r, 'FIX NEXT', 'Review costs before adding spend: the measured net margin is ' + pct(netMargin) + '.');
     if (netMargin > 0 && conversion > 0) return verdict(r, 'KEEP', 'Keep this checkout as the control: it converted at ' + pct(conversion) + ' with a positive measured margin.');
