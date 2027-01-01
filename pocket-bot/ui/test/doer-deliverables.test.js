@@ -569,6 +569,13 @@ test('Arnold reads what the seller charges as the sale price', () => {
   assert.match(result, /Orders needed: 190\/mo/);
 });
 
+test('Arnold does not mistake a shipping or fee charge for the selling price', () => {
+  for (const charge of ['shipping', 'a handling fee']) {
+    const question = 'I charge $5 for ' + charge + ', my COGS is $7.50, shipping costs $4.20, and Etsy takes 6.5% + $0.20. What is my profit per sale?';
+    assert.match(reply({persona: 'arnold', question}), /I need the selling price/);
+  }
+});
+
 test('Arnold uses the quoted price on a batch of sales for the ad decision', () => {
   const question = 'I sold 100 units at $24 each, unit cost is $7.50, shipping is $0, ad spend is $100, 0 refunds, and fees are 5%. Should I scale the ads?';
   const result = reply({persona: 'arnold', question});

@@ -1584,7 +1584,8 @@ const offlineBrain = (() => {
     const adDecision = /\bads?\b/.test(text) && /\b(?:kill|scale|pause|hold|increase|cut|stop)\b/.test(text);
     if (!adDecision && /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|cogs|shipping|ship|etsy)\b/.test(text)) {
       const price = labeledAmount('(?:selling |unit )?price')
-        ?? read(sameLine('\\b(?:i|we)\\s+charg(?:e|ing)\\s+' + money))
+        ?? read(sameLine('\\b(?:i|we)\\s+charg(?:e|ing)\\s+' + money +
+          '(?!\\s+(?:(?:for|in|toward)\\s+)?(?:(?:the|a|an|my|our)\\s+)?(?:shipping|delivery|postage|fees?|handling|tax(?:es)?)\\b)'))
         ?? read(sameLine('(?:^\\s*|[.!?]\\s+|\\b(?:sell|selling)\\b[^,;.!?\\r\\n]*?\\s+for\\s+)(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)'));
       const cost = labeledAmount('(?:cogs|unit cost|cost per unit)');
       const shipping = labeledAmount(shippingLabel);
