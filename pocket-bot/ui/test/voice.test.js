@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
+const { readFileSync, readdirSync } = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
@@ -20,6 +20,13 @@ test('the Pocket Bot app source, scripts and styles contain no voice controls or
 test('no speech model or recorder ships with the app', () => {
   assert.doesNotMatch(read('tauri-bridge.js') + read('native.js'), /voice_(start|stop|prepare)/);
   assert.doesNotMatch(read('../src-tauri/Cargo.toml') + read('../Cargo.toml'), /pocket-bot-voice|whisper/);
+});
+
+test('no app source or locale tells users to use the removed mic', () => {
+  const microphone = /\b(?:mic|microphones?|microfone|micrófono|microfono|mikrofon)\b|микрофон|мікрофон|麦克风|麥克風|マイク|마이크|माइक|माइक्रोफ़ोन|\b(?:utiliser|touchez|maintiens|appuyez sur) (?:le )?micro\b/iu;
+  const sourceFiles = readdirSync(path.join(__dirname, '..'), {recursive: true})
+    .filter(file => !file.startsWith('test' + path.sep) && /\.(?:html|js|css|json|webmanifest)$/.test(file));
+  for (const file of sourceFiles) assert.doesNotMatch(read(file), microphone, file);
 });
 
 test('no dictation or transcript review labels remain in any app locale', () => {

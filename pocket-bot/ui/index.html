@@ -2260,7 +2260,7 @@ async function folderDemo(button, action) {
     finishBorn(workspace, [], [], sample);
   } else {
     const message = action === 'deny' ? 'Demo access declined.' : action === 'cancel' ? 'Demo access canceled.' : 'Folder access is not available in this phone demo.';
-    box.innerHTML = '<p role="status">' + message + ' Choose files, share a link or use Mic.</p>' + (action === 'open' ? '' : retry);
+    box.innerHTML = '<p role="status">' + message + ' Choose files or share a link.</p>' + (action === 'open' ? '' : retry);
   }
 }
 function cancelBrandView(goal) {
