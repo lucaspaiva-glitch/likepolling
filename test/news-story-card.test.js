@@ -50,7 +50,7 @@ test('a story without a summary or valid photo uses the headline and fallback ar
 
 test('story summaries are larger than headlines at every defined card size', () => {
   const css = fs.readFileSync(path.join(__dirname, '../assets/news-wire-widget.css'), 'utf8');
-  const home = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const home = fs.readFileSync(path.join(__dirname, '../assets/home-feed.css'), 'utf8');
   const headline = css.match(/\.nw-card\.nw-story \.nw-hl\s*\{[^}]*font-size:\s*var\(--nw-headline-size,\s*(\d+)px\)/);
   const summary = css.match(/\.nw-cap\s*\{[^}]*font-size:\s*var\(--nw-summary-size,\s*(\d+)px\)/);
   assert.ok(headline && summary, 'story styles should use the responsive sizes');
@@ -63,7 +63,7 @@ test('story summaries are larger than headlines at every defined card size', () 
     assert.ok(titleSize && summarySize && Number(summarySize[1]) > Number(titleSize[1]), rule[1].trim());
     sizes.push([Number(titleSize[1]), Number(summarySize[1])]);
   }
-  assert.deepEqual(sizes, [[14, 16], [14, 16], [13, 15], [12, 14], [16, 19]]);
+  assert.deepEqual(sizes, [[14, 16], [14, 16]]);
 });
 
 test('the shared summary loop gives short and long chunks time to read', () => {

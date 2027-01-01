@@ -64,6 +64,10 @@
       status.textContent = rows.length
         ? `YouTube Data API · ${snapshot.format(new Date(rows[0].fetched_at))} UTC`
         : `No videos in the latest Gaming Index snapshot for ${names.of(select.value)}.`;
+      const mount = document.getElementById('gaming');
+      if (globalThis.lpHomeFeed?.enabled(mount)) globalThis.lpHomeFeed.refresh(mount, {
+        deck: list, header: mount.querySelector('.ytt-head'), select, title: 'Gaming Index',
+      });
     }
     show();
     select.addEventListener('change', show);

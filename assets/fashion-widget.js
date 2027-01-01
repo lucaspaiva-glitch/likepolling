@@ -74,6 +74,10 @@
     const vbody = mount.querySelector('.fsh-vbody');
     const vasof = mount.querySelector('.fsh-vasof');
     const follow = mount.querySelector('.fsh-follow');
+    const home = window.lpHomeFeed?.enabled(mount);
+    const refresh = (reset = true) => window.lpHomeFeed?.refresh(mount, {
+      deck: vbody.querySelector('.ytt-cards'), header: mount.querySelector('.ytt-head'), select, title: cfg.title, reset,
+    });
     const SHOWN = 10;
     // No empty aisles: a country only gets a tab once it has at least MIN_VIDEOS ranked videos.
     const MIN_VIDEOS = 5;
@@ -86,10 +90,10 @@
       const ids = rows.map((r) => r.video_id);
       const top = Math.max(1, ...rows.map((r) => Number(r.views_per_hour) || 0));
       const from = (r) => (r.channel_country && r.channel_country !== r.country_code ? ` · ${esc(regionName(r.channel_country))}` : '');
-      return `<div class="ytt-cards">${rows.map((r, i) => `<a class="ytt-card${i > 4 ? ' lp-more' : ''}" style="--i:${i}" href="${watch(r.video_id, ids)}" target="_blank" rel="noopener">
+      return `<div class="ytt-cards">${rows.map((r, i) => `<a class="ytt-card${!home && i > 4 ? ' lp-more' : ''}"${home ? '' : ` style="--i:${i}"` } href="${watch(r.video_id, ids)}" target="_blank" rel="noopener">
           <span class="ytt-cth"><img ${lpThumb(r.video_id)} alt="" loading="lazy"><b class="ytt-crk">${pad(r.rank)}</b><i class="ytt-cvw">${fmt(r.view_count)}</i><i class="lp-vph">${vph(r.views_per_hour)}/h</i></span>
           <span class="ytt-ctt" title="${esc(r.title)}" data-no-i18n>${esc(r.title)}</span><span class="ytt-cch" data-no-i18n>${esc(r.channel_title)}${from(r)}</span></a>`).join('')}</div>
-        ${rows.length > 5 ? `<table class="ytt-table"><colgroup><col class="ytt-rank-col"><col><col class="ytt-vol-col"><col class="ytt-likes-col"></colgroup>
+        ${!home && rows.length > 5 ? `<table class="ytt-table"><colgroup><col class="ytt-rank-col"><col><col class="ytt-vol-col"><col class="ytt-likes-col"></colgroup>
           <thead><tr><th>#</th><th>Video</th><th class="n">Speed</th><th class="n ytt-likes">Views</th></tr></thead>
           <tbody>${rows.slice(5).map((r) => `<tr><td><span class="ytt-rank">${pad(r.rank)}</span></td>
             <td><a class="ytt-video" href="${watch(r.video_id, ids)}" target="_blank" rel="noopener"><span class="lp-rth" style="--i:${r.rank - 6}"><img src="${thumb(r.video_id)}" alt="" loading="lazy" decoding="async"><b>${pad(r.rank)}</b></span>
@@ -121,18 +125,34 @@
       if (!vcache[cc]) {
         vbody.innerHTML = '';
         if (!cfg.h) vasof.textContent = '';
+        if (home) refresh();
       }
       try {
         vcache[cc] = await videosFor(cc);
         if (mine !== token) return;
         const rows = vcache[cc];
-        if (!rows.length) { vcard.hidden = Boolean(cfg.h); return; }
+        if (home) window.lpStopPreviewIn?.(mount);
+        if (!rows.length) {
+          vcard.hidden = Boolean(cfg.h);
+          if (home) {
+            vbody.innerHTML = '<div class="ytt-empty">No videos for this country yet.</div>';
+            vasof.textContent = '';
+            refresh();
+          }
+          return;
+        }
         vbody.innerHTML = videos(rows);
+        if (home) refresh();
         vasof.textContent = `As of ${new Date(rows[0].fetched_at).toISOString().slice(11, 16)} UTC`;
       } catch (err) {
         if (mine !== token) return;
         console.error(`${cfg.title} widget:`, err);
         vcard.hidden = Boolean(cfg.h);
+        if (home) {
+          vbody.innerHTML = '<div class="ytt-empty">Videos are unavailable right now.</div>';
+          vasof.textContent = '';
+          refresh();
+        }
       }
     }
 
@@ -165,9 +185,18 @@
         const list = codes.map((c) => [c, name[c] || regionName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
         select.innerHTML = list.map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join('');
         select.value = defaultCountry(codes);
+        if (home) refresh();
         select.addEventListener('change', () => show(select.value, true));
         document.addEventListener('lp:lang', () => {
-          if (vcache[select.value] && vcache[select.value].length) vbody.innerHTML = videos(vcache[select.value]);
+          if (vcache[select.value]?.length) {
+            const left = home ? vbody.querySelector('.ytt-cards')?.scrollLeft : null;
+            if (home) window.lpStopPreviewIn?.(mount);
+            vbody.innerHTML = videos(vcache[select.value]);
+            if (home) {
+              refresh(false);
+              vbody.querySelector('.ytt-cards').scrollLeft = left || 0;
+            }
+          }
         });
         await show(select.value);
         const deepLink = mount.hidden && window.location?.hash === '#' + cfg.id;

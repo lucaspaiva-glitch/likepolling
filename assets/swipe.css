@@ -2,12 +2,12 @@
    swiped left or right. Phones only; computers keep their own layouts. Loaded last. */
 @media (max-width: 560px) {
 :root { --one: calc((100svh - 200px) * 9 / 16); --pad: 28px; }
-.ytt-cards, .ymu-cards, .nw-shorts .nw-feed.ysh, .nw-front.nw-ranked .nw-feed-wrap, .gaming-videos {
+.ytt-cards:where(:not([data-lp-deck])), .ymu-cards:where(:not([data-lp-deck])), .nw-shorts .nw-feed.ysh, .nw-front.nw-ranked .nw-feed-wrap:where(:not(.lp-feed-news)), .gaming-videos:where(:not([data-lp-deck])) {
   display: flex; flex-direction: row; flex-wrap: nowrap; align-items: flex-start; gap: 12px; box-sizing: border-box; margin-inline: auto;
   overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
 }
 .ytt-cards::-webkit-scrollbar, .ymu-cards::-webkit-scrollbar, .nw-shorts .nw-feed.ysh::-webkit-scrollbar, .nw-front.nw-ranked .nw-feed-wrap::-webkit-scrollbar, .gaming-videos::-webkit-scrollbar { display: none; }
-.ytt-cards, .ymu-cards, .nw-shorts .nw-feed.ysh, .gaming-videos { touch-action: pan-y pinch-zoom; }
+.ytt-cards:where(:not([data-lp-deck])), .ymu-cards:where(:not([data-lp-deck])), .gaming-videos:where(:not([data-lp-deck])), .nw-shorts .nw-feed.ysh { touch-action: pan-y pinch-zoom; }
 
 /* Video charts: all 10 ranks as cards (the 06–10 table is no longer needed). */
 .ytt-cards, .ymu-cards, .gaming-videos { width: min(calc(100% - var(--pad)), var(--one)); padding-inline: 0; border-bottom: 0; scroll-padding-inline: 0; }
@@ -18,7 +18,7 @@
 /* The tall frame crops wide videos at the sides; the hover preview is widened the same way so it fills it. */
 .ytt-card[style] .ytt-cth img, .ymu-card[style] .ymu-cth img { aspect-ratio: 9 / 16; }
 .ytt-card[style] .lp-prev:not(.cc), .ymu-card[style] .lp-prev:not(.cc), .gaming-thumb .lp-prev:not(.cc) { left: -139.5%; width: 1517%; }
-.gaming-thumb { aspect-ratio: 9 / 16; }
+.gaming-videos:where(:not([data-lp-deck])) .gaming-thumb { aspect-ratio: 9 / 16; }
 .gaming-thumb > .gaming-badge { display: block; }
 /* Education: the whole wide picture sits in the frame over a blurred copy of itself. */
 .edu .ytt-card[style] .ytt-cth { background: #111; }
@@ -42,9 +42,9 @@
 .nw-shorts .ysh-list .ysh-bar { display: none; }
 
 /* World News and AI Wire: 01–10 as equal tall photo cards in one row. */
-.nw-front.nw-ranked .nw-feed-wrap { width: min(calc(100% - var(--pad)), var(--one)); padding-inline: 0; counter-reset: nw-rank 1; }
-.nw-front.nw-ranked .nw-feed { display: contents; }
-.nw-front.nw-ranked .nw-lead, .nw-front.nw-ranked .nw-row { flex: none; width: 100%; margin: 0; padding: 0; scroll-snap-align: center; scroll-snap-stop: always; }
+.nw-front.nw-ranked .nw-feed-wrap:where(:not(.lp-feed-news)) { width: min(calc(100% - var(--pad)), var(--one)); padding-inline: 0; counter-reset: nw-rank 1; }
+.nw-front.nw-ranked .nw-feed:where(:not([data-lp-deck])) { display: contents; }
+.nw-front.nw-ranked .nw-lead, .nw-front.nw-ranked .nw-feed:where(:not([data-lp-deck])) .nw-row { flex: none; width: 100%; margin: 0; padding: 0; scroll-snap-align: center; scroll-snap-stop: always; }
 .nw-front.nw-ranked .nw-lead { height: auto; aspect-ratio: 9 / 16; }
 .nw-front.nw-ranked .nw-feed-end { flex: none; align-self: center; }
 
@@ -106,5 +106,5 @@
 .wrap > section:not(#news-front):not(#yt-trending):not(#_) { margin-top: 0; }
 .wrap > section > :is(section, div):not(.lp-note):not(#_) { margin-top: 0; margin-bottom: 0; }
 @media (max-width: 560px) {
-  .nw-front.nw-ranked .nw-feed-wrap:not(#_) { align-items: stretch; padding-block: var(--lp-pad); }
+  .nw-front.nw-ranked .nw-feed-wrap:not(#_):where(:not(.lp-feed-news)) { align-items: stretch; padding-block: var(--lp-pad); }
 }

@@ -16,6 +16,7 @@
   // Creator News lists languages (pt = Brazil, pt-PT = Portugal), not country codes.
   const LANG_CC = { en: 'US', 'en-GB': 'GB', pt: 'BR', 'pt-PT': 'PT', es: 'MX', de: 'DE', ru: 'RU', uk: 'UA', ko: 'KR', ja: 'JP', fr: 'FR', zh: 'TW', hi: 'IN' };
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const shared = (panel) => panel?.matches('.lp-home > [data-lp-feed]');
   const MONO = "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace";
 
   const css = document.createElement('style');
@@ -69,6 +70,7 @@
 
   function setup([root, selQ]) {
     const panel = document.querySelector(root);
+    if (shared(panel)) return true;
     const sel = panel && panel.querySelector(selQ);
     if (!sel || sel.options.length < 2 || sel.dataset.lpStrip) return false;
     sel.dataset.lpStrip = '1';
@@ -143,8 +145,12 @@
       const k = list.findIndex((o) => o.value === sel.value);
       sel.value = list[(k + dir + list.length) % list.length].value;
       sel.dispatchEvent(new Event('change', { bubbles: true }));
-      if (!still()) panel.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+      if (!shared(panel) && !still()) panel.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
     };
+    if (shared(panel)) {
+      foot(panel, sel, step);
+      return true;
+    }
     // ‹ › buttons either side of the country picker: one click or tap per country, both ways.
     const anchor = sel.closest('.lp-cs-grp') || (sel.parentElement.matches('.nw-wpick') ? sel.parentElement : sel);
     const nav = document.createElement('span');
@@ -306,7 +312,11 @@
     });
     PANELS.forEach((p, i) => { if (!done.has(i) && setup(p)) done.add(i); });
     SWIPE.forEach((p, i) => { if (!swiped.has(i) && swipe(p)) swiped.add(i); });
-    SWIPE.forEach(([root, q]) => { const sel = document.querySelector(`${root} ${q}`); if (sel && sel.options.length) watchNames(sel); });
+    SWIPE.forEach(([root, q]) => {
+      const panel = document.querySelector(root);
+      const sel = panel?.querySelector(q);
+      if (!shared(panel) && sel?.options.length) watchNames(sel);
+    });
     if ((done.size === PANELS.length && swiped.size === SWIPE.length) || ++tries > 120) clearInterval(timer);
   }, 500);
 })();

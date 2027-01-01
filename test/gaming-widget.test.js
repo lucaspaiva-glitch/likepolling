@@ -52,7 +52,7 @@ test('Gaming joins the phone carousel and starts at the first rank on a country 
   const swipe = readFileSync(join(__dirname, '../assets/swipe.css'), 'utf8');
   const thumbs = readFileSync(join(__dirname, '../assets/video-thumbs.js'), 'utf8');
   assert.match(thumbs, /const VIDEO_ROWS = '[^']*\.gaming-videos/);
-  assert.match(swipe, /\.gaming-videos\s*\{[^}]*touch-action: pan-y/);
+  assert.match(swipe, /\.gaming-videos:where\(:not\(\[data-lp-deck\]\)\)[^{]*\{[^}]*touch-action: pan-y/);
   assert.match(swipe, /\.gaming-videos > li\s*\{[^}]*scroll-snap-align: center/);
   let change;
   const node = () => ({

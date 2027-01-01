@@ -11,7 +11,8 @@ test('caption mode fits the player to the frame without the crop used for silent
   vm.runInNewContext(asset('video-thumbs.js'), {
     window: {},
     addEventListener() {},
-    document: { createElement: () => style, head: { appendChild() {} }, addEventListener() {} },
+    document: { createElement: () => style, body: {}, head: { appendChild() {} }, addEventListener() {} },
+    MutationObserver: class { observe() {} },
     matchMedia: (query) => ({ matches: query === '(prefers-reduced-motion: reduce)' }),
   });
   const rules = style.textContent.match(/\.lp-prev\.cc\s*\{([^}]+)\}/)[1];
@@ -36,7 +37,8 @@ test('preview captions normalize font size and retry without forcing a language 
   const messages = [];
   vm.runInNewContext(source, {
     window, addEventListener() {},
-    document: { createElement: () => ({}), head: { appendChild() {} }, addEventListener() {} },
+    document: { createElement: () => ({}), body: {}, head: { appendChild() {} }, addEventListener() {} },
+    MutationObserver: class { observe() {} },
     matchMedia: (query) => ({ matches: query === '(prefers-reduced-motion: reduce)' }),
     setTimeout: (callback) => (pending.add(callback), callback),
     clearTimeout: (callback) => pending.delete(callback),
@@ -89,6 +91,7 @@ function thumbnailPreview(mouse) {
   const box = {
     isConnected: true,
     closest: () => null,
+    getBoundingClientRect: () => ({ left: 20, right: 220, top: 100, bottom: 300 }),
     getClientRects: () => [1],
     querySelector(selector) {
       if (selector === 'img') return { src: 'https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg', after() {} };
@@ -114,9 +117,9 @@ function thumbnailPreview(mouse) {
     addEventListener: (event, listener) => documentEvents.set(event, listener),
   };
   const window = { IntersectionObserver };
-  const source = asset('video-thumbs.js').replace('  if (mouse) {\n    // With the sound on', '  window.startPreview = (el) => { start(el); watch(el); };\n  if (mouse) {\n    // With the sound on');
+  const source = asset('video-thumbs.js').replace('  let watch = () => {};', '  let watch = () => {};\n  window.startPreview = (el) => { start(el); watch(el); };');
   vm.runInNewContext(source, {
-    window, document, IntersectionObserver, navigator: {}, location: { origin: 'https://example.com' },
+    window, document, IntersectionObserver, navigator: {}, location: { origin: 'https://example.com' }, innerWidth: 390, innerHeight: 844,
     MutationObserver: class { observe() {} },
     matchMedia: (query) => ({ matches: mouse && query.includes('hover: hover') }),
     addEventListener: (event, listener) => events.set(event, listener),
@@ -203,7 +206,7 @@ test('a hidden YouTube pause neither mutes nor removes the preview', () => {
   }
 });
 
-function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { reducedMotion = false, saveData = false } = {}) {
+function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { reducedMotion = false, saveData = false, homeFeed = false } = {}) {
   function makeNode(tag = 'div') {
     const attrs = new Map(), classes = new Set(), listeners = new Map(), children = [];
     const el = {
@@ -284,7 +287,7 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { 
       }
     } };
     card.querySelector = (sel) => sel.includes('ymu-ctt') ? titleEl : null;
-    thumb.closest = (sel) => sel === '.mpe-vid' ? null : sel === 'section' ? section : sel.startsWith('a,') ? card : horizontal ? row : null;
+    thumb.closest = (sel) => sel === '.mpe-vid' ? null : sel === '.lp-home > [data-lp-feed]' ? (homeFeed ? section : null) : sel === 'section' ? section : sel.startsWith('a,') ? card : horizontal ? row : null;
     thumb.getBoundingClientRect = () => {
       const left = horizontal ? 35 + (rank - 1) * 320 - row.scrollLeft : 10;
       const top = inViewport ? 100 : -400;
@@ -315,8 +318,6 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { 
   row.contains = (el) => tracks.includes(el);
 
   let npNode = null;
-  let holdNode = null;
-  let spanCount = 0;
 
   const document = {
     hidden: false,
@@ -334,7 +335,6 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { 
         iframes.push(n);
       }
       if (tag === 'span') {
-        spanCount++;
         const prevSet = Object.getOwnPropertyDescriptor(n, 'innerHTML');
         Object.defineProperty(n, 'innerHTML', {
           get() { return prevSet?.get ? prevSet.get.call(this) : this._html || ''; },
@@ -379,11 +379,6 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { 
     querySelectorAll: () => [],
     addEventListener: (event, listener) => docEvents.set(event, listener),
   };
-  const origAppend = body.appendChild.bind(body);
-  body.appendChild = (n) => {
-    if (n.classList.contains('lp-hold')) holdNode = n;
-    return origAppend(n);
-  };
 
   class IntersectionObserver {
     constructor(callback) { intersection = callback; }
@@ -424,8 +419,6 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { 
   return {
     window, document, body, section, row, tracks, iframes, commands, observed,
     get np() { return npNode; },
-    get hold() { return holdNode; },
-    get spanCount() { return spanCount; },
     notify, playerMessage, clickBar,
     hover(target) { docEvents.get('mouseover')?.({ target: { closest: () => target } }); },
     tap(target) {
@@ -463,6 +456,9 @@ test('desktop hover lock ignores stray thumbnail hovers while unmuted and suppor
   const rig = multiTrackRig(true);
   assert.equal(rig.window.lpPlaySection(rig.section), true);
   assert.equal(rig.iframes.length, 1);
+  assert.equal(rig.np, null);
+  rig.tracks.forEach((track) => track.setInView(false));
+  rig.scroll();
   assert.equal(rig.np.classList.contains('on'), true);
   assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
 
@@ -485,8 +481,10 @@ test('desktop hover lock ignores stray thumbnail hovers while unmuted and suppor
 
   // Next / Prev buttons intentionally advance and go back in ranking order.
   rig.clickBar(rig.np._parts.nextBtn);
+  rig.notify(rig.iframes.at(-1), { playerState: 1, muted: false, currentTime: .3 });
   assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
   rig.clickBar(rig.np._parts.prevBtn);
+  rig.notify(rig.iframes.at(-1), { playerState: 1, muted: false, currentTime: .3 });
   assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
 });
 
@@ -548,48 +546,53 @@ test('a stalled hover shows the YouTube link hint until playback starts', () => 
   assert.equal(f.classList.contains('on'), true);
 });
 
-test('touch mini player keeps single visible iframe across scroll and auto-advances via loadVideoById', () => {
+test('touch mini player controls the same inline iframe offscreen and auto-advances', () => {
   const rig = multiTrackRig(false);
   assert.equal(rig.window.lpPlaySection(rig.section), true);
   assert.equal(rig.iframes.length, 1);
   const firstIframe = rig.iframes[0];
-  assert.equal(rig.np.classList.contains('lp-np-touch'), true);
-  assert.equal(rig.np.classList.contains('on'), true);
-  assert.equal(rig.body.classList.contains('lp-np-pad'), true);
-  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
-
-  // Scroll away to World News: same iframe stays connected and docks visibly into the mini bar slot.
+  assert.equal(firstIframe.parentNode, rig.tracks[0]);
+  rig.notify(firstIframe, { playerState: 1, muted: false, currentTime: .3 });
+  assert.equal(rig.np, null);
   rig.tracks.forEach((t) => t.setInView(false));
   rig.scroll();
+  assert.equal(rig.np.classList.contains('lp-np-touch'), true);
+  assert.equal(rig.np.classList.contains('on'), true);
+  assert.equal(rig.body.classList.contains('lp-np-pad'), false);
+  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
+
+  assert.equal(firstIframe.parentNode, rig.tracks[0]);
+  assert.equal(rig.np._parts.slotImg.getAttribute('src'), rig.tracks[0].querySelector('img').src);
+  rig.tracks[0].setInView(true);
+  rig.scroll();
+  assert.equal(rig.np.classList.contains('on'), false);
   assert.equal(rig.iframes.length, 1);
   assert.equal(firstIframe.isConnected, true);
-  assert.equal(rig.hold.classList.contains('docked'), true);
-  assert.equal(rig.hold.style.width, '56px');
-  assert.equal(rig.hold.style.height, '32px');
+  rig.tracks[0].setInView(false);
+  rig.scroll();
 
-  // Song #1 finishes while unmuted: auto-advances to track #2 via loadVideoById on the SAME iframe.
-  rig.commands.length = 0;
-  rig.notify(firstIframe, { playerState: 1, muted: false, currentTime: .3 });
   rig.notify(firstIframe, { playerState: 0 });
-  assert.equal(rig.iframes.length, 1, 'must reuse single iframe without recreating');
-  assert.equal(firstIframe.isConnected, true);
-  assert.ok(rig.commands.some((c) => c.iframe === firstIframe && c.func === 'loadVideoById' && c.args[0] === 'track000002'));
+  const secondIframe = rig.iframes.at(-1);
+  assert.equal(firstIframe.isConnected, false);
+  assert.equal(secondIframe.parentNode, rig.tracks[1]);
+  assert.match(secondIframe.src, /\/track000002\?autoplay=1&mute=0/);
+  rig.notify(secondIframe, { playerState: 1, muted: false, currentTime: .3 });
   assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
 
-  // Next button skips to track #3 on the same iframe.
-  rig.commands.length = 0;
   rig.clickBar(rig.np._parts.nextBtn);
-  assert.equal(rig.iframes.length, 1);
-  assert.ok(rig.commands.some((c) => c.iframe === firstIframe && c.func === 'loadVideoById' && c.args[0] === 'track000003'));
+  const thirdIframe = rig.iframes.at(-1);
+  assert.equal(secondIframe.isConnected, false);
+  assert.match(thirdIframe.src, /\/track000003\?autoplay=1&mute=0/);
+  rig.notify(thirdIframe, { playerState: 1, muted: false, currentTime: .3 });
   assert.equal(rig.np._parts.titleEl.textContent, 'Third Song Title');
 
-  // Mute stops playback and clears bottom padding.
   rig.clickBar(rig.np._parts.sndBtn);
-  assert.equal(rig.np.classList.contains('on'), false);
-  assert.equal(rig.body.classList.contains('lp-np-pad'), false);
+  assert.equal(rig.commands.at(-1).func, 'mute');
+  assert.equal(thirdIframe.isConnected, true);
+  assert.equal(rig.iframes.filter((f) => f.isConnected).length, 1);
 });
 
-test('touch muted previews reuse the player for horizontal and vertical handoffs', () => {
+test('touch muted previews hand off to the new owner after horizontal and vertical scroll', () => {
   for (const horizontal of [true, false]) {
     const rig = multiTrackRig(false, horizontal);
     rig.see([rig.tracks[0]]);
@@ -600,25 +603,23 @@ test('touch muted previews reuse the player for horizontal and vertical handoffs
     if (horizontal) rig.row.scrollLeft = 320;
     else rig.tracks[0].setInView(false);
     rig.see([]);
-    assert.equal(rig.hold.isConnected, true, 'keep the player across an empty observer update during snap');
+    assert.equal(iframe.isConnected, true, 'keep the player across an empty observer update during snap');
     rig.see([rig.tracks[1]]);
-    assert.equal(rig.commands.some((c) => c.func === 'loadVideoById'), false, 'wait for scrolling to settle');
+    assert.equal(rig.iframes.length, 1, 'wait for scrolling to settle');
     rig.tick();
-    assert.equal(rig.iframes.length, 1);
-    assert.equal(iframe.isConnected, true);
-    assert.deepEqual(rig.commands.find((c) => c.func === 'loadVideoById')?.args[0], 'track000002');
+    const destination = rig.iframes.at(-1);
+    assert.equal(iframe.isConnected, false);
+    assert.equal(destination.parentNode, rig.tracks[1]);
+    assert.match(destination.src, /\/track000002\?autoplay=1&mute=1/);
     assert.equal(rig.np, null, 'muted preview does not show the mini player');
-    assert.equal(rig.hold.classList.contains('loading'), true);
-    rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000001' } });
-    assert.equal(rig.hold.classList.contains('loading'), true, 'do not show the previous video under the new rank');
-    rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: true, currentTime: 0 });
-    assert.equal(rig.hold.classList.contains('loading'), true, 'starting at zero keeps the destination thumbnail visible');
-    rig.notify(iframe, { currentTime: .3 });
-    assert.equal(rig.hold.classList.contains('loading'), false);
+    rig.notify(destination, { playerState: 1, muted: true, currentTime: 0 });
+    assert.equal(destination.classList.contains('on'), false, 'starting at zero keeps the destination thumbnail visible');
+    rig.notify(destination, { currentTime: .3 });
+    assert.equal(destination.classList.contains('on'), true);
 
     rig.see([]);
     rig.tick();
-    assert.equal(rig.hold.isConnected, false);
+    assert.equal(destination.isConnected, false);
   }
 });
 
@@ -627,7 +628,6 @@ test('a touch swipe before YouTube is ready starts the destination preview', () 
   rig.see([rig.tracks[0]]);
   rig.tick();
   const [initial] = rig.iframes;
-  const initialHold = rig.hold;
   rig.row.scrollLeft = 320;
   rig.see([rig.tracks[1]]);
   rig.tick();
@@ -635,8 +635,8 @@ test('a touch swipe before YouTube is ready starts the destination preview', () 
   rig.paint();
   rig.tick();
 
-  assert.equal(initialHold.isConnected, false);
-  const destination = rig.hold.firstChild;
+  assert.equal(initial.isConnected, false);
+  const destination = rig.iframes.at(-1);
   assert.notEqual(destination, initial);
   assert.match(destination.src, /\/track000002\?/);
   assert.equal(rig.commands.some((c) => c.func === 'loadVideoById'), false);
@@ -663,7 +663,7 @@ test('touch autoplay observes asynchronously inserted cards and releases removed
   rig.mutate([], [track]);
   rig.tick();
   assert.equal(rig.observed.has(track), false);
-  assert.equal(rig.hold.isConnected, false);
+  assert.equal(iframe.isConnected, false);
 });
 
 test('touch chart taps start inline playback and keep the link available after a stall', () => {
@@ -682,11 +682,14 @@ test('closing the sponsor popup stops its tapped preview even when autoplay is d
   for (const options of [{ reducedMotion: true }, { saveData: true }]) {
     const rig = multiTrackRig(false, false, 390, options);
     const [track, other] = rig.tracks;
+    const closest = track.closest;
+    track.closest = (selector) => selector === '.mpe-vid' ? track : closest(selector);
     assert.equal(rig.tap(track), true);
+    const holder = rig.iframes[0].parentNode;
     rig.window.lpStopPreviewIn({ contains: (el) => el === other });
-    assert.equal(rig.hold.isConnected, true);
+    assert.equal(holder.isConnected, true);
     rig.window.lpStopPreviewIn({ contains: (el) => el === track });
-    assert.equal(rig.hold.isConnected, false);
+    assert.equal(holder.isConnected, false);
     assert.equal(rig.np.classList.contains('on'), false);
   }
 });
@@ -705,15 +708,14 @@ test('the touch sponsor iframe and its playback controls share the thumbnail sta
   assert.ok(holder.classList.contains('sponsor'));
   assert.ok(controls.classList.contains('on'));
   const css = rig.document.head.children[0].textContent;
-  assert.match(css, /\.lp-hold\.sponsor \{ position: absolute; inset: 0; \}/);
-  assert.match(css, /\.lp-hold \{[^}]*z-index: 1;/);
+  assert.match(css, /\.lp-hold\.sponsor \{ position: absolute; inset: 0; z-index: 1;/);
   assert.match(css, /\.lp-pvc \{[^}]*z-index: 3;/);
   assert.equal(rig.tap(other), true);
   assert.equal(holder.isConnected, false);
-  assert.equal(rig.hold.parentNode, rig.body);
+  assert.equal(rig.iframes.at(-1).parentNode, other);
 });
 
-test('Music Play retains an unmute update before the destination preview starts', () => {
+test('Music Play requests sound on a new owner before its preview starts', () => {
   const rig = multiTrackRig(false, true);
   rig.see([rig.tracks[0]]);
   rig.tick();
@@ -721,14 +723,15 @@ test('Music Play retains an unmute update before the destination preview starts'
   rig.notify(iframe, { playerState: 1, currentTime: .3, muted: true });
   rig.row.scrollLeft = 320;
   rig.window.lpPlaySection(rig.section);
-  assert.equal(rig.hold.firstChild, iframe);
-  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
-  rig.notify(iframe, { playerState: 1, currentTime: 0, muted: false, videoData: { video_id: 'track000002' } });
-  assert.equal(rig.hold.classList.contains('loading'), true);
-  rig.notify(iframe, { currentTime: .3 });
-  rig.notify(iframe, { playerState: 0 });
-  assert.equal(rig.np._parts.titleEl.textContent, 'Third Song Title');
-  assert.ok(rig.commands.some((c) => c.iframe === iframe && c.func === 'loadVideoById' && c.args[0] === 'track000003'));
+  const destination = rig.iframes.at(-1);
+  assert.equal(iframe.isConnected, false);
+  assert.equal(destination.parentNode, rig.tracks[1]);
+  assert.match(destination.src, /\/track000002\?autoplay=1&mute=0/);
+  rig.notify(destination, { playerState: 1, currentTime: 0, muted: false });
+  assert.equal(destination.classList.contains('on'), false);
+  rig.notify(destination, { currentTime: .3 });
+  rig.notify(destination, { playerState: 0 });
+  assert.match(rig.iframes.at(-1).src, /\/track000003\?autoplay=1&mute=0/);
 });
 
 test('a touch swipe stays muted and resumes the next preview after sound was refused', () => {
@@ -739,20 +742,21 @@ test('a touch swipe stays muted and resumes the next preview after sound was ref
   rig.notify(iframe, { playerState: 2, muted: true });
   assert.deepEqual(rig.commands.slice(-2).map((c) => c.func), ['mute', 'playVideo']);
   rig.notify(iframe, { playerState: 1, muted: true });
-  assert.equal(rig.np.classList.contains('on'), false);
+  assert.equal(rig.np, null);
   rig.commands.length = 0;
 
+  rig.touch(rig.tracks[0]);
   rig.row.scrollLeft = 320;
   rig.see([rig.tracks[1]]);
+  rig.scroll(rig.row);
   rig.tick();
-  assert.equal(rig.commands[0]?.args[0], 'track000002');
-  assert.equal(rig.hold.classList.contains('loading'), true);
-  rig.notify(iframe, { playerState: 2, muted: true });
-  rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: true, currentTime: .3 });
-  assert.deepEqual(rig.commands.map((c) => c.func), ['loadVideoById', 'mute', 'playVideo']);
-  assert.equal(rig.hold.classList.contains('loading'), false);
-  assert.equal(rig.np.classList.contains('on'), false);
-  assert.equal(rig.hold.firstChild, iframe);
+  const destination = rig.iframes.at(-1);
+  assert.equal(iframe.isConnected, false);
+  assert.match(destination.src, /\/track000002\?autoplay=1&mute=1/);
+  assert.equal(destination.classList.contains('on'), false);
+  rig.notify(destination, { playerState: 1, muted: true, currentTime: .3 });
+  assert.equal(destination.classList.contains('on'), true);
+  assert.equal(rig.np, null);
 });
 
 test('touch Next, Previous and autoplay bring the playing rank into view without a vertical scroll changing it', () => {
@@ -760,27 +764,32 @@ test('touch Next, Previous and autoplay bring the playing rank into view without
   rig.window.lpPlaySection(rig.section);
   const [iframe] = rig.iframes;
   rig.notify(iframe, { playerState: 1, muted: false, currentTime: .3 });
+  rig.tracks.forEach((track) => track.setInView(false));
+  rig.scroll();
   rig.clickBar(rig.np._parts.nextBtn);
   assert.equal(rig.row.scrollLeft, 310, 'center rank 02');
-  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  const second = rig.iframes.at(-1);
+  assert.equal(second.parentNode, rig.tracks[1]);
   rig.scroll();
-  rig.notify(iframe, { playerState: 0 });
-  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title', 'ignore end of previous track during handoff');
-  rig.notify(iframe, { playerState: 1, videoData: { video_id: 'track000002' }, muted: false, currentTime: .3 });
-  rig.notify(iframe, { playerState: 0 });
+  assert.equal(iframe.isConnected, false);
+  rig.notify(second, { playerState: 1, muted: false, currentTime: .3 });
+  rig.notify(second, { playerState: 0 });
   assert.equal(rig.row.scrollLeft, 630, 'center rank 03 after autoplay');
+  rig.notify(rig.iframes.at(-1), { playerState: 1, muted: false, currentTime: .3 });
   rig.clickBar(rig.np._parts.prevBtn);
   assert.equal(rig.row.scrollLeft, 310, 're-center rank 02 on Previous');
-  assert.equal(rig.iframes.length, 1);
+  assert.equal(rig.iframes.filter((f) => f.isConnected).length, 1);
 
+  const previous = rig.iframes.at(-1);
   rig.row.scrollLeft = 0;
   rig.scroll();
-  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  assert.equal(previous.parentNode, rig.tracks[1]);
   rig.scroll(rig.row);
-  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title', 'ignore scroll events from a programmatic reveal');
+  assert.equal(rig.iframes.at(-1), previous, 'ignore scroll events from a programmatic reveal');
+  rig.tracks.forEach((track) => track.setInView(true));
   rig.touch(rig.tracks[1]);
   rig.scroll(rig.row);
-  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title', 'a horizontal swipe does switch playback');
+  assert.equal(rig.iframes.at(-1).parentNode, rig.tracks[0], 'a horizontal swipe does switch legacy playback');
 });
 
 test('touch Play uses the centered card after returning to the Music tab', () => {
@@ -789,7 +798,7 @@ test('touch Play uses the centered card after returning to the Music tab', () =>
   rig.row.scrollLeft = 640;
   assert.equal(rig.window.lpPlaySection(rig.section), true);
   assert.equal(rig.row.scrollLeft, 630);
-  assert.equal(rig.np._parts.titleEl.textContent, 'Third Song Title');
+  assert.equal(rig.iframes[0].parentNode, rig.tracks[2]);
   assert.match(rig.iframes[0].src, /\/track000003\?/);
   assert.equal(rig.tracks[1].querySelector('img').loading, 'eager', 'prepare the preceding destination');
   assert.equal(rig.tracks[0].querySelector('img').loading, 'eager', 'prepare the wrapped destination');
@@ -802,16 +811,18 @@ test('a playing card flips one rank per touch gesture in both directions while t
   rig.notify(iframe, { playerState: 1, muted: false, currentTime: .3 });
   assert.equal(rig.gesture(rig.tracks[0], -120, 8), true);
   assert.equal(rig.row.scrollLeft, 310);
-  assert.equal(rig.commands.at(-3).args[0], 'track000002');
-  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  const second = rig.iframes.at(-1);
+  assert.equal(second.parentNode, rig.tracks[1]);
+  rig.notify(second, { playerState: 1, muted: false, currentTime: .3 });
   assert.equal(rig.gesture(rig.tracks[1], -120, 8, true), false);
   assert.equal(rig.gesture(rig.tracks[1], -30, 125), false);
   assert.equal(rig.gesture(rig.tracks[1], 2, 2), false);
   assert.equal(rig.row.scrollLeft, 310);
   assert.equal(rig.gesture(rig.tracks[1], 120, 6), true);
   assert.equal(rig.row.scrollLeft, 0);
-  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
-  assert.equal(rig.hold.firstChild, iframe);
+  assert.equal(rig.iframes.at(-1).parentNode, rig.tracks[0]);
+  assert.equal(iframe.isConnected, false);
+  assert.equal(second.isConnected, false);
 });
 
 test('the touch preview hands taps to the card and exposes site-owned play, captions and sound buttons', () => {
@@ -820,7 +831,7 @@ test('the touch preview hands taps to the card and exposes site-owned play, capt
   rig.tick();
   rig.notify(rig.iframes[0], { playerState: 1, muted: true, currentTime: .3 });
   const css = rig.document.head.children[0].textContent;
-  assert.match(css, /\.lp-hold \.lp-prev\s*\{\s*pointer-events: none/);
+  assert.match(css, /\.lp-prev\s*\{[^}]*pointer-events: none/);
   assert.match(css, /:has\(> \.lp-pvc-touch\)::after\s*\{[^}]*inset: 0; z-index: 2/);
   const controls = rig.tracks[0].children.find((node) => node.classList.contains('lp-pvc-touch'));
   const [sound, captions, play] = controls.children;
@@ -839,7 +850,7 @@ test('the touch preview hands taps to the card and exposes site-owned play, capt
   assert.equal(captions.getAttribute('aria-pressed'), 'true');
   click(sound);
   assert.equal(sound.getAttribute('aria-pressed'), 'true');
-  assert.ok(rig.np.classList.contains('on'));
+  assert.equal(rig.np, null);
 });
 
 test('a finger swipe works in the phone layout even with a primary mouse', () => {
@@ -847,11 +858,11 @@ test('a finger swipe works in the phone layout even with a primary mouse', () =>
   rig.window.lpPlaySection(rig.section);
   assert.equal(rig.gesture(rig.tracks[0], -120, 8), true);
   assert.equal(rig.row.scrollLeft, 310);
-  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+  assert.equal(rig.iframes.at(-1).parentNode, rig.tracks[1]);
   assert.match(rig.iframes.at(-1).src, /\/track000002\?/);
   assert.equal(rig.gesture(rig.tracks[1], 120, 8), true);
   assert.equal(rig.row.scrollLeft, 0);
-  assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
+  assert.equal(rig.iframes.at(-1).parentNode, rig.tracks[0]);
 });
 
 test('turning on sound while a touch preview is paused leaves it ready to resume', () => {
@@ -873,9 +884,11 @@ test('turning on sound while a touch preview is paused leaves it ready to resume
   click(sound);
   assert.deepEqual(rig.commands.map((command) => command.func), ['unMute', 'setVolume']);
   assert.equal(play.ariaLabel, 'Resume');
-  assert.equal(rig.np._parts.playBtn.ariaLabel, 'Resume');
+  assert.equal(rig.np, null);
+  assert.equal(iframe.classList.contains('lp-paused'), true);
   click(play);
   assert.equal(rig.commands.at(-1).func, 'playVideo');
+  assert.equal(iframe.classList.contains('lp-paused'), false);
 });
 
 test('muting a paused desktop preview leaves an on-card Resume button after the bar hides', () => {
@@ -890,11 +903,11 @@ test('muting a paused desktop preview leaves an on-card Resume button after the 
     preventDefault() {},
     stopPropagation() {},
   });
-  rig.clickBar(rig.np._parts.playBtn);
+  click(play);
   rig.notify(iframe, { playerState: 2, muted: false });
   click(sound);
   rig.notify(iframe, { playerState: 2, muted: true });
-  assert.equal(rig.np.classList.contains('on'), false);
+  assert.equal(rig.np, null);
   assert.equal(iframe.isConnected, true);
   assert.equal(play.ariaLabel, 'Resume');
   assert.equal(play.getAttribute('aria-pressed'), 'true');
@@ -911,7 +924,7 @@ test('touch Play keeps the thumbnail visible until the player clock advances', (
   assert.equal(iframe.classList.contains('on'), false);
   rig.tracks[0].setInView(false);
   rig.scroll();
-  assert.equal(rig.hold.classList.contains('docked'), true);
+  assert.equal(rig.np, null);
   assert.equal(iframe.classList.contains('on'), false, 'docking does not reveal an unstarted player');
   rig.notify(iframe, { playerState: 1, currentTime: 0, muted: false });
   assert.equal(iframe.classList.contains('on'), false);
@@ -921,21 +934,26 @@ test('touch Play keeps the thumbnail visible until the player clock advances', (
   assert.equal(iframe.classList.contains('on'), false);
   rig.notify(iframe, { currentTime: .5 });
   assert.equal(iframe.classList.contains('on'), true);
+  assert.equal(rig.np.classList.contains('on'), true);
 });
 
-test('the fixed touch preview follows scroll without remeasuring the same card on each frame', () => {
-  const rig = multiTrackRig(false, true);
-  rig.window.lpPlaySection(rig.section);
-  rig.notify(rig.iframes[0], { playerState: 1, muted: false, currentTime: .3 });
-  const probes = rig.spanCount;
-  rig.row.scrollLeft = 30;
-  rig.scroll();
-  assert.equal(rig.hold.style.transform, 'translate3d(5px, 100px, 0px)');
-  assert.equal(rig.spanCount, probes);
-
-  rig.clickBar(rig.np._parts.nextBtn);
-  assert.equal(rig.hold.style.transform, 'translate3d(45px, 100px, 0px)');
-  assert.equal(rig.spanCount, probes + 1);
+test('opted-in decks own swipe; outgoing feeds stop their active player and dock', () => {
+  for (const mouse of [false, true]) {
+    const rig = multiTrackRig(mouse, true, 390, { homeFeed: true, reducedMotion: true });
+    rig.window.lpPlaySection(rig.section);
+    const [iframe] = rig.iframes;
+    assert.equal(iframe.parentNode, rig.tracks[0]);
+    rig.notify(iframe, { playerState: 1, muted: false, currentTime: .3 });
+    assert.equal(rig.gesture(rig.tracks[0], -120, 8), false);
+    assert.equal(iframe.parentNode, rig.tracks[0]);
+    rig.row.scrollLeft = 320;
+    rig.scroll(rig.row);
+    assert.equal(rig.np.classList.contains('on'), true);
+    assert.equal(rig.iframes.length, 1);
+    rig.window.lpStopPreviewIn({ contains: (el) => el === rig.tracks[0] });
+    assert.equal(iframe.isConnected, false);
+    assert.equal(rig.np.classList.contains('on'), false);
+  }
 });
 
 test('Music Index widget renders a localized Play button wired to lpPlaySection', () => {
