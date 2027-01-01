@@ -1789,6 +1789,7 @@ const offlineBrain = (() => {
     const changedAmount = '\\b(?:went (?:up|down)|rose|fell)\\s+to\\s+';
     const saleChange = text.match(new RegExp('^\\s*(?:actually\\s*,?\\s*)?(?:the\\s+)?([\\p{L}\\s-]+?)\\s+' +
       changedAmount + '(?=' + numeral + '|' + currency + ')(' + money + ')(%)?\\s*[.!?]?\\s*$', 'du'));
+    const readChangedAmount = () => readAt(saleChange[2], saleChange.indices[2][0], money);
     const unparsedSale = () => {
       const message = 'Connect to the internet for custom calculations, or enter price, cost, shipping and fee on separate lines.';
       if (onOfflineFallback) onOfflineFallback(message);
@@ -1812,7 +1813,7 @@ const offlineBrain = (() => {
     const revisePrice = pricing && costUpdate && (/\b(?:price|floor|margin|markup)\b/.test(text) || !state.perSale && movingAmount);
     if (revisePrice || repeatPrice || /\bcost[ -]plus\b|\bmark[ -]?up\b/.test(text) || targetMargin != null && /\b(?:price|charge|sell at|sell for)\b/.test(text)) {
       const sale = revisePrice && movingAmount
-        ? saleChange && changedField(undefined, readFrom(saleChange[2], money))
+        ? saleChange && changedField(undefined, readChangedAmount())
         : readSaleInputs(true);
       if (!sale || revisePrice && (missingSaleField(sale) || movingAmount && sale.price != null)) return unparsedSale();
       const useSavedPrice = revisePrice || repeatPrice;
@@ -1944,7 +1945,7 @@ const offlineBrain = (() => {
     if (!cashQuestion && !adDecision && !batchAsk && (perSaleAsk || costCorrection ||
         /\b(?:cogs|shipping|ship|delivery|etsy|profit (?:goal|target)|target profit)\b/.test(text))) {
       if (costCorrection && movingAmount) {
-        const update = saleChange && changedField(state.perSaleCostSource, readFrom(saleChange[2].padStart(saleChange.indices[2][1]), money));
+        const update = saleChange && changedField(state.perSaleCostSource, readChangedAmount());
         return update && perSaleProfit(update) || unparsedSale();
       }
       const sale = readSaleInputs(true);

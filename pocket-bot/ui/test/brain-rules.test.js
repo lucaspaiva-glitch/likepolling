@@ -91,3 +91,16 @@ test('online chat carries buyer corrections forward after the original turn is n
   assert.deepEqual(requests[1].history, []);
   assert.deepEqual(requests[1].corrections, ['use the quiet mix.']);
 });
+
+test('a cost increase changes the saved price floor, including on a later reminder', () => {
+  const state = {};
+  const ask = (question, history = []) => reply({persona: 'arnold', question, history, state});
+  const initial = ask('My cost is $10.99 per unit and payment fees are 3%. What price floor gives me a 20% margin?');
+  assert.match(initial, /\$14\.28/);
+  const updated = ask('Actually cost went up to $12.99.', [{role: 'bot', text: initial}]);
+  assert.match(updated, /\$16\.88/);
+  assert.equal(state.salePricing.cost, 12.99);
+  const reminder = ask('What is my price floor again?');
+  assert.match(reminder, /\$16\.88/);
+  assert.doesNotMatch(reminder, /\$14\.28/);
+});
