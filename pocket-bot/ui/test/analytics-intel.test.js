@@ -85,6 +85,16 @@ test('Arnold computes same-period profit even when unused figures are from anoth
   assert.equal(ask('arnold', question.replace('February ad spend', 'January ad spend')).profit, undefined);
 });
 
+test('Arnold bases spend advice on verified profit even when sales cannot be compared', () => {
+  const question = 'Checkout: February net revenue $80, February revenue $100, February cost $40, February ad spend $50, sales 10, clicks 100';
+  const loss = ask('arnold', question);
+  assert.equal(loss.profit, 'Net profit after ads: -$10.00.');
+  assert.equal(loss.decision, 'CUT');
+  const incomplete = ask('arnold', question.replace('$50', 'unknown'));
+  assert.equal(incomplete.profit, undefined);
+  assert.equal(incomplete.decision, 'FIX NEXT');
+});
+
 test('Arnold does not use a January refund rate to judge February ad spend', () => {
   const result = ask('arnold', 'Checkout: revenue $100, cost $40, fees $5, February ad spend $20, sales 10, January refund rate 0%');
   assert.equal(result.profit, undefined);

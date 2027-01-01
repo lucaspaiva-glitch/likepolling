@@ -326,6 +326,9 @@ const pocketAnalytics = (() => {
     }
     if (profit != null) {
       r.profit = 'Net profit' + (fields.has('spend') ? ' after ads' : ' on the listed amounts') + ': ' + cash(profit, netCode) + '.';
+      if (fields.has('spend') && profit <= 0) {
+        return verdict(r, 'CUT', 'Pause spending on this offer until it can cover its costs and ads.');
+      }
     }
     if (n('unit') <= 0 && comparableCosts) return verdict(r, 'CUT', 'Pause spending on this offer: the supplied unit contribution cannot cover its costs.');
     if (blockedPeriod) return verdict(r, 'FIX NEXT', differentMonths);
@@ -335,7 +338,7 @@ const pocketAnalytics = (() => {
     }
     if (conversion === 0) return verdict(r, 'FIX NEXT', 'Review the checkout before adding traffic: the supplied conversion rate is 0%.');
     if (netMargin != null && netMargin <= 0) return verdict(r, 'FIX NEXT', 'Review costs before adding spend: the measured net margin is ' + pct(netMargin) + '.');
-    if (netMargin > 0 && conversion > 0) return verdict(r, 'KEEP', 'Keep this checkout as the control: it converted at ' + pct(conversion) + ' with a positive measured margin.');
+    if (profit > 0 && netMargin > 0 && conversion > 0) return verdict(r, 'KEEP', 'Keep this checkout as the control: it converted at ' + pct(conversion) + ' with a positive measured margin.');
     return r;
   }
 
