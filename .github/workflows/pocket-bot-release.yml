@@ -11,6 +11,10 @@ on:
         description: Keep the release unpublished (only clear after approval)
         type: boolean
         default: true
+      artifact_only:
+        description: Build downloadable workflow artifacts without creating a GitHub Release
+        type: boolean
+        default: false
       prerelease:
         description: Mark as a prerelease, outside the stable updater channel
         type: boolean
@@ -23,7 +27,7 @@ on:
     tags: ['pocket-bot-v*']
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: pocket-bot-release
@@ -54,6 +58,7 @@ jobs:
           REQUESTED_VERSION: ${{ inputs.version }}
           RELEASE_DRAFT: ${{ github.event_name != 'workflow_dispatch' || inputs.draft }}
           RELEASE_PRERELEASE: ${{ inputs.prerelease }}
+          ARTIFACT_ONLY: ${{ inputs.artifact_only }}
           TAURI_PUBLIC_KEY: ${{ vars.POCKET_BOT_TAURI_PUBLIC_KEY }}
         run: |
           node --input-type=module <<'NODE'
@@ -68,7 +73,7 @@ jobs:
           const tag = `pocket-bot-v${version}`;
           if (push && tag !== process.env.GITHUB_REF_NAME) throw new Error('Tag must be pocket-bot-v<version>');
           const { pubkeyConfigured } = validateUpdaterConfigs(process.cwd());
-          if (!pubkeyConfigured && !process.env.TAURI_PUBLIC_KEY.trim()) {
+          if (process.env.ARTIFACT_ONLY !== 'true' && !pubkeyConfigured && !process.env.TAURI_PUBLIC_KEY.trim()) {
             throw new Error('Set repository variable POCKET_BOT_TAURI_PUBLIC_KEY to the matching Tauri updater public key');
           }
           const prerelease = process.env.RELEASE_PRERELEASE === 'true' || version.split('+')[0].includes('-');
@@ -132,6 +137,7 @@ jobs:
         shell: bash
         env:
           RELEASE_VERSION: ${{ needs.prepare-brain.outputs.version }}
+          ARTIFACT_ONLY: ${{ inputs.artifact_only }}
           TAURI_PUBLIC_KEY: ${{ vars.POCKET_BOT_TAURI_PUBLIC_KEY }}
         run: |
           node --input-type=module <<'NODE'
@@ -140,6 +146,7 @@ jobs:
           const config = JSON.parse(readFileSync(path, 'utf8'));
           config.version = process.env.RELEASE_VERSION;
           config.plugins.updater.pubkey = process.env.TAURI_PUBLIC_KEY.trim() || config.plugins.updater.pubkey;
+          if (process.env.ARTIFACT_ONLY === 'true') config.bundle.createUpdaterArtifacts = false;
           writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
 
           const cargoPath = 'pocket-bot/src-tauri/Cargo.toml';
@@ -148,26 +155,32 @@ jobs:
           if (!versionLine.test(cargo)) throw new Error('Could not update Pocket Bot Cargo version');
           writeFileSync(cargoPath, cargo.replace(versionLine, `version = "${config.version}"`));
           NODE
-      - name: Build signed installer and updater bundle
+      - name: Build desktop installer
         shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          ARTIFACT_ONLY: ${{ inputs.artifact_only }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.artifact_only != true && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.artifact_only != true && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
-          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+          signing=()
+          if [[ "$ARTIFACT_ONLY" == true ]]; then
+            signing+=(--no-sign)
+          elif [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
             echo "::error::Configure TAURI_SIGNING_PRIVATE_KEY before building release artifacts."
             exit 1
           fi
-          node pocket-bot/scripts/build-edition.mjs --edition ${{ matrix.edition }} --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          node pocket-bot/scripts/build-edition.mjs --edition ${{ matrix.edition }} --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} "${signing[@]}"
       - name: Collect release assets
         shell: bash
         env:
           EDITION: ${{ matrix.edition }}
           BUILD_TARGET: ${{ matrix.target }}
+          ARTIFACT_ONLY: ${{ inputs.artifact_only }}
         run: |
           shopt -s nullglob
           root="pocket-bot/target/$BUILD_TARGET/release/bundle"
           prefix="pocket-bot-$EDITION"
+          buyer_name="$(printf '%.1s' "$EDITION" | tr '[:lower:]' '[:upper:]')${EDITION:1}"
           mkdir release-assets
           copy_asset() {
             local destination=$1
@@ -180,11 +193,17 @@ jobs:
           }
           if [[ "$RUNNER_OS" == Windows ]]; then
             copy_asset "$prefix-windows-x86_64-nsis.exe" "$root"/nsis/*.exe
-            copy_asset "$prefix-windows-x86_64-nsis.exe.sig" "$root"/nsis/*.exe.sig
+            cp "release-assets/$prefix-windows-x86_64-nsis.exe" "release-assets/$buyer_name-Setup.exe"
+            if [[ "$ARTIFACT_ONLY" != true ]]; then
+              copy_asset "$prefix-windows-x86_64-nsis.exe.sig" "$root"/nsis/*.exe.sig
+            fi
           else
             copy_asset "$prefix-darwin-universal.dmg" "$root"/dmg/*.dmg
-            copy_asset "$prefix-darwin-universal.app.tar.gz" "$root"/macos/*.app.tar.gz
-            copy_asset "$prefix-darwin-universal.app.tar.gz.sig" "$root"/macos/*.app.tar.gz.sig
+            cp "release-assets/$prefix-darwin-universal.dmg" "release-assets/$buyer_name.dmg"
+            if [[ "$ARTIFACT_ONLY" != true ]]; then
+              copy_asset "$prefix-darwin-universal.app.tar.gz" "$root"/macos/*.app.tar.gz
+              copy_asset "$prefix-darwin-universal.app.tar.gz.sig" "$root"/macos/*.app.tar.gz.sig
+            fi
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -192,9 +211,89 @@ jobs:
           path: release-assets/*
           if-no-files-found: error
 
-  publish-release:
-    needs: [prepare-brain, build-desktop]
+  build-android:
+    needs: prepare-brain
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [carlos, arnold, alan]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: actions/download-artifact@v4
+        with:
+          name: pocket-brain
+          path: pocket-bot/src-tauri/resources
+      - name: Install Android build tools and Tauri CLI
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          npm install --global "@tauri-apps/cli@$TAURI_CLI_VERSION"
+      - run: npm ci
+      - name: Prepare Android version and offline brain
+        env:
+          RELEASE_VERSION: ${{ needs.prepare-brain.outputs.version }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'pocket-bot/src-tauri/tauri.conf.json';
+          const config = JSON.parse(readFileSync(path, 'utf8'));
+          config.version = process.env.RELEASE_VERSION;
+          writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
+          NODE
+          mkdir -p pocket-bot/target
+          npm run export:brain -- --compact --from pocket-bot/src-tauri/resources/pocket-brain.sqlite --out pocket-bot/target/pocket-brain-mobile.sqlite --verify
+      - name: Build and collect Android APK
+        env:
+          EDITION: ${{ matrix.edition }}
+          ARTIFACT_ONLY: ${{ inputs.artifact_only }}
+          POCKET_BOT_ANDROID_KEYSTORE_BASE64: ${{ inputs.artifact_only != true && secrets.POCKET_BOT_ANDROID_KEYSTORE_BASE64 || '' }}
+          POCKET_BOT_ANDROID_KEYSTORE_PASS: ${{ inputs.artifact_only != true && secrets.POCKET_BOT_ANDROID_KEYSTORE_PASS || '' }}
+          POCKET_BOT_ANDROID_KEY_ALIAS: ${{ inputs.artifact_only != true && secrets.POCKET_BOT_ANDROID_KEY_ALIAS || '' }}
+          POCKET_BOT_ANDROID_KEY_PASS: ${{ inputs.artifact_only != true && secrets.POCKET_BOT_ANDROID_KEY_PASS || '' }}
+        run: |
+          if [[ "$ARTIFACT_ONLY" == true ]]; then
+            unset POCKET_BOT_ANDROID_KEYSTORE_PASS POCKET_BOT_ANDROID_KEY_ALIAS POCKET_BOT_ANDROID_KEY_PASS
+          else
+            if [[ -z "$POCKET_BOT_ANDROID_KEYSTORE_BASE64" ]]; then
+              echo "::error::Configure POCKET_BOT_ANDROID_KEYSTORE_BASE64 and Android signing secrets before building release APKs."
+              exit 1
+            fi
+            POCKET_BOT_ANDROID_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/pocket-bot-keystore.XXXXXX")"
+            export POCKET_BOT_ANDROID_KEYSTORE_PATH
+            trap 'rm -f "$POCKET_BOT_ANDROID_KEYSTORE_PATH"' EXIT
+            printf '%s' "$POCKET_BOT_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$POCKET_BOT_ANDROID_KEYSTORE_PATH"
+          fi
+          unset POCKET_BOT_ANDROID_KEYSTORE_BASE64
+          node pocket-bot/scripts/build-edition.mjs --edition "$EDITION" --platform android
+          apk="pocket-bot-$EDITION-android.apk"
+          buyer_name="$(printf '%.1s' "$EDITION" | tr '[:lower:]' '[:upper:]')${EDITION:1}"
+          mkdir release-assets
+          cp "pocket-bot/target/editions/$EDITION/$apk" "release-assets/$apk"
+          cp "release-assets/$apk" "release-assets/$buyer_name.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocket-bot-${{ matrix.edition }}-android
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish-release:
+    if: ${{ inputs.artifact_only != true }}
+    needs: [prepare-brain, build-desktop, build-android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       VERSION: ${{ needs.prepare-brain.outputs.version }}
       TAG: ${{ needs.prepare-brain.outputs.tag }}
@@ -219,16 +318,10 @@ jobs:
           pattern: pocket-bot-*
           path: release-assets
       - name: Generate updater and Android feeds
-        env:
-          ANDROID_APK_URL_TEMPLATE: ${{ vars.POCKET_BOT_ANDROID_APK_URL_TEMPLATE }}
         run: |
-          android=()
-          if [[ -n "$ANDROID_APK_URL_TEMPLATE" ]]; then
-            android+=(--android-apk-url-template="$ANDROID_APK_URL_TEMPLATE")
-          fi
           node pocket-bot/scripts/generate-release-feeds.mjs \
             --version "$VERSION" --tag "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --artifacts-dir release-assets --out-dir release-feeds --notes="$RELEASE_NOTES" "${android[@]}"
+            --artifacts-dir release-assets --out-dir release-feeds --notes="$RELEASE_NOTES"
       - name: Sign and verify desktop feeds
         env:
           TAURI_PUBLIC_KEY: ${{ vars.POCKET_BOT_TAURI_PUBLIC_KEY }}

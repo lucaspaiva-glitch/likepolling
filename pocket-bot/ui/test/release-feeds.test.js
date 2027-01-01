@@ -157,7 +157,7 @@ test('release workflow exports the brain, signs versioned feeds, and publishes o
   assert.match(workflow, /^        edition: \[carlos, arnold, alan\]/m);
   assert.match(workflow, /^        os: \[windows-latest, macos-latest\]/m);
   assert.match(workflow, /mkdir -p pocket-bot\/src-tauri\/resources\s*\n\s*npm run export:brain/);
-  assert.match(workflow, /TAURI_SIGNING_PRIVATE_KEY: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY \}\}/);
+  assert.ok(workflow.includes("TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.artifact_only != true && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}"));
   assert.match(workflow, /cargo tauri signer sign --app-version/);
   assert.match(workflow, /draft:\s*\n[^\n]+\n\s*type: boolean\s*\n\s*default: true/);
   assert.ok(workflow.includes("github.event_name != 'workflow_dispatch' || inputs.draft"));
@@ -166,4 +166,42 @@ test('release workflow exports the brain, signs versioned feeds, and publishes o
   assert.match(workflow, /gh api "repos\/\$GITHUB_REPOSITORY\/releases\/latest"/);
   assert.match(workflow, /isNewerVersion\(tag\.slice\(prefix\.length\), version\)/);
   assert.match(workflow, /gh release edit "\$TAG" --draft=false --latest="\$latest"/);
+});
+
+test('artifact-only builds all native installers without release signing or release creation', () => {
+  const workflow = readFileSync(path.join(repoRoot, '.github/workflows/pocket-bot-release.yml'), 'utf8');
+  assert.match(workflow, /artifact_only:\s*\n[^\n]+\n\s*type: boolean\s*\n\s*default: false/);
+  assert.match(workflow, /^  publish-release:\n    if: \$\{\{ inputs\.artifact_only != true \}\}\n    needs: \[prepare-brain, build-desktop, build-android\]/m);
+  assert.match(workflow, /ARTIFACT_ONLY !== 'true' && !pubkeyConfigured/);
+  assert.match(workflow, /ARTIFACT_ONLY === 'true'\) config\.bundle\.createUpdaterArtifacts = false/);
+  assert.match(workflow, /signing\+=\(--no-sign\)/);
+  assert.ok(workflow.includes('if [[ "$ARTIFACT_ONLY" != true ]]; then\n              copy_asset "$prefix-windows-x86_64-nsis.exe.sig"'));
+  assert.ok(workflow.includes('if [[ "$ARTIFACT_ONLY" != true ]]; then\n              copy_asset "$prefix-darwin-universal.app.tar.gz"'));
+  assert.match(workflow, /build-android:[\s\S]*?edition: \[carlos, arnold, alan\]/);
+  assert.match(workflow, /targets: aarch64-linux-android/);
+  assert.match(workflow, /build-edition\.mjs --edition "\$EDITION" --platform android/);
+  assert.ok(workflow.includes('if [[ "$ARTIFACT_ONLY" == true ]]; then\n            unset POCKET_BOT_ANDROID_KEYSTORE_PASS'));
+  assert.ok(workflow.includes('if [[ -z "$POCKET_BOT_ANDROID_KEYSTORE_BASE64" ]]; then'));
+});
+
+test('download redirects match the workflow buyer filenames and leave updater names separate', () => {
+  const workflow = readFileSync(path.join(repoRoot, '.github/workflows/pocket-bot-release.yml'), 'utf8');
+  const { redirects } = JSON.parse(readFileSync(path.join(repoRoot, 'vercel.json'), 'utf8'));
+  const root = 'https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/';
+  assert.ok(workflow.includes('cp "release-assets/$prefix-windows-x86_64-nsis.exe" "release-assets/$buyer_name-Setup.exe"'));
+  assert.ok(workflow.includes('cp "release-assets/$prefix-darwin-universal.dmg" "release-assets/$buyer_name.dmg"'));
+  assert.ok(workflow.includes('apk="pocket-bot-$EDITION-android.apk"'));
+  assert.ok(workflow.includes('cp "release-assets/$apk" "release-assets/$buyer_name.apk"'));
+  for (const edition of editions) {
+    const buyerName = edition[0].toUpperCase() + edition.slice(1);
+    for (const [platform, filename] of [
+      ['windows', `${buyerName}-Setup.exe`],
+      ['mac', `${buyerName}.dmg`],
+      ['android', `${buyerName}.apk`],
+    ]) {
+      const source = `/releases/pocket-bot/${edition}/${platform}`;
+      assert.deepEqual(redirects.filter(rule => rule.source === source), [{ source, destination: root + filename, permanent: false }]);
+    }
+  }
+  assert.equal(redirects.some(rule => rule.source === '/releases/pocket-bot/unknown/windows'), false);
 });
