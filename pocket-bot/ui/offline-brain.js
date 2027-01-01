@@ -594,7 +594,7 @@ const offlineBrain = (() => {
       'Warm and direct, I turn creative direction into a brief and a buyer test.',
       'Calm and decisive, I clarify priorities, ownership and what can wait.',
       'Measured and evidence-first, I reconcile the numbers and show what’s missing.',
-      'Patient and practical, I listen first, protect originals and help with mixing and music releases.',
+      'I clean up one song at a time, make short tunes, and give mix advice without changing your original files.',
       'Upbeat, without hype: I turn buyer objections into sales copy and measurable tests.'],
     'pt-PT': ['O teu gestor pessoal de marca', 'Sou o teu gestor pessoal de marca.',
       'Sou próximo e direto: transformo a direção criativa num plano e num teste com compradores.',
@@ -1045,7 +1045,7 @@ const offlineBrain = (() => {
       hey: {
         carlos: 'Hey. What are we making or fixing today?',
         arnold: 'Hey. What number, cost, or decision are we looking at?',
-        alan: 'Hey. What are we mixing, fixing, or making?'
+        alan: 'Hey. Want to clean up one song, make a short tune, or get mix advice?'
       },
       thanks: {
         carlos: 'Anytime. Send the next thing when you’re ready.',
@@ -1573,16 +1573,95 @@ const offlineBrain = (() => {
       }
     };
     const read = (...patterns) => readFrom(text, ...patterns);
-    const adLabel = '(?:ads|ad spend|ad budget|an[úu]ncios?|anunsios?|gasto com an[úu]ncios?|gasto em an[úu]ncios?|publicidade)';
-    const adMoney = money.replaceAll('\\s', '[^\\S\\r\\n]');
-    const costPatterns = ['\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
+    const sameLine = pattern => pattern.replaceAll('\\s', '[^\\S\\r\\n]');
+    const labeledAmount = label => read(
+      sameLine('\\b' + label + '\\b\\s*(?:is\\b|=|:)\\s*' + money),
+      sameLine('(?<![\\w.,-])' + money + '\\s+' + label + '\\b'),
+      sameLine('\\b' + label + '\\b\\s+' + money));
+    const shippingLabel = 'ship(?:ping)?(?: costs?)?';
+    const fixedSaleFee = () => read(sameLine('%\\s*\\+\\s*' + money))
+      ?? labeledAmount('(?:(?:fixed|flat|per[- ]sale|per[- ]order) fees?)');
+    const adDecision = /\b(?:kill|scale(?:\s+up)?|pause|hold|increase|cut|stop(?:\s+running)?)\s+(?:(?:the|my|our|your|this|these|current|next|paid)\s+)*(?:(?:ad|ads)\b|(?:spend|spending)\s+on\s+ads\b)/.test(text);
+    const batchAsk = /\b(?:(?:total|batch|overall|net) profit|profit (?:in total|after ads|for (?:this|the|that) batch)|(?:did|do) (?:i|we) (?:make money|profit)|are we making money)\b/.test(text);
+    const beforeAds = /\bbefore ads\b/.test(text);
+    const batchBeforeAds = batchAsk && beforeAds && !adDecision;
+    const perSaleAsk = /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item))\b/.test(text) || beforeAds && !batchAsk;
+    const itemCharge = sameLine('\\b(?:(?:i|we)\\s+charge|charging)\\s+' + money +
+      '(?!\\s+(?:(?:for|in|toward)\\s+)?(?:(?:the|a|an|my|our)\\s+)?(?:shipping|delivery|postage|fees?|handling|tax(?:es)?)\\b)');
+    const itemListPrice = sameLine('(?:^\\s*|[.!?]\\s+)(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)');
+    const sellingFor = sameLine('\\bsell(?:ing)?\\s+[^,;.!?\\r\\n]+?\\s+for\\s+(?=' + currency + ')' + money);
+    const feePatterns = ['\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b',
+      '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b',
+      '\\b(?:(?:etsy|(?:the )?platform)(?: takes| charges)?|fees?)\\s*[:=]?\\s*' + numeric + '\\s*%'];
+    const costPatterns = [sameLine('\\beach\\s+costs?\\s+' + money + '(?:\\s+to\\s+(?:make|produce))?'),
+      '\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
       money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money,
       '\\bcusto(?:\\s+(?:unit[aá]rio|por unidade))?\\s*(?:[eé]|is|de|=|:)?\\s*' + money, money + '\\s+de custo\\b'];
-    const withoutCost = costPatterns.reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), ' '), text);
+    const shippingPattern = sameLine('\\b' + shippingLabel + '\\b\\s*(?:is\\b|=|:)?\\s*' + money + '\\s*(?:each\\b|per (?:sale|unit|order)\\b)?');
+    const withoutShipping = text.replace(new RegExp(shippingPattern, 'g'), ' ');
+    const cogsPattern = sameLine('\\bcogs(?: per unit)?\\b\\s*(?:is\\b|=|:)?\\s*' + money + '(?:\\s+(?:each|per unit)\\b)?');
+    const withoutCosts = [...costPatterns, cogsPattern].reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), ' '), withoutShipping);
+    const readSaleInputs = unitContext => ({
+      price: labeledAmount('(?:selling |unit )?price') ?? read(itemCharge, sellingFor, itemListPrice, '\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
+        '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
+        '\\b(?:priced at|retailing at)\\s*' + money,
+        '\\bpre[çc]o(?:\\s+de venda)?\\s*(?:[eé]|is|de|=|:)?\\s*' + money,
+        '\\bsell(?:ing)?\\s+[^,;.!?\r\n]+?\\s+at\\s+' + money, '@\\s*' + money)
+        ?? readFrom(withoutCosts, '(?<![\\w.,-])' + money + '\\s+per unit\\b',
+          '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b', money + '\\s+cada\\b', '\\bpor\\s+' + money, '\\bvendas?\\s+de\\s*' + money, '\\b(?:pedidos?|encomendas?|unidades?|vendas?)\\s+a\\s*' + money),
+      cost: (unitContext ? labeledAmount('(?:cogs(?: per unit)?|unit cost|cost per unit)') : undefined)
+        ?? readFrom(withoutShipping, ...costPatterns),
+      shipping: labeledAmount(shippingLabel),
+      fee: read(...feePatterns),
+      fixedFee: fixedSaleFee(),
+    });
+    function perSaleProfit({price, cost, shipping, fee, fixedFee}) {
+      fee ??= read(numeric + '\\s*%');
+      if (price == null && [cost, shipping, fee].every(Number.isFinite)) {
+        return 'What do you charge for one sale? I need the selling price to work out your profit.';
+      }
+      const markedMoney = '(?=(?:' + currency + '|' + numeral + '\\s*' + currency + '))' + money;
+      const periodWord = '(?:monthly|annual(?:ly)?|yearly|quarterly|weekly|daily)';
+      const periodTail = '(?:\\s*(?:/\\s*(?:mo|month|yr|year|quarter|wk|week|day)|(?:per|each|a|this|next|last)\\s+(?:month|year|quarter|week|day)|' + periodWord + ')\\b)?';
+      const goalPatterns = [
+        '\\b(?:' + periodWord + '\\s+)?profit (?:goal|target)\\s*(?:is\\b|of\\b|:|=)?\\s*' + markedMoney + '(?!\\s*(?:sales|orders|units)\\b)' + periodTail,
+        '\\b(?:want|aim|hope|plan|need|target|hit|reach|goal (?:of|is))\\s+(?:(?:to\\s+)?(?:make|earn|hit|reach)\\s+)?' +
+          markedMoney + '\\s+(?:(?:in|of)\\s+)?(?:' + periodWord + '\\s+)?profit\\b' + periodTail,
+        '\\bhow many\\b[^?!\\r\\n]*?\\b(?:for|to\\s+(?:make|earn|hit|reach))\\s+' +
+          markedMoney + '\\s+(?:(?:in|of)\\s+)?(?:' + periodWord + '\\s+)?profit\\b' + periodTail
+      ];
+      const goalMatch = goalPatterns.map(pattern => text.match(new RegExp(pattern))).find(Boolean);
+      const goalPrefix = goalMatch && text.slice(0, goalMatch.index)
+        .match(/\b(?:for|in|over|during)\s+(?:this|next|the)\s+(?:year|quarter|week|day)\s*,?\s*(?:(?:my|our|the|i|we)\s+)?$/)?.[0];
+      const nonMonthly = goalPrefix || /\b(?:annual(?:ly)?|yearly|quarterly|weekly|daily|(?:per|each|a|this|next|last)\s+(?:year|quarter|week|day))\b|\/\s*(?:yr|year|quarter|wk|week|day)\b/.test(goalMatch?.[0] || '');
+      const goal = goalMatch && !nonMonthly ? readFrom(goalMatch[0], ...goalPatterns) : undefined;
+      if ([price, cost, shipping, fee].every(value => Number.isFinite(value) && value >= 0) && fee <= 100) {
+        if (currencies.size > 1) return 'I can’t combine different currencies. Restate the amounts in one currency.';
+        const code = [...currencies][0] || 'USD';
+        const cents = value => Math.round(value * 100);
+        const display = value => (value / 100).toLocaleString('en-US', {style: 'currency', currency: code});
+        const feeTotal = Math.round(cents(price) * fee / 100) + cents(fixedFee ?? 0);
+        const profit = cents(price) - cents(cost) - cents(shipping) - feeTotal;
+        return 'Profit per sale: ' + display(profit) + ' (' + display(cents(price)) + ' price − ' +
+          display(cents(cost)) + ' item cost − ' + display(cents(shipping)) + ' shipping − ' +
+          display(feeTotal) + ' fees). That’s before any unlisted costs or refunds.' +
+          (goal > 0 ? profit > 0
+            ? ' Monthly profit goal: ' + display(cents(goal)) + '. Orders needed: ' + Math.ceil(cents(goal) / profit) + '/mo.'
+            : ' More sales won’t reach your profit goal until each sale makes money.' : '');
+      }
+    }
+    if (perSaleAsk || !adDecision && !batchAsk && /\b(?:cogs|shipping|ship|etsy)\b/.test(text)) {
+      const profit = perSaleProfit(readSaleInputs(true));
+      if (profit) return profit;
+      currencies.clear();
+    }
+    const adLabel = '(?:ads|ad spend|ad budget|an[úu]ncios?|anunsios?|gasto com an[úu]ncios?|gasto em an[úu]ncios?|publicidade)';
+    const adMoney = sameLine(money);
     const refundAmount = /\bnet revenue\b/.test(text) ? read('\\brefunds?(?: amount)?\\s*[:=]?\\s*(?=' + currency + ')' + money,
       '(?=' + currency + ')' + money + '\\s+(?:in )?refunds?\\b') : undefined;
+    const sale = readSaleInputs(batchAsk || adDecision);
     const inputs = {
-      cost: read(...costPatterns),
+      cost: sale.cost,
       ads: read('\\b' + adLabel + '\\b[^\\S\\r\\n]*(?:(?:is|was|to|of)\\b[^\\S\\r\\n]*)?(?:[:=]\\s*|[^\\S\\r\\n]*)' + adMoney,
         '\\bspent[^\\S\\r\\n]+' + adMoney + '[^\\S\\r\\n]+on[^\\S\\r\\n]+[^,;.!?\r\n]*?\\bads\\b',
         adMoney + '[^\\S\\r\\n]+(?:on )?' + adLabel + '\\b',
@@ -1591,28 +1670,20 @@ const offlineBrain = (() => {
         '(?<![\\w.,-])' + numeric + '\\s+(?:unidades?|vendidas?)\\b', '\\b(?:unidades?|vendas?)\\s*[:=]?\\s*' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)',
         numeric + '\\s+(?:units?|kits?)\\s*(?:sold|at|for)\\b', '\\bunits sold\\s*[:=]?\\s*' + numeric,
         '(?<![\\w.,-])' + numeric + '[^\\S\\r\\n]+sold\\b', '\\bvendi\\s+' + numeric + '(?!\\d|[.,]\\d)(?!\\s*%)', '(?<![\\w.,-])' + numeric + '\\s+vendas?\\s+de\\b', '\\bforam\\s+' + numeric + '\\s+vendas?\\b', '\\b(?:fiz|fez)\\s+' + numeric + '\\s*(?:pedidos?|encomendas?|vendas?)\\b', '(?<![\\w.,-])' + numeric + '\\s+(?:pedidos?|encomendas?|unidades?)\\b'),
-      price: read('\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
-        '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
-        '\\b(?:charging|priced at|retailing at)\\s*' + money,
-        '\\bpre[çc]o(?:\\s+de venda)?\\s*(?:[eé]|is|de|=|:)?\\s*' + money,
-        '\\bsell(?:ing)?\\s+[^,;.!?\r\n]+?\\s+at\\s+' + money, '@\\s*' + money) ?? readFrom(withoutCost,
-        '(?<![\\w.,-])' + money + '\\s+per unit\\b',
-        '(?=' + currency + '\\s*' + numeral + ')' + money + '\\s+each\\b', money + '\\s+cada\\b', '\\bpor\\s+' + money, '\\bvendas?\\s+de\\s*' + money, '\\b(?:pedidos?|encomendas?|unidades?|vendas?)\\s+a\\s*' + money),
+      price: sale.price,
       refunds: refundAmount != null ? undefined : read('(?<![\\d.,-])' + numeric + '\\s+refunds?\\b',
         '\\brefunds?\\s*(?:are|to|=|:)?\\s*' + numeric + '(?!\\s*%)',
         '(?<![\\d.,-])' + numeric + '\\s+reembolsos?\\b', '\\breembolsos?\\s*[:=]?\\s*' + numeric + '(?!\\s*%)',
         '(?<![\\d.,-])' + numeric + '\\s+devoluc(?:ao|oes)\\b', '\\bdevoluc(?:ao|oes)\\s*[:=]?\\s*' + numeric + '(?!\\s*%)', '(?<![\\d.,-])' + numeric + '\\s+(?:estornos?|chargebacks?)\\b', '\\bestornos?\\s*[:=]?\\s*' + numeric + '(?!\\s*%)'),
-      fee: read('\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b',
-        '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b'),
+      fee: sale.fee,
     };
     const active = state.unitEconomics;
     const csvReference = /\b(?:csv|(?:that|the|this) (?:spreadsheet|export|file))\b/.test(text);
-    const adDecision = /\bads?\b/.test(text) && /\b(?:kill|scale|pause|hold|increase|cut|stop)\b/.test(text);
     const csvDecision = state.lastCsv && (csvReference && /\b(?:ads?|kill|scale|decision|tomorrow)\b/.test(text) ||
       adDecision && state.arnoldDecisionSource !== 'manual');
     if (inputs.fee == null && (active || csvDecision || inputs.cost != null && inputs.ads != null)) inputs.fee =
       read('^\\s*' + numeric + '\\s*%[?\\s]*$', '(?:^|[,;])\\s*' + numeric + '\\s*%(?:[.,;!?]|$)');
-    const parsed = Object.fromEntries(Object.entries(inputs).filter(([, value]) => value !== undefined));
+    const parsed = Object.fromEntries(Object.entries({...inputs, shipping: sale.shipping, fixedFee: sale.fixedFee}).filter(([, value]) => value !== undefined));
     const hasFigures = Object.keys(parsed).length > 0;
     const netOnly = /\bnet revenue\b/.test(text) &&
       !/\b(?:profit\w*|margin|cac|break[ -]even|scale|kill|making money)\b/.test(text);
@@ -1659,7 +1730,7 @@ const offlineBrain = (() => {
     state.unitEconomicsPeriod = period;
     state.unitEconomicsCurrency = currencyCode;
     const values = state.unitEconomics = {...(!reset && active), ...parsed};
-    const missing = Object.keys(inputs).filter(key => values[key] == null);
+    const missing = Object.keys(inputs).filter(key => values[key] == null && !(batchBeforeAds && key === 'ads'));
     if (!active && !state.lastCsv && Object.keys(parsed).length <= 1 && state.hasExternalPriceContext) return;
     if (missing.length && replyLanguage(text) === 1) return 'AJUSTE — ainda não dá para saber se dá lucro. Faltam: ' +
       missing.map(key => ({cost: 'custo por unidade', ads: 'gasto com anúncios', units: 'unidades vendidas', price: 'preço de venda', refunds: 'número de devoluções (zero se não houve)', fee: 'percentual de taxas (zero se não houve)'})[key]).join(', ') + '.';
@@ -1669,11 +1740,16 @@ const offlineBrain = (() => {
     if (!Object.values(values).every(value => Number.isFinite(value) && value >= 0) || !Number.isSafeInteger(units) ||
         !Number.isSafeInteger(refunds) || refunds > units || fee > 100) return 'FIX — Check the inputs: refunds cannot exceed units sold, counts must be whole numbers, and fees must be 0–100%.';
     const pct = (numerator, denominator) => denominator > 0 ? (100 * numerator / denominator).toFixed(2) + '%' : 'n/a';
-    const gross = units * cents(price), refunded = refunds * cents(price), fees = Math.round(gross * fee / 100);
+    const gross = units * cents(price), refunded = refunds * cents(price);
+    const fees = Math.round(gross * fee / 100) + units * cents(values.fixedFee ?? 0);
+    const shippingTotal = units * cents(values.shipping ?? 0);
     const net = gross - refunded - fees, cogs = units * cents(cost), adSpend = cents(ads);
+    if (batchBeforeAds) return 'Total profit before ads: ' + dollar(net - cogs - shippingTotal) +
+      ' (' + dollar(gross) + ' sales − ' + dollar(refunded) + ' refunds − ' + dollar(fees) +
+      ' fees − ' + dollar(cogs) + ' item cost − ' + dollar(shippingTotal) + ' shipping).';
     if (hasFigures) state.arnoldDecisionSource = 'manual';
-    const profit = net - cogs - adSpend, kept = units - refunds;
-    const contribution = cents(price) - cents(cost) - Math.round(cents(price) * fee / 100);
+    const profit = net - cogs - shippingTotal - adSpend, kept = units - refunds;
+    const contribution = cents(price) - cents(cost) - cents(values.shipping ?? 0) - Math.round(cents(price) * fee / 100) - cents(values.fixedFee ?? 0);
     const breakEven = contribution > 0 ? Math.ceil(adSpend / contribution) : null;
     const decision = profit <= 0 ? 'KILL — pause ads; this run did not make money.'
       : profit < gross * 0.1 ? 'FIX — hold the current ad budget; do not scale until refunds or acquisition costs fall.'
@@ -1686,7 +1762,7 @@ const offlineBrain = (() => {
         profit > 0 ? 'SIM — você lucrou ' + dollar(profit) + ' depois dos anúncios.' : 'NÃO — o lucro líquido depois dos anúncios foi ' + dollar(profit) + '.',
         'Receita bruta: ' + dollar(gross) + ' (' + units + ' × ' + dollar(cents(price)) + ').',
         'Reembolsos: ' + dollar(refunded) + ' (' + refunds + ' · ' + pct(refunds, units) + '). Taxas: ' + dollar(fees) + ' (' + fee + '% do bruto).',
-        'Receita líquida: ' + dollar(net) + '. Custo dos produtos: ' + dollar(cogs) + '. Gasto com anúncios: ' + dollar(adSpend) + '. Lucro líquido: ' + dollar(profit) + '.',
+        'Receita líquida: ' + dollar(net) + '. Custo dos produtos: ' + dollar(cogs) + (shippingTotal ? '. Frete: ' + dollar(shippingTotal) : '') + '. Gasto com anúncios: ' + dollar(adSpend) + '. Lucro líquido: ' + dollar(profit) + '.',
         'Margem líquida: ' + pct(profit, gross) + ' do bruto (' + pct(profit, net) + ' da receita líquida).',
         'CAC: ' + (kept > 0 ? dollar(adSpend / kept) : 'n/a') + ' por venda líquida; ' + (units > 0 ? dollar(adSpend / units) : 'n/a') + ' por venda bruta.',
         'Contribuição por unidade: ' + dollar(contribution) + '. Ponto de equilíbrio: ' + (breakEven == null ? 'fora de alcance com esta contribuição' :
@@ -1698,7 +1774,7 @@ const offlineBrain = (() => {
       profit > 0 ? 'YES — you made ' + dollar(profit) + ' after ads.' : 'NO — net profit after ads was ' + dollar(profit) + '.',
       'Gross revenue: ' + dollar(gross) + ' (' + units + ' × ' + dollar(cents(price)) + ').',
       'Refunds: ' + dollar(refunded) + ' (' + refunds + ' · ' + pct(refunds, units) + '). Fees: ' + dollar(fees) + ' (' + fee + '% of gross).',
-      'Net revenue: ' + dollar(net) + '. Product cost: ' + dollar(cogs) + '. Ad spend: ' + dollar(adSpend) + '. Net profit: ' + dollar(profit) + '.',
+      'Net revenue: ' + dollar(net) + '. Product cost: ' + dollar(cogs) + (shippingTotal ? '. Shipping: ' + dollar(shippingTotal) : '') + '. Ad spend: ' + dollar(adSpend) + '. Net profit: ' + dollar(profit) + '.',
       'Net margin: ' + pct(profit, gross) + ' of gross (' + pct(profit, net) + ' of net revenue).',
       'Ad cost per buyer: ' + (kept > 0 ? dollar(adSpend / kept) : 'n/a') + ' after refunds; ' + (units > 0 ? dollar(adSpend / units) : 'n/a') + ' before refunds.',
       'Profit per sale before ads: ' + dollar(contribution) + '. Sales needed to cover costs: ' + (breakEven == null ? 'none will cover costs at this price' :
@@ -1756,7 +1832,7 @@ const offlineBrain = (() => {
       || question.match(/\b(?:for|para)\s+((?:remote|night[- ]shift|young|busy|first[- ]time|local|freelance|indie|solo|small|gamers?|students?|nurses?|workers?|creators?)[^,.!?\n]{0,37}?)(?=[,.!?\n]|$)/i)?.[1];
     let finalProduct = product, finalCity = location ? location[0].toUpperCase() + location.slice(1) : undefined;
     if (/^(?:another|different|a new)\s+(?:client|account)$/i.test(finalProduct || '')) finalProduct = undefined;
-    if (!finalCity && finalProduct) {
+    if (!finalCity && finalProduct && !(finalProduct === brief && wantsHookSet(question))) {
       const split = finalProduct.match(/^([\p{Lu}][\p{L}’'-]{2,})\s+(\p{Ll}[^\n]*)$/u);
       if (split) { finalCity = split[1]; finalProduct = split[2]; }
     }
@@ -1786,6 +1862,10 @@ const offlineBrain = (() => {
     }
     state.businessCopyFacts = {};
   }
+
+  const countedHooks = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:different\s+)?(?:(?:tiktok|(?:instagram|facebook)(?:\s+reels?)?|youtube(?:\s+shorts?)?|linkedin|pinterest|snapchat|threads|twitter|x|reels?|shorts?)\s+)?hooks?\b/i;
+  const creativeBrief = /\bcreative briefs?\b/i;
+  const wantsHookSet = question => countedHooks.test(question) || creativeBrief.test(question) && /\bhooks?\b/i.test(question);
 
   function localDoer({persona, question, items, context = {}, state = {}, history = [], locale, businessContext}) {
     clearBusinessFacts(state);
@@ -1920,6 +2000,64 @@ const offlineBrain = (() => {
     }
     const {name, city, product, audience} = facts;
     const winner = state.lastCsv?.winner;
+    if (wantsHookSet(question)) {
+      const hookCount = question.match(countedHooks)?.[1];
+      const needsBrief = creativeBrief.test(question);
+      const words = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+      const count = hookCount ? Number(hookCount) || words.indexOf(hookCount.toLowerCase()) + 1 : 1;
+      if (count > 50) return 'I can write up to 50 hooks in one reply. How many would you like?';
+      const subject = product || name || winner?.title || 'this offer';
+      const buyer = audience || 'people already looking for ' + subject;
+      const topics = [subject, ...(facts.benefit ? [facts.benefit] : []), ...[
+        'where to start', 'your daily routine', 'the time it takes', 'what you use now', 'the results you want',
+        'the easiest place to start', 'what other buyers ask'
+      ]];
+      const angles = [
+        topic => 'Curious about ' + subject + '? Let’s start with ' + topic + '.',
+        topic => 'Thinking about ' + subject + '? Here’s what to know about ' + topic + '.',
+        topic => 'Let’s look at ' + subject + ' and talk about ' + topic + '.'
+      ];
+      const isLaunch = /\b(?:drop|launch|release|rollout)\b/i.test(subject);
+      const isFood = /\b(?:tacos?|pizza|burgers?|brunch|dinner|lunch|breakfast)\b/i.test(subject);
+      const openings = isLaunch ? [
+        'Let’s take a look at what’s in ' + subject + '.',
+        'Curious what’s in ' + subject + '? Let’s take a look.',
+        'Planning to check out ' + subject + '? Here’s where to start.',
+        'Here’s one detail to look for in ' + subject + '.',
+        'What caught your eye in ' + subject + '?'
+      ] : isFood ? [
+        'Hungry? Check out our ' + subject + '.',
+        'Here’s a close-up of our ' + subject + '.',
+        'Need a bite? Take a look at our ' + subject + '.',
+        'Who would you bring along for our ' + subject + '?'
+      ] : [
+        'Curious about ' + subject + '? Here’s a closer look.',
+        'Here’s what to know before you try ' + subject + '.',
+        'Is ' + subject + ' right for you? Let’s take a look.',
+        'Not sure where to begin with ' + subject + '? Start here.'
+      ];
+      const hooks = Array.from({length: count}, (_, i) => {
+        if (i < openings.length) return (i + 1) + '. ' + openings[i];
+        const j = i - openings.length;
+        const topic = topics[Math.floor(j / angles.length) % topics.length];
+        const hook = angles[j % angles.length](topic);
+        return (i + 1) + '. ' + hook + (j < topics.length * angles.length ? '' : ' What would you like to see next?');
+      });
+      const brief = needsBrief ? [
+        'Creative brief: ' + subject,
+        'Goal: ' + (isFood && !audience ? 'Get hungry viewers to come in or place an order.' : 'Get ' + buyer + ' to take a closer look.'),
+        'Message: ' + (facts.benefit || (isLaunch
+          ? 'Give a sneak peek at ' + subject + ' and tell viewers where to find it.'
+          : isFood ? 'Show what comes with the ' + subject + ' and tell viewers when and where to order.'
+            : 'Show what ' + subject + ' looks like in use and who it’s for.')),
+        'Proof: ' + (facts.proof || (isFood ? 'Film the actual dish being served.' : 'Show one real example in a short demo.')),
+        isFood ? 'Next step: Invite viewers to stop by or order.' : 'Next step: Invite viewers to see or try it, then compare clicks across the hooks.'
+      ].join('\n') : '';
+      state.copyWritten = true;
+      state.copyKind = 'post';
+      delete state.copyPending;
+      return [['Hooks', ...hooks].join('\n'), brief].filter(Boolean).join('\n\n');
+    }
     if (!product && !winner && !name) {
       state.copyClarification = !state.copyClarification;
       state.copyPending = /\b(?:planos?|plans?|one-week|7-day|7 day|launch plan|marketing plan|plano de marketing|marketing campaign plan)\b/i.test(question) ? 'plan'
@@ -2119,6 +2257,10 @@ const offlineBrain = (() => {
     clearBusinessFacts(state);
     const immediate = supportReply({persona: id, question, locale, platform}) || quickReply({persona: id, question, locale, items, state});
     if (immediate) return immediate;
+    if (!skipDoer && id === 'carlos' && wantsHookSet(question)) {
+      const artifacts = localDoer({persona: id, question, items, context, state, history, locale, businessContext});
+      if (artifacts) return artifacts;
+    }
     const text = fold(question);
     const mepFacts = {...businessFacts(businessContext), ...copyFacts(question), ...sources(items?.filter(item => !item.sample)).facts, ...(context.facts || {}), ...(state.copyFacts || {})};
     const mep = mepReply(id, text, mepFacts);
@@ -2225,7 +2367,7 @@ const offlineBrain = (() => {
         if (upper) harshnessPower += (upper(x) - lower(x)) ** 2;
       }
       dcOffset = Math.max(dcOffset, samples.length ? Math.abs(sum / samples.length) : 0);
-      truePeakValue = Math.max(truePeakValue, truePeak(samples));
+      truePeakValue = Math.max(truePeakValue, truePeak(samples, rate));
       clipRuns(samples, (start, end) => {
         clippedSamples += end - start;
         if (!rate) return;
@@ -2317,15 +2459,18 @@ const offlineBrain = (() => {
   function audioIntent(question, state = {}) {
     const text = fold(question);
     if (/\b(?:stinger|jingle|15\s*(?:s|sec|second)s? audio)\b/.test(text) ||
-      stingerStyle(question) && (state.stingerRequested || stingerSubject(question)) ||
+      /\b(?:make|write|produce|create|compose)\s+(?:(?:me|us)\s+)?(?:an?\s+)?(?:short\s+)?tune\b/.test(text)) return 'stinger';
+    if (state.audioAttachmentCount && /\b(?:make (?:this|it|(?:my |the |this )?(?:mix|track|song|audio)) (?:sound )?cleaner|cleaner (?:song|track|audio)|clean (?:this|it) up)\b/.test(text)) return 'repair';
+    if (stingerStyle(question) && (state.stingerRequested || stingerSubject(question)) ||
       /\b(?:bpm|chords|arrangement)\b/.test(text) && /\b(?:produce|create|compose|exact daw)\b/.test(text) ||
       state.stingerRequested && /\b(?:did not make|didn.t make|actually make|produce (?:it|the audio)|make it|bpm)\b/.test(text)) return 'stinger';
     if (/\b(?:master|mastering|process|processing)\b/.test(text) && /\b(?:wav|audio|track|mix|song|lufs|48\s*k)\b/.test(text)) return 'repair';
+    if (/\b(?:fix (?:a |my |the |this )?(?:mix|track|song)|clean (?:this|it|(?:my |the |this )?(?:mix|track|song|audio)) up|clean up (?:this|it|(?:my |the |this )?(?:mix|track|song|audio))|master (?:this|it))\b/.test(text)) return 'repair';
     if (/\b(?:de clip|declip|normali[sz]\w*|clipping|corrected wav|fixed wav)\b/.test(text) &&
       /\b(?:fix|repair|reduce|give|export|bounce|de clip|declip|normali[sz]\w*)\b/.test(text)) return 'repair';
   }
 
-  function pcmWav(sampleRate, channels, count, sample, gain, dither = false) {
+  function pcmWav(sampleRate, channels, count, sample, gain) {
     const buffer = new ArrayBuffer(44 + count * 2);
     const view = new DataView(buffer);
     view.setUint32(0, 0x52494646);
@@ -2343,33 +2488,51 @@ const offlineBrain = (() => {
     view.setUint32(40, count * 2, true);
     let peak = 0;
     for (let i = 0; i < count; i++) {
-      const noise = dither ? Math.random() - Math.random() : 0;
-      const value = Math.max(-32768, Math.min(32767, Math.round(sample(i) * gain * 32768 + noise)));
+      const value = Math.max(-32768, Math.min(32767, Math.round(sample(i) * gain * 32768)));
       view.setInt16(44 + i * 2, value, true);
       peak = Math.max(peak, Math.abs(value) / 32768);
     }
     return {blob: new Blob([buffer], {type: 'audio/wav'}), peak, buffer};
   }
 
-  function wavSamples(buffer) {
+  const isWave = view => view.byteLength >= 12 && view.getUint32(0) === 0x52494646 && view.getUint32(8) === 0x57415645;
+
+  function wavSamples(buffer, frameLimit = Infinity, channelLimit = 8) {
     const view = new DataView(buffer);
-    const end = Math.min(view.byteLength, (view.byteLength >= 8 ? view.getUint32(4, true) : 0) + 8);
-    if (end < 12 || view.getUint32(0) !== 0x52494646 || view.getUint32(8) !== 0x57415645) throw Error('Not a RIFF WAV.');
-    let format, data;
+    if (!isWave(view)) throw Error('Not a RIFF WAV.');
+    const end = view.getUint32(4, true) + 8;
+    if (end > view.byteLength) throw Error('Truncated WAV.');
+    let format, formatSize, data;
     for (let pos = 12; pos + 8 <= end;) {
       const id = view.getUint32(pos), length = view.getUint32(pos + 4, true), start = pos + 8;
       if (start + length > end) throw Error('Truncated WAV chunk.');
-      if (id === 0x666d7420 && length >= 16) format = start;
+      if (id === 0x666d7420 && length >= 16) {
+        format = start;
+        formatSize = length;
+      }
       if (id === 0x64617461 && !data) data = {start, length};
       pos = start + length + (length % 2);
     }
     if (!format || !data?.length) throw Error('Missing WAV audio.');
-    const encoding = view.getUint16(format, true), bits = view.getUint16(format + 14, true);
+    let encoding = view.getUint16(format, true);
+    const bits = view.getUint16(format + 14, true);
+    let validBits = bits;
+    if (encoding === 0xfffe) {
+      if (formatSize < 40 || view.getUint16(format + 16, true) < 22 ||
+          view.getUint32(format + 28) !== 0x00001000 ||
+          view.getUint32(format + 32) !== 0x800000aa ||
+          view.getUint32(format + 36) !== 0x00389b71) throw Error('Unsupported WAV format.');
+      encoding = view.getUint32(format + 24, true);
+      validBits = view.getUint16(format + 18, true);
+      if (!validBits || validBits > bits || encoding === 3 && validBits !== 32) throw Error('Unsupported WAV bit depth.');
+    }
     const channels = view.getUint16(format + 2, true), rate = view.getUint32(format + 4, true);
     const width = bits / 8, align = channels * width;
     if (!(encoding === 1 && [8, 16, 24, 32].includes(bits) || encoding === 3 && bits === 32) ||
-      !channels || channels > 8 || !rate || rate > 384000 || view.getUint16(format + 12, true) !== align ||
+      !channels || channels > channelLimit || !rate || rate > 384000 || view.getUint16(format + 12, true) !== align ||
       data.length % align !== 0) throw Error('Unsupported WAV format.');
+    const frames = data.length / align;
+    if (frames > frameLimit) throw new AudioSizeError();
     const sample = index => {
       const pos = data.start + width * index;
       if (encoding === 3) return view.getFloat32(pos, true);
@@ -2378,24 +2541,41 @@ const offlineBrain = (() => {
       if (width === 3) return (((view.getUint8(pos + 2) << 24) | (view.getUint16(pos, true) << 8)) >> 8) / 8388608;
       return view.getInt32(pos, true) / 2147483648;
     };
-    return {sample, count: data.length / width, channels, rate, positiveFullScale: encoding === 3 ? 1 : 1 - 2 ** (1 - bits)};
+    const tracks = Array.from({length: channels}, () => new Float32Array(frames));
+    for (let i = 0; i < frames; i++) {
+      for (let channel = 0; channel < channels; channel++) {
+        const value = sample(i * channels + channel);
+        if (!Number.isFinite(value)) throw Error('Invalid WAV sample.');
+        tracks[channel][i] = value;
+      }
+    }
+    return {tracks, rate, bitDepth: validBits};
   }
 
-  function repairWav({buffer, name}) {
-    const {sample, count, channels, rate, positiveFullScale} = wavSamples(buffer);
-    const knee = value => Math.abs(value) <= 0.85 ? value
-      : Math.sign(value) * (0.85 + 0.15 * Math.tanh((Math.abs(value) - 0.85) / 0.15));
-    let peakBefore = 0, softPeak = 0, clippedBefore = 0;
-    for (let i = 0; i < count; i++) {
-      const value = sample(i);
-      if (!Number.isFinite(value)) throw Error('Invalid WAV sample.');
-      peakBefore = Math.max(peakBefore, Math.abs(value));
-      softPeak = Math.max(softPeak, Math.abs(knee(value)));
-      if (value <= -1 || value >= positiveFullScale) clippedBefore++;
+  function pcm24Wav(rate, tracks, gain) {
+    const align = tracks.length * 3, frames = tracks[0].length, length = frames * align;
+    const header = new DataView(new ArrayBuffer(44)), pad = length % 2;
+    for (const [offset, tag] of [[0, 0x52494646], [8, 0x57415645], [12, 0x666d7420], [36, 0x64617461]]) header.setUint32(offset, tag);
+    for (const [offset, value] of [[4, 36 + length + pad], [16, 16], [24, rate], [28, rate * align], [40, length]]) header.setUint32(offset, value, true);
+    for (const [offset, value] of [[20, 1], [22, tracks.length], [32, align], [34, 24]]) header.setUint16(offset, value, true);
+    const parts = [header.buffer];
+    const scale = 8388608;
+    for (let start = 0; start < frames; start += rate) {
+      const end = Math.min(start + rate, frames), bytes = new Uint8Array((end - start) * align);
+      let offset = 0;
+      for (let i = start; i < end; i++) {
+        for (const track of tracks) {
+          const v = Math.max(-scale, Math.min(scale - 1, Math.round(track[i] * gain * scale + Math.random() - Math.random())));
+          bytes[offset++] = v & 255;
+          bytes[offset++] = v >> 8 & 255;
+          bytes[offset++] = v >> 16 & 255;
+          track[i] = v / scale;
+        }
+      }
+      parts.push(bytes);
     }
-    const {blob, peak} = pcmWav(rate, channels, count, i => knee(sample(i)), softPeak ? peakTarget / softPeak : 1);
-    return {blob, name: name.replace(/\.wav$/i, '') + '-fixed.wav',
-      peakBefore, peakAfter: peak, clippedBefore, clippedAfter: 0};
+    if (pad) parts.push(new Uint8Array(1));
+    return new Blob(parts, {type: 'audio/wav'});
   }
 
   const clipThreshold = 0.999;
@@ -2423,7 +2603,7 @@ const offlineBrain = (() => {
     }
   }
 
-  function truePeak(samples) {
+  function truePeak(samples, rate) {
     const {abs} = Math;
     let peak = 0;
     for (let i = 0; i < samples.length; i++) {
@@ -2431,22 +2611,18 @@ const offlineBrain = (() => {
       if (level > peak) peak = level;
     }
     if (!peak) return 0;
-    const padded = new Float32Array(samples.length + 30);
-    padded.set(samples, 15);
     let threshold = peak / truePeakBound;
-    let lastCandidate = -1;
-    const phases = truePeakPhases;
-    for (let i = 0; i < padded.length - 15; i++) {
+    let lastCandidate = -16;
+    const phases = rate > 48000 ? [truePeakPhases[1]] : truePeakPhases;
+    for (let i = -15; i < samples.length; i++) {
       const head = i + 15;
-      if (abs(padded[head]) >= threshold) lastCandidate = head;
+      if (abs(samples[head]) >= threshold) lastCandidate = head;
       if (lastCandidate < i) continue;
-      for (let phase = 0; phase < phases.length; phase++) {
-        const weights = phases[phase];
-        const interpolated = abs(
-          weights[0] * padded[i + 0] + weights[1] * padded[i + 1] + weights[2] * padded[i + 2] + weights[3] * padded[i + 3] +
-          weights[4] * padded[i + 4] + weights[5] * padded[i + 5] + weights[6] * padded[i + 6] + weights[7] * padded[i + 7] +
-          weights[8] * padded[i + 8] + weights[9] * padded[i + 9] + weights[10] * padded[i + 10] + weights[11] * padded[i + 11] +
-          weights[12] * padded[i + 12] + weights[13] * padded[i + 13] + weights[14] * padded[i + 14] + weights[15] * padded[i + 15]);
+      const start = Math.max(0, -i), end = Math.min(16, samples.length - i);
+      for (const weights of phases) {
+        let value = 0;
+        for (let j = start; j < end; j++) value += weights[j] * samples[i + j];
+        const interpolated = abs(value);
         if (interpolated > peak) {
           peak = interpolated;
           threshold = peak / truePeakBound;
@@ -2462,6 +2638,74 @@ const offlineBrain = (() => {
     return x => y += a * (x - y);
   }
 
+  function biquad(type, rate, frequency, q, gain = 0) {
+    const angle = 2 * Math.PI * Math.min(frequency, rate * 0.49) / rate;
+    const cos = Math.cos(angle), alpha = Math.sin(angle) / (2 * q), a = 10 ** (gain / 40);
+    const [b0, b1, b2, a0, a2] = type === 'bell'
+      ? [1 + alpha * a, -2 * cos, 1 - alpha * a, 1 + alpha / a, 1 - alpha / a]
+      : type === 'highpass'
+        ? [(1 + cos) / 2, -(1 + cos), (1 + cos) / 2, 1 + alpha, 1 - alpha]
+        : [(1 - cos) / 2, 1 - cos, (1 - cos) / 2, 1 + alpha, 1 - alpha];
+    let z1 = 0, z2 = 0;
+    return x => {
+      const y = b0 / a0 * x + z1;
+      z1 = b1 / a0 * x + 2 * cos / a0 * y + z2;
+      z2 = b2 / a0 * x - a2 / a0 * y;
+      return y;
+    };
+  }
+
+  function correctiveTone(input, rate, vocalOnly) {
+    const bands = [[20, 80], [200, 450], [2500, 5000], [5000, 9000], [1000, 4000]];
+    const rms = bands.map(([lo, hi]) => {
+      if (lo >= rate / 2) return 0;
+      let power = 0;
+      for (const track of input) {
+        const high = biquad('highpass', rate, lo, Math.SQRT1_2);
+        const low = biquad('lowpass', rate, hi, Math.SQRT1_2);
+        for (const sample of track) power += low(high(sample)) ** 2;
+      }
+      return Math.sqrt(power / (input.length * input[0].length));
+    });
+    const relative = level => 20 * Math.log10(Math.max(level, 1e-10) / Math.max(rms[4], 1e-10));
+    const mud = relative(rms[1]), presence = -relative(rms[2]), harshness = relative(rms[3]);
+    const gains = [mud > 6 ? -Math.min(4, 1.5 + (mud - 6) / 4) : 0,
+      rms[4] > 1e-10 && presence > 8 ? Math.min(2.5, 1 + (presence - 8) / 4) : 0,
+      harshness > 0 ? -Math.min(3, 1.5 + harshness / 4) : 0];
+    const highPassHz = vocalOnly ? 80 : 30;
+    for (const track of input) {
+      const highPass = biquad('highpass', rate, highPassHz, Math.SQRT1_2);
+      const bells = [[300, 1.1], [3500, 0.9], [5500, 1.4]]
+        .flatMap(([frequency, q], i) => gains[i] && frequency < rate / 2
+          ? [biquad('bell', rate, frequency, q, gains[i])] : []);
+      for (let i = 0; i < track.length; i++) {
+        let value = highPass(track[i]);
+        for (const filter of bells) value = filter(value);
+        track[i] = value;
+      }
+    }
+    return {highPassHz, rms, gains};
+  }
+
+  function glueTracks(tracks, rate) {
+    const attack = Math.exp(-1 / (rate * 0.015)), release = Math.exp(-1 / (rate * 0.120));
+    let reduction = 0, max = 0, power = 0;
+    for (let i = 0; i < tracks[0].length; i++) {
+      let linkedPower = 0;
+      for (const track of tracks) linkedPower = Math.max(linkedPower, track[i] ** 2);
+      const rmsTime = linkedPower > power ? attack : release;
+      power = rmsTime * power + (1 - rmsTime) * linkedPower;
+      const over = 10 * Math.log10(power) + 16;
+      const target = Math.min(3.5, 0.6 * (over <= -3 ? 0 : over >= 3 ? over : (over + 3) ** 2 / 12));
+      const time = target > reduction ? attack : release;
+      reduction = time * reduction + (1 - time) * target;
+      max = Math.max(max, reduction);
+      const gain = 10 ** (-reduction / 20);
+      for (const track of tracks) track[i] *= gain;
+    }
+    return max;
+  }
+
   function correlations(left, right, rate) {
     const lpf = lowPass(rate, 120), rpf = lowPass(rate, 120);
     let ll = 0, rr = 0, lr = 0, sl = 0, sr = 0, cross = 0;
@@ -2474,61 +2718,86 @@ const offlineBrain = (() => {
       subCorrelation: sl && sr ? cross / Math.sqrt(sl * sr) : null};
   }
 
-  function masterWav({buffer, name}, question) {
-    const {sample, count, channels, rate} = wavSamples(buffer);
-    const frames = count / channels, outputRate = 48000;
-    if (channels > 2 || rate < 8000 || frames / rate > 120) throw Error('Unsupported mastering input.');
-    const input = Array.from({length: channels}, (_, c) => Float32Array.from({length: frames}, (_, i) => {
-      const value = sample(i * channels + c);
-      if (!Number.isFinite(value)) throw Error('Invalid WAV sample.');
-      return value;
-    }));
-    const before = inspectSamples(audioView(input, rate));
-    const output = input.map(source => {
-      const restored = source.slice();
-      clipRuns(source, (start, end) => {
-        if (start < 2 || end + 1 >= frames) return;
-        const a = source[start - 1], b = source[end], span = end - start + 1;
-        const m0 = Math.max(-2, Math.min(2, (a - source[start - 2]) * span));
-        const m1 = Math.max(-2, Math.min(2, (source[end + 1] - b) * span));
+  function downsampleMaster(tracks, rate, outputRate) {
+    const ratio = rate / outputRate;
+    return tracks.map(track => {
+      const stages = [0, 1, 2, 3].map(i =>
+        biquad('lowpass', rate, outputRate * 0.42, 1 / (2 * Math.cos((2 * i + 1) * Math.PI / 16))));
+      for (let i = 0; i < track.length; i++) {
+        let value = track[i];
+        for (const filter of stages) value = filter(value);
+        track[i] = value;
+      }
+      const length = Math.max(1, Math.round(track.length / ratio));
+      for (let i = 0; i < length; i++) {
+        const x = i * ratio, lo = Math.floor(x);
+        track[i] = track[lo] + (x - lo) * (track[Math.min(lo + 1, track.length - 1)] - track[lo]);
+      }
+      return track.subarray(0, length);
+    });
+  }
+
+  function vocalsOnly(question, name) {
+    return /\b(?:vocals?[- ]only|isolated vocals?|just (?:my |the )?vocals?|a cappella|acapella)\b/i.test(question)
+      || /(?:^|[ _-])(?:vocals?|a[ _-]?cappella)(?:\.[^.]+$)/i.test(name);
+  }
+
+  function masterWav({tracks, rate, bitDepth, wave, name}, vocalOnly) {
+    const frames = tracks[0].length, outputRate = wave ? Math.min(rate, 96000) : rate;
+    const before = inspectSamples(audioView(tracks, rate), bitDepth);
+    const clipped = before.clippedSamples ? tracks.map(track => {
+      const marks = new Uint8Array(Math.ceil(frames / 8));
+      clipRuns(track, (start, end) => {
+        for (let i = start; i < end; i++) marks[i >> 3] |= 1 << (i & 7);
+      });
+      return marks;
+    }) : [];
+    const tone = correctiveTone(tracks, rate, vocalOnly);
+    const gainReduction = glueTracks(tracks, rate);
+    let repaired = false;
+    for (const [channel, restored] of tracks.entries()) {
+      const marks = clipped[channel];
+      const marked = i => marks[i >> 3] & (1 << (i & 7));
+      for (let end = 0; marks && end < frames;) {
+        const start = end++;
+        if (!marked(start)) continue;
+        while (end < frames && marked(end)) end++;
+        if (start < 2 || end + 1 >= frames) continue;
+        repaired = true;
+        const a = restored[start - 1], b = restored[end], span = end - start + 1;
+        const m0 = Math.max(-2, Math.min(2, (a - restored[start - 2]) * span));
+        const m1 = Math.max(-2, Math.min(2, (restored[end + 1] - b) * span));
         for (let i = start; i < end; i++) {
           const t = (i - start + 1) / span, t2 = t * t, t3 = t2 * t;
           restored[i] = (2 * t3 - 3 * t2 + 1) * a + (t3 - 2 * t2 + t) * m0 +
             (-2 * t3 + 3 * t2) * b + (t3 - t2) * m1;
         }
-      });
-      const dc = lowPass(rate, 10), antiAlias = rate > outputRate ? lowPass(rate, 18000) : null;
-      const preGain = 10 ** (-3 / 20);
-      for (let i = 0; i < frames; i++) {
-        const value = (restored[i] - dc(restored[i])) * preGain;
-        restored[i] = antiAlias ? antiAlias(value) : value;
       }
-      return Float32Array.from({length: Math.round(frames * outputRate / rate)}, (_, i) => {
-        const ix = i * rate / outputRate, lo = Math.min(frames - 1, Math.floor(ix));
-        return restored[lo] + (ix - lo) * (restored[Math.min(lo + 1, frames - 1)] - restored[lo]);
-      });
-    });
-    if (channels === 2 && correlations(...output, outputRate).subCorrelation < 0.85) {
-      const low = lowPass(outputRate, 120);
-      for (let i = 0; i < output[0].length; i++) {
-        const side = low((output[0][i] - output[1][i]) / 2);
-        output[0][i] -= side;
-        output[1][i] += side;
+      const dc = biquad('highpass', rate, 10, Math.SQRT1_2);
+      const preGain = 10 ** (-3 / 20);
+      for (let i = 0; i < frames; i++) restored[i] = dc(restored[i]) * preGain;
+    }
+    if (tracks.length === 2 && correlations(...tracks, rate).subCorrelation < 0.85) {
+      const low = biquad('lowpass', rate, 120, Math.SQRT1_2);
+      for (let i = 0; i < frames; i++) {
+        const side = low((tracks[0][i] - tracks[1][i]) / 2);
+        tracks[0][i] -= side;
+        tracks[1][i] += side;
       }
     }
-    const targetLufs = /\b(?:club|loud)\b/i.test(question) ? -9 : -14;
-    const ceiling = /\b(?:tiktok|reels)\b/i.test(question) ? -1.4 : -1;
+    const output = rate > outputRate ? downsampleMaster(tracks, rate, outputRate) : tracks;
+    const targetLufs = -14, ceiling = -1.4;
     const lufs = estimateLoudness(audioView(output, outputRate));
-    const peak = Math.max(...output.map(truePeak));
+    const peak = Math.max(...output.map(track => truePeak(track, outputRate)));
     const gain = Math.min(lufs == null ? 1 : 10 ** ((targetLufs - lufs) / 20),
       peak ? 10 ** ((ceiling - 0.01) / 20) / peak : 1);
-    const encoded = pcmWav(outputRate, channels, output[0].length * channels,
-      i => output[i % channels][Math.floor(i / channels)], gain, peak > 0);
-    const pcm = wavSamples(encoded.buffer);
-    const after = inspectSamples(audioView(output.map((track, c) =>
-      Float32Array.from(track, (_, i) => pcm.sample(i * channels + c))), outputRate), 16);
-    return {blob: encoded.blob, name: name.replace(/\.wav$/i, '') + '_AlanMaster_48k.wav', before, after,
-      targetLufs, ceiling, severe: before.clippedSamples / count > 0.01};
+    const blob = pcm24Wav(outputRate, output, gain);
+    const after = inspectSamples(audioView(output, outputRate), 24);
+    const rateLabel = (outputRate / 1000).toString().includes('.')
+      ? (outputRate / 1000).toString().replace('.', 'k') : outputRate / 1000 + 'k';
+    return {blob, name: name.replace(/\.[^.]+$/, '') + '_AlanMaster_24bit_' + rateLabel + '.wav', before, after,
+      targetLufs, ceiling, repaired, severe: before.clippedSamples / (frames * tracks.length) > 0.01,
+      tone, gainReduction, inputRate: rate, outputRate};
   }
 
   function synthesizeStinger({profile, bpm, seed = 0} = {profile: 'acoustic', bpm: 96}) {
@@ -2558,7 +2827,80 @@ const offlineBrain = (() => {
     return {...pcmWav(rate, 1, length, i => samples[i], peakTarget / peak), name: 'alan-launch-stinger-15s.wav'};
   }
 
-  function audioDeliverable(question, state, lastWav) {
+  const oneTrack = "I clean one song at a time right now — send your finished track or one audio file and I'll clean it up.";
+  const isAudioFile = file => /^audio\//i.test(file.type || '') || /\.(wav|mp3|m4a|ogg|flac)$/i.test(file.name);
+  const mobileMemoryLimit = 'This song file is too large for phone memory. Try trimming it under 5 minutes, saving a smaller copy, or using a computer.';
+  class AudioSizeError extends Error {}
+
+  function attachmentLimits(mobile) {
+    return {fileLimit: (mobile ? 150 : 350) * 1000 * 1000, frameLimit: mobile ? 30_000_000 : Infinity};
+  }
+
+  function rememberAudio(files, state) {
+    state.lastAudio = undefined;
+    state.wavMetadata = undefined;
+    state.audioError = undefined;
+    const tracks = files.filter(isAudioFile);
+    state.audioAttachmentCount = tracks.length;
+    const mobile = ['ios', 'android'].includes(chatPlatform(globalThis.navigator));
+    const file = tracks[0];
+    const pending = tracks.length === 1 ? decodeAudio(file, attachmentLimits(mobile)).then(decoded => {
+      if (state.pendingAudio === pending) state.lastAudio = {name: file.name, file, mobile, ...decoded};
+    }).catch(error => {
+      if (state.pendingAudio === pending && error instanceof AudioSizeError) state.audioError = mobile
+        ? mobileMemoryLimit : 'This file is over the size limit. Trim it or save a smaller copy and try again.';
+    }) : undefined;
+    state.pendingAudio = pending;
+    return tracks;
+  }
+
+  async function decodeAudio(file, {fileLimit, frameLimit = Infinity, channelLimit = 8}) {
+    if (file.size > fileLimit) throw new AudioSizeError();
+    const bytes = await file.arrayBuffer();
+    if (bytes.byteLength > fileLimit) throw new AudioSizeError();
+    const header = new DataView(bytes);
+    if (isWave(header) || /\.wav$/i.test(file.name || '') || /^(?:audio\/(?:x-)?wav|audio\/wave)$/i.test(file.type || '')) {
+      return {...wavSamples(bytes, frameLimit, channelLimit), wave: true};
+    }
+    const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!Audio) throw Error('Audio decoding unavailable.');
+    const flac = header.byteLength >= 42 && header.getUint32(0) === 0x664c6143 && (header.getUint8(4) & 127) === 0
+      ? header.getUint32(18) : 0;
+    const context = new Audio();
+    try {
+      const audio = await context.decodeAudioData(bytes);
+      if (audio.length > frameLimit) throw new AudioSizeError();
+      if (!audio.length || !audio.numberOfChannels || audio.numberOfChannels > channelLimit) throw Error('Unsupported audio format.');
+      return {rate: audio.sampleRate, sourceRate: flac ? flac >>> 12 : undefined,
+        bitDepth: flac ? ((flac >>> 4) & 31) + 1 : undefined,
+        tracks: Array.from({length: audio.numberOfChannels}, (_, i) => audio.getChannelData(i))};
+    } finally {
+      await context.close?.();
+    }
+  }
+
+  async function attachedAudioDeliverable(question, state) {
+    while (state.pendingAudio) {
+      const pending = state.pendingAudio;
+      await pending;
+      if (state.pendingAudio === pending) break;
+    }
+    const entry = state.lastAudio;
+    if (audioIntent(question, state) === 'repair' && entry?.master && entry.file
+        && entry.master.tone.highPassHz !== (vocalsOnly(question, entry.name) ? 80 : 30)) {
+      let fresh;
+      try {
+        fresh = await decodeAudio(entry.file, attachmentLimits(entry.mobile));
+      } catch {
+        if (state.lastAudio === entry) return audioDeliverable(question, state, null);
+      }
+      if (state.lastAudio !== entry) return attachedAudioDeliverable(question, state);
+      Object.assign(entry, fresh, {master: undefined});
+    }
+    return audioDeliverable(question, state);
+  }
+
+  function audioDeliverable(question, state, lastAudio = state.lastAudio) {
     const intent = audioIntent(question, state);
     if (intent === 'stinger') {
       state.stingerRequested = true;
@@ -2566,24 +2908,29 @@ const offlineBrain = (() => {
       return {text: stingerArrangement(plan), audio: synthesizeStinger(plan)};
     }
     if (intent !== 'repair') return;
-    if (!lastWav) return {text: 'Share the original audio file and I’ll make a copy with the volume adjusted. I don’t have a song to work on yet.'};
+    if (state.audioAttachmentCount > 1) return {text: oneTrack};
+    if (state.audioError) return {text: state.audioError};
+    if (!lastAudio) return {text: state.audioAttachmentCount
+      ? 'I couldn’t open this audio file. The original is unchanged. Try another copy from your music app.'
+      : 'Share one audio file and I’ll clean up a copy. I don’t have a song to work on yet.'};
     try {
-      if (/\b(?:master\w*|lufs|true.peak|club|loud|streaming|tiktok|reels|48\s*k(?:hz)?)\b/i.test(question)) {
-        const audio = masterWav(lastWav, question);
-        const meter = ({estimatedLufs, truePeakDbtp, clippedSamples}) => [
-          estimatedLufs == null ? 'overall loudness unavailable' : 'overall loudness ' + estimatedLufs.toFixed(2) + ' dB',
-          truePeakDbtp == null ? 'peak level: silence' : 'peak level ' + truePeakDbtp.toFixed(2) + ' dB',
-          clippedSamples + ' clipped samples'
-        ].join(' · ');
-        return {audio, text: 'Before: ' + meter(audio.before) + '\nAfter: ' + meter(audio.after) +
-          '\nClean audio file. Loudness target: ' + audio.targetLufs + ' dB. Peak limit: ' + audio.ceiling +
-          ' dB. If both targets can’t be met, the peak limit wins.' +
-          (audio.severe ? '\nWarning: over 1% clipped; some detail cannot be recovered. Use the original recording if available.' : '')};
+      const vocalOnly = vocalsOnly(question, lastAudio.name);
+      const input = lastAudio.buffer ? {...wavSamples(lastAudio.buffer), wave: true, name: lastAudio.name} : lastAudio;
+      if (input.tracks?.length > 2) return {text: 'I can check this recording, but I can only clean up mono or stereo. Send a mono or stereo copy to master.'};
+      const audio = input.master ??= masterWav(input, vocalOnly);
+      if (lastAudio.tracks) {
+        lastAudio.measurement ??= trackMeasurement(lastAudio, audio.before);
+        delete lastAudio.tracks;
       }
-      const audio = repairWav(lastWav);
-      const db = peak => peak ? (20 * Math.log10(peak)).toFixed(2) + ' dBFS' : 'silence';
-      return {audio, text: 'Before: ' + db(audio.peakBefore) + ' · ' + audio.clippedBefore + ' full-scale samples. After: ' +
-        db(audio.peakAfter) + ' · 0 full-scale samples. The original is unchanged. Soft clipping and normalization reduce peak overload; they cannot recover details already lost to clipping.'};
+      const [mud, presence, harshness] = audio.tone.gains;
+      const steps = ['Cut deep rumble', mud && 'cleared muddy tones', presence && 'brought out detail',
+        harshness && 'softened sharp highs', audio.gainReduction >= 0.1 && 'smoothed volume jumps',
+        audio.repaired && 'reduced distortion from overloaded spots',
+        audio.after.estimatedLufs != null && Math.abs(audio.after.estimatedLufs - audio.targetLufs) < 0.5
+          ? 'set the volume for streaming' : 'kept the loudest moments in check'].filter(Boolean);
+      return {audio, text: steps.join(', ') + ' — your download is ready. The original is unchanged.' +
+        (audio.inputRate !== audio.outputRate ? ' I saved the copy at 96 kHz because the original was higher.' : '') +
+        (audio.severe ? ' Some sound was lost in the recording and can’t be recovered.' : '')};
     } catch {
       return {text: 'I couldn’t process this audio file. The original is unchanged. Try again with an uncompressed copy from your music app.'};
     }
@@ -2633,37 +2980,21 @@ const offlineBrain = (() => {
     return loudness(mean(blocks.filter(energy => energy > gate)));
   }
 
-  async function analyzeAudio(file, metadata = {}) {
-    const Audio = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
-    const info = {...metadata};
+  function trackMeasurement({tracks, rate, sourceRate, bitDepth, wave}, stats = inspectSamples(audioView(tracks, rate), bitDepth)) {
+    return {sampleRate: wave ? rate : sourceRate, bitDepth, channels: tracks.length,
+      duration: tracks[0].length / rate, measuredRate: rate, resampled: !wave && sourceRate !== rate, ...stats};
+  }
+
+  async function analyzeAudio(file, metadata = {}, cached) {
     try {
-      if (!Audio || file.size > 64 * 1024 * 1024 || info.duration > 600) throw new Error('Audio preview unavailable');
-      const bytes = await file.arrayBuffer();
-      const header = new DataView(bytes);
-      if (bytes.byteLength >= 42 && header.getUint32(0) === 0x664c6143 && (header.getUint8(4) & 127) === 0) {
-        const stream = header.getUint32(18);
-        info.sampleRate ??= stream >>> 12;
-        info.channels ??= ((stream >>> 9) & 7) + 1;
-        info.bitDepth ??= ((stream >>> 4) & 31) + 1;
-      } else if (bytes.byteLength >= 12 && header.getUint32(0) === 0x52494646 && header.getUint32(8) === 0x57415645) {
-        for (let pos = 12; pos + 8 <= bytes.byteLength;) {
-          const size = header.getUint32(pos + 4, true);
-          if (header.getUint32(pos) === 0x666d7420 && size >= 16 && pos + 24 <= bytes.byteLength) {
-            info.sampleRate ??= header.getUint32(pos + 12, true);
-            info.channels ??= header.getUint16(pos + 10, true);
-            info.bitDepth ??= header.getUint16(pos + 22, true);
-            break;
-          }
-          pos += 8 + size + (size % 2);
-        }
-      }
-      const audio = await new Audio(1, 1, info.sampleRate || 48000).decodeAudioData(bytes);
-      Object.assign(info, {channels: audio.numberOfChannels, duration: audio.duration, ...inspectSamples(audio, info.bitDepth)});
-      if (!info.sampleRate) info.resampled = true;
+      if (metadata.duration > 600 && !cached) throw Error('Audio preview unavailable.');
+      const decoded = cached || await decodeAudio(file, {fileLimit: 64 * 1024 * 1024});
+      const measurements = decoded.measurement ??= trackMeasurement(decoded);
+      return {...metadata, ...measurements, sampleRate: measurements.sampleRate ?? metadata.sampleRate,
+        bitDepth: measurements.bitDepth ?? metadata.bitDepth};
     } catch {
-      info.measurementUnavailable = true;
+      return {...metadata, measurementUnavailable: true};
     }
-    return info;
   }
 
   function describeAudio(info) {
@@ -2674,7 +3005,7 @@ const offlineBrain = (() => {
       info.fullScale != null && info.fullScale + ' full-scale samples' + (info.fullScale ? ' (possible clipping)' : ''),
       info.estimatedLufs != null ? number(info.estimatedLufs) + ' LUFS estimated integrated'
         : info.rmsDbfs != null && number(info.rmsDbfs) + ' dBFS unweighted RMS (integrated LUFS unavailable)',
-      info.truePeakDbtp != null && info.truePeakDbtp.toFixed(2) + ' dBTP (4× estimate)',
+      info.truePeakDbtp != null && info.truePeakDbtp.toFixed(2) + ' dBTP (' + (info.measuredRate > 48000 ? 2 : 4) + '× estimate)',
       info.clippedSamples != null && info.clippedSamples + ' samples in clipped runs' + (info.clippingStarts?.length
         ? ' at ' + info.clippingStarts.map(time => {
           const tenths = Math.round(time * 10);
@@ -2685,12 +3016,12 @@ const offlineBrain = (() => {
       info.stereoCorrelation != null && 'stereo correlation ' + info.stereoCorrelation.toFixed(2) + (info.stereoCorrelation < 0.2 ? ' (low)' : ''),
       info.subCorrelation != null && 'sub correlation ' + info.subCorrelation.toFixed(2) + (info.subCorrelation < 0.85 ? ' (low)' : ''),
       info.harshnessRatio != null && '2.5–6 kHz energy estimate ' + (100 * info.harshnessRatio).toFixed(1) + '%',
-      info.resampled && 'levels measured after decoding at 48 kHz',
+      info.resampled && 'levels measured after browser decoding',
       info.measurementUnavailable && 'sample measurements unavailable'
     ].filter(Boolean).join(' · ');
   }
 
-  return {sources, reply, supportReply, quickReply, chatPlatform, localDoer, clearBusinessFacts, onlineReply, audioDeliverable, repairWav, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, rememberCsv: analytics.rememberCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
+  return {sources, reply, supportReply, quickReply, chatPlatform, localDoer, clearBusinessFacts, onlineReply, audioDeliverable, attachedAudioDeliverable, rememberAudio, isAudioFile, oneTrack, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, rememberCsv: analytics.rememberCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
 })();
 
 if (typeof module !== 'undefined') module.exports = offlineBrain;

@@ -57,21 +57,12 @@ test('Machu Picchu Exam 10/10 — Arnold margin and break-even CSV; Alan inspect
   assert.match(result, /#5 Break-even: Units: 10/);
 
   const wav = readFileSync(join(__dirname, 'fixtures/jfk.wav'));
-  const decode = t.mock.fn(async bytes => {
-    const buffer = Buffer.from(bytes);
-    const chunk = buffer.indexOf('data');
-    const samples = Float32Array.from({length: buffer.readUInt32LE(chunk + 4) / 2},
-      (_, i) => buffer.readInt16LE(chunk + 8 + i * 2) / 32768);
-    return {numberOfChannels: 1, length: samples.length, sampleRate: 16000,
-      duration: samples.length / 16000, getChannelData: () => samples};
-  });
-  Object.defineProperty(globalThis, 'OfflineAudioContext', {configurable: true, value: class {
-    decodeAudioData = decode;
-  }});
-  t.after(() => { delete globalThis.OfflineAudioContext; });
+  const decode = t.mock.fn(() => { throw Error('WAV must not use browser decoding'); });
+  Object.defineProperty(globalThis, 'AudioContext', {configurable: true, value: class { decodeAudioData = decode; }});
+  t.after(() => { delete globalThis.AudioContext; });
 
   const audio = await analyzeAudio(new Blob([wav]));
-  assert.equal(decode.mock.callCount(), 1);
+  assert.equal(decode.mock.callCount(), 0);
   const readout = reply({persona: 'alan', question: 'Inspect this WAV for sample rate, bit depth and clipping.', items: [{label: 'jfk.wav', audio}]});
   assert.match(readout, /jfk\.wav: 16,000 Hz · 16-bit · 1 ch · .*s · .*dBFS sample peak/);
   assert.match(readout, /Sample peak is not dBTP/);

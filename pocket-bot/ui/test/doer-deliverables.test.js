@@ -5,7 +5,6 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 const {reply, localDoer, audioDeliverable, onlineReply} = require('../offline-brain.js');
 const {rememberCsv, analyze, formatText} = require('../analytics-intel.js');
-const {rememberWav} = require('../drop.js');
 
 const copyPrompt = 'Write the actual LinkedIn post for Machu Picchu Energy. We sell solar panels in Cusco.';
 const numbers = 'solar kits cost us 410 usd each, we spent 2300 usd ads, sold 17 units at 699 usd, had 2 refunds, fees maybe 8%';
@@ -216,6 +215,13 @@ test('Arnold follows the most recent manual or CSV ad calculation unless the CSV
   assert.match(ask('Should I pause the ads tomorrow?'), /^YES.*SCALE/);
 });
 
+test('Arnold answers phrasal ad decisions using the uploaded spreadsheet', () => {
+  const state = {lastCsv: csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD')};
+  for (const question of ['Should I scale up the ads?', 'Should I stop running ads?']) {
+    assert.match(reply({persona: 'arnold', question, state}), /^YES.*SCALE.*ads\.csv/);
+  }
+});
+
 test('Arnold uses the remembered CSV for implicit ad decisions but not new net revenue', () => {
   const state = {lastCsv: csv('arnold', 'ads.csv', 'Net revenue,COGS,Ad spend,Currency\n900,300,400,USD')};
   const ask = question => reply({persona: 'arnold', question, state});
@@ -276,22 +282,20 @@ test('Alan produces a playable 15-second PCM stinger and remembers a creation ch
   assert.equal(audioDeliverable('You did not make anything.', state).audio.name, audio.name);
 });
 
-test('Alan saves the latest WAV bytes and returns a normalized copy without changing its original', async () => {
+test('Alan returns a processed copy without changing the original', async () => {
   const original = clippedFixture();
-  const file = {name: 'cusco.WAV', size: original.byteLength, arrayBuffer: async () => original};
-  const wav = await rememberWav(file);
+  const wav = {name: 'cusco.WAV', buffer: original};
   const question = 'ok fix the clipping and give me the corrected wav file back';
   const {audio, text} = audioDeliverable(question, {}, wav);
-  assert.match(text, /Before: 0.00 dBFS · 2 full-scale samples. After: -1.00 dBFS · 0 full-scale samples/);
-  assert.equal(audio.name, 'cusco-fixed.wav');
+  assert.match(text, /your download is ready. The original is unchanged/);
+  assert.equal(audio.name, 'cusco_AlanMaster_24bit_48k.wav');
   const v = new DataView(await audio.blob.arrayBuffer());
   assert.equal(v.getUint32(24, true), 48000);
-  assert.equal(v.getUint32(40, true), 8);
-  assert.ok(Math.abs(v.getInt16(46, true) / 32768 + 10 ** (-1 / 20)) < 0.00005);
+  assert.equal(v.getUint32(40, true), 12);
+  assert.ok(audio.after.truePeakDbtp <= -1.4);
   assert.equal(new DataView(original).getInt16(46, true), -32768);
   assert.match(audioDeliverable(question, {}).text, /don’t have a song/);
   assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
-  assert.equal(await rememberWav({...file, name: 'cusco.mp3'}), undefined);
 });
 
 test('Alan changes the score and actual WAV for different moods and explicit tempos', async () => {
@@ -307,7 +311,7 @@ test('Alan changes the score and actual WAV for different moods and explicit tem
   assert.notDeepEqual(a.subarray(44, 2048), b.subarray(44, 2048));
 });
 
-test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the encoded output', async () => {
+test('Alan masters real clipped PCM to dithered 24-bit WAV at the input rate and measures the encoded output', async () => {
   const frames = 44100, buffer = new ArrayBuffer(44 + frames * 2), view = new DataView(buffer);
   new Uint8Array(buffer).set(new Uint8Array(clippedFixture(), 0, 44));
   for (const [offset, n] of [[4, buffer.byteLength - 8], [24, 44100], [28, 88200], [40, frames * 2]]) {
@@ -318,20 +322,435 @@ test('Alan masters real clipped PCM to dithered 48 kHz WAV and measures the enco
   }
   const question = 'Master this WAV for Reels';
   const {text, audio} = audioDeliverable(question, {}, {name: 'launch.wav', buffer});
-  assert.equal(audio.name, 'launch_AlanMaster_48k.wav');
-  assert.match(text, /Before: overall loudness .*peak level.*\nAfter: overall loudness .*peak level.* · 0 clipped samples/);
-  assert.match(text, /Clean audio file/);
+  assert.equal(audio.name, 'launch_AlanMaster_24bit_44k1.wav');
+  assert.match(text, /reduced distortion from overloaded spots/);
+  assert.match(text, /your download is ready/);
   assert.doesNotMatch(text, /LUFS|dBTP|PCM/);
-  assert.match(text, /Warning: over 1% clipped/);
+  assert.match(text, /Some sound was lost in the recording/);
   assert.ok(audio.before.clippedSamples > 0 && audio.before.clippingStarts.length === 5);
   assert.ok(audio.after.truePeakDbtp <= -1.4);
   assert.ok(Math.abs(audio.after.estimatedLufs + 14) < 0.05);
   const pcm = new DataView(await audio.blob.arrayBuffer());
-  assert.equal(pcm.getUint32(24, true), 48000);
-  assert.equal(pcm.getUint16(34, true), 16);
-  assert.equal(pcm.getUint32(40, true), 96000);
+  assert.equal(pcm.getUint32(24, true), 44100);
+  assert.equal(pcm.getUint16(34, true), 24);
+  assert.equal(pcm.getUint32(40, true), 44100 * 3);
   assert.match(audioDeliverable(question, {}).text, /don’t have a song/);
   assert.match(audioDeliverable(question, {}, {name: 'bad.wav', buffer: new ArrayBuffer(3)}).text, /couldn’t process/);
+});
+
+function highResWav({rate = 96000, bits = 32, tag = 3, extensible = false, frames = 17, channels = 1, fill = true}) {
+  const fmt = extensible ? 40 : 16, data = 28 + fmt, width = bits / 8, align = width * channels, size = frames * align;
+  const buffer = new ArrayBuffer(data + size + size % 2), v = new DataView(buffer);
+  for (const [offset, id] of [[0, 0x52494646], [8, 0x57415645], [12, 0x666d7420], [20 + fmt, 0x64617461]]) v.setUint32(offset, id);
+  for (const [offset, n] of [[4, buffer.byteLength - 8], [16, fmt], [24, rate], [28, rate * align], [data - 4, size]]) v.setUint32(offset, n, true);
+  for (const [offset, n] of [[20, extensible ? 0xfffe : tag], [22, channels], [32, align], [34, bits]]) v.setUint16(offset, n, true);
+  if (extensible) {
+    v.setUint16(36, 22, true);
+    v.setUint16(38, bits, true);
+    v.setUint32(44, tag, true);
+    new Uint8Array(buffer).set([0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113], 48);
+  }
+  for (let i = 0; fill && i < frames * channels; i++) {
+    const sample = [0.5, -0.5, 0.25, -0.25][i % 4], at = data + i * width;
+    if (tag === 3) v.setFloat32(at, sample, true);
+    else if (bits === 16) v.setInt16(at, sample * 32768, true);
+    else if (bits === 24) {
+      const n = sample * 8388608;
+      v.setUint16(at, n & 65535, true);
+      v.setUint8(at + 2, n >> 16 & 255);
+    } else v.setInt32(at, sample * 2147483648, true);
+  }
+  return buffer;
+}
+
+test('Alan parses integer, float and extensible WAV directly and writes native 24-bit PCM', async () => {
+  const {rememberAudio} = require('../offline-brain.js');
+  for (const [bits, tag, extensible, rate, label] of [
+    [16, 1, false, 44100, '44k1'], [24, 1, false, 88200, '88k2'], [32, 1, false, 96000, '96k'],
+    [32, 3, false, 96000, '96k'], [24, 1, true, 48000, '48k'], [32, 3, true, 96000, '96k']
+  ]) {
+    const buffer = highResWav({bits, tag, extensible, rate});
+    const state = {};
+    rememberAudio([{name: 'take.wav', arrayBuffer: async () => buffer}], state);
+    await state.pendingAudio;
+    assert.equal(state.lastAudio.rate, rate);
+    assert.deepEqual([...state.lastAudio.tracks[0].slice(0, 4)], [0.5, -0.5, 0.25, -0.25]);
+    const {audio} = audioDeliverable('master this', state);
+    assert.equal(audio.name, 'take_AlanMaster_24bit_' + label + '.wav');
+    assert.equal(state.lastAudio.tracks, undefined);
+    const v = new DataView(await audio.blob.arrayBuffer());
+    assert.equal(v.getUint32(4, true), v.byteLength - 8);
+    assert.equal(v.getUint16(20, true), 1);
+    assert.equal(v.getUint32(24, true), rate);
+    assert.equal(v.getUint32(28, true), rate * 3);
+    assert.equal(v.getUint16(32, true), 3);
+    assert.equal(v.getUint16(34, true), 24);
+    assert.equal(v.getUint32(40, true), 17 * 3);
+    assert.ok(v.getUint8(46) < 128 && v.getUint8(49) >= 128);
+  }
+});
+
+test('Alan only lowers the sample rate of WAVs above 96 kHz and says when he does', async () => {
+  const buffer = highResWav({rate: 192000, frames: 1920});
+  const {audio, text} = audioDeliverable('master this', {}, {name: 'zoom.wav', buffer});
+  const v = new DataView(await audio.blob.arrayBuffer());
+  assert.equal(v.getUint32(24, true), 96000);
+  assert.equal(v.getUint32(40, true), 960 * 3);
+  assert.equal(audio.name, 'zoom_AlanMaster_24bit_96k.wav');
+  assert.match(text, /saved the copy at 96 kHz because the original was higher/);
+});
+
+test('Alan exports compressed audio at the rate returned by the browser', async t => {
+  const {rememberAudio} = require('../offline-brain.js');
+  const decode = t.mock.fn(async () => {
+    const samples = Float32Array.of(0.5, -0.5, 0.25, -0.25);
+    return {numberOfChannels: 1, length: samples.length, sampleRate: 44100, getChannelData: () => samples};
+  });
+  Object.defineProperty(globalThis, 'AudioContext', {configurable: true, value: class { decodeAudioData = decode; }});
+  t.after(() => { delete globalThis.AudioContext; });
+  for (const ext of ['mp3', 'm4a', 'ogg', 'flac']) {
+    const state = {};
+    rememberAudio([{name: 'take.' + ext, arrayBuffer: async () => new ArrayBuffer(16)}], state);
+    await state.pendingAudio;
+    const {audio, text} = audioDeliverable('master this', state);
+    assert.equal(audio.name, 'take_AlanMaster_24bit_44k1.wav');
+    assert.equal(new DataView(await audio.blob.arrayBuffer()).getUint32(24, true), 44100);
+    assert.doesNotMatch(text, /original was higher/);
+  }
+  assert.equal(decode.mock.callCount(), 4);
+});
+
+test('Alan refuses mobile WAVs above the raw size or frame ceiling and enforces the desktop size cap', async t => {
+  const {rememberAudio} = require('../offline-brain.js');
+  const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => {
+    if (navigator) Object.defineProperty(globalThis, 'navigator', navigator);
+    else delete globalThis.navigator;
+  });
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {userAgent: 'iPhone'}});
+  const state = {};
+  const overSize = t.mock.fn();
+  const buffer = highResWav({bits: 16, tag: 1, frames: 30_000_001, fill: false});
+  const message = 'This song file is too large for phone memory. Try trimming it under 5 minutes, saving a smaller copy, or using a computer.';
+  for (const file of [
+    {name: 'big.wav', size: 150_000_001, arrayBuffer: overSize},
+    {name: 'long.wav', size: buffer.byteLength, arrayBuffer: async () => buffer}
+  ]) {
+    rememberAudio([file], state);
+    await state.pendingAudio;
+    assert.deepEqual(audioDeliverable('master this', state), {text: message});
+  }
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {userAgent: 'Desktop'}});
+  rememberAudio([{name: 'big.wav', size: 350_000_001, arrayBuffer: overSize}], state);
+  await state.pendingAudio;
+  assert.match(audioDeliverable('master this', state).text, /over the size limit/);
+  assert.equal(overSize.mock.callCount(), 0);
+});
+
+test('Alan cleans an attached WAV for natural cleanup requests', async () => {
+  const {attachedAudioDeliverable, rememberAudio} = require('../offline-brain.js');
+  const state = {stingerRequested: true};
+  rememberAudio([{name: 'take.wav', arrayBuffer: async () => highResWav({})}], state);
+  for (const question of ['Make this cleaner', 'make it cleaner', 'clean it up', 'I want a cleaner song']) {
+    const {text, audio} = await attachedAudioDeliverable(question, state);
+    assert.match(text, /your download is ready/);
+    assert.equal(audio.name, 'take_AlanMaster_24bit_96k.wav');
+  }
+});
+
+test('Alan makes a new tune rather than mastering the reference when creation is explicit', async () => {
+  const {attachedAudioDeliverable, rememberAudio} = require('../offline-brain.js');
+  const state = {};
+  rememberAudio([{name: 'reference.wav', arrayBuffer: async () => highResWav({})}], state);
+  for (const type of ['stinger', 'jingle', 'short tune']) {
+    const result = await attachedAudioDeliverable('Create a ' + type + ' using this as a reference and make it cleaner.', state);
+    assert.equal(result.audio.name, 'alan-launch-stinger-15s.wav');
+    assert.equal(state.lastAudio.master, undefined);
+  }
+});
+
+test('Alan can inspect six-channel WAVs but asks for mono or stereo to master them', async t => {
+  const {attachedAudioDeliverable, analyzeAudio, rememberAudio} = require('../offline-brain.js');
+  const arrayBuffer = t.mock.fn(async () => highResWav({channels: 6, bits: 24, tag: 1, extensible: true}));
+  const file = {name: 'surround.wav', arrayBuffer};
+  const state = {};
+  rememberAudio([file], state);
+  await state.pendingAudio;
+  const inspection = await analyzeAudio(file, {}, state.lastAudio);
+  assert.equal(inspection.channels, 6);
+  assert.equal(inspection.sampleRate, 96000);
+  assert.ok(inspection.peakDbfs < 0);
+  assert.equal(arrayBuffer.mock.callCount(), 1);
+  assert.deepEqual(await attachedAudioDeliverable('master this', state), {
+    text: 'I can check this recording, but I can only clean up mono or stereo. Send a mono or stereo copy to master.'
+  });
+});
+
+test('Alan rereads the original recording when a master needs different settings', async t => {
+  const {attachedAudioDeliverable, rememberAudio} = require('../offline-brain.js');
+  const arrayBuffer = t.mock.fn(async () => highResWav({frames: 9600}));
+  const state = {};
+  rememberAudio([{name: 'take.wav', arrayBuffer}], state);
+  const full = await attachedAudioDeliverable('Master this', state);
+  const vocal = await attachedAudioDeliverable('Master this vocals-only track', state);
+  assert.equal(full.audio.tone.highPassHz, 30);
+  assert.equal(vocal.audio.tone.highPassHz, 80);
+  assert.notEqual(vocal.audio.blob, full.audio.blob);
+  assert.equal((await attachedAudioDeliverable('Master this vocals-only track', state)).audio.blob, vocal.audio.blob);
+  assert.equal(arrayBuffer.mock.callCount(), 2);
+  assert.equal(state.lastAudio.tracks, undefined);
+});
+
+test('Alan decodes the newest attachment, ignores an older decode and never reuses it after a failure', async t => {
+  const {rememberAudio, oneTrack} = require('../offline-brain.js');
+  let finishDecode, closed = 0;
+  const samples = Float32Array.from({length: 24000}, (_, i) => 0.6 * Math.sin(i * 2 * Math.PI * 300 / 48000));
+  const decoded = {sampleRate: 48000, numberOfChannels: 1, length: samples.length, getChannelData: () => samples};
+  const Audio = globalThis.AudioContext;
+  t.after(() => { if (Audio) globalThis.AudioContext = Audio; else delete globalThis.AudioContext; });
+  globalThis.AudioContext = class {
+    decodeAudioData(bytes) {
+      const kind = new Uint8Array(bytes)[0];
+      if (kind === 1) return new Promise(resolve => { finishDecode = resolve; });
+      if (kind === 2) return Promise.resolve(decoded);
+      return Promise.reject(Error('Unable to decode'));
+    }
+    close() { closed++; }
+  };
+  const file = (name, kind) => ({name, size: 1, arrayBuffer: async () => Uint8Array.of(kind).buffer});
+  const state = {};
+  rememberAudio([file('old.ogg', 1)], state);
+  const previous = state.pendingAudio;
+  await Promise.resolve();
+  rememberAudio([file('new-vocal.mp3', 2)], state);
+  assert.equal(state.lastAudio, undefined);
+  await state.pendingAudio;
+  finishDecode(decoded);
+  await previous;
+  for (const question of ['Fix a mix', 'Clean this up', 'master this']) {
+    const {audio, text} = audioDeliverable(question, state);
+    assert.equal(audio.name, 'new-vocal_AlanMaster_24bit_48k.wav');
+    assert.equal(audio.tone.highPassHz, 80);
+    assert.equal(audio.tone.rms.length, 5);
+    assert.ok(audio.tone.gains[0] < -1.5 && audio.tone.gains[0] >= -4);
+    assert.ok(audio.gainReduction >= 1.5 && audio.gainReduction <= 3.5);
+    assert.match(text, /cleared muddy tones/);
+    assert.equal(new DataView(await audio.blob.arrayBuffer()).getUint32(24, true), 48000);
+  }
+  rememberAudio([file('corrupt.m4a', 3)], state);
+  assert.equal(state.lastAudio, undefined);
+  await state.pendingAudio;
+  assert.match(audioDeliverable('master this', state).text, /couldn’t open/);
+  assert.equal(audioDeliverable('master this', state).audio, undefined);
+  assert.equal(closed, 3);
+  rememberAudio([file('first.mp3', 2), file('second.ogg', 2)], state);
+  assert.deepEqual(audioDeliverable('Clean this up', state), {text: oneTrack});
+  assert.equal(oneTrack, "I clean one song at a time right now — send your finished track or one audio file and I'll clean it up.");
+});
+
+test('Arnold calculates profit per item from a price, shipping and a percentage plus flat fee', () => {
+  const result = reply({persona: 'arnold', question: 'What is my unit profit? $24 price, $7.50 COGS, $4.20 ship, 6.5%+$0.20 Etsy'});
+  assert.match(result, /Profit per sale: \$10\.54/);
+  assert.match(result, /\$7\.50 item cost.*\$4\.20 shipping.*\$1\.76 fees/);
+});
+
+test('Arnold calculates an Etsy monthly profit target from a labeled or natural list price', () => {
+  for (const price of ['$24', '$24 price']) {
+    const question = "I sell candles for " + price + ", my COGS is $7.50, shipping is $4.20, and Etsy takes 6.5% + $0.20. How many do I need to sell each month to make $2,000 profit?";
+    const result = reply({persona: 'arnold', question});
+    assert.match(result, /Profit per sale: \$10\.54/);
+    assert.match(result, /Monthly profit goal: \$2,000\.00\. Orders needed: 190\/mo\./);
+  }
+});
+
+test('Arnold calculates profit and monthly sales for the natural handmade mug prompt', () => {
+  const question = 'I sell handmade mugs for $30, each costs $9 to make, $5 shipping, platform takes 5% + $0.30, how many a month for $3,000 profit?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /^Profit per sale: \$14\.20 \(\$30\.00 price − \$9\.00 item cost − \$5\.00 shipping − \$1\.80 fees\)/);
+  assert.match(result, /Monthly profit goal: \$3,000\.00\. Orders needed: 212\/mo\./);
+});
+
+test('Arnold does not use an ad budget as the selling price', () => {
+  const result = reply({persona: 'arnold', question: 'My ad budget is $24, my COGS is $7.50, shipping is $4.20, and Etsy takes 6.5% + $0.20. What is my unit profit?'});
+  assert.match(result, /I need the selling price/);
+  assert.doesNotMatch(result, /Profit per sale:/);
+});
+
+test('Arnold reads what the seller charges as the sale price', () => {
+  const question = 'I charge $24, my COGS is $7.50, shipping is $4.20, and Etsy takes 6.5% + $0.20. How many orders do I need to make $2,000 profit?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /Profit per sale: \$10\.54/);
+  assert.match(result, /Orders needed: 190\/mo/);
+});
+
+test('Arnold does not mistake a shipping or fee charge for the selling price', () => {
+  for (const charge of ['shipping', 'a handling fee']) {
+    const question = 'I charge $5 for ' + charge + ', my COGS is $7.50, shipping costs $4.20, and Etsy takes 6.5% + $0.20. What is my profit per sale?';
+    assert.match(reply({persona: 'arnold', question}), /I need the selling price/);
+  }
+});
+
+test('Arnold uses the quoted price on a batch of sales for the ad decision', () => {
+  const question = 'I sold 100 units at $24 each, unit cost is $7.50, shipping is $0, ad spend is $100, 0 refunds, and fees are 5%. Should I scale the ads?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /^YES — you made \$1,430\.00 after ads\./);
+  assert.match(result, /SCALE —/);
+});
+
+test('Arnold includes stated shipping and flat fees before recommending ad spend', () => {
+  const question = 'I sold 100 units at $24 each, unit cost is $7.50, shipping is $12, ad spend is $300, 0 refunds, and Etsy takes 5% + $2. Should I scale the ads?';
+  const state = {};
+  const result = reply({persona: 'arnold', question, state});
+  assert.match(result, /^NO — net profit after ads was -\$170\.00\./);
+  assert.match(result, /Fees: \$320\.00/);
+  assert.match(result, /Shipping: \$1,200\.00/);
+  assert.match(result, /KILL —/);
+  assert.match(reply({persona: 'arnold', question: 'Should I pause the ads?', state}), /-\$170\.00/);
+});
+
+test('Arnold answers a batch-profit question with shipping, refunds, and ad spend', () => {
+  const question = 'I sold 100 units, $24 price, $7.50 COGS per unit, shipping costs $4.20 each, Etsy takes 6.5% + $0.20, $200 ad spend and 5 refunds. What was my total profit?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /^YES — you made \$734\.00 after ads\./);
+  assert.match(result, /Refunds: \$120\.00/);
+  assert.match(result, /Shipping: \$420\.00\. Ad spend: \$200\.00/);
+});
+
+test('Arnold shares explicit price, item cost, shipping and fee parsing with batch profit', () => {
+  const question = 'I sold 100 units. I charge $24; $7.50 COGS; shipping $4.20 each; Etsy takes 6.5% + $0.20; $200 ad spend and 5 refunds. What was my total profit?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /^YES — you made \$734\.00 after ads\./);
+  assert.match(result, /100 × \$24\.00/);
+  assert.match(result, /Product cost: \$750\.00\. Shipping: \$420\.00/);
+  assert.match(result, /Fees: \$176\.00/);
+});
+
+test('Arnold asks for the selling price rather than treating shipping as that price in a batch', () => {
+  const question = 'I sold 100 units, $7.50 COGS, shipping $4.20 each, Etsy takes 6.5% + $0.20, $200 ad spend and 5 refunds. What was my total profit?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /missing: selling price/);
+  assert.doesNotMatch(result, /Net profit:|SCALE —/);
+});
+
+test('Arnold does not treat labeled per-unit COGS as the selling price', () => {
+  const costs = 'COGS is $7.50 per unit, shipping $4.20 each, Etsy takes 6.5% + $0.20.';
+  assert.match(reply({persona: 'arnold', question: costs + ' What is my profit per sale?'}), /I need the selling price/);
+  assert.match(reply({persona: 'arnold', question: 'I sold 100 units. ' + costs + ' Ad spend $200, 5 refunds. What was my total profit?'}), /missing: selling price/);
+});
+
+test('Arnold honors per-sale or before-ads wording despite batch inputs', () => {
+  const sale = 'I sold 100 units at $24 each, $7.50 COGS, shipping $4.20 each, Etsy takes 6.5% + $0.20, $200 ad spend and 5 refunds. ';
+  for (const ask of ['What is my profit per sale?', 'What is my profit before ads?']) {
+    const result = reply({persona: 'arnold', question: sale + ask});
+    assert.match(result, /^Profit per sale: \$10\.54/);
+    assert.doesNotMatch(result, /Ad spend:|SCALE —/);
+  }
+});
+
+test('Arnold calculates total profit before ads for the whole batch, including refunds', () => {
+  const batch = 'I sold 100 units at $24 each, $7.50 COGS, shipping $4.20 each, Etsy takes 6.5% + $0.20, and 5 refunds.';
+  for (const spend of ['', ' Ad spend was $200.']) {
+    const result = reply({persona: 'arnold', question: batch + spend + ' What was my total profit before ads?'});
+    assert.match(result, /^Total profit before ads: \$934\.00/);
+    assert.match(result, /\$120\.00 refunds/);
+    assert.doesNotMatch(result, /Profit per sale|SCALE —|KILL —/);
+  }
+});
+
+test('Arnold keeps unit profit math when the cost-cutting question targets shipping, not ads', () => {
+  const question = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. Should I cut shipping costs before running ads?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /Profit per sale: \$10\.54/);
+  assert.doesNotMatch(result, /KILL —|SCALE —/);
+});
+
+test('Arnold does not turn annual profit goals or sales counts into monthly dollar goals', () => {
+  const sale = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. ';
+  for (const goal of ['My annual profit goal is $2,000.', 'I want $2,000 profit per year.',
+    'I have a goal of 2,000 sales.', 'My profit goal is 2,000 orders.']) {
+    const result = reply({persona: 'arnold', question: sale + goal});
+    assert.match(result, /Profit per sale: \$10\.54/);
+    assert.doesNotMatch(result, /Orders needed|Monthly profit goal/);
+  }
+});
+
+test('Arnold distinguishes past profit from an intended profit target', () => {
+  const sale = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. ';
+  const past = reply({persona: 'arnold', question: sale + 'I made $2,000 in profit last month.'});
+  assert.match(past, /Profit per sale: \$10\.54/);
+  assert.doesNotMatch(past, /Orders needed|Monthly profit goal/);
+  const goal = reply({persona: 'arnold', question: sale + 'I want to make $2,000 in profit.'});
+  assert.match(goal, /Orders needed: 190\/mo/);
+});
+
+test('Arnold reads the profit target period separately from the shipping schedule', () => {
+  const sale = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. I ship each day. ';
+  const monthly = reply({persona: 'arnold', question: sale + 'I want $2,000 profit per month.'});
+  assert.match(monthly, /Orders needed: 190\/mo/);
+  const annual = reply({persona: 'arnold', question: sale + 'I want $2,000 profit per year.'});
+  assert.doesNotMatch(annual, /Orders needed|Monthly profit goal/);
+});
+
+test('Arnold respects an annual period before the profit goal', () => {
+  const question = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. For this year, my profit goal is $2,000.';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /Profit per sale: \$10\.54/);
+  assert.doesNotMatch(result, /Orders needed|Monthly profit goal/);
+});
+
+test('Arnold binds each amount to its own label in multiline unit profit questions', () => {
+  for (const question of [
+    'What is my unit profit?\nPrice: $24\nUnit cost: $7.50\nShipping: $4.20\nEtsy: 6.5%+$0.20',
+    'What is my unit profit?\r\nPrice $24\r\nUnit cost $7.50\r\nShipping $4.20\r\nEtsy 6.5%+$0.20',
+    'What is my unit profit?\n$24 price\n$7.50 unit cost\n$4.20 shipping\n6.5%+$0.20 Etsy'
+  ]) {
+    const result = reply({persona: 'arnold', question});
+    assert.match(result, /Profit per sale: \$10\.54/);
+    assert.match(result, /\$24\.00 price.*\$7\.50 item cost.*\$4\.20 shipping.*\$1\.76 fees/);
+  }
+});
+
+test('Carlos counts platform-qualified hooks and keeps each asset about the requested drop', () => {
+  for (const [count, platform] of [[3, 'TikTok'], [5, 'Instagram Reels'], [4, 'YouTube Shorts']]) {
+    const result = reply({persona: 'carlos', question: "Write " + count + " " + platform + " hooks + 1 creative brief for this weekend's drop"});
+    const hooks = result.split('\n').filter(line => /^\d+\. /.test(line));
+    assert.equal(hooks.length, count);
+    assert.ok(hooks.every(hook => /this weekend's drop/.test(hook)));
+    assert.match(result, /^Creative brief: this weekend's drop$/m);
+    assert.match(result, /^Message: .*sneak peek at this weekend's drop/m);
+  }
+});
+
+test('Carlos writes four natural hooks and a brief for the full Friday night taco subject', () => {
+  const question = 'Give me 4 Instagram Reel hooks and a short creative brief for our Friday night taco special';
+  const result = reply({persona: 'carlos', question});
+  const hooks = result.split('\n').filter(line => /^\d+\. /.test(line));
+  assert.equal(hooks.length, 4);
+  assert.equal(new Set(hooks.map(hook => hook.slice(3))).size, 4);
+  assert.ok(hooks.every(hook => hook.includes('Friday night taco special')));
+  assert.match(result, /^Creative brief: Friday night taco special$/m);
+  assert.match(result, /^Message: .*when and where to order\.$/m);
+  assert.doesNotMatch(result, /the price|give .* a second look/i);
+});
+
+test('Carlos does not imply a prior preview for a first announcement', () => {
+  const result = reply({persona: 'carlos', question: "Write 5 Instagram Reels hooks for this weekend's drop. This is the first announcement."});
+  const hooks = result.split('\n').filter(line => /^\d+\. /.test(line));
+  assert.equal(hooks.length, 5);
+  assert.ok(hooks.every(hook => /this weekend's drop/.test(hook)));
+  assert.doesNotMatch(hooks.join('\n'), /missed the preview|earlier preview|another look|as you saw/i);
+});
+
+test('Carlos returns the requested number of hooks plus the requested creative brief', () => {
+  const ask = question => reply({persona: 'carlos', question});
+  const result = ask('Write 3 hooks and 1 creative brief for meal kits for busy parents.');
+  const hooks = result.split('\n').filter(line => /^\d+\. /.test(line));
+  assert.equal(hooks.length, 3);
+  assert.equal(new Set(hooks.map(line => line.replace(/^\d+\. /, ''))).size, 3);
+  assert.match(result, /Creative brief: meal kits/i);
+  assert.match(result, /Goal:.*busy parents/);
+  assert.match(result, /Proof:.*\nNext step:/);
+  assert.equal(ask('Write five hooks for a coffee shop.').split('\n').filter(line => /^\d+\. /.test(line)).length, 5);
 });
 
 test('online chat forwards per-edition credentials, bounded history, CSV and WAV metadata; failures allow local fallback', async () => {
@@ -459,8 +878,8 @@ test('chat uses the proxy for Carlos, falls back on failure, and answers Arnold 
   sandbox.partners = {};
   assert.match((await ask(numbers)).text, /^YES.*\$264\.36/);
   currentPartner.id = 'alan';
-  draft.brainState.alan = {lastWav: {name: 'cusco.wav', buffer: clippedFixture()}};
-  assert.equal((await ask('Fix the clipping and give me the corrected WAV.')).audio.name, 'cusco-fixed.wav');
+  draft.brainState.alan = {lastAudio: {name: 'cusco.wav', buffer: clippedFixture()}};
+  assert.equal((await ask('Fix the clipping and give me the corrected WAV.')).audio.name, 'cusco_AlanMaster_24bit_48k.wav');
   assert.equal(requests.length, 2);
 });
 

@@ -53,7 +53,7 @@ test('Newsstand has all three figures instead of the old orbs', () => {
   assert.match(homepage, /href="\/assets\/bot-figures\.css(?:\?v=[^"]+)?"/);
   const tap = homepage.match(/class="ns-figures"[\s\S]*?<\/div>/)[0];
   const picker = homepage.match(/class="figure-picker"[\s\S]*?<\/div>/)[0];
-  assert.match(picker, /Song fixes, mixing, mastering/);
+  assert.match(picker, /Single-track cleanup, mixing advice, short tunes/);
   for (const bot of bots) {
     assert.ok(tap.includes(`class="featured" data-figure="${bot}"${bot === 'carlos' ? '' : ' hidden'}>`));
     assert.ok(tap.includes(`/figures/${bot}-body.webp`));
@@ -164,9 +164,19 @@ test('the shop has a short description for each bot and no duplicate persona pit
   const card = homepage.slice(homepage.indexOf('<section class="ns"'), homepage.indexOf('</section>', homepage.indexOf('<section class="ns"')));
   assert.equal((card.match(/<h[1-6][ >]/g) || []).length, 1);
   assert.doesNotMatch(card, /data-flow=|data-persona=|ns-vote/);
-  for (const description of ['Hooks, copy, creative briefs', 'Prices, profit, money math', 'Song fixes, mixing, mastering']) {
+  for (const description of ['Hooks, copy, creative briefs', 'Prices, profit, money math', 'Single-track cleanup, mixing advice, short tunes']) {
     assert.ok(homepage.includes('<small>' + description + '</small>'));
   }
+});
+
+test('shop and online chat disclose what the bots can actually access and send', () => {
+  assert.match(homepage, /Ask for current YouTube charts, headlines or the latest country stats\./);
+  assert.match(homepage, /public YouTube video or recent titles from a channel/);
+  assert.match(homepage, /original files stay untouched\. Online chat can send excerpts or summaries to the AI/);
+  const api = read('api/pocket-bot-chat.js');
+  assert.match(api, /not private or blocked videos or full channel catalogs/);
+  assert.match(api, /Original files stay untouched\. Online chat can send excerpts or summaries from files to the AI/);
+  assert.doesNotMatch(homepage, /Teach it any YouTube video or channel|Like Polling scans YouTube, news and markets|Song fixes, mixing, mastering/);
 });
 
 test('a configured Gumroad URL becomes a direct link on the shop CTA', async () => {
@@ -194,8 +204,6 @@ test('every new homepage string is translated in all languages', () => {
     'Get Pocket Bot · €5',
     'Pocket Bot Shop',
     'The live-trend brain in a €5 bot',
-    'Like Polling scans YouTube, news and markets. Your bot uses it.',
-    'Teach it any YouTube video or channel.',
     'This live data is the brain.',
     'Live · Pocket Bot',
     'Offline brand manager',

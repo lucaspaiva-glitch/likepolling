@@ -163,7 +163,7 @@ test('each preview room and installer use their own edition artwork and identity
     emblems.add(emblem.toString('base64'));
     const figure = readBytes('figures/' + id + '-body.webp');
     assert.equal(figure.toString('ascii', 8, 12), 'WEBP');
-    assert(figure.equals(readBytes('../../assets/pocket-bot/figures/' + id + '-body.webp')));
+    assert.equal(figure.equals(readBytes('../../assets/pocket-bot/figures/' + id + '-body.webp')), id !== 'carlos');
     const iconPath = '../editions/' + id + '/icon.';
     assert.equal(readBytes(iconPath + 'png').subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
     assert.equal(readBytes(iconPath + 'ico').readUInt32LE(0), 0x10000);
@@ -713,7 +713,7 @@ test('reimporting an edited native source replaces its text without duplicating 
   const draft = {items: [{id: 1, signature: '/notes.txt', text: 'legacy'}]};
   const file = {name: 'notes.txt', type: '', pocketPath: '/notes.txt',
     pocketRevision: '10:123', pocketSource: {text: 'edited', fileStatus: 'Read on this device'}};
-  const sandbox = vm.createContext({draft, file, nextContextId: 1});
+  const sandbox = vm.createContext({draft, file, nextContextId: 1, offlineBrain: require('../offline-brain.js')});
   vm.runInContext(appRange('function pdfSignature(', 'function receivePdf(') +
     appRange('function storeBrandFiles(', 'function runPreflightVisual('), sandbox);
   vm.runInContext('storeBrandFiles(draft, [file]); storeBrandFiles(draft, [file]);', sandbox);
@@ -758,7 +758,7 @@ test('short, narrow Brand Book intake makes room for the privacy helper without 
   assert.doesNotMatch(compact[4], /--figure-height/);
   assert.match(compact[4], /\.chat-card\[data-view=intake\] \.born-upload \{ padding-block: 8px; }/);
   const intake = appRange('function openBrandBuilder(', 'async function folderDemo(');
-  assert.match(intake, /<p class="meta-foot">.*Files stay on this device/);
+  assert.match(intake, /<p class="meta-foot">Original files stay untouched\. Online chat can send excerpts or summaries to the AI/);
   assert.match(intake, /<p class="meta-foot" role="status" data-born-status><\/p>/);
   assert.match(html, /\[data-born-status\]:empty \{ display: none; }/);
 });
@@ -1041,6 +1041,41 @@ test('editing countries in localized GDP search retains the displayed metric and
     await search();
     assert.deepEqual(queries, []);
   }
+});
+
+test('Alan keeps the previous download working after a new upload and reply', async () => {
+  const urls = new Set(), downloads = [];
+  let serial = 0;
+  const stream = {querySelector: () => null, append() {}, scrollTo() {}};
+  const sandbox = vm.createContext({
+    URL: {
+      createObjectURL() { const url = 'blob:' + ++serial; urls.add(url); return url; },
+      revokeObjectURL(url) { urls.delete(url); }
+    },
+    document: {
+      getElementById: id => id === 'chatStream' ? stream : {dataset: {}},
+      createElement: tag => {
+        const node = {dataset: {}, append() {}};
+        if (tag === 'a') downloads.push(node);
+        return node;
+      }
+    },
+    currentPartner: {id: 'alan'}, offlineBrain: {rememberAudio: () => []},
+    getBrandDraft: () => ({}), personalBook: () => false, ui: value => value,
+    addMsg: () => ({classList: {add() {}}, dataset: {}, append() {}}), escapeHtml: value => value,
+    roomSound: {}, playOfficeCue() {}, speakPartnerReply() {}
+  });
+  vm.runInContext(appRange('async function receiveEditionFiles(', 'async function receiveAnalyticsFiles(')
+    + appRange('function addThreadMessage(', 'function answerBrandQuestion('), sandbox);
+  const reply = () => vm.runInContext('addThreadMessage("personal", "bot", "Done", true, undefined, {before: {}, blob: {}, name: "track.wav"})', sandbox);
+  reply();
+  await vm.runInContext('receiveEditionFiles([{name: "new.wav"}], "personal")', sandbox);
+  assert.ok(urls.has(downloads[0].href));
+  reply();
+  assert.ok(urls.has(downloads[0].href));
+  reply();
+  reply();
+  assert.deepEqual([...urls], downloads.slice(1).map(link => link.href));
 });
 
 test('earlier messages and settings labels and accessibility names use the current locale', () => {

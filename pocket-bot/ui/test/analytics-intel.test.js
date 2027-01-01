@@ -1,10 +1,155 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {analyze, formatText} = require('../analytics-intel.js');
+const {analyze, formatText, rememberCsv, adDecision} = require('../analytics-intel.js');
 const {reply} = require('../offline-brain.js');
 
 const ask = (persona, question, items) => analyze({persona, question, items});
 const metric = (result, rank) => result.metrics.find(row => row.rank === rank)?.value;
+
+test('Arnold reports net profit for a ten-row spreadsheet with cost but no refunds column', () => {
+  const header = 'revenue,cost,fees';
+  const text = [header, ...Array.from({length: 10}, () => '24,7.50,1.76')].join('\n');
+  const result = ask('arnold', 'Analyze this spreadsheet', [{label: 'sales.csv', text}]);
+  assert.match(result.profit, /Net profit on the listed amounts: 147\.4/);
+  assert.match(metric(result, 1), /Net: 222\.4/);
+  assert.match(metric(result, 2), /Net after COGS: 61\.42%/);
+  const incomplete = [header + ',refunds', ...Array.from({length: 10}, () => '24,7.50,1.76,')].join('\n');
+  assert.equal(ask('arnold', incomplete).profit, undefined);
+});
+
+test('Arnold shows the computed spreadsheet profit without a generic fix-next footer', () => {
+  const text = ['revenue,cost,fees', ...Array.from({length: 10}, () => '190,67.50,12.50')].join('\n');
+  const result = reply({persona: 'arnold', question: 'Analyze this spreadsheet', items: [{label: 'sales.csv', text}]});
+  assert.match(result, /Net profit on the listed amounts: 1,100\./);
+  assert.doesNotMatch(result, /FIX NEXT|Missing inputs/);
+});
+
+test('Arnold does not recommend scaling ads based on profit across currencies', () => {
+  for (const text of [
+    'revenue,cost,fees,ad spend,sales\n$100,€40,$5,$20,10',
+    'revenue,cost,fees,ad spend,sales\n$100,$40,$5,€20,10',
+    'net revenue,cost,ad spend,sales\n€95,$40,$20,10'
+  ]) {
+    const result = ask('arnold', text);
+    assert.equal(result.profit, undefined);
+    assert.equal(result.decision, 'FIX NEXT');
+    assert.match(formatText(result), /Missing inputs: .*net revenue, COGS and any ad spend in the same currency/);
+  }
+});
+
+test('Arnold requires an actual refund amount rather than using a positive order refund rate as money', () => {
+  const header = 'revenue,cost,fees,ad spend,sales,refund rate';
+  const text = header + '\n$100,$40,$5,$20,10,50%';
+  const decide = text => adDecision(rememberCsv({label: 'sales.csv', text}));
+  for (const input of [text, text + '\n$50,$20,$5,$15,5,0%']) {
+    const result = ask('arnold', input);
+    assert.equal(result.profit, undefined);
+    assert.equal(result.decision, 'FIX NEXT');
+    assert.match(result.reason, /total money refunded or the net revenue/);
+    assert.match(decide(input), /lacks net revenue after fees and refunds/);
+  }
+
+  const incomplete = header + '\n$100,$40,$5,$20,10,';
+  assert.equal(ask('arnold', incomplete).profit, undefined);
+  assert.match(decide(incomplete), /lacks net revenue after fees and refunds/);
+
+  const zero = header + '\n$100,$40,$5,$20,10,0%';
+  assert.match(ask('arnold', zero).profit, /\$35\.00/);
+  assert.match(decide(zero), /\$35\.00 profit after ads/);
+
+  const recorded = header + ',refund amount\n$100,$40,$5,$20,10,50%,$50';
+  assert.match(ask('arnold', recorded).profit, /-\$15\.00/);
+  assert.match(decide(recorded), /-\$15\.00 profit after ads/);
+});
+
+test('Arnold converts percentage fees to money before calculating profit from a saved spreadsheet', () => {
+  const text = 'revenue,cost,fees,ad spend,sales,refund rate,currency\n200,40,20%,20,10,0%,USD';
+  for (const [input, profit] of [[text, /\$100\.00/], [text + '\n100,40,10%,20,10,0%,USD', /\$130\.00/]]) {
+    assert.match(ask('arnold', input).profit, profit);
+    assert.match(adDecision(rememberCsv({label: 'sales.csv', text: input})), new RegExp(profit.source + ' profit after ads'));
+  }
+});
+
+test('Arnold uses reported refund rates to calculate cost per net sale', () => {
+  const text = 'net revenue,cost,ad spend,sales,refund rate\n$100,$40,$20,10,50%';
+  assert.match(ask('arnold', text).profit, /CAC: \$4\.00 per net sale/);
+  assert.match(ask('arnold', text + '\n$40,$20,$20,5,0%').profit, /CAC: \$4\.00 per net sale/);
+  for (const rate of ['', '100%']) {
+    const result = ask('arnold', text.replace('50%', rate));
+    assert.match(result.profit, /Net profit after ads: \$40\.00/);
+    assert.doesNotMatch(result.profit, /per net sale/);
+  }
+});
+
+test('Arnold only adjusts cost per sale for refunds reported in the same period', () => {
+  const question = 'Checkout: February net revenue $80, February cost $40, February ad spend $20, February sales 10, ';
+  for (const refund of ['refunds 5', 'refund rate 50%']) {
+    const same = ask('arnold', question + 'February ' + refund);
+    assert.match(same.profit, /CAC: \$4\.00 per net sale/);
+    for (const period of ['', 'January ']) {
+      const other = ask('arnold', question + period + refund);
+      assert.match(other.profit, /Net profit after ads: \$20\.00/);
+      assert.doesNotMatch(other.profit, /per net sale/);
+      assert.match(metric(other, 3), /Spend per sale: \$2\.00/);
+    }
+  }
+});
+
+test('Arnold computes same-period profit even when unused figures are from another period', () => {
+  const question = 'Checkout: January revenue $180, February net revenue $100, February cost $40, February ad spend $20';
+  const withSales = ask('arnold', question + ', February sales 10');
+  assert.match(withSales.profit, /^Net profit after ads: \$40\.00/);
+  assert.doesNotMatch(withSales.profit, /of gross|each/);
+  assert.equal(withSales.decision, 'KEEP');
+  assert.equal(ask('arnold', question).profit, 'Net profit after ads: $40.00.');
+  assert.equal(ask('arnold', question + ', January sales 10').profit, 'Net profit after ads: $40.00.');
+  assert.equal(ask('arnold', question.replace('February ad spend', 'January ad spend')).profit, undefined);
+});
+
+test('Arnold bases spend advice on verified profit even when sales cannot be compared', () => {
+  const question = 'Checkout: February net revenue $80, February revenue $100, February cost $40, February ad spend $50, sales 10, clicks 100';
+  const loss = ask('arnold', question);
+  assert.equal(loss.profit, 'Net profit after ads: -$10.00.');
+  assert.equal(loss.decision, 'CUT');
+  const incomplete = ask('arnold', question.replace('$50', 'unknown'));
+  assert.equal(incomplete.profit, 'Net profit on the listed amounts: $40.00.');
+  assert.equal(incomplete.decision, 'FIX NEXT');
+  const blankSpend = ask('arnold', 'net revenue,revenue,cost,ad spend,sales,clicks\n$80,$100,$40,,10,100');
+  assert.equal(blankSpend.profit, undefined);
+  assert.equal(blankSpend.decision, 'FIX NEXT');
+});
+
+test('Arnold does not use a January refund rate to judge February ad spend', () => {
+  const result = ask('arnold', 'Checkout: revenue $100, cost $40, fees $5, February ad spend $20, sales 10, January refund rate 0%');
+  assert.equal(result.profit, undefined);
+  assert.equal(result.decision, 'FIX NEXT');
+  assert.match(result.reason, /different months, or some months are missing/);
+});
+
+test('Arnold uses supplied net revenue without estimating refunds from unrelated figures', () => {
+  const question = 'Checkout: January net revenue $80, January sales 10, refunds 1, revenue $100, January cost $40, January ad spend $20';
+  const result = ask('arnold', question);
+  assert.match(result.profit, /^Net profit after ads: \$20\.00/);
+  assert.doesNotMatch(result.profit, /of gross|each/);
+});
+
+test('Arnold requires periods for all dated profit inputs and omits gross comparisons from other months', () => {
+  const missingPeriods = ask('arnold', 'Checkout: revenue $100, refunds 1, fees $5, January sales 10, January cost $40, January ad spend $20');
+  assert.equal(missingPeriods.profit, undefined);
+  assert.match(missingPeriods.reason, /different months, or some months are missing/);
+  const gross = ask('arnold', 'Checkout: January revenue $180, February sales 10, February net revenue $100, February cost $40, February ad spend $20');
+  assert.match(gross.profit, /Net profit after ads: \$40\.00/);
+  assert.doesNotMatch(gross.profit, /of gross|each/);
+});
+
+test('Arnold still recommends pausing if unit contribution cannot cover costs and refund amounts are unknown', () => {
+  const question = 'Checkout: ad spend $20, refund rate 50%, unit margin ';
+  const loss = ask('arnold', question + '$0');
+  assert.equal(loss.profit, undefined);
+  assert.equal(loss.decision, 'CUT');
+  assert.match(loss.reason, /Pause spending.*unit contribution cannot cover its costs/);
+  assert.equal(ask('arnold', question + '$4').decision, 'FIX NEXT');
+});
 
 test('Carlos ranks Instagram outcome, hook, depth, intent and net growth from pasted numbers', () => {
   const result = ask('carlos', 'Instagram Reel: link clicks 42, profile visits 310, 3s hold 68%, avg % viewed 74%, avg watch 18s, saves 95, shares 60, reach 4200, followers gained 38, lost 5');

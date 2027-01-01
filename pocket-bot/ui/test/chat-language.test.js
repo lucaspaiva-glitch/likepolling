@@ -10,6 +10,16 @@ const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 const script = read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
 const range = (from, to) => script.slice(script.indexOf(from), script.indexOf(to));
 
+test('English Alan and Like Polling copy does not promise stem mixing or live feed lookups', () => {
+  assert.deepEqual(pocketLanguage.prompts.alan, ['Clean up my song', 'Check my beat', 'Give me mix advice']);
+  assert.match(reply({persona: 'alan', question: 'Hey', locale: 'en'}), /clean up one song, make a short tune, or get mix advice/);
+  assert.match(read('offline-brain.js'), /I clean up one song at a time, make short tunes, and give mix advice/);
+  assert.doesNotMatch(read('offline-brain.js'), /What are we mixing, fixing, or making\?/);
+  assert.match(read('index.html'), /Chat with your notes and saved YouTube links/);
+  assert.match(read('index.html'), /Paste an observation from Like Polling here/);
+  assert.doesNotMatch(read('index.html'), /Brain: live Like Polling|check live Like Polling data online/);
+});
+
 function setup({storage = new Map(), edition = 'arnold', locale = 'en-US'} = {}) {
   const element = textContent => ({
     textContent, dataset: {}, attributes: {},

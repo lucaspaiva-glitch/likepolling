@@ -2,6 +2,7 @@
 .pocket-web-app :is(#handsFree, #spokenVoice, .voice-controls, .composer-link, #brainChip, #roomEditionStamp, #licenseEditionStamp, #auraStatus, #roomBrandManager, .room-plinth),
 .pocket-web-app[data-edition] .chat-card #micBtn { display: none; }
 .pocket-web-app .composer-well { padding-inline: 12px 6px; border-radius: 22px; }
+.pocket-web-app:has(#pwaToolbar:not([hidden])) .room-plaque #roomName { display: none; }
 .pocket-web-app #pwaFileStatus { padding: 4px 8px; font: 13px/1.35 system-ui, sans-serif; }
 .chat-wav { display: grid; gap: 6px; margin-block-start: 10px; }
 .chat-wav audio { max-width: 100%; }
@@ -32,6 +33,7 @@
   background: #f5f2eb;
 }
 #pwaToolbar .pwa-switcher button {
+  -webkit-tap-highlight-color: transparent;
   min-height: 34px;
   padding: 0 12px;
   border: 0;
@@ -297,7 +299,7 @@ html.pocket-web-app[data-edition]:has(#chatCard:is([data-view=chat], [data-view=
     background: none;
     border: 0;
   }
-  html.pocket-web-app:not(.pocket-locked):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) .room-plaque :is(#roomName, .pwa-status-pill) { margin-block-start: 38px; }
+  html.pocket-web-app:not(.pocket-locked):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) .room-plaque .pwa-status-pill { margin-block-start: 38px; }
 }
 @media (width < 1024px) {
   html.pocket-web-app:not(.pocket-locked):has(#chatCard:is([data-view=chat], [data-view=intake]):not([hidden])) #pocketWorkspace { padding-block: 0; }
