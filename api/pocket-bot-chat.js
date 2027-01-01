@@ -120,6 +120,33 @@ function groundingFreshness(timestamp, now, feed) {
   return age >= 0 && age <= feed.omit * HOUR ? (age <= feed.fresh * HOUR ? 'fresh' : 'stale') : null;
 }
 
+function groundingPriority(message) {
+  const text = message.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  return [
+    ['per_person', /\b(?:per (?:capita|person)|por pessoa)\b/],
+    ['growth', /\b(?:growth|crescimento|crecimiento)\b/],
+    ['gdp', /\b(?:gdp|pib)\b/],
+    ['inflation', /\b(?:inflation|inflacao|inflacion)\b/],
+    ['unemployment', /\b(?:unemployment|desemprego|desempleo)\b/],
+    ['population', /\b(?:population|populacao|poblacion)\b/],
+  ].filter(([, pattern]) => pattern.test(text)).map(([metric]) => metric);
+}
+
+function groundingRounds(rows, message, freshness) {
+  const metrics = groundingPriority(message);
+  const targetedWire = /\b(?:youtube|youtubers?|creators?|criadores|creadores)\b/i.test(message);
+  const priority = (row) => (targetedWire && row.feed === 'news_wire' || metrics.includes(row.indicator) ? 0 : 1);
+  const groups = new Map();
+  for (const row of rows.filter((r) => r.freshness === freshness).sort((a, b) => priority(a) - priority(b))) {
+    const key = row.feed + ':' + (row.country || '');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const feedsByCountry = [...groups.values()];
+  return Array.from({length: Math.max(0, ...feedsByCountry.map((group) => group.length))}, (_, index) =>
+    feedsByCountry.flatMap((group) => group[index] ? [group[index]] : []));
+}
+
 function publicGroundingKey(env) {
   const key = env.SUPABASE_PUBLISHABLE_KEY?.trim() || env.SUPABASE_ANON_KEY?.trim();
   if (!key || key.startsWith('sb_secret_') || [env.SUPABASE_KEY, env.SUPABASE_SERVICE_ROLE_KEY].some((privileged) => privileged?.trim() === key)) return;
@@ -169,7 +196,6 @@ async function getGrounding(message, locale, {env, fetchImpl, now}) {
     ]);
     const rows = batches?.flat();
     if (!rows?.some((row) => row.freshness === 'fresh')) return '';
-    const sorted = rows.sort((a, b) => (a.freshness === 'stale') - (b.freshness === 'stale'));
     const macro = rows[0].feed === 'country_indicators';
     const included = [];
     const encode = (record) => JSON.stringify(record).replace(/[<>]/g, (char) => char === '<' ? '\\u003c' : '\\u003e');
@@ -181,7 +207,20 @@ async function getGrounding(message, locale, {env, fetchImpl, now}) {
       })) : data;
       return GROUNDING_OPEN + '\n' + records.map(encode).join('\n') + '\n' + GROUNDING_CLOSE;
     };
-    for (const row of sorted) {
+    const [first, ...more] = groundingRounds(rows, message, 'fresh');
+    // Reserve space for one fresh row per feed/country before filling the remaining budget.
+    const firstRowBytes = Math.floor((1000 - Buffer.byteLength(render([]))) / first.length);
+    const leading = first.map((row) => {
+      if (!row.title || Buffer.byteLength(encode(row)) < firstRowBytes) return row;
+      const title = [...row.title];
+      const short = {...row};
+      do {
+        title.pop();
+        short.title = title.join('') + '…';
+      } while (title.length && Buffer.byteLength(encode(short)) >= firstRowBytes);
+      return short;
+    });
+    for (const row of [...leading, ...more.flat(), ...groundingRounds(rows, message, 'stale').flat()]) {
       // A UTF-8 byte ceiling is stricter than a token estimate, including for non-Latin text.
       if (Buffer.byteLength(render([...included, row])) <= 1000) included.push(row);
     }
