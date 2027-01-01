@@ -157,29 +157,31 @@
   // above "Trending in the most countries", near the end of the page.
   // index.html reserves this frame (#news-front) so the page never shows the search first.
   const front = document.getElementById('news-front') || document.createElement('section');
+  const home = window.lpHomeFeed?.enabled(front);
   front.className = 'nw nw-front';
   front.setAttribute('aria-label', 'World News: top news headlines in each country');
-  front.append(mount.querySelector('.nw-head'), mount.querySelector('.nw-sub'), empty, feedWrap, mount.querySelector('.nw-foot'));
+  const sub = mount.querySelector('.nw-sub');
+  front.append(mount.querySelector('.nw-head'), ...(!home ? [sub] : []), empty, feedWrap, mount.querySelector('.nw-foot'));
   if (!front.isConnected) {
     const anchor = document.querySelector('.hero') || document.getElementById('results');
     if (anchor) anchor.before(front); else mount.before(front);
   }
   // Labels switch between World News Wire and the Creator News Wire fallback.
   const fLabel = {};
-  for (const k of ['title', 'sym', 'sub', 'foot']) {
+  for (const k of home ? ['title', 'sym', 'foot'] : ['title', 'sym', 'sub', 'foot']) {
     const el = front.querySelector(`.nw-${k}`);
     el.setAttribute('data-no-i18n', '');
     fLabel[k] = { el, creators: el.textContent };
   }
   fLabel.title.el.textContent = tr('World News Wire');
   fLabel.sym.el.textContent = 'WORLD·WIRE';
-  fLabel.sub.el.textContent = tr('Top stories');
+  if (fLabel.sub) fLabel.sub.el.textContent = tr('Top stories');
   fLabel.foot.el.textContent = '';
-  front.querySelector('.nw-asof').insertAdjacentHTML('beforebegin', '<span class="nw-wpick" hidden><img class="nw-pick-flag" src="/assets/flags/us.svg" alt="" width="20" height="15"><select class="nw-select" data-no-i18n></select></span>');
+  const flag = home ? '' : '<img class="nw-pick-flag" src="/assets/flags/us.svg" alt="" width="20" height="15">';
+  front.querySelector('.nw-asof').insertAdjacentHTML('beforebegin', `<span class="nw-wpick" hidden>${flag}<select class="nw-select" data-no-i18n></select></span>`);
   const wPick = front.querySelector('.nw-wpick');
   const wSel = wPick.querySelector('select');
   const wFlag = wPick.querySelector('img');
-  const home = window.lpHomeFeed?.enabled(front);
   const refreshFront = (reset = true) => window.lpHomeFeed?.refresh(front, {
     deck: feed, header: front.querySelector('.nw-head'), select: wSel, title: 'World News Wire', item: 'story', reset,
   });
@@ -626,7 +628,7 @@
     const name = (c) => (names ? names.of(c) : c);
     fLabel.title.el.textContent = world ? tr('World News Wire') : tr(fLabel.title.creators);
     fLabel.sym.el.textContent = world ? 'WORLD·WIRE' : fLabel.sym.creators;
-    fLabel.sub.el.textContent = world ? `${tr('Top 10')} · ${name(cc)}` : tr(fLabel.sub.creators);
+    if (fLabel.sub) fLabel.sub.el.textContent = world ? `${tr('Top 10')} · ${name(cc)}` : tr(fLabel.sub.creators);
     fLabel.foot.el.textContent = world ? `${tr(W_FOOT)} ${tr(W_TR)} ${tr(W_SUM)}` : tr(fLabel.foot.creators);
     wPick.hidden = !world;
     front.classList.toggle('nw-ranked', world);
@@ -635,7 +637,7 @@
       .map((o) => `<option value="${o.c}"${counts[o.c] || o.c === cc ? '' : ' disabled'}>${esc(o.n)}</option>`).join('');
     wSel.value = cc;
     wSel.setAttribute('aria-label', tr('Country'));
-    wFlag.src = `/assets/flags/${cc.toLowerCase()}.svg`;
+    if (wFlag) wFlag.src = `/assets/flags/${cc.toLowerCase()}.svg`;
   }
 
   async function render() {

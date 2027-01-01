@@ -7,15 +7,18 @@ const { runInNewContext } = require('node:vm');
 test('Gaming fetches the snapshot even without AbortSignal.timeout', async () => {
   const source = readFileSync(join(__dirname, '../assets/gaming.js'), 'utf8');
   const requests = [];
+  const status = {}, section = { setAttribute(name, value) { this[name] = value; } };
   await runInNewContext(source, {
     AbortSignal: function AbortSignal() {},
-    document: { getElementById: () => ({}) },
+    document: { getElementById: (id) => ({ 'gaming-status': status, gaming: section }[id] || {}) },
     fetch: async (url, { signal }) => {
       requests.push({ url, signal });
       return { ok: false };
     },
   });
   assert.deepEqual(requests, [{ url: '/api/v1/gaming', signal: undefined }]);
+  assert.equal(status.textContent, 'The Gaming Index is unavailable right now.');
+  assert.equal(section.hidden, '');
 });
 
 test('Gaming thumbnails are wired for in-place video previews on desktop and touch', () => {
@@ -62,21 +65,28 @@ test('Gaming joins the phone carousel and starts at the first rank on a country 
     replaceChildren(...children) { this.children = children; },
   });
   const list = node();
+  const status = {}, asof = {};
   const select = { add() {}, addEventListener(_, fn) { change = fn; } };
   const rows = (code) => Array.from({ length: 5 }, (_, i) => ({
-    rank: i + 1, title: code + i, video_id: code + i, channel_title: code, fetched_at: '2026-12-15T00:00:00Z',
+    rank: i + 1, title: code + i, video_id: code + i, channel_title: code,
+    fetched_at: code === 'US' ? '2026-12-15T00:00:00Z' : '2026-12-14T22:30:00-03:00',
   }));
   await runInNewContext(source, {
     Intl, AbortSignal, Option: function Option() {},
     document: {
-      getElementById: (id) => ({ 'gaming-country': select, 'gaming-videos': list }[id] || {}),
+      getElementById: (id) => ({
+        'gaming-country': select, 'gaming-videos': list, 'gaming-status': status, 'gaming-asof': asof,
+      }[id] || {}),
       createElement: node,
     },
     fetch: async () => ({ ok: true, json: async () => ({ countries: { US: rows('US'), BR: rows('BR') } }) }),
   });
+  assert.equal(asof.textContent, 'As of 00:00 UTC');
+  assert.equal(status.hidden, true);
   list.scrollLeft = 300;
   select.value = 'BR';
   change();
+  assert.equal(asof.textContent, 'As of 01:30 UTC');
   assert.equal(list.scrollLeft, 0);
   assert.deepEqual(list.children.map((li) => {
     const [[thumb, details]] = li.children.map((link) => link.children);

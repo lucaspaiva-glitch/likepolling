@@ -3,11 +3,11 @@
 
   const select = document.getElementById('gaming-country');
   const status = document.getElementById('gaming-status');
+  const asof = document.getElementById('gaming-asof');
   const list = document.getElementById('gaming-videos');
   const names = new Intl.DisplayNames('en', { type: 'region' });
   const counts = new Intl.NumberFormat('en');
   const MIN_VIDEOS = 5;
-  const snapshot = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 
   function element(tag, className, value) {
     const node = document.createElement(tag);
@@ -61,9 +61,8 @@
       const rows = countries[select.value];
       list.replaceChildren(...rows.map(video));
       list.scrollLeft = 0;
-      status.textContent = rows.length
-        ? `YouTube Data API · ${snapshot.format(new Date(rows[0].fetched_at))} UTC`
-        : `No videos in the latest Gaming Index snapshot for ${names.of(select.value)}.`;
+      asof.textContent = `As of ${new Date(rows[0].fetched_at).toISOString().slice(11, 16)} UTC`;
+      status.hidden = true;
       const mount = document.getElementById('gaming');
       if (globalThis.lpHomeFeed?.enabled(mount)) globalThis.lpHomeFeed.refresh(mount, {
         deck: list, header: mount.querySelector('.ytt-head'), select, title: 'Gaming Index',

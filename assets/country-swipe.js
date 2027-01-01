@@ -11,6 +11,7 @@
     ['#fashion', '.fsh-select'],
     ['#surfing', '.fsh-select'],
     ['#food', '.fsh-select'],
+    ['#gaming', '#gaming-country'],
     ['#marketing', '.fsh-select'],
   ];
   // Creator News lists languages (pt = Brazil, pt-PT = Portugal), not country codes.
@@ -58,7 +59,7 @@
       .lp-cs-arr { width: 32px; height: 30px; }
       .lp-cs-grp { height: 30px; }
       .lp-note-row .lp-cs-foot { flex-basis: 100%; justify-content: center; margin: 0; padding: 0 12px 12px; }
-      #news-front .nw-head .nw-wpick, #yt-trending .lp-cs-nav, #yt-music .lp-cs-nav, #edu .lp-cs-nav, :is(#fashion, #surfing, #food) .lp-cs-nav { order: 2; flex-basis: 100%; }
+      #news-front:not([data-lp-feed]) .nw-head .nw-wpick, #yt-trending .lp-cs-nav, #yt-music .lp-cs-nav, #edu .lp-cs-nav, :is(#fashion, #surfing, #food) .lp-cs-nav { order: 2; flex-basis: 100%; }
       #yt-trending .lp-cs-nav, #yt-music .lp-cs-nav, #edu .lp-cs-nav, :is(#fashion, #surfing, #food) .lp-cs-nav { flex: 0 0 auto; margin-right: 100%; }
       #news-front .nw-head .nw-spacer { display: none; }
       #marketing .ytt-head { display: grid; grid-template-columns: auto auto minmax(0, 1fr); }
