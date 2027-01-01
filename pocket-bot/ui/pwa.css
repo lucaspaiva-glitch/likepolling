@@ -1,6 +1,5 @@
 .pocket-web-app .sim-bar,
-.pocket-web-app :is(#handsFree, #spokenVoice, .voice-controls, .composer-link, #brainChip, #roomEditionStamp, #licenseEditionStamp, #auraStatus, #roomBrandManager, .room-plinth),
-.pocket-web-app[data-edition] .chat-card #micBtn { display: none; }
+.pocket-web-app :is(.composer-link, #brainChip, #roomEditionStamp, #licenseEditionStamp, #auraStatus, #roomBrandManager, .room-plinth) { display: none; }
 .pocket-web-app .composer-well { padding-inline: 12px 6px; border-radius: 22px; }
 .pocket-web-app:has(#pwaToolbar:not([hidden])) .room-plaque #roomName { display: none; }
 .pocket-web-app #pwaFileStatus { padding: 4px 8px; font: 13px/1.35 system-ui, sans-serif; }

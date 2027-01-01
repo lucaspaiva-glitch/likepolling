@@ -286,7 +286,6 @@ test('a follow-up during the typing pause keeps the live and reopened Brand Book
     roomSound: null,
     escapeHtml: text => text,
     playOfficeCue() {},
-    speakPartnerReply() {},
     showHome() {},
     addMsg(role, text) {
       const node = context.document.createElement('div');

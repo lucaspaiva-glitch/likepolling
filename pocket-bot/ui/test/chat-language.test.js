@@ -64,7 +64,7 @@ function setup({storage = new Map(), edition = 'arnold', locale = 'en-US'} = {})
       },
     },
     browserLocale: locale, offlineBrain: {editionRole: () => 'Pocket CFO & business ops'},
-    endVoice: noop, clearVoiceReview: noop, renderBrandManagerCue: noop, issueReport: null, playCue: noop,
+    renderBrandManagerCue: noop, issueReport: null, playCue: noop,
     renderVoiceState: noop, updateRoomToneControl: noop, muted: false, cueVolume: 100,
   });
   const run = source => vm.runInContext(source, sandbox);

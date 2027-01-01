@@ -6,7 +6,6 @@
     'brand_book_save', 'brand_book_load', 'brand_book_export_md',
     'personas_list', 'persona_get', 'persona_set',
     'partner_memory_list', 'partner_memory_upsert', 'partner_memory_delete',
-    'tts_status', 'tts_set_enabled', 'tts_speak', 'tts_stop',
     'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
     'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1',
     'drop_plan', 'job_run', 'job_undo', 'job_latest', 'open_job_folder', 'brand_memory', 'watch_folders',

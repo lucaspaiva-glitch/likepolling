@@ -17,7 +17,6 @@ const commands = [
   'brand_book_save', 'brand_book_load', 'brand_book_export_md',
   'personas_list', 'persona_get', 'persona_set',
   'partner_memory_list', 'partner_memory_upsert', 'partner_memory_delete',
-  'tts_status', 'tts_set_enabled', 'tts_speak', 'tts_stop',
   'ingest_paths', 'organize_preview', 'organize_apply', 'organize_undo',
   'organize_trash', 'brain_query', 'brain_status', 'net_fetch_v1',
   'drop_plan', 'job_run', 'job_undo', 'job_latest', 'open_job_folder', 'brand_memory', 'watch_folders',
@@ -90,7 +89,7 @@ test('native errors do not fall back to browser storage or simulations', async (
   await assert.rejects(api.brand_book_save({}, assert.fail), /IPC unavailable/);
 });
 
-test('browser edition is locked while local memory still works without native voice', async () => {
+test('browser edition is locked while local memory still works', async () => {
   const {api, sandbox} = load(undefined, '?edition=alan');
   vm.runInContext(read('partners.js'), sandbox);
   const saved = new Map([['pocket-bot-demo-persona', 'carlos']]);
@@ -116,8 +115,6 @@ test('browser edition is locked while local memory still works without native vo
   assert.equal(await client.remove(item.id), true);
   assert.equal(await client.remove(item.id), false);
   assert.equal((await client.list()).length, 0);
-  assert.equal((await client.status()).enabled, false);
-  await assert.rejects(client.enable(true), /needs the native app/);
 });
 
 test('native edition ignores the preview query and never sends a switch request', async () => {
@@ -316,7 +313,7 @@ test('confirmed Reset demo clears partner memory without changing the locked roo
   Object.assign(sandbox, {
     pocketBridge: api, document: {documentElement: node(), getElementById: element, querySelector: () => element('roomSettings'), createElement: node},
     initialActiveCreators: [], initialArchivedCreators: [], matchMedia: () => ({matches: false}),
-    clearTimeout: noop, setTimeout: noop, addThreadMessage: noop, clearVoiceReview: noop, endVoice: noop, persistPersonal: noop,
+    clearTimeout: noop, setTimeout: noop, addThreadMessage: noop, persistPersonal: noop,
     runPreflightVisual: noop, setChatOpen: noop, setDevice: noop, setGumroadUnlock: noop, setLang: noop,
     showHome: noop, stopCues: noop, stopReplay: noop, updateSoundControls: noop,
     startRoomPack: (card, apply) => apply({rail: card.edition.room_rail, badge: card.edition.room_badge, prop: card.edition.room_prop}),
@@ -406,34 +403,6 @@ test('desktop business notes use native memory IPC and migrate any previous loca
   await notes().save('carlos', '   ');
   assert.equal(await notes().load('carlos'), '');
   assert.equal(commands.at(-2), 'partner_memory_delete');
-});
-
-test('spoken reply IPC can be stopped before playback completes', async () => {
-  const commands = [];
-  let finish;
-  const {api, sandbox} = load({core: {invoke(command, args) {
-    commands.push({command, args});
-    return command === 'tts_speak' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve({enabled: true});
-  }}});
-  const stop = {hidden: true};
-  sandbox.document.getElementById = () => stop;
-  sandbox.api = api;
-  vm.runInContext(read('partners.js'), sandbox);
-  const playback = vm.runInContext(`partners = partnerClient(api, () => { throw new Error('No browser storage'); });
-    partners.enable(true).then(status => {
-      spokenEnabled = status.enabled;
-      return speakPartnerReply('A reply');
-    });`, sandbox);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(stop.hidden, false);
-  vm.runInContext('stopPartnerSpeech()', sandbox);
-  assert.equal(stop.hidden, true);
-  finish();
-  await playback;
-  assert.equal(commands.map(item => item.command).join(', '), 'tts_set_enabled, tts_speak, tts_stop');
-  assert.equal(commands[1].args.text, 'A reply');
-  assert.match(appRange('function startVoice(', 'function endVoice('), /stopPartnerSpeech\?\.\(\)/);
-  assert.match(appScript, /event\.key === 'Escape'\) globalThis\.stopPartnerSpeech\?\.\(\)/);
 });
 
 test('the worker keeps scanning until overlapping requests settle, including rejected requests', async () => {
@@ -733,7 +702,7 @@ test('desktop chat Undo calls the journal for the previous folder even after its
   const sandbox = vm.createContext({
     pocketBridge: {available: true, organize_undo: async ({root}) => { roots.push(root); return 2; }},
     document: {querySelector: () => null, getElementById: () => input},
-    activeBook: 'personal', endVoice() {}, clearVoiceReview() {}, addThreadMessage() {},
+    activeBook: 'personal', addThreadMessage() {},
     playCue() {}, escapeHtml: text => text, addMsg: (_, message) => messages.push(message)
   });
   sandbox.window = {};
@@ -782,7 +751,7 @@ test('native chat searches offline from Brand Book intake and chat but preserves
   const answers = [];
   const taskInput = [];
   Object.assign(sandbox, {
-    pocketBridge: api, activeBook: 'personal', endVoice() {}, clearVoiceReview() {}, scrollBrandPanel() {},
+    pocketBridge: api, activeBook: 'personal', scrollBrandPanel() {},
     offlineBrain: require('../offline-brain.js'),
     decisionGoals: {}, enterpriseGoals: {},
     document: {
@@ -877,7 +846,7 @@ test('chat hides intake routing without disabling visible intake', () => {
     activeBook: 'personal', pocketBridge: {available: false}, isPartnerRecallQuestion: () => false,
     offlineBrain: require('../offline-brain.js'),
     document: {getElementById: id => id === 'chatInput' ? input : card, querySelector: () => workspace},
-    endVoice() {}, clearVoiceReview() {}, addThreadMessage: (_goal, role, text) => messages.push([role, text]),
+    addThreadMessage: (_goal, role, text) => messages.push([role, text]),
     answerBrandQuestion: (_goal, _low, original) => answers.push(original), webPublicDataQuery: () => undefined,
     finishBorn: (_workspace, _files, _links, _samples, submitted) => notes.push(...submitted)
   });
@@ -1063,7 +1032,7 @@ test('Alan keeps the previous download working after a new upload and reply', as
     currentPartner: {id: 'alan'}, offlineBrain: {rememberAudio: () => []},
     getBrandDraft: () => ({}), personalBook: () => false, ui: value => value,
     addMsg: () => ({classList: {add() {}}, dataset: {}, append() {}}), escapeHtml: value => value,
-    roomSound: {}, playOfficeCue() {}, speakPartnerReply() {}
+    roomSound: {}, playOfficeCue() {}
   });
   vm.runInContext(appRange('async function receiveEditionFiles(', 'async function receiveAnalyticsFiles(')
     + appRange('function addThreadMessage(', 'function answerBrandQuestion('), sandbox);
@@ -1094,7 +1063,7 @@ test('earlier messages and settings labels and accessibility names use the curre
     sandbox.locale = locale;
     vm.runInContext('curLang = locale; addThreadMessage("personal", "user", "Hi", false); localizeWorkspace(history);', sandbox);
     assert.equal(text.data, vm.runInContext('ui("Earlier messages")', sandbox));
-    for (const key of ['Settings', 'Language', 'Sound effects', 'Memory', 'Spoken voice · Off', 'Spoken voice · On']) {
+    for (const key of ['Settings', 'Language', 'Sound effects', 'Memory']) {
       element.dataset.uiLabel = text.data = key;
       vm.runInContext('localizeWorkspace(root)', sandbox);
       assert.equal(attrs.title, text.data);
@@ -1194,7 +1163,7 @@ test('memory questions do not become copy review or brief draft input', async ()
   const {sandbox} = load();
   Object.assign(sandbox, {
     document: {querySelector: () => workspace, getElementById: () => input},
-    pocketBridge: {available: false}, endVoice() {}, clearVoiceReview() {},
+    pocketBridge: {available: false},
     addThreadMessage: (goal, role, text) => { if (role === 'bot') answers.push([goal, text]); },
     decisionGoals: {}, enterpriseGoals: {},
     submitDecisionInput: (book, text) => { drafts[book.dataset.decision] = text; return true; },
@@ -1233,7 +1202,7 @@ test('organizer commands are treated as draft text while copy review is active',
   const sandbox = vm.createContext({
     activeBook: 'personal', document: {querySelector: () => workspace, getElementById: () => input},
     pocketBridge: {available: false}, isPartnerRecallQuestion: () => false,
-    decisionGoals: {}, enterpriseGoals: {}, addThreadMessage() {}, endVoice() {}, clearVoiceReview() {},
+    decisionGoals: {}, enterpriseGoals: {}, addThreadMessage() {},
     openOrganize: goal => organizer.push(goal), reviewSuppliedCopy: (form, text) => reviews.push([form, text])
   });
   vm.runInContext(appRange('function sendInput(', 'function addThreadMessage('), sandbox);
@@ -1258,7 +1227,6 @@ test('saved recall replies only contain live counts and categories, not memory t
   Object.assign(sandbox, {
     notes, activeBook: 'personal',
     document: {querySelector: () => null, getElementById: () => input},
-    endVoice() {}, clearVoiceReview() {},
     addThreadMessage: (goal, role, text, save = true) => { if (save) messages.push({goal, role, text}); }
   });
   vm.runInContext(read('partners.js') + appRange('function sendInput(', 'function addThreadMessage('), sandbox);
@@ -1335,7 +1303,7 @@ test('optional room audio uses the cue volume, starts only on demand, and falls 
   };
   const sandbox = vm.createContext({
     document: {getElementById: element, querySelectorAll: () => []},
-    endVoice() {}, clearVoiceReview() {}, performance, atob, AbortSignal, TextDecoder, ui: label => label,
+    performance, atob, AbortSignal, TextDecoder, ui: label => label,
     pocketBridge: {available: false},
     window: {
       async fetch(url, options) {
@@ -1473,8 +1441,6 @@ test('intake uses its own layout before aligning the first card with the stream 
   };
   const sandbox = {
     document: {getElementById: id => id === 'chatCard' ? chat : stream},
-    endVoice() {},
-    clearVoiceReview() {},
     getComputedStyle: () => ({paddingTop: '12px'}),
     addMsg() {
       assert.equal(chat.dataset.view, 'intake');
@@ -1559,7 +1525,7 @@ test('browser public-data questions use live figures or say so, never the person
   const sandbox = vm.createContext({
     navigator, AbortSignal, curLang: 'en', activeBook: 'personal', pocketBridge: {available: false},
     fetch: async url => { requests.push(url); return respond(url); },
-    isPartnerRecallQuestion: () => false, endVoice() {}, clearVoiceReview() {}, finishBorn: assert.fail,
+    isPartnerRecallQuestion: () => false, finishBorn: assert.fail,
     document: {getElementById: id => id === 'chatInput' ? input : {dataset: {view: 'chat'}}, querySelector: () => null},
     addThreadMessage: (_goal, role, text) => messages.push([role, text]),
     answerBrandQuestion: (_goal, _low, original) => answers.push(original)
@@ -1617,7 +1583,7 @@ test('connected desktop routes latest tech trends to the installed native data b
   const sandbox = vm.createContext({
     navigator: {onLine: true}, activeBook: 'personal', pocketBridge: {available: true, net_fetch_v1: assert.fail},
     requests, rejectWeb: assert.fail,
-    endVoice() {}, clearVoiceReview() {}, isPartnerRecallQuestion: () => false, addThreadMessage() {},
+    isPartnerRecallQuestion: () => false, addThreadMessage() {},
     document: {getElementById: id => id === 'chatInput' ? input : {dataset: {view: 'chat'}}, querySelector: () => null},
   });
   vm.runInContext(native + appRange('function sendInput(', 'function addThreadMessage(') + `
@@ -1636,7 +1602,7 @@ test('beginner audio requests and attachments reach the full reply path', () => 
   const sandbox = vm.createContext({
     navigator: {onLine: true}, activeBook: 'personal', currentPartner: {id: 'alan'}, pocketBridge: {available: false},
     offlineBrain: require('../offline-brain'), getBrandDraft: () => ({items}),
-    webPublicDataQuery: () => null, endVoice() {}, clearVoiceReview() {}, isPartnerRecallQuestion: () => false,
+    webPublicDataQuery: () => null, isPartnerRecallQuestion: () => false,
     addThreadMessage: (_goal, role, reply) => { if (role === 'bot') replies.push(reply); },
     answerBrandQuestion: (_goal, _low, text) => requests.push(text),
     document: {getElementById: id => id === 'chatInput' ? input : {dataset: {view: 'chat'}}, querySelector: () => null},

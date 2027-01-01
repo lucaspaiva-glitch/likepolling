@@ -201,7 +201,7 @@ test('non-ARM64 single-target APKs get a separate artifact path', () => {
 });
 
 function harness({offline = false, localAsset} = {}) {
-  const fetched = [], played = [], spoken = [], motion = [];
+  const fetched = [], played = [], motion = [];
   const node = () => ({dataset: {}, classList: {add() {}, toggle() {}}, setAttribute() {}, append() {}, scrollTo() {},
     querySelector: () => null});
   const nodes = new Map();
@@ -210,7 +210,7 @@ function harness({offline = false, localAsset} = {}) {
   const sandbox = vm.createContext({
     document: {getElementById: element, createElement: node, querySelector: () => workspace, querySelectorAll: () => []},
     atob, performance, AbortSignal, escapeHtml: text => text, addMsg: node, ui: label => label,
-    pocketBridge: {available: false}, personalBook: () => false, speakPartnerReply: text => spoken.push(text), persistSound() {},
+    pocketBridge: {available: false}, personalBook: () => false, persistSound() {},
     intakeController: undefined, intakeFiles: async () => [], switchBook() {}, syncBrandContext() {},
     reviewSuppliedCopy() {}, submitDecisionInput: () => true,
     window: {
@@ -258,11 +258,11 @@ function harness({offline = false, localAsset} = {}) {
   };
   run(`window.setPocketRoomSound(validRoomSound(
     {reply: "alan-reply-v1.wav", file_drop: "alan-file-drop-v1.wav"}, "alan"))`);
-  return {run, fetched, played, spoken, motion, heard: () => played.map(source => source.buffer)};
+  return {run, fetched, played, motion, heard: () => played.map(source => source.buffer)};
 }
 
 test('taps and bot replies use the reply cue; file intake uses the file-drop cue', async () => {
-  const {run, played, heard, spoken, motion} = harness();
+  const {run, played, heard, motion} = harness();
   await run('playCue("tap")');
   await run('addThreadMessage("personal", "user", "Hi")');
   await run('addThreadMessage("personal", "bot", "Old reply", false)');
@@ -273,7 +273,6 @@ test('taps and bot replies use the reply cue; file intake uses the file-drop cue
   assert.deepEqual(heard(), ['alan-reply-v1.wav', 'alan-reply-v1.wav', 'alan-file-drop-v1.wav',
     'alan-file-drop-v1.wav', 'alan-file-drop-v1.wav']);
   assert(played.every(source => source.playbackRate.value === 1), 'room cues keep their tuning');
-  assert.deepEqual(spoken, ['Hello']);
   assert.deepEqual(motion, [['reply', 'Hello', 'alan-reply-v1.wav'],
     ...Array.from({length: 3}, () => ['drop', undefined, 'alan-file-drop-v1.wav'])]);
   await run('playCue("tap", null)');

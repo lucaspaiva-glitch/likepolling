@@ -35,13 +35,7 @@ function partnerClient(api, storage = () => window.localStorage) {
       const local = storage();
       local.removeItem('pocket-bot-demo-persona');
       local.removeItem(memoryKey);
-    },
-    status: () => api.tts_status({}, () => ({available: false, enabled: false})),
-    enable: enabled => api.tts_set_enabled({enabled}, () => {
-      throw new Error('Offline spoken voice needs the native app.');
-    }),
-    speak: text => api.tts_speak({text}),
-    stop: () => api.tts_stop()
+    }
   };
 }
 
@@ -49,8 +43,6 @@ let currentPartner = window.previewEdition;
 let partners;
 let pocketRoom;
 let partnerControlsStarted = false;
-let spokenEnabled = false;
-let speaking = 0;
 let resetDemoPartners;
 const businessNotePrefix = 'pocket-bot-business-note:';
 
@@ -134,32 +126,6 @@ async function partnerRecallReply() {
   }
 }
 
-function stopPartnerSpeech() {
-  if (!partners || !speaking) return;
-  speaking = 0;
-  document.getElementById('spokenStop').hidden = true;
-  partners.stop().catch(() => {});
-}
-
-let nextSpeech = 0;
-async function speakPartnerReply(text) {
-  if (!spokenEnabled || speaking) return;
-  const token = ++nextSpeech;
-  speaking = token;
-  const stop = document.getElementById('spokenStop');
-  stop.hidden = false;
-  try {
-    await partners.speak(text);
-  } catch {
-    if (speaking === token) document.getElementById('partnerNotice').textContent = 'Could not play that reply.';
-  } finally {
-    if (speaking === token) {
-      speaking = 0;
-      stop.hidden = true;
-    }
-  }
-}
-
 function renderBrandManagerCue() {
   const cue = document.getElementById('roomBrandManager');
   if (!cue || typeof offlineBrain === 'undefined') return;
@@ -211,18 +177,8 @@ window.startPartners = async function () {
   const drawer = el('partnerMemory'), note = el('partnerMemoryNote');
   const form = el('partnerMemoryForm'), status = el('partnerMemoryStatus');
   const saveButton = el('partnerMemorySave'), memories = el('partnerSavedMemories');
-  const toggle = el('spokenVoice'), notice = el('partnerNotice');
+  const notice = el('partnerNotice');
   const announce = text => { notice.textContent = text; };
-  const renderVoiceToggle = () => {
-    const key = spokenEnabled ? 'Spoken voice · On' : 'Spoken voice · Off';
-    toggle.textContent = key;
-    toggle.dataset.uiLabel = key;
-    const label = typeof ui === 'function' ? ui(key) : key;
-    toggle.setAttribute('aria-label', label);
-    toggle.setAttribute('title', label);
-    if (typeof localizeWorkspace === 'function') localizeWorkspace(toggle);
-    toggle.setAttribute('aria-pressed', String(spokenEnabled));
-  };
   const edition = () => currentPartner?.id || 'carlos';
   const notify = label => {
     status.dataset.label = label;
@@ -296,19 +252,5 @@ window.startPartners = async function () {
     } catch { notify('Could not save on this device'); }
     finally { saveButton.disabled = false; }
   });
-  toggle.addEventListener('click', async () => {
-    toggle.disabled = true;
-    announce('');
-    if (spokenEnabled) stopPartnerSpeech();
-    try {
-      spokenEnabled = (await partners.enable(!spokenEnabled)).enabled;
-      renderVoiceToggle();
-    } catch (error) { announce(typeof error === 'string' ? error : error.message); }
-    finally { toggle.disabled = false; }
-  });
-  el('spokenStop').addEventListener('click', stopPartnerSpeech);
-  await ready;
-  try { spokenEnabled = (await partners.status()).enabled; }
-  catch { spokenEnabled = false; }
-  renderVoiceToggle();
+  return ready;
 };

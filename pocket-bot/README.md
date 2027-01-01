@@ -14,14 +14,6 @@ From `pocket-bot/`, run `cargo test --all-features` for the core and headless co
 
 For staging, host the draft updater bundles and their signed manifests separately, with the URLs set before signing the staging manifests. Set `POCKET_BOT_UPDATER_ENDPOINT` in the installed app's environment to the staging HTTPS manifest URL; the signature must still come from the configured key. Keep app identifiers and Windows install scope unchanged. Update from an older signed build and verify it relaunches on the new version with its encrypted Brand Book, partner memory, and Gumroad unlock intact.
 
-## Voice
-
-Hold **Mic** or `Ctrl+Space` to talk, double-tap to lock hands-free, and press `Esc` to cancel. Text lands in the chat input for editing. Audio is transcribed on the device and never stored.
-
-The spoken-reply controls and `TtsEngine` boundary are in place, but this build does not ship a Kokoro runtime or download model assets. Standard sherpa-onnx builds bring in the BSD-3-Clause KISS FFT dependency, which is outside the strict MIT/Apache-2.0 requirement. Until a compliant backend is available, Spoken voice stays off. The interface requires 48 kHz, 16-bit stereo PCM and OS shared-mode playback only.
-
-The Mic button uses the operating system’s own dictation: it focuses the message box and says which key to press (Windows + H, the Mac Dictation key, or the mic on a phone keyboard). The app ships no speech model or transcription crate.
-
 ## iPhone Home Screen app
 
 Open `/pocket-bot/app` (or `/pocket-bot/ios`), choose your bot, and activate with the Gumroad key online. On iPhone, Safari's Share → Add to Home Screen is optional. Use `?bot=alan` (or another edition) to preselect a bot and its Home Screen icon.

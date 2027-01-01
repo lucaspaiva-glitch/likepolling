@@ -500,18 +500,6 @@
     await capture;
   }
 
-  function dictate() {
-    const input = document.getElementById('chatInput');
-    input.focus();
-    const agent = navigator.userAgent;
-    const hint = /Android|iPhone|iPad/i.test(agent) ? 'Tap the mic on your keyboard, then talk.'
-      : /Mac/i.test(agent) ? 'Press your Mac’s Dictation key (F5, or Fn twice), then talk.'
-      : /Windows/i.test(agent) ? 'Press Windows + H, then talk.' : 'Use your system dictation, then talk.';
-    const status = document.getElementById('voiceStatus');
-    status.removeAttribute('data-idle');
-    status.textContent = ui(hint);
-  }
-
   function start() {
     remember([]);
     restore();
@@ -546,7 +534,7 @@
     if (desktop && localStorage.getItem(WATCH_KEY)) startWatching();
   }
 
-  const api = {extractBrand, applyMemory, remember, offerPaths, offerFiles, dictate, start, restore, localize, webOffers, webRun};
+  const api = {extractBrand, applyMemory, remember, offerPaths, offerFiles, start, restore, localize, webOffers, webRun};
   if (typeof window !== 'undefined') window.pocketDrop = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();
