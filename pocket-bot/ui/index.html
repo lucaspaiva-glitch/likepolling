@@ -4281,7 +4281,7 @@ function syncOnlineStatus() {
 
 function welcomeText(editionId) {
   const bot = {carlos: 'Carlos', arnold: 'Arnold', alan: 'Alan'}[editionId] || 'Carlos';
-  return pocketLanguage.format(curLang, 'Hey, I’m {bot}. How are you doing?', {bot});
+  return pocketLanguage.format(curLang, 'I’m {bot}.', {bot});
 }
 
 function ensureWelcomeMessage(editionId) {
@@ -4373,7 +4373,7 @@ function dispatchChatInput(text, starter = false) {
     question: text, locale: typeof curLang === 'undefined' ? 'en' : curLang,
     items: draft?.items, state: draft?.brainState?.[persona],
     platform: brain.chatPlatform(globalThis.navigator)};
-  const response = immediate && (brain.supportReply(immediate) || brain.quickReply(immediate));
+  const response = immediate && brain.supportReply(immediate);
   if (response) {
     const show = reply => addThreadMessage(goal, 'bot', reply);
     return globalThis.window?.pocketChat ? window.pocketChat.reply(() => response, show) : show(response);
@@ -4458,7 +4458,7 @@ function isOrganizeIntent(text) {
     || /^[¿¡]?(?:(?:por favor|podes|pode|puedes|podrias)\s*,?\s+)?(?:arrum(?:a|e|ar)|organi(?:za|ze|zar|ce)|orden(?:a|e|ar))\s+(?:(?:os|los)\s+)?(?:(?:meus|mis)\s+)?(?:ficheiros|arquivos|archivos)(?:\s*,?\s+por favor)?[.!?]*$/.test(prompt);
 }
 
-function renderAnalyticsCard({title, source, metrics, notes, missing, decision, reason, profit}) {
+function renderAnalyticsCard({title, source, metrics, notes, decision, reason, profit}) {
   const escape = escapeHtml;
   const rows = metrics.map(({rank, label, value}) =>
     '<div class="analytics-row"><dt>#' + escape(String(rank)) + ' ' + escape(label) + '</dt><dd>' + escape(value) + '</dd></div>').join('');
@@ -4466,7 +4466,6 @@ function renderAnalyticsCard({title, source, metrics, notes, missing, decision, 
     (rows ? '<dl>' + rows + '</dl>' : '') +
     (profit ? '<p class="analytics-profit">' + escape(profit) + '</p>' : '') +
     notes.map(note => '<p>' + escape(note) + '</p>').join('') +
-    (missing.length && (!profit || decision) ? '<p><strong>Missing inputs:</strong> ' + escape(missing.join('; ')) + '</p>' : '') +
     (decision ? '<p class="analytics-decision"><strong>' + escape(decision) + '</strong> ' + escape(reason) + '</p>' : '') + '</section>';
 }
 
@@ -4546,7 +4545,10 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
   const state = (draft.brainState ??= {})[persona] ??= {};
   const facts = {...context.facts};
   if (context.sampleRules) delete facts.name;
-  if (draft.name.trim()) facts.name = context.name;
+  const name = context.sampleRules && !draft.name.trim() || /^your (?:project|company|artist|youtube channel)$/i.test(context.name || '')
+    ? undefined : context.name;
+  if (draft.name.trim() && name) facts.name = name;
+  if (/^your (?:project|company|artist|youtube channel)$/i.test(facts.name || '')) delete facts.name;
   if (context.okr) facts.goal = context.okr;
   if (context.text('colors')) facts.colors = context.text('colors');
   if (context.text('typography')) facts.typography = context.text('typography');
@@ -4558,7 +4560,7 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
   const history = (draft.thread || []).slice(0, -1).slice(-12);
   const input = {persona, question: original, items: draft.items, history,
     onAnalytics: readout => { analytics = readout; },
-    context: {name: context.sampleRules && !draft.name.trim() ? undefined : context.name, facts}, state, locale: curLang,
+    context: {name, facts}, state, locale: curLang,
     platform: offlineBrain.chatPlatform?.(globalThis.navigator)};
   const produce = async () => {
     const notes = typeof businessNote === 'function' ? await businessNote(persona).catch(() => '') : '';
@@ -4570,8 +4572,16 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
         return deliverable.text;
       }
     }
-    const local = offlineBrain.localDoer?.(input);
-    if (local && persona === 'arnold') return local;
+    let offlineFallback;
+    const local = offlineBrain.localDoer?.({...input, onOfflineFallback: answer => { offlineFallback = answer; }});
+    if (local && (persona === 'arnold' || persona === 'alan')) return local;
+    if (persona === 'arnold' && offlineBrain.isCashQuestion?.(original)) {
+      return offlineBrain.reply({...input, skipDoer: true});
+    }
+    if (persona === 'carlos' && !local) {
+      const readout = offlineBrain.analyticsReply?.(input, false);
+      if (readout) return readout;
+    }
     const youtube = globalThis.window?.pocketYouTube;
     if (!analyticsFirst && youtube && !youtube.extractYouTubeUrl(original)) {
       const recalled = await youtube.recallYouTubeMemory(original, partners);
@@ -4584,7 +4594,7 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
       });
       if (online) return online;
     }
-    return local || offlineBrain.reply({...input, skipDoer: true});
+    return local || offlineFallback || offlineBrain.reply({...input, skipDoer: true});
   };
   const show = answer => addThreadMessage(goal, 'bot', answer, true, analytics, audio);
   return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);

@@ -46,9 +46,9 @@ test('authenticates the activated device and purchased edition before sending bo
     assert.match(payload.systemInstruction.parts[0].text, /If the message language is unclear, use the app language: pt-PT\./);
     assert.match(payload.systemInstruction.parts[0].text, /never hand them homework, excuses, or walls of text/);
     assert.match(payload.systemInstruction.parts[0].text, /Short by default: answer in the fewest useful lines, sentence case/);
-    assert.match(payload.systemInstruction.parts[0].text, /Never apologize or lecture after pushback; redo the work immediately/);
-    assert.match(payload.systemInstruction.parts[0].text, /User: my ads are burning cash\nAssistant: Pause the ad that brought in no orders/);
-    assert.match(payload.systemInstruction.parts[0].text, /User: valeu!\nAssistant: Tamo junto/);
+    assert.match(payload.systemInstruction.parts[0].text, /Acknowledge pushback, then recheck the answer/);
+    assert.doesNotMatch(payload.systemInstruction.parts[0].text, /At most five sentences|last week|brought in no orders/);
+    assert.match(payload.systemInstruction.parts[0].text, /never invent a number or fact/);
     assert.doesNotMatch(payload.systemInstruction.parts[0].text, /Lucas|Machu Picchu|\b(?:CSV|WAV|MP3|API|PWA|VAULT|CHECK|FILES)\b|unit economics|scale or kill|Gumroad license key|Cue volume|planilha de viabilidade/);
     assert.deepEqual(payload.contents.slice(0, 2).map(turn => turn.role), ['user', 'model']);
     assert.match(payload.contents[2].parts[0].text, /Ad 17/);
@@ -64,6 +64,21 @@ test('authenticates the activated device and purchased edition before sending bo
     body: {ok: true, reply: 'Here is the finished post.', model: 'gemini-3.5-flash-lite'}});
   assert.deepEqual(calls, ['example.supabase.co', 'example.supabase.co', 'example.supabase.co', 'api.gumroad.com',
     'generativelanguage.googleapis.com', 'generativelanguage.googleapis.com']);
+});
+
+test('a real question that matches an offline definition still reaches Gemini', async () => {
+  const handler = createHandler({env, fetchImpl: async (url, options) => {
+    const {host, pathname} = new URL(url);
+    if (pathname.includes('/rpc/')) return Response.json(true);
+    if (host === 'example.supabase.co') return Response.json([{edition: 'alan'}]);
+    if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Alan'}});
+    assert.equal(host, 'generativelanguage.googleapis.com');
+    assert.equal(JSON.parse(options.body).contents.at(-1).parts.at(-1).text, 'What is EQ?');
+    return Response.json({candidates: [{content: {parts: [{text: 'EQ adjusts selected frequencies.'}]}}]});
+  }});
+  const result = await send(handler, {...body, edition: 'alan', message: 'What is EQ?'});
+  assert.equal(result.body.reply, 'EQ adjusts selected frequencies.');
+  assert.equal(result.body.model, 'gemini-3.1-flash-lite');
 });
 
 test('Portuguese device help is deterministic and never calls the model', async () => {

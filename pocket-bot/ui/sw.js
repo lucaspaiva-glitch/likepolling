@@ -1,4 +1,4 @@
-const shellCache = 'pocket-bot-shell-20270101-11';
+const shellCache = 'pocket-bot-shell-20270101-12';
 const shell = '/pocket-bot/go';
 const scripts = [
   'tauri-bridge.js', 'chat-language.js', 'pwa.js?v=go-cta', 'preview-editions.js', 'room-packs.js', 'partners.js?v=edition-role',

@@ -29,8 +29,24 @@ test('pushback tightens the prior answer without scare-quote parroting or a lect
 
   const retryState = {turns: [{intent: 'start', inputs: {}, changes: {}, topic: 'draft', body: first}]};
   const retry = cleanConversation(ask('alan', 'that sucks, try again', retryState));
-  assert.match(retry, /^Tighter pass:/);
+  assert.match(retry, /^I may have missed something\. Which part should I recheck\?$/);
   assert.doesNotMatch(retry, /corporate|sorry|apolog/i);
+});
+
+test('shorter summarizes the displayed answer without chopping a long sentence or losing the decision', () => {
+  const explanation = 'Measurement from the same reporting window supports that choice, rather than the other campaign whose attribution could not be verified. ';
+  const history = [{role: 'bot', text: explanation.repeat(3) + '\nHOLD — Keep the $35.50 budget. The new ad has zero sales.'}];
+  assert.equal(ask('arnold', 'shorter', {}, {history}), 'HOLD — Keep the $35.50 budget. The new ad has zero sales.');
+  assert.match(ask('arnold', 'shorter'), /Send the numbers or answer/);
+});
+
+test('wrong and try again acknowledge the disagreement instead of echoing the previous result', () => {
+  for (const prompt of ['wrong', 'try again']) {
+    const history = [{role: 'bot', text: 'You made $500.'}];
+    const answer = ask('arnold', prompt, {}, {history});
+    assert.match(answer, /I may have missed something\. Which part should I recheck\?$/);
+    assert.doesNotMatch(answer, /Same input|\$500/);
+  }
 });
 
 test('venting gets a concrete human response in each lane without unfilled placeholders', () => {

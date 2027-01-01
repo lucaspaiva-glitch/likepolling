@@ -1,7 +1,7 @@
 const pocketAnalytics = (() => {
   const groups = {
-    link: 'link clicks|bio clicks|link in bio clicks|website clicks|external link taps',
-    profile: 'profile visits|profile views', hold: '3-second hold rate|3s hold rate|3s hold',
+    link: 'link clicks|link click|bio clicks|link in bio clicks|website clicks|external link taps',
+    profile: 'profile visits|profile views|visits|visit', hold: '3-second hold rate|3s hold rate|3s hold',
     shorts: 'viewed vs swiped away|stayed to watch|chose to view',
     ctr: 'thumbnail ctr|impressions click-through rate',
     depth: 'average percentage viewed|average % viewed|avg % viewed',
@@ -9,7 +9,7 @@ const pocketAnalytics = (() => {
     saves: 'saves|saved|favorites', shares: 'shares', reach: 'reach|accounts reached', views: 'views|video views',
     gained: 'followers gained|subscribers gained|new followers', lost: 'followers lost|subscribers lost|unfollows|lost',
     growth: 'net followers|net subscribers|net follower growth',
-    clicks: 'clicks|checkout clicks|product clicks', sales: 'sales|orders|units sold|units|purchases',
+    clicks: 'clicks|click|checkout clicks|product clicks', sales: 'sales|sale|orders|units sold|units|purchases',
     signups: 'signups|sign ups|registrations', conversion: 'conversion rate|checkout conversion rate',
     gross: 'gross revenue|revenue|gross sales', net: 'net revenue|net sales', fees: 'fees|gumroad fees|processing fees',
     cogs: 'cogs|cost of goods sold|cost', refundValue: 'refund amount|refund value|refunded revenue',
@@ -28,30 +28,32 @@ const pocketAnalytics = (() => {
   const digitsPattern = /-?(?:\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)/.source;
   const currencyPattern = /US\$|R\$|[$€£]|USD|EUR|BRL|GBP/.source;
   const amount = '(?:' + currencyPattern + ')?[ \\t]*' + digitsPattern
-    + /(?:%|[ \t]*s\b|[ \t]*(?:USD|EUR|BRL|GBP)\b)?/.source;
+    + /(?:[km]\b)?(?:%|[ \t]*s\b|[ \t]*(?:USD|EUR|BRL|GBP)\b)?/.source;
   const months = /jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?/.source;
   const year = '(?:19|20)\\d{2}';
-  const namedPeriod = '(?:' + months + '|q[1-4])\\b\\.?(?:[ \\t]+' + year + '\\b)?';
+  const namedPeriod = '(?:' + months + '|q[1-4]|monthly|quarterly|annual(?:ly)?|yearly)\\b\\.?(?:[ \\t]+' + year + '\\b)?';
   const periodPrefix = '(?:\\b(' + namedPeriod + '|(?:in|for)[ \\t]+' + year + '\\b|' + year
     + '(?=[ \\t]*:))([ \\t]*:[ \\t\\r\\n]*|[ \\t]+))?';
   const periodSuffix = '(?:[ \\t]+(?:for|in)[ \\t]+(' + namedPeriod + '|' + year + '\\b))?';
   const pairs = new RegExp(periodPrefix + '\\b(' + tags + ')(?![\\w-])[ \\t]*[:=]?[ \\t]*(' + amount + ')(?![\\w:]|[.,]\\d)' + periodSuffix
     + '|' + periodPrefix + '(?<![\\w.])(' + amount + ')[ \\t]+(' + tags + ')(?![\\w-])' + periodSuffix, 'gi');
   const normalizedPeriod = label => label.toLowerCase().replace(/^(?:in|for)\s+|\./g, '').replace(/[ \t]+/g, ' ')
+    .replace(/^(?:annually|yearly)\b/, 'annual')
     .replace(new RegExp('^(' + months + ')\\b'), month => month.slice(0, 3));
   const rates = ['hold', 'shorts', 'ctr', 'depth', 'completionRate', 'conversion', 'refundRate', 'margin', 'grossMargin', 'skipRate', 'saveRate'];
   const currencies = {'$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL'};
   const money = ['gross', 'net', 'fees', 'cogs', 'refundValue', 'spend', 'fixed', 'unit', 'cac'];
-  const amountValue = new RegExp('^(' + currencyPattern + ')?\\s*(' + digitsPattern + ')\\s*(%|s|USD|EUR|BRL|GBP)?$', 'i');
+  const amountValue = new RegExp('^(' + currencyPattern + ')?\\s*(' + digitsPattern + ')([km])?\\s*(%|s|USD|EUR|BRL|GBP)?$', 'i');
 
   function metric(id, raw, currency = '') {
     if (id === 'watch' && /^\d+(?::[0-5]\d){1,2}$/.test(raw)) return [id, {n: raw.split(':').reduce((n, part) => n * 60 + Number(part), 0)}];
     const match = raw.match(amountValue);
     if (!match) return;
-    const [, prefix, digits, suffix] = match;
+    const [, prefix, digits, scale, suffix] = match;
     const decimalComma = digits.lastIndexOf(',') > digits.lastIndexOf('.')
       && !/^-?\d{1,3}(?:,\d{3})+$/.test(digits);
-    const n = Number(decimalComma ? digits.replaceAll('.', '').replace(',', '.') : digits.replaceAll(',', ''));
+    const n = Number(decimalComma ? digits.replaceAll('.', '').replace(',', '.') : digits.replaceAll(',', ''))
+      * (scale?.toLowerCase() === 'k' ? 1e3 : scale ? 1e6 : 1);
     const suffixCode = suffix === '%' || suffix?.toLowerCase() === 's' ? '' : suffix;
     if (id === 'sales' && (prefix || suffixCode)) id = 'gross';
     const codes = [currency, prefix, suffixCode]
@@ -153,8 +155,13 @@ const pocketAnalytics = (() => {
   const cash = (n, code) => n == null ? undefined : code ? new Intl.NumberFormat('en-US', {style: 'currency', currency: code}).format(n) : fmt(n);
 
   function card(persona, source) {
+    const hold = {
+      carlos: 'Keep the current creative as the control. There’s not enough evidence to promote or replace it.',
+      arnold: 'Hold ad spend. The supplied figures don’t establish profit after ads.',
+      alan: 'Keep the current edit for now. The supplied listener data doesn’t justify replacing it.',
+    };
     return {persona, source, title: titles[persona], metrics: [], missing: [], notes: [],
-      decision: 'FIX NEXT', reason: 'Add the missing ranked inputs before making a call.'};
+      decision: 'HOLD', reason: hold[persona]};
   }
 
   function add(r, rank, label, ...parts) {
@@ -185,7 +192,8 @@ const pocketAnalytics = (() => {
     const r = card('carlos', channel);
     const [hook, label] = channel === 'YouTube Shorts' ? ['shorts', 'Viewed vs. swiped away %']
       : channel === 'YouTube Long-form' ? ['ctr', 'Thumbnail CTR %'] : ['hold', '3-second hold rate %'];
-    const link = v('link'), visits = v('profile'), reach = v('reach') ?? v('views');
+    const visits = v('profile'), link = v('link') ?? (visits != null ? v('clicks') : undefined), reach = v('reach') ?? v('views');
+    const clickRate = rate(link, visits);
     const saves = v('saves'), shares = v('shares'), net = growth(current.values);
     const comparison = ordered.filter(row => platform(row.platform || source, row.values) === channel)
       .slice(0, 11).map(row => growth(row.values)).filter(n => n != null);
@@ -201,11 +209,18 @@ const pocketAnalytics = (() => {
     add(r, 5, 'Net growth', [fmt(net), 'Net followers / subscribers', 'net followers/subscribers or both gained and lost counts'],
       [rank == null ? undefined : '#' + rank + ' of ' + comparison.length, 'Net growth rank', 'comparable net growth for prior posts']);
     if (rank != null) r.notes.push('Compared with up to 10 prior posts, ' + (dated ? 'newest first.' : 'in export order.'));
-    if (link === 0 && visits > 0) return verdict(r, 'FIX NEXT', 'Test a different bio call to action: ' + fmt(visits) + ' profile visits yielded zero link clicks.');
-    if (v(hook) === 0) return verdict(r, 'FIX NEXT', 'Replace the opening or thumbnail first: the supplied hook rate was 0%.');
+    if (link === 0 && visits > 0) return verdict(r, 'CHANGE', 'Test a different bio call to action: ' + fmt(visits) + ' profile visits yielded zero link clicks.');
+    if (clickRate > 0 && clickRate <= 0.01) return verdict(r, 'CUT', 'Retire this call to action: ' + fmt(link) + ' click' +
+      (link === 1 ? '' : 's') + ' from ' + fmt(visits) + ' visits (' + (clickRate < 0.01 ? '<0.01%' : pct(clickRate)) + ' CTR).');
+    const outcome = creativeWinner(rows, true);
+    if (outcome) return verdict(r, 'KEEP', 'Keep ' + outcome.title + ' as the control: it led with ' + outcome.count + ' ' + outcome.metric + '.');
+    if (rows.some(({values}) => ['sales', 'signups', 'gross', 'net'].some(id => values[id])))
+      return verdict(r, 'HOLD', 'Don’t promote a winner without comparable sales, signups or revenue.');
+    if (v(hook) === 0) return verdict(r, 'CHANGE', 'Replace the opening or thumbnail first: the supplied hook rate was 0%.');
+    if (link > 0 && visits === 0) return verdict(r, 'HOLD', 'Don’t promote this call to action until you have a valid visit count for those clicks.');
     if (link > 0) return verdict(r, 'KEEP', 'Keep this call to action as the control: it drove ' + fmt(link) + ' clicks.');
     if (rank === 1 && net > 0) return verdict(r, 'KEEP', 'Keep this creative as the control: it ranks first for net growth in the supplied comparison.');
-    if (!r.missing.length) return verdict(r, 'FIX NEXT', 'Test a different call to action: the supplied post produced no link clicks.');
+    if (!r.missing.length) return verdict(r, 'CHANGE', 'Test a different call to action: the supplied post produced no link clicks.');
     return r;
   }
 
@@ -238,7 +253,7 @@ const pocketAnalytics = (() => {
     const n = id => values[id]?.n, code = id => values[id]?.currency;
     const same = (...ids) => ids.every(id => values[id]) && new Set(ids.map(code)).size === 1;
     const mismatches = new Set();
-    const differentMonths = 'These numbers are from different months, or some months are missing. Use numbers from the same month.';
+    const differentMonths = 'Hold ad spend: the reporting periods don’t match, or some are missing. No combined result is safe to quote.';
     const samePeriod = (...ids) => {
       const periods = ids.flatMap(id => values[id]?.periods || []);
       const labels = new Set(periods.map(period => period.split(' ')[0]));
@@ -261,7 +276,7 @@ const pocketAnalytics = (() => {
     const unitPrice = gross != null && sales > 0 && compatible('gross', 'sales') ? gross / sales : undefined;
     values.fees = feeTotal(rows, values.gross);
     if (!values.net && n('refundValue') == null && refunds > 0 && unitPrice != null && compatible('refunds', 'sales')) {
-      if (!profitPeriod('gross', 'sales', 'refunds')) return verdict(r, 'FIX NEXT', differentMonths);
+      if (!profitPeriod('gross', 'sales', 'refunds')) return verdict(r, 'HOLD', differentMonths);
       values.refundValue = {n: refunds * unitPrice, currency: code('gross'),
         periods: ['gross', 'sales', 'refunds'].flatMap(id => values[id].periods || [])};
     }
@@ -303,7 +318,7 @@ const pocketAnalytics = (() => {
     }
     if (hasProfitInputs && !profitCurrenciesMatch) {
       r.missing.push('net revenue, COGS and any ad spend in the same currency');
-      return verdict(r, 'FIX NEXT', 'Provide figures in the same currency to establish net profit.');
+      return verdict(r, 'HOLD', 'Hold ad spend: the supplied currencies don’t match, so there’s no comparable profit figure.');
     }
     if (profit != null && fields.has('spend') && sales > 0 && profitPeriod(...profitInputs, 'sales')) {
       const refundedOrders = refunds != null && profitPeriod('sales', 'spend', 'refunds') ? refunds
@@ -331,13 +346,12 @@ const pocketAnalytics = (() => {
       }
     }
     if (n('unit') <= 0 && comparableCosts) return verdict(r, 'CUT', 'Pause spending on this offer: the supplied unit contribution cannot cover its costs.');
-    if (blockedPeriod) return verdict(r, 'FIX NEXT', differentMonths);
-    if (mismatches.size) return verdict(r, 'FIX NEXT', 'Provide figures for the same reporting period before comparing them.');
+    if (blockedPeriod || mismatches.size) return verdict(r, 'HOLD', differentMonths);
     if (net == null && !noRefunds && !values.refundValue && fields.has('refundRate')) {
-      return verdict(r, 'FIX NEXT', 'Provide the total money refunded or the net revenue before changing the ad budget.');
+      return verdict(r, 'HOLD', 'Keep the current ad budget. What was the total amount refunded?');
     }
-    if (conversion === 0) return verdict(r, 'FIX NEXT', 'Review the checkout before adding traffic: the supplied conversion rate is 0%.');
-    if (netMargin != null && netMargin <= 0) return verdict(r, 'FIX NEXT', 'Review costs before adding spend: the measured net margin is ' + pct(netMargin) + '.');
+    if (conversion === 0) return verdict(r, 'CHANGE', 'Fix the checkout before paying for more traffic: the supplied conversion rate is 0%.');
+    if (netMargin != null && netMargin <= 0) return verdict(r, 'HOLD', 'Hold ad spend: the measured net margin is ' + pct(netMargin) + '.');
     if (fields.has('spend') && profit > 0 && netMargin > 0 && conversion > 0) {
       return verdict(r, 'KEEP', 'Keep this checkout as the control: it converted at ' + pct(conversion) + ' with a positive measured margin.');
     }
@@ -359,16 +373,18 @@ const pocketAnalytics = (() => {
     add(r, 2, 'Skip rate', [pct(skip), 'Lower is better', 'skips and nonzero plays']);
     add(r, 3, 'Save rate', [pct(save), n('saveRate') != null ? '' : listeners > 0 ? 'Saves per listener' : 'Saves per play', 'saves and nonzero listeners or plays']);
     if (completion === 0 && skip === 100) return verdict(r, 'CUT', 'Retire this edit from the next test: every measured play was skipped and none completed.');
-    if (completion != null && skip > completion) return verdict(r, 'FIX NEXT', 'Test a different opening: skips outnumbered full-track completions.');
+    if (completion != null && skip > completion) return verdict(r, 'CHANGE', 'Test a different opening: skips outnumbered full-track completions.');
     if (skip != null && completion > skip) return verdict(r, 'KEEP', 'Keep this edit as the control: more plays completed than skipped.');
-    if (!r.missing.length) return verdict(r, 'FIX NEXT', 'Test a different opening: the supplied completion rate did not exceed the skip rate.');
+    if (!r.missing.length) return verdict(r, 'CHANGE', 'Test a different opening: the supplied completion rate did not exceed the skip rate.');
     return r;
   }
 
   function analyze({persona, question = '', items = []}) {
     if (!Object.hasOwn(titles, persona)) return null;
-    const query = !question.trim() || /\b(analytics|csv|readout|analy[sz]e (?:this|the|my)|listener signals)\b/i.test(question);
-    const data = csv(question) || pasted(question, persona) || (query && items.filter(item => !item.sample && /\.csv$/i.test(item.label || item.name))
+    const query = !question.trim() || /\b(analytics|csv|readout|analy[sz]e (?:this|the|my)|listener signals)\b/i.test(question)
+      || persona === 'carlos' && /\bwhich (?:of (?:these|the) )?(?:creative|ad|post|variant)s?\b[^.!?\n]*\b(?:won|wins?|performed best|had (?:more|the most) (?:sales|conversions))\b/i.test(question);
+    const data = csv(question) || (persona === 'carlos' && pastedComparison(question)) ||
+      pasted(question, persona) || (query && items.filter(item => !item.sample && /\.csv$/i.test(item.label || item.name))
       .map(item => csv(item.text || '', item.label || item.name)).filter(Boolean).at(-1));
     if (!data) return null;
     const {fields, rows} = data;
@@ -376,12 +392,13 @@ const pocketAnalytics = (() => {
     const isMusic = music.test(source) || has(fields, ['completions', 'plays', 'skips', 'skipRate', 'listeners', 'saveRate']);
     const isFinance = has(fields, finance);
     const isSocial = social.test(source) || has(fields, ['link', 'profile', 'hold', 'shorts', 'ctr', 'depth', 'watch', 'shares', 'reach', 'gained', 'lost', 'growth'])
+      || rows.some(row => row.title) && has(fields, ['sales', 'signups', 'gross', 'net'])
       || !isMusic && (has(fields, ['saves', 'completionRate']) || fields.has('views') && !isFinance);
     const domains = {carlos: isSocial, arnold: isFinance, alan: isMusic};
     const vanityOnly = [...fields].every(id => id === 'vanity');
     if (!domains[persona] && !vanityOnly) {
       const targets = Object.keys(domains).filter(id => domains[id]);
-      if (targets.length) return verdict(card(persona, 'Edition handoff'), 'FIX NEXT',
+      if (targets.length) return verdict(card(persona, 'Edition handoff'), 'HANDOFF',
         'Send these inputs to ' + targets.map(id => names[id] + ' for ' + titles[id].toLowerCase()).join(' and ') + '.');
     }
     const usable = !data.invalid && rows.some(row => Object.keys(row.values).length);
@@ -389,33 +406,57 @@ const pocketAnalytics = (() => {
     const r = persona === 'carlos' ? creator(input, source) : persona === 'arnold' ? checkout(input, fields) : listener(input);
     if (vanityOnly) {
       r.notes.push('Vanity-only input: raw likes, impressions and follower totals are not ranked evidence.');
-      return verdict(r, 'FIX NEXT', 'Provide ranked inputs before changing anything based on vanity totals.');
+      return r;
     }
     if (!usable) {
       r.notes.push('I couldn’t read the numbers in that spreadsheet.');
-      return verdict(r, 'FIX NEXT', 'Provide complete numeric rows before making a decision.');
+      return r;
     }
     return r;
   }
 
-  function formatText({title, source, metrics, missing, notes, decision, reason, profit}) {
+  function pastedComparison(question) {
+    const parts = question.split(/\s+(?:vs\.?|versus)\s+|\r?\n/i);
+    const rows = parts.flatMap(part => {
+      const data = pasted(part, 'carlos');
+      const values = data?.rows[0].values;
+      if (!values || !(values.sales || values.signups || values.net || values.gross)) return [];
+      const title = part.match(/^\s*([^:\d\n][^:\n]{0,80}):/)?.[1];
+      return [{title, values}];
+    });
+    if (rows.length < 2) return;
+    rows.forEach((row, i) => { row.title ||= 'Option ' + (i + 1); });
+    return {fields: new Set(rows.flatMap(row => Object.keys(row.values))), source: question, rows};
+  }
+
+  function formatText({title, source, metrics, notes, decision, reason, profit}) {
     return [title + ' · ' + source, ...metrics.map(({rank, label, value}) => '#' + rank + ' ' + label + ': ' + value),
-      ...(profit ? [profit] : []), ...notes, ...(missing.length && !profit ? ['Missing inputs: ' + missing.join('; ')] : []),
+      ...(profit ? [profit] : []), ...notes,
       ...(decision ? [decision + ' — ' + reason] : [])].join('\n');
+  }
+
+  function creativeWinner(rows, outcomesOnly) {
+    const outcomes = {net: 'net revenue', gross: 'gross revenue', sales: 'sales', signups: 'signups'};
+    const proxies = {link: 'link clicks', clicks: 'clicks', hold: '3-second hold rate',
+      growth: 'net followers', shares: 'shares', saves: 'saves', views: 'views', reach: 'reach'};
+    const named = rows.filter(row => row.title);
+    const outcomeReported = rows.some(({values}) => Object.keys(outcomes).some(id => values[id]));
+    const metrics = outcomeReported ? outcomes : outcomesOnly ? {} : proxies;
+    for (const [id, label] of Object.entries(metrics)) {
+      const comparable = named.filter(row => row.values[id]);
+      if (!comparable.length || outcomeReported && comparable.length !== named.length ||
+          new Set(comparable.map(row => row.values[id].currency)).size > 1) continue;
+      const best = comparable.reduce((a, b) => a.values[id].n >= b.values[id].n ? a : b);
+      const {n, currency} = best.values[id];
+      if (n > 0) return {title: best.title, count: currency ? cash(n, currency) : n, metric: label};
+    }
   }
 
   function rememberCsv(item, summary) {
     const parsed = csv(item.text, item.label);
     if (!parsed || parsed.invalid || !parsed.rows.some(row => Object.keys(row.values).length)) return;
     const rows = parsed.rows.map(({title, values}) => ({title, values}));
-    const metrics = {link: 'link clicks', sales: 'sales', clicks: 'clicks', hold: '3-second hold rate',
-      growth: 'net followers', shares: 'shares', saves: 'saves', views: 'views', reach: 'reach'};
-    const ranked = Object.keys(metrics).map(id => ({id, rows: rows.filter(row => row.title && row.values[id])}))
-      .find(group => group.rows.some(row => row.values[group.id].n > 0));
-    const best = ranked?.rows.reduce((a, b) => a.values[ranked.id].n >= b.values[ranked.id].n ? a : b);
-    return {name: item.label, summary, rows, fields: [...parsed.fields], winner: best ? {
-      title: best.title, count: best.values[ranked.id].n, metric: metrics[ranked.id],
-    } : undefined};
+    return {name: item.label, summary, rows, fields: [...parsed.fields], winner: creativeWinner(rows)};
   }
 
   function adDecision({name, rows, fields = [...new Set(rows.flatMap(row => Object.keys(row.values)))]}) {
@@ -423,6 +464,11 @@ const pocketAnalytics = (() => {
     const fees = feeTotal(rows, gross), refund = totals(rows, 'refundValue'), refunds = totals(rows, 'refunds');
     const cogs = totals(rows, 'cogs'), sales = totals(rows, 'sales');
     const noRefunds = noReportedRefunds(rows, new Set(fields), refunds?.n);
+    const used = [...(net ? [net] : [gross, fees, refund, refunds]), spend, cogs].filter(Boolean);
+    const periods = new Set(used.flatMap(metric => metric.periods || []));
+    if (periods.size > 1 || periods.size && used.some(metric => !metric.periods?.length)) {
+      return 'HOLD — keep the current ad budget. ' + name + ' mixes or omits reporting periods, so it does not establish profit after ads.';
+    }
     const receipts = net || (gross && fees && (refund || noRefunds) &&
       [fees, refund ?? gross].every(metric => metric.currency === gross.currency)
       ? {n: gross.n - fees.n - (refund?.n || 0), currency: gross.currency} : undefined);
@@ -430,8 +476,7 @@ const pocketAnalytics = (() => {
     if (sameCurrency) {
       const profit = receipts.n - spend.n - cogs.n;
       const decision = profit <= 0 ? 'KILL — pause the ads tomorrow.'
-        : profit < receipts.n * 0.1 ? 'FIX — hold the current budget tomorrow; do not scale.'
-          : 'SCALE — increase tomorrow’s budget by 10%, then recheck contribution.';
+        : 'HOLD — keep tomorrow’s budget unchanged; this run does not show the cost of acquiring additional buyers.';
       return (profit > 0 ? 'YES — profitable. ' : 'NO — not profitable. ') + decision + ' ' +
         name + ' shows ' + cash(receipts.n, receipts.currency) + ' net revenue − ' +
         cash(cogs.n, cogs.currency) + ' COGS − ' + cash(spend.n, spend.currency) + ' ad spend = ' +
@@ -441,11 +486,12 @@ const pocketAnalytics = (() => {
       return name + ' shows ' + cash(receipts.n - cogs.n, receipts.currency) +
         ' net profit on the listed amounts. No ad spend was listed, so I can’t tell whether to change the ad budget.';
     }
-    const missing = [!receipts && 'net revenue after fees and refunds', !cogs && 'COGS', !spend && 'ad spend'].filter(Boolean);
+    const missing = [!cogs && 'COGS', !receipts && 'net revenue after fees and refunds', !spend && 'ad spend'].filter(Boolean);
     return 'FIX — do not raise tomorrow’s ad budget. ' + name + ' shows ' +
       [sales && fmt(sales.n) + ' sales', spend && cash(spend.n, spend.currency) + ' ad spend',
         gross && cash(gross.n, gross.currency) + ' gross revenue'].filter(Boolean).join(', ').replace(/^$/, 'no comparable sales totals') +
-      '; ' + (missing.length ? 'it lacks ' + missing.join(', ') : 'the currencies do not match') + ', so it does not establish profit after ads.';
+      '; ' + (missing.length > 1 ? 'it lacks enough cost or revenue data' : missing.length ? 'it lacks ' + missing[0] : 'the currencies do not match') +
+      ', so it does not establish profit after ads.' + (missing.length === 1 ? ' What was the ' + missing[0] + '?' : '');
   }
 
   return {analyze, formatText, rememberCsv, adDecision};

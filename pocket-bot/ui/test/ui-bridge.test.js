@@ -1604,7 +1604,10 @@ test('beginner audio requests and attachments reach the full reply path', () => 
     offlineBrain: require('../offline-brain'), getBrandDraft: () => ({items}),
     webPublicDataQuery: () => null, isPartnerRecallQuestion: () => false,
     addThreadMessage: (_goal, role, reply) => { if (role === 'bot') replies.push(reply); },
-    answerBrandQuestion: (_goal, _low, text) => requests.push(text),
+    answerBrandQuestion: (_goal, _low, text) => {
+      requests.push(text);
+      if (text === "I'm a beginner.") replies.push(require('../offline-brain').reply({persona: 'alan', question: text}));
+    },
     document: {getElementById: id => id === 'chatInput' ? input : {dataset: {view: 'chat'}}, querySelector: () => null},
   });
   vm.runInContext(appRange('function sendInput(', 'function addThreadMessage('), sandbox);
@@ -1615,7 +1618,7 @@ test('beginner audio requests and attachments reach the full reply path', () => 
   ask("I'm a beginner; can you process this song?");
   items = [{label: 'Demo.wav'}];
   ask("I'm a beginner, can you help with this?");
-  assert.deepEqual(requests, ["I'm a beginner; can you master this track?", "I'm a beginner; can you process this song?",
+  assert.deepEqual(requests, ["I'm a beginner.", "I'm a beginner; can you master this track?", "I'm a beginner; can you process this song?",
     "I'm a beginner, can you help with this?"]);
   assert.equal(replies.length, 1);
 });
