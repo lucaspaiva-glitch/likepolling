@@ -306,10 +306,10 @@ const pocketAnalytics = (() => {
       return verdict(r, 'FIX NEXT', 'Provide figures in the same currency to establish net profit.');
     }
     if (profit != null && fields.has('spend') && sales > 0 && profitPeriod(...profitInputs, 'sales')) {
-      const refundedOrders = refunds != null && compatible('sales', 'spend', 'refunds') ? refunds
-        : compatible('sales', 'spend', 'refundRate') && rows.every(({values}) => values.refundRate)
+      const refundedOrders = refunds != null && profitPeriod('sales', 'spend', 'refunds') ? refunds
+        : profitPeriod('sales', 'spend', 'refundRate') && rows.every(({values}) => values.refundRate)
           ? rows.reduce((sum, {values}) => sum + values.sales.n * values.refundRate.n / 100, 0)
-          : noRefunds && compatible('sales', 'spend', 'refunds', 'refundRate') ? 0 : undefined;
+          : noRefunds && profitPeriod('sales', 'spend', 'refunds', 'refundRate') ? 0 : undefined;
       const kept = refundedOrders == null ? undefined : sales - refundedOrders;
       const contribution = sales > 0 ? (net - cogs) / sales : 0;
       const breakEvenUnits = contribution > 0 ? Math.ceil(n('spend') / contribution) : undefined;

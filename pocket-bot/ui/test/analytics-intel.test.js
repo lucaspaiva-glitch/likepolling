@@ -74,6 +74,20 @@ test('Arnold uses reported refund rates to calculate cost per net sale', () => {
   }
 });
 
+test('Arnold only adjusts cost per sale for refunds reported in the same period', () => {
+  const question = 'Checkout: February net revenue $80, February cost $40, February ad spend $20, February sales 10, ';
+  for (const refund of ['refunds 5', 'refund rate 50%']) {
+    const same = ask('arnold', question + 'February ' + refund);
+    assert.match(same.profit, /CAC: \$4\.00 per net sale/);
+    for (const period of ['', 'January ']) {
+      const other = ask('arnold', question + period + refund);
+      assert.match(other.profit, /Net profit after ads: \$20\.00/);
+      assert.doesNotMatch(other.profit, /per net sale/);
+      assert.match(metric(other, 3), /Spend per sale: \$2\.00/);
+    }
+  }
+});
+
 test('Arnold computes same-period profit even when unused figures are from another period', () => {
   const question = 'Checkout: January revenue $180, February net revenue $100, February cost $40, February ad spend $20';
   const withSales = ask('arnold', question + ', February sales 10');
