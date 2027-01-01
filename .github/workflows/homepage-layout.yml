@@ -34,7 +34,7 @@ jobs:
           npm run check:layout -- http://localhost:3107
 
   homepage-scroll:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
