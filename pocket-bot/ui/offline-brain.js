@@ -1588,11 +1588,13 @@ const offlineBrain = (() => {
     const perSaleAsk = /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item))\b/.test(text) || beforeAds && !batchAsk;
     const itemCharge = sameLine('\\b(?:(?:i|we)\\s+charge|charging)\\s+' + money +
       '(?!\\s+(?:(?:for|in|toward)\\s+)?(?:(?:the|a|an|my|our)\\s+)?(?:shipping|delivery|postage|fees?|handling|tax(?:es)?)\\b)');
-    const itemListPrice = sameLine('(?:^\\s*|[.!?]\\s+|\\b(?:sell|selling)\\b[^,;.!?\\r\\n]*?\\s+for\\s+)(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)');
+    const itemListPrice = sameLine('(?:^\\s*|[.!?]\\s+)(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)');
+    const sellingFor = sameLine('\\bsell(?:ing)?\\s+[^,;.!?\\r\\n]+?\\s+for\\s+(?=' + currency + ')' + money);
     const feePatterns = ['\\bfees?\\s*(?:maybe|now|are|is|to|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+fees?\\b',
       '\\btaxas?\\s*(?:de|=|:)?\\s*' + numeric + '\\s*%', numeric + '\\s*%\\s+(?:de\\s+)?taxas?\\b',
-      '\\b(?:etsy(?: takes| charges)?|fees?)\\s*[:=]?\\s*' + numeric + '\\s*%'];
-    const costPatterns = ['\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
+      '\\b(?:(?:etsy|(?:the )?platform)(?: takes| charges)?|fees?)\\s*[:=]?\\s*' + numeric + '\\s*%'];
+    const costPatterns = [sameLine('\\beach\\s+costs?\\s+' + money + '(?:\\s+to\\s+(?:make|produce))?'),
+      '\\bcost(?:s| us)?\\s*[:=]?\\s*' + money + '\\s+(?:each|per (?:kit|unit))',
       money + '\\s+(?:unit cost|cost per (?:kit|unit))', '\\b(?:unit cost|cost per (?:kit|unit))\\s*(?:is|to|=|:)?\\s*' + money,
       '\\bcusto(?:\\s+(?:unit[aá]rio|por unidade))?\\s*(?:[eé]|is|de|=|:)?\\s*' + money, money + '\\s+de custo\\b'];
     const shippingPattern = sameLine('\\b' + shippingLabel + '\\b\\s*(?:is\\b|=|:)?\\s*' + money + '\\s*(?:each\\b|per (?:sale|unit|order)\\b)?');
@@ -1600,7 +1602,7 @@ const offlineBrain = (() => {
     const cogsPattern = sameLine('\\bcogs(?: per unit)?\\b\\s*(?:is\\b|=|:)?\\s*' + money + '(?:\\s+(?:each|per unit)\\b)?');
     const withoutCosts = [...costPatterns, cogsPattern].reduce((source, pattern) => source.replace(new RegExp(pattern, 'g'), ' '), withoutShipping);
     const readSaleInputs = unitContext => ({
-      price: labeledAmount('(?:selling |unit )?price') ?? read(itemCharge, itemListPrice, '\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
+      price: labeledAmount('(?:selling |unit )?price') ?? read(itemCharge, sellingFor, itemListPrice, '\\b(?:units?|kits?)(?:\\s+sold)?\\s+(?:at|for)\\s+' + money,
         '\\b(?:selling |unit )?price\\s*(?:is|to|of|=|:)?\\s*' + money,
         '\\b(?:priced at|retailing at)\\s*' + money,
         '\\bpre[çc]o(?:\\s+de venda)?\\s*(?:[eé]|is|de|=|:)?\\s*' + money,
@@ -1625,7 +1627,7 @@ const offlineBrain = (() => {
         '\\b(?:' + periodWord + '\\s+)?profit (?:goal|target)\\s*(?:is\\b|of\\b|:|=)?\\s*' + markedMoney + '(?!\\s*(?:sales|orders|units)\\b)' + periodTail,
         '\\b(?:want|aim|hope|plan|need|target|hit|reach|goal (?:of|is))\\s+(?:(?:to\\s+)?(?:make|earn|hit|reach)\\s+)?' +
           markedMoney + '\\s+(?:(?:in|of)\\s+)?(?:' + periodWord + '\\s+)?profit\\b' + periodTail,
-        '\\bhow many\\b[^?!\\r\\n]*?\\bto\\s+(?:make|earn|hit|reach)\\s+' +
+        '\\bhow many\\b[^?!\\r\\n]*?\\b(?:for|to\\s+(?:make|earn|hit|reach))\\s+' +
           markedMoney + '\\s+(?:(?:in|of)\\s+)?(?:' + periodWord + '\\s+)?profit\\b' + periodTail
       ];
       const goalMatch = goalPatterns.map(pattern => text.match(new RegExp(pattern))).find(Boolean);

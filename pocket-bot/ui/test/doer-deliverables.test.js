@@ -563,6 +563,13 @@ test('Arnold calculates an Etsy monthly profit target from a labeled or natural 
   }
 });
 
+test('Arnold calculates profit and monthly sales for the natural handmade mug prompt', () => {
+  const question = 'I sell handmade mugs for $30, each costs $9 to make, $5 shipping, platform takes 5% + $0.30, how many a month for $3,000 profit?';
+  const result = reply({persona: 'arnold', question});
+  assert.match(result, /^Profit per sale: \$14\.20 \(\$30\.00 price − \$9\.00 item cost − \$5\.00 shipping − \$1\.80 fees\)/);
+  assert.match(result, /Monthly profit goal: \$3,000\.00\. Orders needed: 212\/mo\./);
+});
+
 test('Arnold does not use an ad budget as the selling price', () => {
   const result = reply({persona: 'arnold', question: 'My ad budget is $24, my COGS is $7.50, shipping is $4.20, and Etsy takes 6.5% + $0.20. What is my unit profit?'});
   assert.match(result, /I need the selling price/);
