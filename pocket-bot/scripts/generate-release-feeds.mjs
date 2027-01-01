@@ -128,6 +128,7 @@ function main() {
     notes: { type: 'string' },
     'pub-date': { type: 'string' },
     'android-apk-url-template': { type: 'string' },
+    'android-only': { type: 'boolean' },
   } });
   const { version, tag, repo, notes, 'pub-date': pubDate = new Date().toISOString() } = values;
   parseVersion(version);
@@ -145,8 +146,7 @@ function main() {
     if (!files.has(name) || !files.has(`${name}.sig`)) throw new Error(`Missing updater bundle or signature: ${name}`);
     return { url: assetRoot + encodeURIComponent(name), signature: readFileSync(files.get(`${name}.sig`), 'utf8').trim() };
   }
-  const feeds = EDITIONS.map(edition => {
-    const prefix = `pocket-bot-${edition}`;
+  function desktopManifest(edition, prefix) {
     const platforms = { 'windows-x86_64-nsis': artifact(`${prefix}-windows-x86_64-nsis.exe`) };
     const universal = `${prefix}-darwin-universal.app.tar.gz`;
     if (files.has(universal)) {
@@ -158,7 +158,11 @@ function main() {
       }
       if (Object.keys(platforms).length === 1) throw new Error(`Missing macOS updater bundle: ${prefix}`);
     }
-    const manifest = buildEditionManifest({ edition, version, notes, pubDate, platforms });
+    return buildEditionManifest({ edition, version, notes, pubDate, platforms });
+  }
+  const feeds = EDITIONS.map(edition => {
+    const prefix = `pocket-bot-${edition}`;
+    const manifest = values['android-only'] ? null : desktopManifest(edition, prefix);
     const apk = `${prefix}-android.apk`;
     const apkPath = files.get(apk);
     const apkUrl = apkPath ? assetRoot + apk : values['android-apk-url-template']
@@ -170,10 +174,12 @@ function main() {
   const output = values['out-dir'];
   for (const { edition, prefix, manifest, android } of feeds) {
     mkdirSync(join(output, edition), { recursive: true });
-    const manifestJson = JSON.stringify(manifest, null, 2) + '\n';
     const androidJson = JSON.stringify(android, null, 2) + '\n';
-    writeFileSync(join(output, `${prefix}-latest.json`), manifestJson);
-    writeFileSync(join(output, edition, 'latest.json'), manifestJson);
+    if (manifest) {
+      const manifestJson = JSON.stringify(manifest, null, 2) + '\n';
+      writeFileSync(join(output, `${prefix}-latest.json`), manifestJson);
+      writeFileSync(join(output, edition, 'latest.json'), manifestJson);
+    }
     writeFileSync(join(output, `${prefix}-android-version.json`), androidJson);
     writeFileSync(join(output, edition, 'version.json'), androidJson);
   }

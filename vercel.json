@@ -115,17 +115,17 @@
     },
     {
       "source": "/releases/pocket-bot/carlos/android",
-      "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/Carlos.apk",
+      "destination": "/pocket-bot/go?edition=carlos",
       "permanent": false
     },
     {
       "source": "/releases/pocket-bot/arnold/android",
-      "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/Arnold.apk",
+      "destination": "/pocket-bot/go?edition=arnold",
       "permanent": false
     },
     {
       "source": "/releases/pocket-bot/alan/android",
-      "destination": "https://github.com/lucaspaiva-glitch/likepolling/releases/latest/download/Alan.apk",
+      "destination": "/pocket-bot/go?edition=alan",
       "permanent": false
     },
     {
