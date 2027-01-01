@@ -594,7 +594,7 @@ const offlineBrain = (() => {
       'Warm and direct, I turn creative direction into a brief and a buyer test.',
       'Calm and decisive, I clarify priorities, ownership and what can wait.',
       'Measured and evidence-first, I reconcile the numbers and show what’s missing.',
-      'Patient and practical, I listen first, protect originals and help with mixing and music releases.',
+      'I clean up one song at a time, make short tunes, and give mix advice without changing your original files.',
       'Upbeat, without hype: I turn buyer objections into sales copy and measurable tests.'],
     'pt-PT': ['O teu gestor pessoal de marca', 'Sou o teu gestor pessoal de marca.',
       'Sou próximo e direto: transformo a direção criativa num plano e num teste com compradores.',
@@ -1045,7 +1045,7 @@ const offlineBrain = (() => {
       hey: {
         carlos: 'Hey. What are we making or fixing today?',
         arnold: 'Hey. What number, cost, or decision are we looking at?',
-        alan: 'Hey. What are we mixing, fixing, or making?'
+        alan: 'Hey. Want to clean up one song, make a short tune, or get mix advice?'
       },
       thanks: {
         carlos: 'Anytime. Send the next thing when you’re ready.',
