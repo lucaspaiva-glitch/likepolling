@@ -161,7 +161,10 @@ test('the installed app self-updates: cache version bump, skipWaiting, clients.c
   const pwa = read('pocket-bot/ui/pwa.js');
   assert.match(pwa, /registration\.update\?\.\(\)/, 'update check on load');
   assert.match(pwa, /visibilitychange[\s\S]{0,200}registration\.update/, 'update check when the app comes back to front');
-  assert.match(pwa, /controllerchange[\s\S]{0,300}reloading[\s\S]{0,300}location\.reload/, 'one guarded reload when the new worker takes over');
+  assert.match(pwa, /controllerchange', reloadForUpdate/, 'reload when the new worker takes over');
+  assert.match(pwa, /if \(reloading\) return/, 'guarded against reload loops');
+  assert.match(pwa, /reloading = true;\s*window\.location\.reload/, 'exactly one reload');
+  assert.match(pwa, /busy \|\| typing/, 'never reloads away a mid-flight activation or an unsent draft');
   assert.match(pwa, /updateViaCache: 'none'/, 'worker script itself never served stale');
 });
 

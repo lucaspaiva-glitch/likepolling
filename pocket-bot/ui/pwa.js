@@ -413,10 +413,17 @@
             });
           }).catch(() => {});
         let reloading = false;
-        navigator.serviceWorker?.addEventListener?.('controllerchange', () => {
+        let updateWaiting = false;
+        const reloadForUpdate = () => {
           if (reloading) return;
+          const typing = element('licenseKey')?.value || document.getElementById('chatInput')?.value;
+          if (busy || typing) { updateWaiting = true; return; }
           reloading = true;
           window.location.reload();
+        };
+        navigator.serviceWorker?.addEventListener?.('controllerchange', reloadForUpdate);
+        document.addEventListener?.('visibilitychange', () => {
+          if (updateWaiting && !document.hidden) reloadForUpdate();
         });
         const {key: initialKey, cleanedUrl, hadKey} = extractInitialKey(initialUrl);
         const usesEditionAlias = cleanedUrl.searchParams.has('edition');
@@ -516,6 +523,7 @@
           input.value = '';
           gate.hidden = true;
           document.documentElement.classList.remove('pocket-locked');
+          if (typeof renderPwaNudge === 'function') renderPwaNudge(selected.id);
         };
         let busy = false;
         let interacted = false;
