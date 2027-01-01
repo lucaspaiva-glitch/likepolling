@@ -2660,7 +2660,12 @@ const offlineBrain = (() => {
     });
   }
 
-  function masterWav({tracks, rate, bitDepth, wave, name}, question) {
+  function vocalsOnly(question, name) {
+    return /\b(?:vocals?[- ]only|isolated vocals?|just (?:my |the )?vocals?|a cappella|acapella)\b/i.test(question)
+      || /(?:^|[ _-])(?:vocals?|a[ _-]?cappella)(?:\.[^.]+$)/i.test(name);
+  }
+
+  function masterWav({tracks, rate, bitDepth, wave, name}, vocalOnly) {
     const frames = tracks[0].length, outputRate = wave ? Math.min(rate, 96000) : rate;
     const before = inspectSamples(audioView(tracks, rate), bitDepth);
     const clipped = before.clippedSamples ? tracks.map(track => {
@@ -2670,9 +2675,7 @@ const offlineBrain = (() => {
       });
       return marks;
     }) : [];
-    const tone = correctiveTone(tracks, rate,
-      /\b(?:vocals?[- ]only|isolated vocals?|just (?:my |the )?vocals?|a cappella|acapella)\b/i.test(question) ||
-      /(?:^|[ _-])(?:vocals?|a[ _-]?cappella)(?:\.[^.]+$)/i.test(name));
+    const tone = correctiveTone(tracks, rate, vocalOnly);
     const gainReduction = glueTracks(tracks, rate);
     let repaired = false;
     for (const [channel, restored] of tracks.entries()) {
@@ -2752,6 +2755,10 @@ const offlineBrain = (() => {
   const mobileMemoryLimit = 'This 96 kHz file is over the mobile memory limit (5 min max at 96 kHz on phone). Trim it under 5 min, bounce at 48 kHz, or run it on desktop.';
   class AudioSizeError extends Error {}
 
+  function attachmentLimits(mobile) {
+    return {fileLimit: (mobile ? 150 : 350) * 1000 * 1000, frameLimit: mobile ? 30_000_000 : Infinity, channelLimit: 2};
+  }
+
   function rememberAudio(files, state) {
     state.lastAudio = undefined;
     state.wavMetadata = undefined;
@@ -2760,12 +2767,8 @@ const offlineBrain = (() => {
     state.audioAttachmentCount = tracks.length;
     const mobile = ['ios', 'android'].includes(chatPlatform(globalThis.navigator));
     const file = tracks[0];
-    const pending = tracks.length === 1 ? decodeAudio(file, {
-      fileLimit: (mobile ? 150 : 350) * 1000 * 1000,
-      frameLimit: mobile ? 30_000_000 : Infinity,
-      channelLimit: 2
-    }).then(decoded => {
-      if (state.pendingAudio === pending) state.lastAudio = {name: file.name, ...decoded};
+    const pending = tracks.length === 1 ? decodeAudio(file, attachmentLimits(mobile)).then(decoded => {
+      if (state.pendingAudio === pending) state.lastAudio = {name: file.name, file, mobile, ...decoded};
     }).catch(error => {
       if (state.pendingAudio === pending && error instanceof AudioSizeError) state.audioError = mobile
         ? mobileMemoryLimit : 'This file is over the size limit. Trim it or save a smaller copy and try again.';
@@ -2799,6 +2802,27 @@ const offlineBrain = (() => {
     }
   }
 
+  async function attachedAudioDeliverable(question, state) {
+    while (state.pendingAudio) {
+      const pending = state.pendingAudio;
+      await pending;
+      if (state.pendingAudio === pending) break;
+    }
+    const entry = state.lastAudio;
+    if (audioIntent(question, state) === 'repair' && entry?.master && entry.file
+        && entry.master.tone.highPassHz !== (vocalsOnly(question, entry.name) ? 80 : 30)) {
+      let fresh;
+      try {
+        fresh = await decodeAudio(entry.file, attachmentLimits(entry.mobile));
+      } catch {
+        if (state.lastAudio === entry) return audioDeliverable(question, state, null);
+      }
+      if (state.lastAudio !== entry) return attachedAudioDeliverable(question, state);
+      Object.assign(entry, fresh, {master: undefined});
+    }
+    return audioDeliverable(question, state);
+  }
+
   function audioDeliverable(question, state, lastAudio = state.lastAudio) {
     const intent = audioIntent(question, state);
     if (intent === 'stinger') {
@@ -2813,9 +2837,10 @@ const offlineBrain = (() => {
       ? 'I couldn’t open this audio file. The original is unchanged. Try another copy from your music app.'
       : 'Share one audio file and I’ll clean up a copy. I don’t have a song to work on yet.'};
     try {
+      const vocalOnly = vocalsOnly(question, lastAudio.name);
       const audio = lastAudio.buffer
-        ? masterWav({...wavSamples(lastAudio.buffer, Infinity, 2), wave: true, name: lastAudio.name}, question)
-        : lastAudio.master ??= masterWav(lastAudio, question);
+        ? masterWav({...wavSamples(lastAudio.buffer, Infinity, 2), wave: true, name: lastAudio.name}, vocalOnly)
+        : lastAudio.master ??= masterWav(lastAudio, vocalOnly);
       if (lastAudio.tracks) {
         lastAudio.measurement ??= trackMeasurement(lastAudio, audio.before);
         delete lastAudio.tracks;
@@ -2919,7 +2944,7 @@ const offlineBrain = (() => {
     ].filter(Boolean).join(' · ');
   }
 
-  return {sources, reply, supportReply, quickReply, chatPlatform, localDoer, clearBusinessFacts, onlineReply, audioDeliverable, rememberAudio, isAudioFile, oneTrack, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, rememberCsv: analytics.rememberCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
+  return {sources, reply, supportReply, quickReply, chatPlatform, localDoer, clearBusinessFacts, onlineReply, audioDeliverable, attachedAudioDeliverable, rememberAudio, isAudioFile, oneTrack, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, rememberCsv: analytics.rememberCsv, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
 })();
 
 if (typeof module !== 'undefined') module.exports = offlineBrain;

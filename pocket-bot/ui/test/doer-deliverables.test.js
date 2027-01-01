@@ -440,6 +440,21 @@ test('Alan refuses mobile WAVs above the raw size or frame ceiling and enforces 
   assert.equal(overSize.mock.callCount(), 0);
 });
 
+test('Alan rereads the original recording when a master needs different settings', async t => {
+  const {attachedAudioDeliverable, rememberAudio} = require('../offline-brain.js');
+  const arrayBuffer = t.mock.fn(async () => highResWav({frames: 9600}));
+  const state = {};
+  rememberAudio([{name: 'take.wav', arrayBuffer}], state);
+  const full = await attachedAudioDeliverable('Master this', state);
+  const vocal = await attachedAudioDeliverable('Master this vocals-only track', state);
+  assert.equal(full.audio.tone.highPassHz, 30);
+  assert.equal(vocal.audio.tone.highPassHz, 80);
+  assert.notEqual(vocal.audio.blob, full.audio.blob);
+  assert.equal((await attachedAudioDeliverable('Master this vocals-only track', state)).audio.blob, vocal.audio.blob);
+  assert.equal(arrayBuffer.mock.callCount(), 2);
+  assert.equal(state.lastAudio.tracks, undefined);
+});
+
 test('Alan decodes the newest attachment, ignores an older decode and never reuses it after a failure', async t => {
   const {rememberAudio, oneTrack} = require('../offline-brain.js');
   let finishDecode, closed = 0;

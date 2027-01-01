@@ -4622,13 +4622,8 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
   const produce = async () => {
     const notes = typeof businessNote === 'function' ? await businessNote(persona).catch(() => '') : '';
     input.businessContext = notes;
-    if (persona === 'alan' && offlineBrain.audioDeliverable) {
-      while (state.pendingAudio) {
-        const pending = state.pendingAudio;
-        await pending;
-        if (state.pendingAudio === pending) break;
-      }
-      const deliverable = offlineBrain.audioDeliverable(original, state);
+    if (persona === 'alan' && offlineBrain.attachedAudioDeliverable) {
+      const deliverable = await offlineBrain.attachedAudioDeliverable(original, state);
       if (deliverable) {
         audio = deliverable.audio;
         return deliverable.text;
