@@ -403,6 +403,7 @@
 
     return {
       async start(onReady) {
+        const hadController = Boolean(navigator.serviceWorker?.controller);
         clearStaleServiceWorkers(window).then(() =>
           navigator.serviceWorker?.register?.(installWorker, {scope: '/pocket-bot/', updateViaCache: 'none'}))
           .then(registration => {
@@ -415,7 +416,7 @@
         let reloading = false;
         let updateWaiting = false;
         const reloadForUpdate = () => {
-          if (reloading) return;
+          if (reloading || !hadController) return;
           const typing = element('licenseKey')?.value || document.getElementById('chatInput')?.value;
           if (busy || typing) { updateWaiting = true; return; }
           reloading = true;

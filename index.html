@@ -433,6 +433,10 @@ header.top > .live::after { font-size: 10px; }
 header.top > .lp-ext-wrap, #cp-pop { display: none !important; }
 header.top > .lp-bot-open { grid-area: bot; justify-self: start; margin-left: 0; }
 header.top > .lp-lang { grid-area: lang; justify-self: center; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; margin: 0; }}
+@media (max-width: 420px) {header.top { grid-template-areas: "brand live" "bot bot" "lang lang"; row-gap: 10px; }
+header.top > .brand { font-size: 15px; gap: 6px; }
+header.top .brand-txt > span:first-child { overflow: visible; text-overflow: unset; }
+header.top > .lp-lang { justify-self: center; }}
 /* Strong zoom: 24/7 moves under the title so the two never collide. */
 @media (max-width: 260px) {header.top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "live" "bot" "lang"; row-gap: 8px; }
 header.top > .live { justify-self: start; margin-left: 36px; }}

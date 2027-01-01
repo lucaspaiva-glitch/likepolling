@@ -428,7 +428,7 @@ html.pocket-web-app[data-edition]:has(#chatCard:is([data-view=chat], [data-view=
   font: 600 13px/1.4 var(--font);
 }
 #licenseGate[data-purchase] #licenseSubmit[data-unlocking] {
-  opacity: .72;
+  opacity: .85;
   cursor: wait;
 }
 #purchaseRecovery { font-size: 13px; }
