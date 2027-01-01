@@ -545,6 +545,12 @@ test('Arnold calculates an Etsy monthly profit target from a labeled or natural 
   }
 });
 
+test('Arnold does not use an ad budget as the selling price', () => {
+  const result = reply({persona: 'arnold', question: 'My ad budget is $24, my COGS is $7.50, shipping is $4.20, and Etsy takes 6.5% + $0.20. What is my unit profit?'});
+  assert.match(result, /I need the selling price/);
+  assert.doesNotMatch(result, /Profit per sale:/);
+});
+
 test('Arnold binds each amount to its own label in multiline unit profit questions', () => {
   for (const question of [
     'What is my unit profit?\nPrice: $24\nUnit cost: $7.50\nShipping: $4.20\nEtsy: 6.5%+$0.20',

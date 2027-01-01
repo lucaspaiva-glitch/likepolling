@@ -1580,11 +1580,14 @@ const offlineBrain = (() => {
         sameLine('(?<![\\w.,-])' + money + '\\s+' + label + '\\b'),
         sameLine('\\b' + label + '\\b\\s+' + money));
       const price = labeledAmount('(?:selling |unit )?price')
-        ?? read(sameLine('(?<![\\w.,-])(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)'));
+        ?? read(sameLine('(?:^\\s*|[.!?]\\s+|\\b(?:sell|selling)\\b[^,;.!?\\r\\n]*?\\s+for\\s+)(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)'));
       const cost = labeledAmount('(?:cogs|unit cost|cost per unit)');
       const shipping = labeledAmount('ship(?:ping)?');
       const fee = read(numeric + '\\s*%');
       const fixedFee = read('%\\s*\\+\\s*' + money);
+      if (price == null && [cost, shipping, fee].every(Number.isFinite)) {
+        return 'What do you charge for one sale? I need the selling price to work out your profit.';
+      }
       const goal = read('(?:\\bprofit goal|\\bgoal of)\\s*(?:is\\b|of\\b|:|=)?\\s*' + money,
         '(?<![\\w.,-])(?=' + currency + ')' + money + '\\s+(?:(?:in|of)\\s+)?(?:monthly\\s+)?profit\\b');
       if ([price, cost, shipping, fee].every(value => Number.isFinite(value) && value >= 0) && fee <= 100) {
