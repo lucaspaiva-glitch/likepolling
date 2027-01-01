@@ -1582,8 +1582,10 @@ const offlineBrain = (() => {
     const fixedSaleFee = () => read(sameLine('%\\s*\\+\\s*' + money))
       ?? labeledAmount('(?:(?:fixed|flat|per[- ]sale|per[- ]order) fees?)');
     const adDecision = /\b(?:kill|scale(?:\s+up)?|pause|hold|increase|cut|stop(?:\s+running)?)\s+(?:(?:the|my|our|your|this|these|current|next|paid)\s+)*(?:(?:ad|ads)\b|(?:spend|spending)\s+on\s+ads\b)/.test(text);
-    const perSaleAsk = /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item)|before ads)\b/.test(text);
     const batchAsk = /\b(?:(?:total|batch|overall|net) profit|profit (?:in total|after ads|for (?:this|the|that) batch)|(?:did|do) (?:i|we) (?:make money|profit)|are we making money)\b/.test(text);
+    const beforeAds = /\bbefore ads\b/.test(text);
+    const batchBeforeAds = batchAsk && beforeAds && !adDecision;
+    const perSaleAsk = /\b(?:unit (?:profit|economics)|profit (?:per|on each) (?:unit|sale|item))\b/.test(text) || beforeAds && !batchAsk;
     const itemCharge = sameLine('\\b(?:(?:i|we)\\s+charge|charging)\\s+' + money +
       '(?!\\s+(?:(?:for|in|toward)\\s+)?(?:(?:the|a|an|my|our)\\s+)?(?:shipping|delivery|postage|fees?|handling|tax(?:es)?)\\b)');
     const itemListPrice = sameLine('(?:^\\s*|[.!?]\\s+|\\b(?:sell|selling)\\b[^,;.!?\\r\\n]*?\\s+for\\s+)(?=' + currency + ')' + money + '(?=\\s*[,;]\\s*(?:my\\s+)?(?:cogs|unit cost|cost per unit)\\b)');
@@ -1726,7 +1728,7 @@ const offlineBrain = (() => {
     state.unitEconomicsPeriod = period;
     state.unitEconomicsCurrency = currencyCode;
     const values = state.unitEconomics = {...(!reset && active), ...parsed};
-    const missing = Object.keys(inputs).filter(key => values[key] == null);
+    const missing = Object.keys(inputs).filter(key => values[key] == null && !(batchBeforeAds && key === 'ads'));
     if (!active && !state.lastCsv && Object.keys(parsed).length <= 1 && state.hasExternalPriceContext) return;
     if (missing.length && replyLanguage(text) === 1) return 'AJUSTE — ainda não dá para saber se dá lucro. Faltam: ' +
       missing.map(key => ({cost: 'custo por unidade', ads: 'gasto com anúncios', units: 'unidades vendidas', price: 'preço de venda', refunds: 'número de devoluções (zero se não houve)', fee: 'percentual de taxas (zero se não houve)'})[key]).join(', ') + '.';
@@ -1740,6 +1742,9 @@ const offlineBrain = (() => {
     const fees = Math.round(gross * fee / 100) + units * cents(values.fixedFee ?? 0);
     const shippingTotal = units * cents(values.shipping ?? 0);
     const net = gross - refunded - fees, cogs = units * cents(cost), adSpend = cents(ads);
+    if (batchBeforeAds) return 'Total profit before ads: ' + dollar(net - cogs - shippingTotal) +
+      ' (' + dollar(gross) + ' sales − ' + dollar(refunded) + ' refunds − ' + dollar(fees) +
+      ' fees − ' + dollar(cogs) + ' item cost − ' + dollar(shippingTotal) + ' shipping).';
     if (hasFigures) state.arnoldDecisionSource = 'manual';
     const profit = net - cogs - shippingTotal - adSpend, kept = units - refunds;
     const contribution = cents(price) - cents(cost) - cents(values.shipping ?? 0) - Math.round(cents(price) * fee / 100) - cents(values.fixedFee ?? 0);

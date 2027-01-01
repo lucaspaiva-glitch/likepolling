@@ -640,6 +640,16 @@ test('Arnold honors per-sale or before-ads wording despite batch inputs', () => 
   }
 });
 
+test('Arnold calculates total profit before ads for the whole batch, including refunds', () => {
+  const batch = 'I sold 100 units at $24 each, $7.50 COGS, shipping $4.20 each, Etsy takes 6.5% + $0.20, and 5 refunds.';
+  for (const spend of ['', ' Ad spend was $200.']) {
+    const result = reply({persona: 'arnold', question: batch + spend + ' What was my total profit before ads?'});
+    assert.match(result, /^Total profit before ads: \$934\.00/);
+    assert.match(result, /\$120\.00 refunds/);
+    assert.doesNotMatch(result, /Profit per sale|SCALE —|KILL —/);
+  }
+});
+
 test('Arnold keeps unit profit math when the cost-cutting question targets shipping, not ads', () => {
   const question = '$24 price, $7.50 COGS, $4.20 shipping, Etsy takes 6.5% + $0.20. Should I cut shipping costs before running ads?';
   const result = reply({persona: 'arnold', question});
