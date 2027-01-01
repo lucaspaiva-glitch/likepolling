@@ -415,8 +415,12 @@
           }).catch(() => {});
         let reloading = false;
         let updateWaiting = false;
+        let firstClaimPending = !hadController;
         const reloadForUpdate = () => {
-          if (reloading || !hadController) return;
+          if (reloading) return;
+          // The first takeover is the initial install claiming a fresh page: already up to date, never reload.
+          // Later takeovers are real updates and fall through to the reload.
+          if (firstClaimPending) { firstClaimPending = false; return; }
           const typing = element('licenseKey')?.value || document.getElementById('chatInput')?.value;
           if (busy || typing) { updateWaiting = true; return; }
           reloading = true;

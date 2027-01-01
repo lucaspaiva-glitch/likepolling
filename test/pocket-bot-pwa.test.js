@@ -162,12 +162,13 @@ test('the installed app self-updates: cache version bump, skipWaiting, clients.c
   assert.match(pwa, /registration\.update\?\.\(\)/, 'update check on load');
   assert.match(pwa, /visibilitychange[\s\S]{0,200}registration\.update/, 'update check when the app comes back to front');
   assert.match(pwa, /controllerchange', reloadForUpdate/, 'reload when the new worker takes over');
-  assert.match(pwa, /if \(reloading \|\| !hadController\) return/, 'guarded against reload loops');
+  assert.match(pwa, /if \(reloading\) return/, 'guarded against reload loops');
   assert.match(pwa, /reloading = true;\s*window\.location\.reload/, 'exactly one reload');
   assert.match(pwa, /busy \|\| typing/, 'never reloads away a mid-flight activation or an unsent draft');
   assert.match(pwa, /hadController = Boolean\(navigator\.serviceWorker\?\.controller\)/, 'controller captured before registration');
   assert.ok(pwa.indexOf('hadController = Boolean') < pwa.indexOf('.register?.(installWorker'), 'captured before register()');
-  assert.match(pwa, /reloading \|\| !hadController/, 'first-time buyers never get a surprise reload; only real updates reload');
+  assert.match(pwa, /firstClaimPending = !hadController/, 'the first claim is tracked separately');
+  assert.match(pwa, /if \(firstClaimPending\) \{ firstClaimPending = false; return; \}/, 'first-time buyers never reload, later updates in the same session still do');
   assert.match(pwa, /updateViaCache: 'none'/, 'worker script itself never served stale');
 });
 
