@@ -97,6 +97,9 @@
   block-size: 100%;
   aspect-ratio: auto;
 }
+@media (max-width: 1100px) {
+  .lp-home > [data-lp-feed] [data-lp-deck] .lp-pvc { flex-direction: row; }
+}
 .lp-home > [data-lp-feed] [data-lp-deck] .gaming-thumb .lp-prev:not(.cc) { left: -10%; width: 480%; }
 .lp-home > [data-lp-feed].nw-front [data-lp-deck] > .nw-story {
   aspect-ratio: auto;
