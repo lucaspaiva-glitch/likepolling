@@ -73,6 +73,9 @@ const normalizeGroundingText = (s) => stripGroundingAccents(s).toLowerCase();
 const countryNamesPattern = (names) => '(?:' + names
   .map((name) => normalizeGroundingText(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')';
 const countryPattern = (names) => new RegExp('(?:^|[^\\p{L}\\p{N}])' + countryNamesPattern(names) + '(?=$|[^\\p{L}\\p{N}])', 'u');
+const COUNTRY_TOPIC = '(?:gdp|pib|inflation|inflacao|inflacion|unemployment|desemprego|desempleo|population|populacao|poblacion|macro|world bank|banco mundial|country (?:stats|indicators)|youtube|gaming|music|charts?|headlines?|news|noticias|manchetes|titulares|actualites|nachrichten)';
+const COUNTRY_CONTEXT_BEFORE = new RegExp('\\b(?:in|of|for|from|across|between|versus|vs|em|no|na|nos|nas|da|do|das|dos|de|del|en|dans|au|aux|du|des|aus|fur|' + COUNTRY_TOPIC + ')\\s+$', 'i');
+const COUNTRY_TOPIC_AFTER = new RegExp("^(?:['’]s)?\\s+(?:(?:latest|current)\\s+)?" + COUNTRY_TOPIC + '\\b', 'i');
 
 function hasUnsupportedCountry(message, locale) {
   const lang = locale || 'en';
@@ -80,16 +83,22 @@ function hasUnsupportedCountry(message, locale) {
     const displays = [...new Set(['en', lang])].map((language) => new Intl.DisplayNames([language], {type: 'region', fallback: 'none'}));
     const names = (ambiguous) => [...new Set(UNSUPPORTED_REGIONS.filter((code) => AMBIGUOUS_REGIONS.has(code) === ambiguous)
       .flatMap((code) => displays.map((display) => display.of(code))).filter(Boolean))];
-    const location = '\\b(?:in|of|for|from|across|between|versus|vs|em|no|na|nos|nas|da|do|das|dos|de|del|en|dans|au|aux|du|des|aus|fur)\\s+';
+    const pattern = (ambiguous) => new RegExp('(?<![\\p{L}\\p{N}])' + countryNamesPattern(names(ambiguous)) + '(?![\\p{L}\\p{N}])', 'giu');
     unsupportedCountryPatterns.set(lang, {
-      unambiguous: countryPattern(names(false)),
-      ambiguous: new RegExp(location + countryNamesPattern(names(true)) + '(?=$|[^\\p{L}\\p{N}])', 'giu'),
+      unambiguous: pattern(false),
+      ambiguous: pattern(true),
     });
   }
   const {unambiguous, ambiguous} = unsupportedCountryPatterns.get(lang);
   const text = stripGroundingAccents(message);
-  if (unambiguous.test(text.toLowerCase())) return true;
-  return [...text.matchAll(ambiguous)].some((match) => !/^\s+\p{Lu}\p{Ll}/u.test(text.slice(match.index + match[0].length)));
+  const isCountry = (match, needsContext) => {
+    const after = text.slice(match.index + match[0].length);
+    if (COUNTRY_TOPIC_AFTER.test(after)) return true;
+    if (/^\s+\p{Lu}\p{Ll}/u.test(after)) return false;
+    return !needsContext || COUNTRY_CONTEXT_BEFORE.test(text.slice(0, match.index));
+  };
+  return [...text.matchAll(unambiguous)].some((match) => isCountry(match, false)) ||
+    [...text.matchAll(ambiguous)].some((match) => isCountry(match, true));
 }
 
 function groundingCountries(message, locale) {

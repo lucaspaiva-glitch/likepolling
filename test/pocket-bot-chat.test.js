@@ -152,6 +152,22 @@ test('a creator with a country for a first name still gets Creator News Wire gro
   assert.deepEqual((await ground('Headlines from Chad this morning', [])).calls, []);
 });
 
+test('bare ambiguous country names next to a grounding topic never substitute US data', async () => {
+  for (const message of ['Georgia GDP', 'GDP Georgia', 'Georgia YouTube charts', 'Chad Headlines']) {
+    const {calls, text} = await ground(message, []);
+    assert.deepEqual(calls, [], message);
+    assert.equal(text, '');
+  }
+});
+
+test('a full name beginning with Iran does not suppress headline grounding', async () => {
+  const {calls, records} = await ground('Creator news about Iran Ferreira', (table) => table === 'news_wire'
+    ? [{title: 'Iran Ferreira posts a new freestyle', published_at: ago(1)}] : []);
+  assert.deepEqual(calls.map(({table}) => table), ['news_world', 'news_wire']);
+  assert.deepEqual(records.map(({title}) => title), ['Iran Ferreira posts a new freestyle']);
+  assert.deepEqual((await ground('Iran Headlines', [])).calls, []);
+});
+
 test('macro selects the latest observation for all six WB indicators, dates it separately, and bounds countries', async () => {
   const {calls, records} = await ground('World Bank indicators for Brazil, Portugal and Germany', (_, params) => {
     const index = WB.findIndex(([id]) => params.get('indicator') === 'eq.' + id);
