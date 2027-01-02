@@ -1471,6 +1471,7 @@ test('daily cap 429 falls back seamlessly to offline-brain with a friendly local
     ['daily_limit_reached', 'en', 'Réponds en français: écris un post pour notre boutique.', /revient demain matin/],
     ['daily_limit_reached', 'en', 'Antworte auf Deutsch: schreib einen Post.', /morgen früh wieder da/],
     ['daily_limit_reached', 'en', '한국어로 답해줘: 머그컵 가게 홍보 문구 써줘.', /내일 아침에 다시 열려요/],
+    ['daily_limit_reached', 'en', 'Write a post about how to speak in Japanese.', /resets tomorrow morning/],
     ['daily_limit_reached', 'it', 'Scrivi una bio per una pizzeria con una nuova pizza.', /torna domani mattina/],
   ]) {
     const draft = {items: [], name: '', thread: []};
@@ -1519,6 +1520,10 @@ test('daily cap 429 falls back seamlessly to offline-brain with a friendly local
     assert.doesNotMatch(answer, /connect to the internet|reconnect/i);
     assert.doesNotMatch(answer, /I answered offline for now/i);
   }
+  assert.match(
+    offlineBrain.appendDailyCapNote('Winner: “Drop; reconnect or repeat” led sales.', {locale: 'en', question: 'Write a post.'}),
+    /Winner: “Drop; reconnect or repeat” led sales\./,
+  );
 
   // Generic 429 rate_limited should NOT trigger the daily-cap reset-tomorrow note.
   let capTriggered = false;

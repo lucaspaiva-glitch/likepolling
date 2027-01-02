@@ -2801,7 +2801,7 @@ const offlineBrain = (() => {
     const base = raw.split('-')[0];
     return Object.hasOwn(DAILY_CAP_NOTES, base) ? DAILY_CAP_NOTES[base] : DAILY_CAP_NOTES.en;
   }
-  const CAP_NOTE_REQUEST_VERB = '(?:reply|answer|respond|speak|write|responda|responde|responder|contesta|fala|escreve|escribe|habla|reponds|repondre|parle|ecris|antworte|schreib|rispondi|scrivi)(?:\\s+(?:to me|me|this|it))?\\s+(?:in|en|em|auf)\\s+';
+  const CAP_NOTE_REQUEST_VERB = '(?:^|[.?!,\\n]\\s*)(?:(?:please|(?:can|could|would) you)\\s+)?(?:reply|answer|respond|speak|write|responda|responde|responder|contesta|fala|escreve|escribe|habla|reponds|repondre|parle|ecris|antworte|schreib|rispondi|scrivi)(?:\\s+(?:to me|me|this|it))?\\s+(?:in|en|em|auf)\\s+';
   const CAP_NOTE_LANG_TOKENS = [
     ['fr', 'french|francais|frances'],
     ['de', 'german|deutsch|alemao|aleman'],
@@ -2814,7 +2814,7 @@ const offlineBrain = (() => {
     ['ja', 'japanese|japones'],
   ].map(([code, tokens]) => [
     code,
-    new RegExp(`\\b${CAP_NOTE_REQUEST_VERB}(?:${tokens})\\b`),
+    new RegExp(`${CAP_NOTE_REQUEST_VERB}(?:${tokens})(?=$|[.?!,;:–—])`),
     new RegExp(`(?:^|[.?!,\\n]\\s*)(?:in|en|em|auf)\\s+(?:${tokens})(?=$|[.?!,;:–—])`),
   ]);
   const NATIVE_CAP_NOTE_REQUESTS = [
@@ -2829,6 +2829,11 @@ const offlineBrain = (() => {
     ['Connect to the internet for custom mix questions.', 'For custom mix questions, live chat resets tomorrow morning — right now you can drop a WAV file or ask about vocal, bass, mono, or loudness offline.'],
     ['Connect to the internet for custom posts.', 'For custom posts like this, live chat resets tomorrow morning — right now you can share your product, price, and buyer to draft launch copy offline.'],
     ['Connect to the internet for custom calculations, or enter price, cost, shipping and fee on separate lines.', 'For custom calculations, live chat resets tomorrow morning — right now you can enter price, cost, shipping, and fee on separate lines offline.'],
+  ]);
+  const CAPPED_CORRECTION_REPLACEMENTS = new Map([
+    ['I couldn’t apply that correction offline; reconnect or repeat the full request with the updated detail.', 'I couldn’t apply that correction offline; repeat the full request with the updated detail.'],
+    ['No pude aplicar ese cambio sin conexión; vuelve a conectarte o repite la petición completa con el dato corregido.', 'No pude aplicar ese cambio sin conexión; repite la petición completa con el dato corregido.'],
+    ['Não consegui fazer essa alteração sem ligação; volta a ligar-te ou repete o pedido completo com o dado corrigido.', 'Não consegui fazer essa alteração sem ligação; repete o pedido completo com o dado corrigido.'],
   ]);
   function requestedCapNoteLocale(question, locale) {
     const folded = fold(question);
@@ -2863,10 +2868,9 @@ const offlineBrain = (() => {
         ? replaced
         : `${replaced}\n\n${note}`;
     }
-    base = base
-      .replace(/;\s*reconnect or repeat\b/i, '; repeat')
-      .replace(/;\s*vuelve a conectarte o repite\b/i, '; repite')
-      .replace(/;\s*volta a ligar-te ou repete\b/i, '; repete');
+    if (CAPPED_CORRECTION_REPLACEMENTS.has(base)) {
+      base = CAPPED_CORRECTION_REPLACEMENTS.get(base);
+    }
     return base ? `${base}\n\n${note}` : note;
   }
 
