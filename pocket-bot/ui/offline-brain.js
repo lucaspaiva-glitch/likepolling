@@ -2778,7 +2778,36 @@ const offlineBrain = (() => {
     return 'I couldn’t give you a reliable answer. What detail should I use to try again?';
   }
 
-  async function onlineReply({pwa, navigator, fetchImpl, edition, question, locale = 'en', history = [], state = {}, facts = {}, businessContext}) {
+  const DAILY_CAP_ERRORS = new Set(['daily_limit_reached', 'daily_video_limit_reached', 'global_budget_reached']);
+  const DAILY_CAP_NOTES = {
+    en: 'I answered offline for now — full live chat resets tomorrow morning.',
+    'en-GB': 'I answered offline for now — full live chat resets tomorrow morning.',
+    pt: 'Respondi no modo offline por enquanto — o chat completo ao vivo volta amanhã de manhã.',
+    'pt-PT': 'Respondi em modo offline por agora — o chat completo ao vivo regressa amanhã de manhã.',
+    es: 'Respondí sin conexión por ahora — el chat completo en vivo vuelve mañana por la mañana.',
+    fr: 'J’ai répondu hors ligne pour le moment — le chat complet en direct revient demain matin.',
+    de: 'Ich habe vorerst offline geantwortet — der volle Live-Chat ist morgen früh wieder da.',
+    it: 'Ho risposto offline per ora — la chat completa dal vivo torna domani mattina.',
+    ru: 'Пока ответил без интернета — полный онлайн-чат снова заработает завтра утром.',
+    uk: 'Поки відповів без інтернету — повний онлайн-чат знову запрацює завтра вранці.',
+    zh: '我先用离线模式帮你回复了——完整在线聊天明天早上恢复。',
+    hi: 'अभी के लिए मैंने ऑफ़लाइन जवाब दिया है — पूरी लाइव चैट कल सुबह फिर से शुरू हो जाएगी।',
+    ko: '지금은 오프라인으로 답해 드렸어요 — 전체 실시간 채팅은 내일 아침에 다시 열려요.',
+    ja: '今はオフラインでお答えしました。フルのライブチャットは明日の朝にまた使えます。',
+  };
+  function dailyCapNote(locale = 'en') {
+    const raw = typeof locale === 'string' ? locale.trim() : 'en';
+    if (Object.hasOwn(DAILY_CAP_NOTES, raw)) return DAILY_CAP_NOTES[raw];
+    const base = raw.split('-')[0];
+    return Object.hasOwn(DAILY_CAP_NOTES, base) ? DAILY_CAP_NOTES[base] : DAILY_CAP_NOTES.en;
+  }
+  function appendDailyCapNote(answer, {locale = 'en'} = {}) {
+    const note = dailyCapNote(locale);
+    const base = typeof answer === 'string' ? answer.trim() : '';
+    return base ? `${base}\n\n${note}` : note;
+  }
+
+  async function onlineReply({pwa, navigator, fetchImpl, edition, question, locale = 'en', history = [], state = {}, facts = {}, businessContext, onCapReached}) {
     if (navigator?.onLine === false || !pwa?.chatCredentials || !fetchImpl || question.length > 4000) return;
     try {
       const credentials = await pwa.chatCredentials();
@@ -2806,7 +2835,17 @@ const offlineBrain = (() => {
           history: history.filter(turn => ['user', 'bot', 'assistant'].includes(turn.role) && typeof turn.text === 'string')
             .slice(-12).map(({role, text}) => ({role, text: text.slice(0, 2000)}))}),
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        if (response.status === 429) {
+          try {
+            const errBody = await response.json();
+            if (DAILY_CAP_ERRORS.has(errBody?.error)) {
+              onCapReached?.({error: errBody.error, resetAt: errBody.reset_at});
+            }
+          } catch {}
+        }
+        return;
+      }
       const result = await response.json();
       if (result?.ok && smellCheckReply(result.reply, {edition: edition || credentials.edition, message: question, locale})) {
         rememberCorrection(detail, state);
@@ -3689,7 +3728,7 @@ const offlineBrain = (() => {
     ].filter(Boolean).join(' · ');
   }
 
-  return {sources, reply, checkedReply, smellCheckReply, supportReply, quickReply, chatPlatform, localDoer, clearBusinessFacts, onlineReply, audioDeliverable, attachedAudioDeliverable, rememberAudio, isAudioFile, oneTrack, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, isCashQuestion, rememberCsv: analytics.rememberCsv, analyticsReply, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
+  return {sources, reply, checkedReply, smellCheckReply, supportReply, quickReply, chatPlatform, localDoer, clearBusinessFacts, onlineReply, dailyCapNote, appendDailyCapNote, audioDeliverable, attachedAudioDeliverable, rememberAudio, isAudioFile, oneTrack, synthesizeStinger, brandManagerCue, editionRole, isIdentityQuestion, hasReferenceIntent, isLedgerCsv, isCashQuestion, rememberCsv: analytics.rememberCsv, analyticsReply, analyzeAudio, inspectSamples, describeAudio, mepTemplates, mepGates};
 })();
 
 if (typeof module !== 'undefined') module.exports = offlineBrain;

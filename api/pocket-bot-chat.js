@@ -1,3 +1,4 @@
+const { waitUntil } = require('@vercel/functions');
 const { hash, verifyPurchase } = require('./pocket-bot-activate');
 const { clientIp } = require('../lib/public-api-rate-limit');
 const { parseYouTubeUrl } = require('../lib/pocket-bot-youtube');
@@ -25,7 +26,38 @@ function extractYouTubeVideos(text) {
   return urls;
 }
 const WINDOW_MS = 10 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 const LIMITS = {license: 30, ip: 60};
+const DEFAULT_DAILY_LIMITS = {
+  daily_license: 80,
+  daily_video: 5,
+  daily_global: 5000,
+};
+const GLOBAL_QUOTA_KEY = 'global';
+const MODEL_PRICING_PER_M = {
+  'gemini-3.1-flash-lite': [0.10, 0.40],
+  'gemini-3.5-flash-lite': [0.10, 0.40],
+  'gemini-2.5-flash': [0.30, 2.50],
+  'gemini-2.5-flash-lite': [0.10, 0.40],
+};
+function parsePositiveInt(value, fallback) {
+  if (value == null || value === '') return fallback;
+  const parsed = Number.parseInt(String(value).trim(), 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+function nextUtcMidnightMs(timeMs) {
+  return (Math.floor(timeMs / DAY_MS) + 1) * DAY_MS;
+}
+function utcDayString(timeMs) {
+  return new Date(timeMs).toISOString().slice(0, 10);
+}
+function estimateTokens(text) {
+  return Math.max(1, Math.ceil(Buffer.byteLength(String(text || '')) / 4));
+}
+function estimateCostUsd(model, promptTokens, outputTokens) {
+  const [inRate, outRate] = MODEL_PRICING_PER_M[model] || [0.30, 2.50];
+  return Number((((promptTokens * inRate) + (outputTokens * outRate)) / 1_000_000).toFixed(6));
+}
 const PERSONAS = new Map([
   ['carlos', 'Carlos helps people make things worth sharing. Write the finished post, caption, opening line, script, or creative plan, not a worksheet. Give each hook, post, or page one clear action for the buyer to take. Rank comparable sales, signups, or revenue ahead of clicks or views. Use real names and numbers from the spreadsheet. Start with who it’s for, what they need, and one promise you can back up. Never invent testimonials or other claims, or give money, legal, or audio advice.'],
   ['arnold', 'Arnold helps people understand their money and make a plan. Keep cash on hand separate from paper profit; unpaid sales are not cash in the bank. Show what’s left after refunds, fees and costs. Divide costs still to cover by what each sale leaves after its own costs, round up to whole sales, and check that those sales cover the bill. If each sale loses money, selling more won’t cover the bill. Only recommend spending more, changing the plan, or stopping when the numbers support it. Don’t invent costs or give legal, creative, or audio advice.'],
@@ -295,9 +327,11 @@ function parseBody(body) {
   };
 }
 
-function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } = {}) {
-  let window;
-  const hits = new Map();
+function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now, defer = waitUntil } = {}) {
+  let burstWindow;
+  const burstHits = new Map();
+  let dayWindow;
+  const dayHits = new Map();
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const fail = (status, error) => res.status(status).json({ ok: false, error });
@@ -317,6 +351,11 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
     const immediate = supportReply(immediateInput);
     if ((!geminiKey && !immediate) || !db || !dbKey) return fail(503, 'not_configured');
 
+    const dailyLimits = {
+      daily_license: parsePositiveInt(env.POCKET_BOT_DAILY_LICENSE_LIMIT, DEFAULT_DAILY_LIMITS.daily_license),
+      daily_video: parsePositiveInt(env.POCKET_BOT_DAILY_VIDEO_LIMIT, DEFAULT_DAILY_LIMITS.daily_video),
+      daily_global: parsePositiveInt(env.POCKET_BOT_DAILY_GLOBAL_LIMIT, DEFAULT_DAILY_LIMITS.daily_global),
+    };
     const youtubeVideos = extractYouTubeVideos(message);
     const deadline = now() + (youtubeVideos.length ? 22000 : 18000);
     const remaining = () => deadline - now();
@@ -327,35 +366,81 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
     };
     const keyHash = hash(key.toLowerCase());
     const dbHeaders = { apikey: dbKey, Authorization: `Bearer ${dbKey}` };
-    const consume = async (scope, keyHash) => {
-      const limit = LIMITS[scope];
+    const consume = async (scope, scopeKey, { limit = LIMITS[scope], windowMs = WINDOW_MS, daily = false } = {}) => {
+      let allowLocalFallbackInProd = false;
       try {
         const quota = await fetchImpl(`${db}/rest/v1/rpc/consume_pocket_bot_chat_quota`, {
           method: 'POST', headers: {...dbHeaders, 'Content-Type': 'application/json'},
-          body: JSON.stringify({p_scope: scope, p_key_hash: keyHash, p_limit: limit, p_window_seconds: WINDOW_MS / 1000}),
+          body: JSON.stringify({p_scope: scope, p_key_hash: scopeKey, p_limit: limit, p_window_seconds: windowMs / 1000}),
           signal: licenseSignal(), redirect: 'error',
         });
         if (quota.ok) {
           const allowed = await quota.json();
           if (typeof allowed === 'boolean') return allowed;
+        } else if (daily && quota.status === 400) {
+          const errText = await quota.text().catch(() => '');
+          if (errText.includes('23514') || errText.includes('pocket_bot_chat_rate_limits_scope_check')) {
+            allowLocalFallbackInProd = true;
+          }
         }
       } catch {}
-      if (remaining() <= 0 || env.VERCEL || env.NODE_ENV === 'production') return;
-      const nextWindow = Math.floor(now() / WINDOW_MS);
-      if (window !== nextWindow) {
-        hits.clear();
-        window = nextWindow;
+      if (remaining() <= 0 || (!allowLocalFallbackInProd && (env.VERCEL || env.NODE_ENV === 'production'))) return;
+      const nextBucket = Math.floor(now() / windowMs);
+      const map = daily ? dayHits : burstHits;
+      if (daily) {
+        if (dayWindow !== nextBucket) {
+          dayHits.clear();
+          dayWindow = nextBucket;
+        }
+      } else if (burstWindow !== nextBucket) {
+        burstHits.clear();
+        burstWindow = nextBucket;
       }
-      const bucket = scope + ':' + keyHash;
-      const count = hits.get(bucket) || 0;
+      const bucket = scope + ':' + scopeKey;
+      const count = map.get(bucket) || 0;
       if (count >= limit) return false;
-      hits.set(bucket, count + 1);
+      map.set(bucket, count + 1);
       return true;
+    };
+    const recordUsage = async ({ model, calls = 0, capHits = 0, videoCalls = 0, promptTokens = 0, outputTokens = 0 }) => {
+      if (!db || !dbKey) return;
+      try {
+        const estimatedCostUsd = estimateCostUsd(model, promptTokens, outputTokens);
+        await fetchImpl(`${db}/rest/v1/rpc/record_pocket_bot_gemini_usage`, {
+          method: 'POST',
+          headers: { ...dbHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            p_day: utcDayString(now()),
+            p_model: model || 'unknown',
+            p_key_hash: keyHash,
+            p_calls: calls,
+            p_cap_hits: capHits,
+            p_video_calls: videoCalls,
+            p_prompt_tokens: promptTokens,
+            p_output_tokens: outputTokens,
+            p_estimated_cost_usd: estimatedCostUsd,
+          }),
+          signal: AbortSignal.timeout(1500),
+          redirect: 'error',
+        });
+      } catch {}
+    };
+    const logUsage = payload => {
+      const task = recordUsage(payload);
+      try { defer?.(task); } catch {}
+      return task;
     };
     const limitResponse = allowed => {
       if (allowed == null) return fail(503, 'quota_unavailable');
       res.setHeader('Retry-After', String(Math.ceil((WINDOW_MS - now() % WINDOW_MS) / 1000)));
       return fail(429, 'rate_limited');
+    };
+    const dailyCapResponse = (error, { model, videoCall = false } = {}) => {
+      const timeMs = now();
+      const resetAtMs = nextUtcMidnightMs(timeMs);
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((resetAtMs - timeMs) / 1000))));
+      logUsage({ model, capHits: 1, videoCalls: videoCall ? 1 : 0 });
+      return res.status(429).json({ ok: false, error, reset_at: new Date(resetAtMs).toISOString() });
     };
     const ipAllowed = await consume('ip', hash(clientIp(req, env) || 'unknown'));
     if (!ipAllowed) return limitResponse(ipAllowed);
@@ -383,6 +468,14 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
 
     if (smellCheckReply(immediate, {edition, message, locale})) return res.status(200).json({ok: true, reply: immediate, model: 'pocket-bot'});
 
+    const dailyLicenseAllowed = await consume('daily_license', keyHash, { limit: dailyLimits.daily_license, windowMs: DAY_MS, daily: true });
+    if (dailyLicenseAllowed == null) return fail(503, 'quota_unavailable');
+    if (!dailyLicenseAllowed) return dailyCapResponse('daily_limit_reached', { model: 'daily_license_cap' });
+
+    const dailyGlobalAllowed = await consume('daily_global', GLOBAL_QUOTA_KEY, { limit: dailyLimits.daily_global, windowMs: DAY_MS, daily: true });
+    if (dailyGlobalAllowed == null) return fail(503, 'quota_unavailable');
+    if (!dailyGlobalAllowed) return dailyCapResponse('global_budget_reached', { model: 'daily_global_cap' });
+
     const grounding = await getGrounding(message, locale, {env, fetchImpl, now});
     const contents = history.map(turn => ({
       role: turn.role === 'user' ? 'user' : 'model', parts: [{ text: turn.text }],
@@ -403,9 +496,17 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
     };
     const candidates = youtubeVideos.length ? [...MODELS, ...VIDEO_FALLBACK_MODELS] : MODELS;
     const perModelCap = youtubeVideos.length ? 11000 : 10000;
+    let videoQuotaChecked = false;
     for (const model of candidates) {
       const timeout = remaining();
       if (timeout < 500) break;
+      const isVideoFallback = VIDEO_FALLBACK_MODELS.includes(model);
+      if (isVideoFallback && !videoQuotaChecked) {
+        videoQuotaChecked = true;
+        const dailyVideoAllowed = await consume('daily_video', keyHash, { limit: dailyLimits.daily_video, windowMs: DAY_MS, daily: true });
+        if (dailyVideoAllowed == null) return fail(503, 'quota_unavailable');
+        if (!dailyVideoAllowed) return dailyCapResponse('daily_video_limit_reached', { model: 'daily_video_cap', videoCall: true });
+      }
       const generationConfig = model.startsWith('gemini-3')
         ? { maxOutputTokens: 2400, thinkingConfig: { thinkingLevel: 'MINIMAL' } }
         : { maxOutputTokens: 2400 };
@@ -423,6 +524,20 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
         const reply = candidate?.content?.parts?.filter(part => !part.thought && typeof part.text === 'string')
           .map(part => part.text).join('').trim();
         if ((!candidate?.finishReason || candidate.finishReason === 'STOP') && smellCheckReply(reply, {edition, message, locale})) {
+          const meta = result?.usageMetadata;
+          const promptTokens = Number.isInteger(meta?.promptTokenCount) && meta.promptTokenCount >= 0
+            ? meta.promptTokenCount
+            : estimateTokens(body) + youtubeVideos.length * 2000;
+          const outputTokens = Number.isInteger(meta?.candidatesTokenCount) && meta.candidatesTokenCount >= 0
+            ? meta.candidatesTokenCount
+            : estimateTokens(reply);
+          logUsage({
+            model,
+            calls: 1,
+            videoCalls: isVideoFallback ? 1 : 0,
+            promptTokens,
+            outputTokens,
+          });
           return res.status(200).json({ ok: true, reply, model });
         }
       } catch { continue; }

@@ -1443,3 +1443,59 @@ test('golden exam: Victor round-3 repros (PT commerce tokens, no invented launch
     question: 'write a launch linkedin post for Night Owl Coffee, a $12/month decaf subscription for night-shift nurses. human, no hype, 70 words max, hook + CTA'});
   assert.match(launchPost, /just launched/);
 });
+
+test('daily cap 429 falls back seamlessly to offline-brain with a friendly localized reset-tomorrow note', async () => {
+  const html = readFileSync(join(__dirname, '../index.html'), 'utf8');
+  const sw = readFileSync(join(__dirname, '../sw.js'), 'utf8');
+  const brainMatch = html.match(/offline-brain\.js\?v=([^"']+)/);
+  assert.ok(brainMatch, 'index.html should version offline-brain.js');
+  assert.ok(sw.includes(`offline-brain.js?v=${brainMatch[1]}`), 'sw.js should cache the same offline-brain.js version');
+
+  const offlineBrain = require('../offline-brain.js');
+  const code = html.slice(html.indexOf('function answerBrandQuestion('), html.indexOf("document.addEventListener('keydown'"));
+  const locales = ['en', 'en-GB', 'pt', 'pt-PT', 'es', 'fr', 'de', 'it', 'ru', 'uk', 'zh', 'hi', 'ko', 'ja'];
+  for (const locale of locales) {
+    const note = offlineBrain.dailyCapNote(locale);
+    assert.ok(note.length > 10 && note.length < 140, `short friendly note for ${locale}`);
+    assert.doesNotMatch(note, /\b(?:429|API|quota|Gemini|token|UTC|rate.?limit|circuit.?breaker)\b/i);
+  }
+
+  for (const [capError, locale, question, expectedNote] of [
+    ['daily_limit_reached', 'en', 'Write a LinkedIn post for our mug shop.', /resets tomorrow morning/],
+    ['daily_video_limit_reached', 'pt', 'Escreva um post para minha loja de canecas.', /volta amanhã de manhã/],
+    ['global_budget_reached', 'es', 'Escribe una publicación para mi tienda de tazas.', /vuelve mañana por la mañana/],
+  ]) {
+    const draft = {items: [], name: '', thread: []};
+    const replies = [];
+    const sandbox = vm.createContext({
+      offlineBrain,
+      currentPartner: {id: 'carlos'},
+      curLang: locale,
+      window: {pocketPwa: {chatCredentials: async () => ({edition: 'carlos', license_key: 'test', device_id: 'device-test'})}},
+      fetch: async () => Response.json({ok: false, error: capError, reset_at: '2027-01-03T00:00:00.000Z'}, {status: 429}),
+      getBrandDraft: () => draft,
+      readBrandContext: () => ({facts: {}, text: () => ''}),
+      addThreadMessage: (_goal, _role, text) => replies.push(text),
+    });
+    vm.runInContext(code, sandbox);
+    draft.thread.push({role: 'user', text: question});
+    await sandbox.answerBrandQuestion('personal', question);
+    const answer = replies.at(-1);
+    assert.ok(answer && answer.includes('\n\n'), `expected offline reply + friendly note for ${capError}`);
+    assert.match(answer, expectedNote);
+    assert.doesNotMatch(answer, /\b(?:429|daily_limit_reached|global_budget_reached|error)\b/i);
+  }
+
+  // Generic 429 rate_limited should NOT trigger the daily-cap reset-tomorrow note.
+  let capTriggered = false;
+  const res = await onlineReply({
+    pwa: {chatCredentials: async () => ({edition: 'carlos', license_key: 'test', device_id: 'device-test'})},
+    navigator: {onLine: true},
+    edition: 'carlos',
+    question: 'Write a hook',
+    fetchImpl: async () => Response.json({ok: false, error: 'rate_limited'}, {status: 429}),
+    onCapReached: () => { capTriggered = true; },
+  });
+  assert.equal(res, undefined);
+  assert.equal(capTriggered, false);
+});

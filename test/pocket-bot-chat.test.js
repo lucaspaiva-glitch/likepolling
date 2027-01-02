@@ -300,10 +300,19 @@ test('authenticates the activated device and purchased edition before sending bo
   const handler = createHandler({ env, fetchImpl: async (url, options) => {
     const parsed = new URL(url);
     calls.push(parsed.host);
+    if (parsed.pathname.includes('/rpc/record_pocket_bot_gemini_usage')) {
+      return Response.json(null);
+    }
     if (parsed.pathname.includes('/rpc/')) {
       const quota = JSON.parse(options.body);
-      assert.deepEqual(quota, {p_scope: quota.p_scope, p_key_hash: hash(quota.p_scope === 'ip' ? '192.0.2.1' : 'test-key'),
-        p_limit: quota.p_scope === 'ip' ? 60 : 30, p_window_seconds: 600});
+      const expected = {
+        ip: {p_key_hash: hash('192.0.2.1'), p_limit: 60, p_window_seconds: 600},
+        license: {p_key_hash: hash('test-key'), p_limit: 30, p_window_seconds: 600},
+        daily_license: {p_key_hash: hash('test-key'), p_limit: 80, p_window_seconds: 86400},
+        daily_global: {p_key_hash: 'global', p_limit: 5000, p_window_seconds: 86400},
+      }[quota.p_scope];
+      assert.ok(expected, 'unexpected scope ' + quota.p_scope);
+      assert.deepEqual(quota, {p_scope: quota.p_scope, ...expected});
       return Response.json(true);
     }
     if (parsed.host === 'example.supabase.co') {
@@ -341,7 +350,8 @@ test('authenticates the activated device and purchased edition before sending bo
   assert.deepEqual(result, {headers: {'Cache-Control': 'no-store'}, status: 200,
     body: {ok: true, reply: 'Here is the finished post.', model: 'gemini-3.5-flash-lite'}});
   assert.deepEqual(calls, ['example.supabase.co', 'example.supabase.co', 'example.supabase.co', 'api.gumroad.com',
-    'generativelanguage.googleapis.com', 'generativelanguage.googleapis.com']);
+    'example.supabase.co', 'example.supabase.co',
+    'generativelanguage.googleapis.com', 'generativelanguage.googleapis.com', 'example.supabase.co']);
 });
 
 test('a real question that matches an offline definition still reaches Gemini', async () => {
@@ -580,7 +590,7 @@ test('quota, device lookup, purchase and model fallbacks share the request deadl
     const {host, pathname} = new URL(url);
     if (pathname.includes('/rpc/')) {
       calls.push(JSON.parse(opts.body).p_scope);
-      time += 4900;
+      time += 2450;
       return Response.json(true);
     }
     if (host === 'example.supabase.co') {
@@ -598,8 +608,8 @@ test('quota, device lookup, purchase and model fallbacks share the request deadl
     return new Response(null, {status: 429});
   }});
   assert.deepEqual((await send(handler)).body, {ok: false, error: 'assistant_unavailable'});
-  assert.deepEqual(calls, ['ip', 'device', 'license', 'purchase', 'model']);
-  assert.deepEqual(timeouts, [5000, 5000, 5000, 3300, 900]);
+  assert.deepEqual(calls, ['ip', 'device', 'license', 'purchase', 'daily_license', 'daily_global', 'model']);
+  assert.deepEqual(timeouts, [5000, 5000, 5000, 5000, 5000, 3350, 900]);
 });
 
 test('an exhausted authorization deadline stops the next request instead of falling back locally', async () => {
@@ -612,4 +622,236 @@ test('an exhausted authorization deadline stops the next request instead of fall
   }});
   assert.deepEqual((await send(handler)).body, {ok: false, error: 'quota_unavailable'});
   assert.equal(calls.length, 1);
+});
+
+test('enforces env-overridable daily per-license cap with UTC reset_at and resets next UTC day', async () => {
+  let clock = Date.parse('2027-01-02T14:30:00.000Z');
+  const pending = [];
+  const telemetry = [];
+  let geminiCalls = 0;
+  const handler = createHandler({
+    env: {...env, POCKET_BOT_DAILY_LICENSE_LIMIT: '2'},
+    now: () => clock,
+    defer: task => pending.push(task),
+    fetchImpl: async (url, options) => {
+      const {host, pathname} = new URL(url);
+      if (pathname.includes('/rpc/record_pocket_bot_gemini_usage')) {
+        telemetry.push(JSON.parse(options.body));
+        return Response.json(null);
+      }
+      if (pathname.includes('/rpc/consume_pocket_bot_chat_quota')) {
+        return new Response(null, {status: 503});
+      }
+      if (host === 'example.supabase.co') return Response.json([{edition: 'carlos'}]);
+      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Carlos'}});
+      geminiCalls++;
+      return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text: 'Live answer.'}]}}]});
+    },
+  });
+  // Deterministic device-help replies do not consume daily Gemini quota.
+  const immediate = await send(handler, {...body, message: 'Where can I install the Pocket Bot app?'});
+  assert.equal(immediate.status, 200);
+  assert.equal(immediate.body.model, 'pocket-bot');
+  assert.equal(geminiCalls, 0);
+
+  assert.equal((await send(handler)).status, 200);
+  assert.equal((await send(handler)).status, 200);
+  const capped = await send(handler, {...body, license_key: 'TEST-KEY'});
+  await Promise.all(pending);
+  assert.equal(capped.status, 429);
+  assert.deepEqual(capped.body, {
+    ok: false,
+    error: 'daily_limit_reached',
+    reset_at: '2027-01-03T00:00:00.000Z',
+  });
+  assert.equal(capped.headers['Retry-After'], String(9.5 * 3600));
+  assert.equal(geminiCalls, 2);
+  assert.equal(telemetry.at(-1).p_cap_hits, 1);
+  assert.equal(telemetry.at(-1).p_key_hash, hash('test-key'));
+
+  // Next UTC day resets the daily cap.
+  clock = Date.parse('2027-01-03T00:00:01.000Z');
+  assert.equal((await send(handler)).status, 200);
+  assert.equal(geminiCalls, 3);
+});
+
+test('enforces daily per-license YouTube video-fallback cap before calling gemini-2.5-flash', async () => {
+  const clock = Date.parse('2027-01-02T18:00:00.000Z');
+  let videoFallbackCalls = 0;
+  const pending = [];
+  const telemetry = [];
+  const handler = createHandler({
+    env: {...env, POCKET_BOT_DAILY_VIDEO_LIMIT: '1'},
+    now: () => clock,
+    defer: task => pending.push(task),
+    fetchImpl: async (url, options) => {
+      const {host, pathname} = new URL(url);
+      if (pathname.includes('/rpc/record_pocket_bot_gemini_usage')) {
+        telemetry.push(JSON.parse(options.body));
+        return Response.json(null);
+      }
+      if (pathname.includes('/rpc/consume_pocket_bot_chat_quota')) {
+        return new Response(null, {status: 503});
+      }
+      if (host === 'example.supabase.co') return Response.json([{edition: 'alan'}]);
+      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Alan'}});
+      if (!pathname.includes('gemini-2.5-flash')) return new Response(null, {status: 400});
+      videoFallbackCalls++;
+      return Response.json({
+        candidates: [{finishReason: 'STOP', content: {parts: [{text: '113 BPM synth-pop classic.'}]}}],
+        usageMetadata: {promptTokenCount: 1200, candidatesTokenCount: 80},
+      });
+    },
+  });
+  const videoReq = {...body, edition: 'alan', message: 'Break down https://youtu.be/dQw4w9WgXcQ for me'};
+  const first = await send(handler, videoReq);
+  assert.equal(first.status, 200);
+  assert.equal(first.body.model, 'gemini-2.5-flash');
+  assert.equal(videoFallbackCalls, 1);
+
+  const second = await send(handler, videoReq);
+  await Promise.all(pending);
+  assert.equal(second.status, 429);
+  assert.deepEqual(second.body, {
+    ok: false,
+    error: 'daily_video_limit_reached',
+    reset_at: '2027-01-03T00:00:00.000Z',
+  });
+  assert.equal(videoFallbackCalls, 1);
+  assert.equal(telemetry[0].p_video_calls, 1);
+  assert.equal(telemetry[0].p_prompt_tokens, 1200);
+  assert.equal(telemetry[0].p_output_tokens, 80);
+  assert.equal(telemetry[1].p_cap_hits, 1);
+  assert.equal(telemetry[1].p_video_calls, 1);
+});
+
+test('enforces site-wide daily global Gemini circuit breaker across distinct keys and IPs', async () => {
+  const clock = Date.parse('2027-01-02T20:00:00.000Z');
+  const shared = new Map();
+  const handler = () => createHandler({
+    env: {...env, VERCEL: '1', POCKET_BOT_DAILY_GLOBAL_LIMIT: '2'},
+    now: () => clock,
+    fetchImpl: async (url, options) => {
+      const {host, pathname} = new URL(url);
+      if (pathname.includes('/rpc/record_pocket_bot_gemini_usage')) return Response.json(null);
+      if (pathname.includes('/rpc/consume_pocket_bot_chat_quota')) {
+        const {p_scope, p_key_hash, p_limit} = JSON.parse(options.body);
+        const bucket = p_scope + ':' + p_key_hash;
+        const hits = (shared.get(bucket) || 0) + 1;
+        shared.set(bucket, hits);
+        return Response.json(hits <= p_limit);
+      }
+      if (host === 'example.supabase.co') return Response.json([{edition: 'carlos'}]);
+      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Carlos'}});
+      return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text: 'Ready.'}]}}]});
+    },
+  });
+  assert.equal((await send(handler(), {...body, license_key: 'buyer-a'}, 'POST', '192.0.2.10')).status, 200);
+  assert.equal((await send(handler(), {...body, license_key: 'buyer-b'}, 'POST', '192.0.2.11')).status, 200);
+  const blocked = await send(handler(), {...body, license_key: 'buyer-c'}, 'POST', '192.0.2.12');
+  assert.equal(blocked.status, 429);
+  assert.deepEqual(blocked.body, {
+    ok: false,
+    error: 'global_budget_reached',
+    reset_at: '2027-01-03T00:00:00.000Z',
+  });
+  assert.equal(blocked.headers['Retry-After'], String(4 * 3600));
+});
+
+test('telemetry records usageMetadata or conservative fallback estimates, contains zero PII, and fails open', async () => {
+  const clock = Date.parse('2027-01-02T10:00:00.000Z');
+  const pending = [];
+  const recorded = [];
+  let telemetryShouldFail = false;
+  let includeMetadata = true;
+  const handler = createHandler({
+    env,
+    now: () => clock,
+    defer: task => pending.push(task),
+    fetchImpl: async (url, options) => {
+      const {host, pathname} = new URL(url);
+      if (pathname.includes('/rpc/record_pocket_bot_gemini_usage')) {
+        if (telemetryShouldFail) throw new Error('supabase telemetry down');
+        recorded.push(options.body);
+        return Response.json(null);
+      }
+      if (pathname.includes('/rpc/consume_pocket_bot_chat_quota')) return Response.json(true);
+      if (host === 'example.supabase.co') return Response.json([{edition: 'carlos'}]);
+      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Carlos'}});
+      return Response.json({
+        candidates: [{finishReason: 'STOP', content: {parts: [{text: 'Short finished caption.'}]}}],
+        ...(includeMetadata ? {usageMetadata: {promptTokenCount: 500, candidatesTokenCount: 40}} : {}),
+      });
+    },
+  });
+
+  // 1. With usageMetadata
+  assert.equal((await send(handler)).status, 200);
+  // 2. Without usageMetadata (conservative estimate fallback)
+  includeMetadata = false;
+  assert.equal((await send(handler)).status, 200);
+  // 3. Telemetry error fails open — buyer still gets 200
+  telemetryShouldFail = true;
+  const resilient = await send(handler);
+  await Promise.all(pending);
+  assert.equal(resilient.status, 200);
+  assert.equal(resilient.body.reply, 'Short finished caption.');
+
+  assert.equal(recorded.length, 2);
+  for (const raw of recorded) {
+    assert.doesNotMatch(raw, /Test-Key|device-test|CSV winner/);
+  }
+  const first = JSON.parse(recorded[0]);
+  assert.equal(first.p_day, '2027-01-02');
+  assert.equal(first.p_model, 'gemini-3.1-flash-lite');
+  assert.equal(first.p_key_hash, hash('test-key'));
+  assert.equal(first.p_calls, 1);
+  assert.equal(first.p_prompt_tokens, 500);
+  assert.equal(first.p_output_tokens, 40);
+  assert.ok(first.p_estimated_cost_usd > 0);
+
+  const second = JSON.parse(recorded[1]);
+  assert.ok(second.p_prompt_tokens > 0);
+  assert.ok(second.p_output_tokens > 0);
+  assert.ok(second.p_estimated_cost_usd > 0);
+});
+
+test('production falls back to in-memory daily counter if daily scope check migration is not yet applied', async () => {
+  const clock = Date.parse('2027-01-02T12:00:00.000Z');
+  const handler = createHandler({
+    env: {...env, VERCEL: '1', POCKET_BOT_DAILY_LICENSE_LIMIT: '1'},
+    now: () => clock,
+    fetchImpl: async (url, options) => {
+      const {host, pathname} = new URL(url);
+      if (pathname.includes('/rpc/record_pocket_bot_gemini_usage')) return new Response(null, {status: 404});
+      if (pathname.includes('/rpc/consume_pocket_bot_chat_quota')) {
+        const {p_scope} = JSON.parse(options.body);
+        if (p_scope.startsWith('daily_')) {
+          return new Response(JSON.stringify({code: '23514', message: 'violates check constraint pocket_bot_chat_rate_limits_scope_check'}), {status: 400});
+        }
+        return Response.json(true);
+      }
+      if (host === 'example.supabase.co') return Response.json([{edition: 'carlos'}]);
+      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Carlos'}});
+      return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text: 'Still works.'}]}}]});
+    },
+  });
+  assert.equal((await send(handler)).status, 200);
+  const second = await send(handler);
+  assert.equal(second.status, 429);
+  assert.equal(second.body.error, 'daily_limit_reached');
+});
+
+test('Supabase migration for daily caps and anonymous Gemini usage telemetry is idempotent and PII-free', () => {
+  const {readFileSync} = require('node:fs');
+  const {join} = require('node:path');
+  const sql = readFileSync(join(__dirname, '../supabase/migrations/20270102000000_pocket_bot_gemini_usage.sql'), 'utf8');
+  assert.match(sql, /create table if not exists public\.pocket_bot_gemini_usage_daily/i);
+  assert.match(sql, /create table if not exists public\.pocket_bot_gemini_usage_keys_daily/i);
+  assert.match(sql, /create or replace function public\.record_pocket_bot_gemini_usage/i);
+  assert.match(sql, /daily_license.*daily_video.*daily_global/);
+  assert.match(sql, /enable row level security/i);
+  assert.match(sql, /revoke all on public\.pocket_bot_gemini_usage_daily from public, anon, authenticated/i);
+  assert.match(sql, /revoke all on public\.pocket_bot_gemini_usage_keys_daily from public, anon, authenticated/i);
+  assert.doesNotMatch(sql, /\b(?:license_key|email|prompt_text|message_text)\b/i);
 });
