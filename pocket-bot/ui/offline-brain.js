@@ -2664,10 +2664,12 @@ const offlineBrain = (() => {
   }
 
   function replyCurrencies(text) {
-    const markers = /\b(?:USD|EUR|BRL|GBP|CAD|AUD|euros?)\b|(?:US|CA|AU|R)\s*\$|[$€£]|(?:\d|em |in )\s*reais\b/g;
+    const markers = /\b(?:USD|EUR|BRL|GBP|CAD|AUD)\b|\beuros?\b|\b(?:US|CA|AU|[Rr])\s*\$|[$€£]|(?:\d|em |in )\s*reais\b/g;
     const codes = {'$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL', 'CA$': 'CAD', 'AU$': 'AUD'};
-    return new Set([...text.matchAll(markers)].map(([marker]) =>
-      codes[marker.replace(/\s/g, '')] || (/^euro/.test(marker) ? 'EUR' : marker.endsWith('reais') ? 'BRL' : marker)));
+    return new Set([...text.matchAll(markers)].map(([marker]) => {
+      const normalized = marker.replace(/\s/g, '').toUpperCase();
+      return codes[normalized] || (/^EURO/.test(normalized) ? 'EUR' : normalized.endsWith('REAIS') ? 'BRL' : normalized);
+    }));
   }
 
   function smellCheckReply(answer, {edition, message = '', locale} = {}) {
