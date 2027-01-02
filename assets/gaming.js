@@ -5,8 +5,12 @@
   const status = document.getElementById('gaming-status');
   const asof = document.getElementById('gaming-asof');
   const list = document.getElementById('gaming-videos');
-  const names = new Intl.DisplayNames('en', { type: 'region' });
-  const counts = new Intl.NumberFormat('en');
+  const locale = () => document.documentElement?.lang || 'en';
+  const translate = (text) => globalThis.LP_I18N?.t(text) ?? text;
+  const ownedText = (node, text) => {
+    node.setAttribute('data-no-i18n', '');
+    node.textContent = text;
+  };
   const MIN_VIDEOS = 5;
 
   function element(tag, className, value) {
@@ -36,11 +40,10 @@
     const details = element('span', 'gaming-details');
     const title = element('strong', 'gaming-title', item.title);
     title.setAttribute('data-no-i18n', '');
-    const channel = item.view_count == null ? item.channel_title : `${item.channel_title} · ${counts.format(item.view_count)} views`;
     details.append(
-      element('span', 'gaming-rank', `#${item.rank} on YouTube’s chart`),
+      element('span', 'gaming-rank'),
       title,
-      element('span', 'gaming-meta', channel),
+      element('span', 'gaming-meta'),
     );
     link.append(thumb, details);
     row.append(link);
@@ -53,23 +56,50 @@
     if (!response.ok) throw new Error('Gaming Index snapshot unavailable');
     const { countries } = await response.json();
     // No empty aisles: list only countries with a full shelf of videos.
-    const codes = Object.keys(countries).filter((code) => countries[code].length >= MIN_VIDEOS).sort((a, b) => names.of(a).localeCompare(names.of(b), 'en'));
+    const codes = Object.keys(countries).filter((code) => countries[code].length >= MIN_VIDEOS);
     if (!codes.length) throw new Error('Gaming Index snapshot empty');
-    for (const code of codes) select.add(new Option(names.of(code), code));
-    select.value = codes.includes('US') ? 'US' : codes[0];
+    function localizeCountries() {
+      const selected = select.value;
+      const names = new Intl.DisplayNames(locale(), { type: 'region' });
+      const options = codes.map((code) => {
+        const option = new Option(names.of(code), code);
+        option.setAttribute('data-no-i18n', '');
+        return option;
+      });
+      options.sort((a, b) => a.text.localeCompare(b.text, locale()));
+      select.replaceChildren(...options);
+      select.value = codes.includes(selected) ? selected : codes.includes('US') ? 'US' : options[0].value;
+    }
+    function localizeRows() {
+      const rows = countries[select.value];
+      const counts = new Intl.NumberFormat(locale());
+      rows.forEach((item, i) => {
+        const details = list.children[i].firstElementChild.lastElementChild;
+        ownedText(details.children[0], translate(`#${counts.format(item.rank)} on YouTube’s chart`));
+        const meta = item.view_count == null ? item.channel_title
+          : `${item.channel_title} · ${translate(`${counts.format(item.view_count)} views`)}`;
+        ownedText(details.children[2], meta);
+      });
+      ownedText(asof, translate(`As of ${new Date(rows[0].fetched_at).toISOString().slice(11, 16)} UTC`));
+    }
     function show() {
       const rows = countries[select.value];
       list.replaceChildren(...rows.map(video));
       list.scrollLeft = 0;
-      asof.textContent = `As of ${new Date(rows[0].fetched_at).toISOString().slice(11, 16)} UTC`;
+      localizeRows();
       status.hidden = true;
       const mount = document.getElementById('gaming');
       if (globalThis.lpHomeFeed?.enabled(mount)) globalThis.lpHomeFeed.refresh(mount, {
         deck: list, header: mount.querySelector('.ytt-head'), select, title: 'Gaming Index',
       });
     }
+    localizeCountries();
     show();
     select.addEventListener('change', show);
+    document.addEventListener('lp:lang', () => {
+      localizeCountries();
+      localizeRows();
+    });
     select.hidden = false;
   } catch {
     status.textContent = 'The Gaming Index is unavailable right now.';

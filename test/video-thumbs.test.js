@@ -91,7 +91,7 @@ function thumbnailPreview(mouse) {
   const box = {
     isConnected: true,
     closest: () => null,
-    getBoundingClientRect: () => ({ left: 20, right: 220, top: 100, bottom: 300 }),
+    getBoundingClientRect: () => ({ left: 20, right: 220, top: 100, bottom: 300, width: 200, height: 200 }),
     getClientRects: () => [1],
     querySelector(selector) {
       if (selector === 'img') return { src: 'https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg', after() {} };
@@ -290,7 +290,7 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { 
     thumb.closest = (sel) => sel === '.mpe-vid' ? null : sel === '.lp-home > [data-lp-feed]' ? (homeFeed ? section : null) : sel === 'section' ? section : sel.startsWith('a,') ? card : horizontal ? row : null;
     thumb.getBoundingClientRect = () => {
       const left = horizontal ? 35 + (rank - 1) * 320 - row.scrollLeft : 10;
-      const top = inViewport ? 100 : -400;
+      const top = typeof inViewport === 'number' ? inViewport : inViewport ? 100 : -400;
       return { left, top, right: left + 300, bottom: top + 200, width: 300, height: 200 };
     };
     thumb.setInView = (v) => { inViewport = v; };
@@ -387,6 +387,8 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { 
     disconnect() {}
   }
   const window = { IntersectionObserver };
+  let deckState = 'IDLE';
+  if (homeFeed) window.lpHomeFeed = { deckState: (deck) => deck === row ? deckState : 'IDLE' };
   vm.runInNewContext(asset('video-thumbs.js'), {
     window, document, IntersectionObserver,
     innerWidth: width,
@@ -419,6 +421,10 @@ function multiTrackRig(mouse, horizontal = false, width = mouse ? 1350 : 390, { 
   return {
     window, document, body, section, row, tracks, iframes, commands, observed,
     get np() { return npNode; },
+    setDeckState(value) {
+      deckState = value;
+      if (value === 'IDLE') { docEvents.get('lp:deck-settled')(); this.paint(); }
+    },
     notify, playerMessage, clickBar,
     hover(target) { docEvents.get('mouseover')?.({ target: { closest: () => target } }); },
     tap(target) {
@@ -573,6 +579,7 @@ test('touch mini player controls the same inline iframe offscreen and auto-advan
 
   rig.notify(firstIframe, { playerState: 0 });
   const secondIframe = rig.iframes.at(-1);
+  assert.equal(rig.np.classList.contains('on'), true, 'the dock stays pinned while the next track loads');
   assert.equal(firstIframe.isConnected, false);
   assert.equal(secondIframe.parentNode, rig.tracks[1]);
   assert.match(secondIframe.src, /\/track000002\?autoplay=1&mute=0/);
@@ -590,6 +597,70 @@ test('touch mini player controls the same inline iframe offscreen and auto-advan
   assert.equal(rig.commands.at(-1).func, 'mute');
   assert.equal(thirdIframe.isConnected, true);
   assert.equal(rig.iframes.filter((f) => f.isConnected).length, 1);
+});
+
+test('docking keeps its mode inside the hysteresis band and reverses above 60%', () => {
+  const rig = multiTrackRig(false);
+  const [track] = rig.tracks;
+  rig.window.lpPlaySection(rig.section);
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, muted: false, currentTime: .3 });
+  track.setInView(-150);
+  rig.scroll();
+  assert.equal(rig.np, null, 'exactly 25% does not dock');
+  track.setInView(-151);
+  rig.scroll();
+  assert.equal(rig.np.dataset.lpPlayerMode, 'docked');
+  for (const top of [-145, -155, -80, -85, -80]) {
+    track.setInView(top);
+    rig.scroll();
+    assert.equal(rig.np.classList.contains('on'), true);
+  }
+  track.setInView(-79);
+  rig.scroll();
+  assert.equal(rig.np.dataset.lpPlayerMode, 'inline');
+  assert.equal(rig.np.classList.contains('on'), false);
+  assert.equal(iframe.isConnected, true);
+});
+
+test('touch autoplay freezes mounted owners and delayed starts until the deck settles', () => {
+  const rig = multiTrackRig(false, true, 390, { homeFeed: true });
+  const [first, second] = rig.tracks;
+  rig.see([first]);
+  rig.setDeckState('DRAGGING');
+  rig.tick();
+  assert.equal(rig.iframes.length, 0);
+  rig.setDeckState('IDLE');
+  const [initial] = rig.iframes;
+  assert.ok(initial);
+  rig.playerMessage(initial, { event: 'onReady' });
+  rig.notify(initial, { playerState: 1, muted: true, currentTime: .3 });
+  rig.setDeckState('DRAGGING');
+  rig.row.scrollLeft = 320;
+  rig.see([second]);
+  rig.tick();
+  rig.setDeckState('SETTLING');
+  rig.scroll(rig.row);
+  rig.tick();
+  assert.equal(rig.iframes.length, 1);
+  assert.equal(initial.isConnected, true);
+  rig.setDeckState('IDLE');
+  rig.tick();
+  assert.equal(initial.isConnected, false);
+  assert.equal(rig.iframes.at(-1).parentNode, second);
+});
+
+test('automatic track advance waits for an active homepage gesture to settle', () => {
+  const rig = multiTrackRig(false, true, 390, { homeFeed: true });
+  rig.window.lpPlaySection(rig.section);
+  const [iframe] = rig.iframes;
+  rig.notify(iframe, { playerState: 1, muted: false, currentTime: .3 });
+  rig.setDeckState('DRAGGING');
+  rig.notify(iframe, { playerState: 0 });
+  assert.equal(iframe.isConnected, true);
+  rig.setDeckState('IDLE');
+  assert.equal(iframe.isConnected, false);
+  assert.equal(rig.iframes.at(-1).parentNode, rig.tracks[1]);
 });
 
 test('touch muted previews hand off to the new owner after horizontal and vertical scroll', () => {

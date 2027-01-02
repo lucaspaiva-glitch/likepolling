@@ -28,6 +28,25 @@ test('Popular Shorts uses a localized top-level section heading', () => {
   assert.match(widget, /sBox\.querySelector\('#nw-shorts-title'\)\.textContent = tr\(S_TITLE\)/);
 });
 
+test('Gaming heading, status, rank and view counts cover every translation column', () => {
+  const i18n = read('assets/i18n.js');
+  const dictionaries = ['Gaming Index', 'Loading Gaming Index…', 'The Gaming Index is unavailable right now.'];
+  const patterns = [
+    i18n.split('\n').find((line) => line.includes("on YouTube['’]s chart")),
+    i18n.split('\n').find((line) => line.includes(' views$/u')),
+  ];
+  for (const row of [...dictionaries.map((key) => i18n.split('\n').find((line) => line.includes(`"${key}":`))), ...patterns]) {
+    assert.ok(row);
+    const translations = JSON.parse(row.slice(row.indexOf('["'), row.lastIndexOf(']') + (row.includes('$/u') ? 0 : 1)));
+    assert.equal(translations.length, 10);
+    assert.ok(translations.every((value) => value && !dictionaries.includes(value)));
+    if (patterns.includes(row)) assert.ok(translations.every((value) => value.includes('$1')));
+  }
+  const html = read('index.html');
+  assert.match(html, /id="gaming-title">Gaming Index<\/h2>/);
+  assert.match(html, /id="gaming-status" role="status">Loading Gaming Index…<\/p>/);
+});
+
 test('homepage keeps the core sections plus the Lucas-approved index sections', () => {
   const html = read('index.html');
   for (const id of ['newsstand', 'news-front', 'yt-trending', 'yt-music']) {

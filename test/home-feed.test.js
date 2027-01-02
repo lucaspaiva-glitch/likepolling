@@ -10,6 +10,8 @@ function fixture(length, direction = 'ltr') {
   const document = new EventTarget();
   const window = { lpSuppressDeckPreview: () => { suppressions++; } };
   let suppressions = 0;
+  let id = 0;
+  const frames = new Map(), timers = new Map();
   function node() {
     const el = new EventTarget();
     return Object.assign(el, {
@@ -28,18 +30,60 @@ function fixture(length, direction = 'ltr') {
     getBoundingClientRect() { return { left: 0, right: 200 }; },
   });
   const sign = direction === 'rtl' ? -1 : 1;
-  deck.children = Array.from({ length }, (_, i) => ({
+  const images = Array.from({ length }, () => ({ loading: 'lazy' }));
+  deck.children = images.map((img, i) => ({
     getBoundingClientRect: () => ({ left: sign * i * 100 - deck.scrollLeft, right: 200 + sign * i * 100 - deck.scrollLeft }),
+    querySelectorAll: () => [img],
   }));
   const mount = { matches: (selector) => selector === '.lp-home > [data-lp-feed]' };
   runInNewContext(read('assets/home-feed.js'), {
     document, window, ResizeObserver: class { observe() {} disconnect() {} },
-    getComputedStyle: () => ({ direction }), matchMedia: () => ({ matches: true }), clearTimeout,
+    getComputedStyle: () => ({ direction }), matchMedia: () => ({ matches: true }),
+    AbortController, CustomEvent,
+    requestAnimationFrame: (fn) => (frames.set(++id, fn), id), cancelAnimationFrame: (key) => frames.delete(key),
+    setTimeout: (fn, delay) => (timers.set(++id, { fn, delay }), id), clearTimeout: (key) => timers.delete(key),
   });
   const refresh = (nextDeck = deck) => window.lpHomeFeed.refresh(mount, { deck: nextDeck, title: 'World News Wire', item: 'story' });
   refresh();
-  return { deck, refresh, countSuppressions: () => suppressions, feed: window.lpHomeFeed };
+  const flush = (queue, run) => { for (const [key, item] of [...queue]) if (queue.delete(key)) run(item); };
+  return {
+    deck, document, images, refresh, countSuppressions: () => suppressions, feed: window.lpHomeFeed,
+    paint: () => flush(frames, (fn) => fn()),
+    fallback: () => flush(timers, ({ fn, delay }) => { assert.equal(delay, 150); fn(); }),
+  };
 }
+
+test('fast drags paint and prewarm on the next frame, then settle once', () => {
+  const { deck, document, feed, images, paint, fallback } = fixture(8);
+  const position = deck.nextElementSibling.children[1];
+  const settled = [];
+  deck.addEventListener('lp:deck-settled', (event) => {
+    assert.equal(event.bubbles, true);
+    settled.push(event.detail.index);
+  });
+  assert.deepEqual(images.map((img) => img.loading), ['eager', 'eager', 'eager', 'lazy', 'lazy', 'lazy', 'lazy', 'lazy']);
+  deck.dispatchEvent(new Event('pointerdown'));
+  assert.equal(feed.deckState(deck), 'DRAGGING');
+  deck.scrollLeft = 251;
+  deck.dispatchEvent(new Event('scroll'));
+  paint();
+  assert.equal(position.textContent, '4 / 8');
+  assert.ok(images.slice(1, 6).every((img) => img.loading === 'eager' && img.decoding === 'async'));
+  deck.dispatchEvent(new Event('scrollend'));
+  fallback();
+  assert.deepEqual(settled, []);
+  document.dispatchEvent(new Event('pointerup'));
+  assert.equal(feed.deckState(deck), 'SETTLING');
+  deck.dispatchEvent(new Event('scrollend'));
+  fallback();
+  assert.equal(feed.deckState(deck), 'IDLE');
+  assert.deepEqual(settled, [3]);
+  deck.scrollLeft = 400;
+  deck.dispatchEvent(new Event('scroll'));
+  fallback();
+  assert.equal(feed.deckState(deck), 'IDLE');
+  assert.deepEqual(settled, [3, 4]);
+});
 
 test('exactly the six homepage feeds opt in and Creator News stays hidden', () => {
   const html = read('index.html');

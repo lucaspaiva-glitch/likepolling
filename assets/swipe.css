@@ -1,3 +1,9 @@
+.lp-home-feed a, .lp-home-feed button, .lp-thumb {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 /* Every video and news ranking works like Popular Shorts: one tall 9:16 card at a time, centred,
    swiped left or right. Phones only; computers keep their own layouts. Loaded last. */
 @media (max-width: 560px) {
