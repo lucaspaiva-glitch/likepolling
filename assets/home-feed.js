@@ -134,7 +134,7 @@
       clearTimeout(settled);
     }
     function endDrag(event) {
-      if (!active || event.pointerType === 'touch' || event.touches?.length) return;
+      if (!active || event.pointerType === 'touch' || event.targetTouches?.length) return;
       active = false;
       state(scrolling ? 'SETTLING' : 'IDLE');
       if (scrolling) waitForEnd();

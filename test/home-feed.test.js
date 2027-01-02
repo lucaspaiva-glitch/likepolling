@@ -90,6 +90,21 @@ test('prewarm includes the next two cards past the visible desktop cards', () =>
   assert.deepEqual(images.map((img) => img.loading), ['eager', 'eager', 'eager', 'eager', 'eager', 'lazy']);
 });
 
+test('lifting the last deck touch ends dragging while a finger outside stays down', () => {
+  const { deck, feed, fallback } = fixture(4);
+  const finishTouch = (targetTouches, touches) =>
+    deck.dispatchEvent(Object.assign(new Event('touchend'), { targetTouches, touches }));
+  deck.dispatchEvent(new Event('touchstart'));
+  deck.scrollLeft = 80;
+  deck.dispatchEvent(new Event('scroll'));
+  finishTouch([{}], [{}, {}]);
+  assert.equal(feed.deckState(deck), 'DRAGGING');
+  finishTouch([], [{}]);
+  assert.equal(feed.deckState(deck), 'SETTLING');
+  fallback();
+  assert.equal(feed.deckState(deck), 'IDLE');
+});
+
 test('exactly the six homepage feeds opt in and Creator News stays hidden', () => {
   const html = read('index.html');
   const mounts = [...html.matchAll(/<section\b[^>]*\bdata-lp-feed\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
