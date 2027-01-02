@@ -7,7 +7,7 @@ import io
 import json
 import sys
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 import numpy as np
 from PIL import Image
@@ -105,7 +105,7 @@ AUDIT = r"""(() => {
         section:owner?.closest('[data-lp-feed]')?.id, card:owningCard?.textContent.trim(),
         contained:!!owningCard?.contains(host) && !!owner?.contains(f),
         owner:rect(owner), poster:rect(owner?.querySelector('img')), host:hostRect, iframe:frameRect,
-        rail:railRect, visible:!f.classList.contains('lp-paused') &&
+        rail:railRect, visible:!f.matches('.lp-paused, .lp-inline-hidden') &&
           visible(hostRect || frameRect, railRect),
         paused:f.classList.contains('lp-paused'), docked:!!f.closest('.lp-np-slot'),
         player:players.get(f.contentWindow) || null};
@@ -417,6 +417,48 @@ class Audit:
                 require(direction * (page.evaluate("scrollY") - start) > 1,
                         f"{state}: vertical gesture did not scroll in direction {direction}")
 
+    def measure_swipe(self, deck):
+        deck.evaluate("""el => {
+          const cards = [...el.children];
+          const pager = el.nextElementSibling.querySelector('[role=status]');
+          const failures = [];
+          el.swipeAudit = {failures, crossings: 0};
+          let previous = 0, frame = 0;
+          const measure = () => {
+            frame = 0;
+            const {left, right} = el.getBoundingClientRect();
+            const positions = cards.map(card => card.getBoundingClientRect());
+            const nearest = positions.reduce((i, r, j) =>
+              Math.abs(r.left - left) < Math.abs(positions[i].left - left) ? j : i, 0);
+            if (nearest !== previous) el.swipeAudit.crossings++;
+            previous = nearest;
+            if (pager.textContent !== `${nearest + 1} / ${cards.length}`)
+              failures.push(`rank ${nearest + 1}: pager still reads ${pager.textContent} after one frame`);
+            for (const [i, card] of cards.entries()) {
+              if (Math.min(positions[i].right, right) - Math.max(positions[i].left, left) < 2) continue;
+              for (const img of card.querySelectorAll('img')) {
+                if (img.getBoundingClientRect().width && (!img.complete || !img.naturalWidth))
+                  failures.push(`visible adjacent rank ${i + 1}: empty image tile`);
+              }
+            }
+          };
+          const onScroll = () => { if (!frame) frame = requestAnimationFrame(measure); };
+          el.addEventListener('scroll', onScroll, {passive:true});
+          el.swipeAudit.stop = () => {
+            el.removeEventListener('scroll', onScroll);
+            if (frame) cancelAnimationFrame(frame);
+          };
+        }""")
+
+    def assert_swipe(self, deck):
+        result = deck.evaluate("""el => {
+          const {failures, crossings, stop} = el.swipeAudit;
+          stop();
+          delete el.swipeAudit;
+          return {failures, crossings};
+        }""")
+        require(result["crossings"] and not result["failures"], f"fast swipe: {result}")
+
     def lateral(self, section):
         page = self.page
         deck = section.locator("[data-lp-deck]")
@@ -427,6 +469,7 @@ class Audit:
         box = deck.bounding_box()
         x, y = box["x"] + box["width"] * .8, box["y"] + box["height"] / 2
         self.label("lateral")
+        self.measure_swipe(deck)
         if self.cdp and self.viewport[0] < 1300:
             self.touch("touchStart", x, y)
             for fraction in (.15, .35, .6):
@@ -447,6 +490,7 @@ class Audit:
           moved();
         })""")
         page.wait_for_function("el => el.innerText !== '1 / 10'", arg=status)
+        self.assert_swipe(deck)
         pager.locator("button").first.focus()
         page.keyboard.press("Home")
         page.wait_for_function("el => el.scrollLeft === 0", arg=deck.element_handle())
@@ -459,6 +503,38 @@ class Audit:
             }""", arg=[deck.element_handle(), status, index, text])
             self.shot()
         require(section.locator(".lp-feed-country select").input_value() == country, "lateral input changed Country")
+
+    def gaming_regressions(self):
+        page = self.page
+        deck = page.locator("#gaming [data-lp-deck]")
+        pager = page.locator("#gaming .lp-feed-pager")
+        status = pager.locator("[role=status]").element_handle()
+        if self.viewport[0] == 1366:
+            title = deck.locator(".gaming-title").first
+            require(title.evaluate("""el => {
+              const style = getComputedStyle(el);
+              return style.userSelect ? style.userSelect === 'auto' : style.webkitUserSelect === 'text';
+            }"""),
+                    "desktop Gaming title is not selectable")
+            page.wait_for_function("el => el.querySelector('img')?.naturalWidth > 0", arg=deck.element_handle())
+            self.measure_swipe(deck)
+            destination = deck.evaluate("""el => new Promise(resolve => {
+              el.addEventListener('lp:deck-settled', () => resolve(el.scrollLeft), {once:true});
+              el.scrollTo({left:1200, behavior:'smooth'});
+            })""")
+            require(destination >= 1000, f"Gaming multi-card scroll stopped at {destination}px")
+            self.assert_swipe(deck)
+            deck.evaluate("el => el.scrollTo({left:0,behavior:'instant'})")
+            page.wait_for_function("el => el.textContent === '1 / 10'", arg=status)
+        if self.viewport[0] in (390, 1366):
+            pager.locator("button").last.focus()
+            for _ in range(4):
+                page.keyboard.press("ArrowRight")
+                page.wait_for_timeout(80)
+            page.wait_for_function("""([deck, status]) => deck.dataset.lpDeckState === 'IDLE' &&
+              status.textContent === '5 / 10' &&
+              Math.abs(deck.children[4].getBoundingClientRect().left - deck.getBoundingClientRect().left) <= 1
+            """, arg=[deck.element_handle(), status])
 
     def case(self, name):
         self.feed = name
@@ -520,6 +596,14 @@ class Audit:
               return below <= document.documentElement.scrollHeight - innerHeight
                 ? [below, 'below'] : [Math.max(0, Math.floor(top + scrollY - innerHeight) - 24), 'above'];
             }""")
+            boundary = target - 24 if side == "below" else target + 24
+            dock = page.locator(".lp-np.on")
+            self.scroll(boundary + (5 if side == "below" else -5), "dock:jitter-enter")
+            dock.wait_for(state="visible")
+            for dy in (-5, 5, -5, 5):
+                self.scroll(boundary + dy, "dock:jitter")
+                self.settled()
+                require(dock.is_visible(), "dock flickered across 10px visibility jitter")
             self.scroll(target, f"dock:out-{side}")
             page.locator(".lp-np.on").wait_for(state="visible")
             sample, count, _ = self.shot()
@@ -599,6 +683,18 @@ def run_view(browser, playwright, engine, url, out, viewport):
             page.mouse.move(0, 0)
             page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
             page.screenshot(path=out / "homepage.png", full_page=True, scale="css", timeout=10000)
+        query = parse_qs(parsed.query)
+        query["lang"] = ["pt"]
+        localized = urlunsplit(parsed._replace(query=urlencode(query, doseq=True), fragment="gaming"))
+        page.goto(localized, wait_until="domcontentloaded")
+        page.locator("#gaming .gaming-meta").first.wait_for(state="attached")
+        require(page.locator("html").get_attribute("lang") == "pt-BR", "Gaming locale not applied")
+        require(page.locator("#gaming-title").inner_text() == "Índice de Games", "Gaming heading untranslated")
+        require(all("no ranking do YouTube" in rank for rank in page.locator(".gaming-rank").all_text_contents()),
+                "Gaming chart rank untranslated")
+        require(all("visualizações" in meta and not meta.endswith(" views")
+                    for meta in page.locator(".gaming-meta").all_text_contents()), "Gaming views untranslated")
+        audit.gaming_regressions()
         print(f"PASS {engine} {width}x{height} · {profile} · 6 feeds · {audit.shots} matched PNGs", flush=True)
     except Exception:
         print(f"FAIL {engine} {width}x{height} {audit.feed or 'setup'}", file=sys.stderr, flush=True)
@@ -622,13 +718,15 @@ def main():
     parser.add_argument("--url", required=True)
     parser.add_argument("--engine", required=True, choices=("chromium", "webkit"))
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--width", type=int, action="append", choices=[width for width, _ in VIEWS])
     args = parser.parse_args()
+    views = [view for view in VIEWS if not args.width or view[0] in args.width]
     with sync_playwright() as playwright:
         browser = getattr(playwright, args.engine).launch()
-        for width, height in VIEWS:
+        for width, height in views:
             run_view(browser, playwright, args.engine, args.url, args.out / f"{width}x{height}", (width, height))
         browser.close()
-    print(f"PASS {args.engine}: all {len(VIEWS)} viewports; artifacts: {args.out.resolve()}")
+    print(f"PASS {args.engine}: all {len(views)} selected viewports; artifacts: {args.out.resolve()}")
 
 
 if __name__ == "__main__":

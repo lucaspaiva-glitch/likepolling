@@ -71,7 +71,8 @@
 .lp-prev.lp-parked { position: fixed; left: 0; top: 0; width: 1px; height: 1px; visibility: hidden; }
 .lp-preview-fallback { position: absolute; inset: auto 0 0; z-index: 3; padding: 5px; background: #171717; color: #fff; text-align: center; font: 600 12px/1.2 system-ui, sans-serif; pointer-events: none; }
 .lp-hold.sponsor { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
-.lp-prev.lp-paused, .lp-prev.lp-paused + .lp-veil { opacity: 0; transition: none; }
+.lp-prev:is(.lp-paused, .lp-inline-hidden), .lp-prev:is(.lp-paused, .lp-inline-hidden) + .lp-veil { opacity: 0; transition: none; }
+.lp-prev.lp-inline-hidden ~ .lp-pvc { visibility: hidden; }
 /* Keep a hit target in the card above Safari's separately composited video. */
 :is(${SEL}):has(> .lp-pvc-touch)::after { content: ''; position: absolute; inset: 0; z-index: 2; }
 /* Give YouTube the card's aspect ratio so its captions wrap within the visible player. */
@@ -143,7 +144,9 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   const ICON_NEXT = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>';
   // Remembered while the page is open, so the next preview starts the same way.
   const pref = { sound: false, cc: false };
+  const playerState = { cardId: null, mode: 'stopped' };
   let box = null, timer = 0, warmed = false, unwatch = null, dog = 0, activated = false;
+  let pendingMount = null, pendingAdvance = null;
   let desktopPlayer = null, parked = null, fallback = null, fallbackTimer = 0;
   let captions = null, paused = false, activeFrame = null, activeSnd = null, activePlay = null;
   let trackDur = 0, trackLastT = -1, trackEnded = false;
@@ -157,6 +160,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   const isHomeFeed = (el) => Boolean(el?.closest?.('.lp-home > [data-lp-feed]'));
   const suppressedDecks = new WeakSet();
   const deckOf = (el) => el?.closest?.('.lp-home > [data-lp-feed] [data-lp-deck]');
+  const deckBusy = (deck) => (window.lpHomeFeed?.deckState?.(deck) ?? 'IDLE') !== 'IDLE';
   window.lpSuppressDeckPreview = (deck) => {
     suppressedDecks.add(deck);
     if (deckOf(box) === deck && !activated && !loud()) stop();
@@ -178,15 +182,18 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     const node = card?.querySelector?.(TITLE_SEL);
     return (node?.textContent || card?.getAttribute?.('title') || card?.getAttribute?.('aria-label') || el?.querySelector?.('img')?.alt || '').trim();
   };
-  function inView(el) {
-    if (!el?.isConnected || !el.getBoundingClientRect) return false;
+  function visibleRatio(el) {
+    if (!el?.isConnected || !el.getBoundingClientRect) return 0;
     const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return 0;
     const row = el.closest?.(ROWS)?.getBoundingClientRect();
     const viewport = window.visualViewport;
     const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0;
-    return Math.min(r.right, row?.right ?? Infinity, left + (viewport?.width ?? innerWidth)) > Math.max(r.left, row?.left ?? 0, left)
-      && Math.min(r.bottom, row?.bottom ?? Infinity, top + (viewport?.height ?? innerHeight)) > Math.max(r.top, row?.top ?? 0, top);
+    const width = Math.min(r.right, row?.right ?? Infinity, left + (viewport?.width ?? innerWidth)) - Math.max(r.left, row?.left ?? -Infinity, left);
+    const height = Math.min(r.bottom, row?.bottom ?? Infinity, top + (viewport?.height ?? innerHeight)) - Math.max(r.top, row?.top ?? -Infinity, top);
+    return Math.max(0, width) * Math.max(0, height) / (r.width * r.height);
   }
+  const inView = (el) => visibleRatio(el) > 0;
   function warm() {
     if (warmed) return;
     warmed = true;
@@ -217,8 +224,9 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       checkTouch();
     }, FALLBACK_DELAY);
   }
-  function stop(keepDesktop = false) {
+  function stop(keepDesktop = false, keepDock = false) {
     clearTimeout(timer);
+    pendingMount = pendingAdvance = null;
     clearTimeout(flipTimer);
     flipTimer = 0;
     candidate = null;
@@ -247,8 +255,11 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     trackDur = 0;
     trackLastT = -1;
     trackEnded = false;
-    if (np) np.classList.remove('on', 'paused');
-    document.body?.classList?.remove('lp-np-pad');
+    if (!keepDock) {
+      playerState.cardId = null;
+      playerState.mode = 'stopped';
+      hideBar();
+    }
   }
   let np = null;
   window.lpStopPreviewIn = (container) => {
@@ -289,14 +300,28 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     document.body.appendChild(np);
     return np;
   }
+  function hideBar() {
+    if (np) {
+      np.dataset.lpPlayerMode = playerState.mode;
+      np.classList.remove('on', 'paused');
+    }
+    document.body?.classList?.remove('lp-np-pad');
+  }
   function syncBar() {
     paintPlay(activePlay);
-    if (!box || (sponsorHold ? !loud() : !activated || !activeFrame?.classList.contains('on') || inView(box))) {
-      if (np) np.classList.remove('on', 'paused');
-      document.body?.classList?.remove('lp-np-pad');
-      return;
+    if (!box) return;
+    const ready = activeFrame?.classList.contains('on');
+    if (sponsorHold) playerState.mode = loud() ? 'docked' : 'inline';
+    else if (!activated) playerState.mode = 'inline';
+    else if (ready) {
+      const ratio = visibleRatio(box);
+      if (playerState.mode === 'inline' && ratio < .25) playerState.mode = 'docked';
+      else if (playerState.mode === 'docked' && ratio > .60) playerState.mode = 'inline';
     }
+    activeFrame?.classList.toggle('lp-inline-hidden', playerState.mode === 'docked' && !sponsorHold);
+    if (playerState.mode !== 'docked') return hideBar();
     const b = bar();
+    b.dataset.lpPlayerMode = playerState.mode;
     const img = b.querySelector('.lp-np-slot img') || b.querySelector('img');
     const poster = box.querySelector('img');
     const src = poster?.currentSrc || poster?.src || '';
@@ -314,7 +339,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     if (nextBtn) nextBtn.disabled = !hasSiblings;
     b.classList.toggle('paused', paused);
     b.classList.add('on');
-    if (sponsorHold) document.body?.classList?.add('lp-np-pad');
+    document.body?.classList?.toggle('lp-np-pad', Boolean(sponsorHold));
   }
   function paintPlay(b) {
     if (!b || b.getAttribute('aria-pressed') === String(paused)) return;
@@ -391,6 +416,8 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     const id = idOf(el);
     if (!id) return;
     box = el;
+    playerState.cardId = id;
+    if (playerState.mode === 'stopped') playerState.mode = 'inline';
     warm();
     const mount = () => {
       if (box !== el) return;
@@ -493,6 +520,10 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
           const nx = stepOf(box, 1);
           if (nx) {
             trackEnded = true;
+            if (deckBusy(deckOf(box)) || deckBusy(deckOf(nx))) {
+              pendingAdvance = nx;
+              return;
+            }
             return changeTrack(nx, true, true);
           }
         }
@@ -512,8 +543,9 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
             if (mouse && !isHomeFeed(box)) show();
           }
         }
-        if (!document.hidden && !paused && tried && info.playerState === 2 && !blocked && box && np?.classList.contains('on') && mouse) return stop(); // refused sound while out of view
-        if (!document.hidden && !paused && tried && info.playerState === 2 && !blocked) {
+        const desktopDocked = mouse && playerState.mode === 'docked';
+        if (!document.hidden && !paused && (tried || desktopDocked) && info.playerState === 2 && !blocked) {
+          if (desktopDocked && shown) return stop();
           blocked = true;
           resumeMuted();
         }
@@ -572,7 +604,10 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       if (sponsorHold) syncBar();
     };
     if (immediate) mount();
-    else timer = setTimeout(mount, wait);
+    else timer = setTimeout(() => {
+      if (deckBusy(deckOf(el))) pendingMount = mount;
+      else mount();
+    }, wait);
   }
   function sectionList(el) {
     const sec = el?.closest?.('section') || (el?.tagName === 'SECTION' ? el : null);
@@ -616,11 +651,13 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
     return best;
   }
   function changeTrack(nx, reveal = false, explicit = activated, sound = explicit && pref.sound && loud()) {
+    const keepDock = explicit && playerState.mode === 'docked';
     preloadTracks(nx);
     if (reveal) revealTrack(nx);
-    stop();
+    stop(false, keepDock);
     activated = explicit;
     start(nx, 0, true, sound);
+    if (keepDock) syncBar();
     watch(nx);
   }
   function stepTrack(dir) {
@@ -702,6 +739,27 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   new MutationObserver(() => {
     if (box && !box.isConnected) stop();
   }).observe(document.body, { childList: true, subtree: true });
+  function resumePendingMount() {
+    if (!pendingMount || deckBusy(deckOf(box))) return;
+    const mount = pendingMount;
+    pendingMount = null;
+    mount();
+  }
+  function resumeDeckPlayback() {
+    if (pendingAdvance && !deckBusy(deckOf(box)) && !deckBusy(deckOf(pendingAdvance))) {
+      const next = pendingAdvance;
+      pendingAdvance = null;
+      if (next.isConnected && !paused && pref.sound) changeTrack(next, true, true);
+    }
+    if (mouse) resumePendingMount();
+    else checkTouch();
+  }
+  document.addEventListener('lp:deck-settled', resumeDeckPlayback);
+  for (const event of ['pointerup', 'pointercancel', 'touchend', 'touchcancel']) {
+    document.addEventListener(event, (e) => {
+      if (pendingMount || pendingAdvance || deckOf(e?.target)) requestAnimationFrame(resumeDeckPlayback);
+    }, { passive: true, capture: true });
+  }
   if (mouse) {
     // Explicit playback stays with its card instead of following stray hover events.
     const hover = (e) => {
@@ -831,6 +889,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   }).observe(document.body, { childList: true, subtree: true });
   document.querySelectorAll(SEL).forEach(observe);
   function pick(row) {
+    if (deckBusy(row) || deckBusy(deckOf(box))) return;
     if (document.hidden) { if (!loud()) stop(); return; }
     if (box && !box.isConnected) stop();
     if (paused && !activated && !loud() && isHomeFeed(box) && !inView(box)) stop();
@@ -857,8 +916,9 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
       const d = (r.top > mid ? r.top - mid : r.bottom < mid ? mid - r.bottom : 0) + Math.abs((r.left + r.right - innerWidth) / 2) / 1000;
       if (d < bestD) { best = el; bestD = d; }
     }
+    if (deckBusy(deckOf(best))) return;
     if (flipTimer && best !== candidate) { clearTimeout(flipTimer); flipTimer = 0; candidate = null; }
-    if (best === box) return;
+    if (best === box) { resumePendingMount(); return; }
     if (activeFrame) {
       if (fallbackTimer && box?.isConnected && !readyFrames.has(activeFrame)) return;
       if (!flipTimer) {
@@ -866,7 +926,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
         flipTimer = setTimeout(() => {
           flipTimer = 0;
           candidate = null;
-          if (document.hidden || activated || paused || loud()) return;
+          if (document.hidden || activated || paused || loud() || deckBusy(deckOf(box)) || deckBusy(deckOf(best))) return;
           if (best?.isConnected) changeTrack(best);
           else stop();
         }, DELAY);
@@ -888,7 +948,7 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
   checkTouch = check;
   onPreviewScroll = (e) => {
     const row = box?.closest?.(ROWS);
-    if (row && e?.target === row) scrolledRow = row;
+    if (e?.target?.matches?.('[data-lp-deck]') || (row && e?.target === row)) scrolledRow = e.target;
     check();
   };
   for (const event of ['wheel', 'keydown']) {
