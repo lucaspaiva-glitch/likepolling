@@ -417,16 +417,7 @@ class Audit:
                 require(direction * (page.evaluate("scrollY") - start) > 1,
                         f"{state}: vertical gesture did not scroll in direction {direction}")
 
-    def lateral(self, section):
-        page = self.page
-        deck = section.locator("[data-lp-deck]")
-        pager = section.locator(".lp-feed-pager")
-        status = pager.locator("[role=status]").element_handle()
-        country = section.locator(".lp-feed-country select").input_value()
-        deck.evaluate("el => el.scrollIntoView({block:'center'})")
-        box = deck.bounding_box()
-        x, y = box["x"] + box["width"] * .8, box["y"] + box["height"] / 2
-        self.label("lateral")
+    def measure_swipe(self, deck):
         deck.evaluate("""el => {
           const cards = [...el.children];
           const pager = el.nextElementSibling.querySelector('[role=status]');
@@ -458,6 +449,27 @@ class Audit:
             if (frame) cancelAnimationFrame(frame);
           };
         }""")
+
+    def assert_swipe(self, deck):
+        result = deck.evaluate("""el => {
+          const {failures, crossings, stop} = el.swipeAudit;
+          stop();
+          delete el.swipeAudit;
+          return {failures, crossings};
+        }""")
+        require(result["crossings"] and not result["failures"], f"fast swipe: {result}")
+
+    def lateral(self, section):
+        page = self.page
+        deck = section.locator("[data-lp-deck]")
+        pager = section.locator(".lp-feed-pager")
+        status = pager.locator("[role=status]").element_handle()
+        country = section.locator(".lp-feed-country select").input_value()
+        deck.evaluate("el => el.scrollIntoView({block:'center'})")
+        box = deck.bounding_box()
+        x, y = box["x"] + box["width"] * .8, box["y"] + box["height"] / 2
+        self.label("lateral")
+        self.measure_swipe(deck)
         if self.cdp and self.viewport[0] < 1300:
             self.touch("touchStart", x, y)
             for fraction in (.15, .35, .6):
@@ -478,13 +490,7 @@ class Audit:
           moved();
         })""")
         page.wait_for_function("el => el.innerText !== '1 / 10'", arg=status)
-        result = deck.evaluate("""el => {
-          const {failures, crossings, stop} = el.swipeAudit;
-          stop();
-          delete el.swipeAudit;
-          return {failures, crossings};
-        }""")
-        require(result["crossings"] and not result["failures"], f"fast swipe: {result}")
+        self.assert_swipe(deck)
         pager.locator("button").first.focus()
         page.keyboard.press("Home")
         page.wait_for_function("el => el.scrollLeft === 0", arg=deck.element_handle())
@@ -497,6 +503,35 @@ class Audit:
             }""", arg=[deck.element_handle(), status, index, text])
             self.shot()
         require(section.locator(".lp-feed-country select").input_value() == country, "lateral input changed Country")
+
+    def gaming_regressions(self):
+        page = self.page
+        deck = page.locator("#gaming [data-lp-deck]")
+        pager = page.locator("#gaming .lp-feed-pager")
+        status = pager.locator("[role=status]").element_handle()
+        if self.viewport[0] == 1366:
+            title = deck.locator(".gaming-title").first
+            require(title.evaluate("el => getComputedStyle(el).userSelect") == "auto",
+                    "desktop Gaming title is not selectable")
+            page.wait_for_function("el => el.querySelector('img')?.naturalWidth > 0", arg=deck.element_handle())
+            self.measure_swipe(deck)
+            destination = deck.evaluate("""el => new Promise(resolve => {
+              el.addEventListener('lp:deck-settled', () => resolve(el.scrollLeft), {once:true});
+              el.scrollTo({left:1200, behavior:'smooth'});
+            })""")
+            require(destination >= 1000, f"Gaming multi-card scroll stopped at {destination}px")
+            self.assert_swipe(deck)
+            deck.evaluate("el => el.scrollTo({left:0,behavior:'instant'})")
+            page.wait_for_function("el => el.textContent === '1 / 10'", arg=status)
+        if self.viewport[0] in (390, 1366):
+            pager.locator("button").last.focus()
+            for _ in range(4):
+                page.keyboard.press("ArrowRight")
+                page.wait_for_timeout(80)
+            page.wait_for_function("""([deck, status]) => deck.dataset.lpDeckState === 'IDLE' &&
+              status.textContent === '5 / 10' &&
+              Math.abs(deck.children[4].getBoundingClientRect().left - deck.getBoundingClientRect().left) <= 1
+            """, arg=[deck.element_handle(), status])
 
     def case(self, name):
         self.feed = name
@@ -656,6 +691,7 @@ def run_view(browser, playwright, engine, url, out, viewport):
                 "Gaming chart rank untranslated")
         require(all("visualizações" in meta and not meta.endswith(" views")
                     for meta in page.locator(".gaming-meta").all_text_contents()), "Gaming views untranslated")
+        audit.gaming_regressions()
         print(f"PASS {engine} {width}x{height} · {profile} · 6 feeds · {audit.shots} matched PNGs", flush=True)
     except Exception:
         print(f"FAIL {engine} {width}x{height} {audit.feed or 'setup'}", file=sys.stderr, flush=True)

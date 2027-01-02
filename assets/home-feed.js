@@ -59,7 +59,8 @@
 
   function deckNav(item, title) {
     let deck, index = 0, settled, observer, listeners, frame = 0;
-    let active = false, scrolling = false;
+    let targetIndex = null, active = false, scrolling = false;
+    const warmed = new WeakMap();
     const state = (value) => { deck.dataset.lpDeckState = value; };
     const nav = element('div', 'lp-feed-pager');
     const count = element('span', 'lp-feed-position');
@@ -71,34 +72,36 @@
     const cards = () => deck ? [...deck.children] : [];
     const prevLabel = item === 'story' ? 'Previous story' : 'Previous video';
     const nextLabel = item === 'story' ? 'Next story' : 'Next video';
-    const prev = arrow(prevLabel, '‹', () => go(index - 1));
-    const next = arrow(nextLabel, '›', () => go(index + 1));
+    const stepFrom = () => targetIndex ?? index;
+    const prev = arrow(prevLabel, '‹', () => go(stepFrom() - 1));
+    const next = arrow(nextLabel, '›', () => go(stepFrom() + 1));
     nav.append(prev, count, next);
     function paint(at, length) {
       index = at;
       const label = `${length ? index + 1 : 0} / ${length}`;
       if (count.textContent !== label) count.textContent = label;
       const focused = document.activeElement;
-      prev.disabled = !length || index === 0;
-      next.disabled = index + 1 >= length;
+      prev.disabled = !length || stepFrom() === 0;
+      next.disabled = stepFrom() + 1 >= length;
       if (focused === prev && prev.disabled && !next.disabled) next.focus({ preventScroll: true });
       if (focused === next && next.disabled && !prev.disabled) prev.focus({ preventScroll: true });
     }
-    function prewarm(list, at) {
-      const cardWidth = list[at]?.getBoundingClientRect().width;
-      const visible = cardWidth ? Math.max(1, Math.round(deck.clientWidth / cardWidth)) : 1;
-      for (const card of list.slice(Math.max(0, at - 2), at + visible + 2)) {
-        for (const img of card.querySelectorAll('img')) {
-          img.loading = 'eager';
-          img.decoding = 'async';
-        }
+    function prewarm() {
+      if (!deck?.clientWidth) return;
+      for (const img of deck.querySelectorAll('img')) {
+        img.loading = 'eager';
+        img.decoding = 'async';
+        const source = img.srcset || img.src;
+        if (warmed.has(img) && warmed.get(img) === source) continue;
+        warmed.set(img, source);
+        img.decode?.().catch(() => {});
       }
     }
     function distance(card) {
       const a = card.getBoundingClientRect(), b = deck.getBoundingClientRect();
       return rtl(deck) ? a.right - b.right : a.left - b.left;
     }
-    function update(force = false) {
+    function update() {
       if (!deck?.clientWidth) return;
       const list = cards();
       let best = 0, delta = Infinity;
@@ -106,13 +109,13 @@
         const d = Math.abs(distance(card));
         if (d < delta) { best = i; delta = d; }
       });
-      if (force || best !== index) prewarm(list, best);
       paint(best, list.length);
     }
     function settle() {
       clearTimeout(settled);
       if (active || !scrolling) return;
       scrolling = false;
+      targetIndex = null;
       update();
       state('IDLE');
       deck.dispatchEvent(new CustomEvent('lp:deck-settled', { bubbles: true, detail: { index } }));
@@ -129,12 +132,18 @@
     }
     function startDrag(event) {
       if (event.pointerType === 'touch') return;
+      targetIndex = null;
+      prewarm();
       active = true;
       state('DRAGGING');
       clearTimeout(settled);
     }
     function endDrag(event) {
       if (!active || event.pointerType === 'touch' || event.targetTouches?.length) return;
+      releaseDrag();
+    }
+    function releaseDrag() {
+      if (!active) return;
       active = false;
       state(scrolling ? 'SETTLING' : 'IDLE');
       if (scrolling) waitForEnd();
@@ -146,11 +155,12 @@
     }
     function go(to) {
       const list = cards();
-      if (to < 0 || to >= list.length || to === index) return;
+      if (to < 0 || to >= list.length || to === stepFrom()) return;
       window.lpSuppressDeckPreview?.(deck);
-      prewarm(list, to);
-      paint(to, list.length);
-      scrollTo(list[to], matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
+      targetIndex = to;
+      const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      paint(instant ? to : index, list.length);
+      scrollTo(list[to], instant ? 'instant' : 'smooth');
     }
     nav.addEventListener('keydown', (event) => {
       if (event.target !== prev && event.target !== next) return;
@@ -158,8 +168,8 @@
       const forward = rtl(nav) ? 'ArrowLeft' : 'ArrowRight';
       const backward = rtl(nav) ? 'ArrowRight' : 'ArrowLeft';
       let to;
-      if (event.key === forward) to = index + 1;
-      else if (event.key === backward) to = index - 1;
+      if (event.key === forward) to = stepFrom() + 1;
+      else if (event.key === backward) to = stepFrom() - 1;
       else if (event.key === 'Home') to = 0;
       else if (event.key === 'End') to = cards().length - 1;
       if (to == null) return;
@@ -177,6 +187,7 @@
           clearTimeout(settled);
           if (frame) cancelAnimationFrame(frame);
           frame = 0;
+          targetIndex = null;
           if (deck) state('IDLE');
           active = scrolling = false;
           listeners?.abort();
@@ -194,19 +205,20 @@
             deck.addEventListener('touchend', endDrag, options);
             deck.addEventListener('touchcancel', endDrag, options);
             document.addEventListener('pointerup', endDrag, options);
-            document.addEventListener('pointercancel', endDrag, options);
-            observer = new ResizeObserver(() => update(true));
+            window.addEventListener('pointercancel', endDrag, options);
+            window.addEventListener('blur', releaseDrag, options);
+            observer = new ResizeObserver(() => { prewarm(); update(); });
             observer.observe(deck);
           }
         }
         nav.hidden = !cards().length;
         if (deck && deck.nextElementSibling !== nav) deck.after(nav);
+        prewarm();
         if (reset) {
+          targetIndex = null;
           deck?.scrollTo({ left: 0, behavior: 'instant' });
-          const list = cards();
-          prewarm(list, 0);
-          paint(0, list.length);
-        } else update(true);
+          paint(0, cards().length);
+        } else update();
       },
     };
   }

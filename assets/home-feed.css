@@ -2,8 +2,14 @@
 .lp-home > [data-lp-feed] button,
 .lp-home > [data-lp-feed] :is(.ytt-cth, .ymu-cth, .gaming-thumb, .lp-rth, .nw-story) {
   -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  -webkit-touch-callout: none;
+}
+@media (pointer: coarse) {
+  .lp-home > [data-lp-feed] a,
+  .lp-home > [data-lp-feed] button,
+  .lp-home > [data-lp-feed] :is(.ytt-cth, .ymu-cth, .gaming-thumb, .lp-rth, .nw-story) {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 
 .lp-home > [data-lp-feed] {

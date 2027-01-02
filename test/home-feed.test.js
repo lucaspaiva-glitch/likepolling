@@ -6,9 +6,9 @@ const { runInNewContext } = require('node:vm');
 
 const read = (path) => readFileSync(join(__dirname, '..', path), 'utf8');
 
-function fixture(length, direction = 'ltr', cardWidth = 200) {
+function fixture(length, direction = 'ltr', instant = true) {
   const document = new EventTarget();
-  const window = { lpSuppressDeckPreview: () => { suppressions++; } };
+  const window = Object.assign(new EventTarget(), { lpSuppressDeckPreview: () => { suppressions++; } });
   let suppressions = 0;
   let id = 0;
   const frames = new Map(), timers = new Map();
@@ -26,19 +26,27 @@ function fixture(length, direction = 'ltr', cardWidth = 200) {
   const deck = Object.assign(node(), {
     clientWidth: 200, scrollWidth: Math.max(200, length * 100 + 100), scrollLeft: 0,
     after(nav) { this.nextElementSibling = nav; },
-    scrollTo({ left, behavior }) { this.scrollLeft = left; this.behavior = behavior; },
+    scrollTo({ left, behavior }) {
+      this.destination = left;
+      if (behavior === 'instant') this.scrollLeft = left;
+      this.behavior = behavior;
+    },
     getBoundingClientRect() { return { left: 0, right: 200 }; },
   });
   const sign = direction === 'rtl' ? -1 : 1;
-  const images = Array.from({ length }, () => ({ loading: 'lazy' }));
+  let decodes = 0;
+  const images = Array.from({ length }, () => ({
+    loading: 'lazy', decode() { decodes++; return Promise.reject(new Error('test decode failure')); },
+  }));
+  deck.querySelectorAll = () => images;
   deck.children = images.map((img, i) => ({
-    getBoundingClientRect: () => ({ left: sign * i * 100 - deck.scrollLeft, right: 200 + sign * i * 100 - deck.scrollLeft, width: cardWidth }),
+    getBoundingClientRect: () => ({ left: sign * i * 100 - deck.scrollLeft, right: 200 + sign * i * 100 - deck.scrollLeft }),
     querySelectorAll: () => [img],
   }));
   const mount = { matches: (selector) => selector === '.lp-home > [data-lp-feed]' };
   runInNewContext(read('assets/home-feed.js'), {
     document, window, ResizeObserver: class { observe() {} disconnect() {} },
-    getComputedStyle: () => ({ direction }), matchMedia: () => ({ matches: true }),
+    getComputedStyle: () => ({ direction }), matchMedia: () => ({ matches: instant }),
     AbortController, CustomEvent,
     requestAnimationFrame: (fn) => (frames.set(++id, fn), id), cancelAnimationFrame: (key) => frames.delete(key),
     setTimeout: (fn, delay) => (timers.set(++id, { fn, delay }), id), clearTimeout: (key) => timers.delete(key),
@@ -47,7 +55,7 @@ function fixture(length, direction = 'ltr', cardWidth = 200) {
   refresh();
   const flush = (queue, run) => { for (const [key, item] of [...queue]) if (queue.delete(key)) run(item); };
   return {
-    deck, document, images, refresh, countSuppressions: () => suppressions, feed: window.lpHomeFeed,
+    deck, document, window, images, refresh, countDecodes: () => decodes, countSuppressions: () => suppressions, feed: window.lpHomeFeed,
     paint: () => flush(frames, (fn) => fn()),
     fallback: () => flush(timers, ({ fn, delay }) => { assert.equal(delay, 150); fn(); }),
   };
@@ -61,7 +69,7 @@ test('fast drags paint and prewarm on the next frame, then settle once', () => {
     assert.equal(event.bubbles, true);
     settled.push(event.detail.index);
   });
-  assert.deepEqual(images.map((img) => img.loading), ['eager', 'eager', 'eager', 'lazy', 'lazy', 'lazy', 'lazy', 'lazy']);
+  assert.ok(images.every((img) => img.loading === 'eager' && img.decoding === 'async'));
   deck.dispatchEvent(new Event('pointerdown'));
   assert.equal(feed.deckState(deck), 'DRAGGING');
   deck.scrollLeft = 251;
@@ -85,9 +93,47 @@ test('fast drags paint and prewarm on the next frame, then settle once', () => {
   assert.deepEqual(settled, [3, 4]);
 });
 
-test('prewarm includes the next two cards past the visible desktop cards', () => {
-  const { images } = fixture(6, 'ltr', 62);
-  assert.deepEqual(images.map((img) => img.loading), ['eager', 'eager', 'eager', 'eager', 'eager', 'lazy']);
+test('prewarm requests decoding for the whole visible deck without retrying unchanged images on refresh', () => {
+  const { images, countDecodes, refresh } = fixture(10);
+  assert.ok(images.every((img) => img.loading === 'eager'));
+  assert.equal(countDecodes(), 10);
+  refresh();
+  assert.equal(countDecodes(), 10);
+});
+
+test('rapid keyboard and Next input advance from the pending target, not the live rank', () => {
+  const { deck, paint } = fixture(10, 'ltr', false);
+  const pager = deck.nextElementSibling;
+  const [, position, next] = pager.children;
+  const right = () => {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), { key: 'ArrowRight' });
+    Object.defineProperty(event, 'target', { value: next });
+    pager.dispatchEvent(event);
+  };
+  for (const [i, step] of [right, () => next.click(), right, right].entries()) {
+    step();
+    assert.equal(deck.destination, (i + 1) * 100);
+    deck.scrollLeft = i * 40;
+    deck.dispatchEvent(new Event('scroll'));
+    paint();
+  }
+  assert.equal(position.textContent, '2 / 10');
+  deck.scrollLeft = 400;
+  deck.dispatchEvent(new Event('scrollend'));
+  assert.equal(position.textContent, '5 / 10');
+});
+
+test('window blur and pointer cancellation release a drag', () => {
+  const { deck, window, feed, fallback } = fixture(4);
+  deck.dispatchEvent(new Event('pointerdown'));
+  window.dispatchEvent(new Event('blur'));
+  assert.equal(feed.deckState(deck), 'IDLE');
+  deck.dispatchEvent(new Event('pointerdown'));
+  deck.dispatchEvent(new Event('scroll'));
+  window.dispatchEvent(new Event('pointercancel'));
+  assert.equal(feed.deckState(deck), 'SETTLING');
+  fallback();
+  assert.equal(feed.deckState(deck), 'IDLE');
 });
 
 test('lifting the last deck touch ends dragging while a finger outside stays down', () => {

@@ -116,4 +116,9 @@ test('Gaming joins the phone carousel and starts at the first rank on a country 
   assert.equal(first.firstElementChild.lastElementChild.children[0].textContent, '#1 no ranking do YouTube');
   assert.equal(first.firstElementChild.lastElementChild.children[2].textContent, 'BR · 123.456 visualizações');
   assert.equal(list.children[1].firstElementChild.lastElementChild.children[2].textContent, 'BR');
+  root.lang = 'not_a_locale';
+  assert.doesNotThrow(changeLanguage);
+  assert.equal(select.value, 'BR');
+  assert.equal(select.children[0].text, 'Brazil');
+  assert.equal(first.firstElementChild.lastElementChild.children[2].textContent, 'BR · 123,456 views');
 });

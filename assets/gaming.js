@@ -5,7 +5,13 @@
   const status = document.getElementById('gaming-status');
   const asof = document.getElementById('gaming-asof');
   const list = document.getElementById('gaming-videos');
-  const locale = () => document.documentElement?.lang || 'en';
+  function locale() {
+    try {
+      return Intl.getCanonicalLocales(document.documentElement?.lang || 'en')[0];
+    } catch {
+      return 'en';
+    }
+  }
   const translate = (text) => globalThis.LP_I18N?.t(text) ?? text;
   const ownedText = (node, text) => {
     node.setAttribute('data-no-i18n', '');
@@ -60,13 +66,14 @@
     if (!codes.length) throw new Error('Gaming Index snapshot empty');
     function localizeCountries() {
       const selected = select.value;
-      const names = new Intl.DisplayNames(locale(), { type: 'region' });
+      const lang = locale();
+      const names = new Intl.DisplayNames(lang, { type: 'region' });
       const options = codes.map((code) => {
         const option = new Option(names.of(code), code);
         option.setAttribute('data-no-i18n', '');
         return option;
       });
-      options.sort((a, b) => a.text.localeCompare(b.text, locale()));
+      options.sort((a, b) => a.text.localeCompare(b.text, lang));
       select.replaceChildren(...options);
       select.value = codes.includes(selected) ? selected : codes.includes('US') ? 'US' : options[0].value;
     }
