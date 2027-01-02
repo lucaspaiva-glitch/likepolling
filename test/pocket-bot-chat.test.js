@@ -722,7 +722,76 @@ test('enforces daily per-license YouTube video-fallback cap before calling gemin
   assert.equal(telemetry[0].p_prompt_tokens, 1200);
   assert.equal(telemetry[0].p_output_tokens, 80);
   assert.equal(telemetry[1].p_cap_hits, 1);
-  assert.equal(telemetry[1].p_video_calls, 1);
+  assert.equal(telemetry[1].p_video_calls, 0);
+});
+
+test('strictly parses positive integer env limits and clamps above int4 max', async () => {
+  const seenLimits = [];
+  const baseHandler = extraEnv => createHandler({
+    env: {...env, ...extraEnv},
+    now: () => Date.parse('2027-01-02T12:00:00.000Z'),
+    fetchImpl: async (url, opts) => {
+      const {host, pathname} = new URL(url);
+      if (pathname.includes('/rpc/record_pocket_bot_gemini_usage')) return Response.json(null);
+      if (pathname.includes('/rpc/consume_pocket_bot_chat_quota')) {
+        const {p_scope, p_limit} = JSON.parse(opts.body);
+        if (p_scope.startsWith('daily_')) seenLimits.push([p_scope, p_limit]);
+        return Response.json(true);
+      }
+      if (host === 'example.supabase.co') return Response.json([{edition: 'carlos'}]);
+      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Carlos'}});
+      return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text: 'Hook.'}]}}]});
+    },
+  });
+
+  // Malformed values ("1e9", "1.9", "0") must fall back to defaults instead of truncating to 1.
+  await send(baseHandler({
+    POCKET_BOT_DAILY_LICENSE_LIMIT: '1e9',
+    POCKET_BOT_DAILY_GLOBAL_LIMIT: '1.9',
+  }), body);
+  assert.deepEqual(seenLimits, [['daily_license', 80], ['daily_global', 5000]]);
+
+  // Huge digit strings must clamp to PostgreSQL int4 max (2147483647).
+  seenLimits.length = 0;
+  await send(baseHandler({
+    POCKET_BOT_DAILY_LICENSE_LIMIT: '9999999999999999',
+    POCKET_BOT_DAILY_GLOBAL_LIMIT: '0',
+  }), body);
+  assert.deepEqual(seenLimits, [['daily_license', 2147483647], ['daily_global', 5000]]);
+});
+
+test('uses pre-RPC timestamp for reset_at and Retry-After when daily cap check crosses UTC midnight', async () => {
+  let clock = Date.parse('2027-01-02T23:59:59.900Z');
+  const telemetry = [];
+  const handler = createHandler({
+    env,
+    now: () => clock,
+    fetchImpl: async (url, opts) => {
+      const {host, pathname} = new URL(url);
+      if (pathname.includes('/rpc/record_pocket_bot_gemini_usage')) {
+        telemetry.push(JSON.parse(opts.body));
+        return Response.json(null);
+      }
+      if (pathname.includes('/rpc/consume_pocket_bot_chat_quota')) {
+        const {p_scope} = JSON.parse(opts.body);
+        if (p_scope === 'daily_license') {
+          // RPC runs across UTC midnight and rejects for the pre-midnight day.
+          clock = Date.parse('2027-01-03T00:00:00.100Z');
+          return Response.json(false);
+        }
+        return Response.json(true);
+      }
+      if (host === 'example.supabase.co') return Response.json([{edition: 'carlos'}]);
+      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Carlos'}});
+      throw new Error('Unexpected Gemini call');
+    },
+  });
+  const res = await send(handler, body);
+  assert.equal(res.status, 429);
+  assert.equal(res.body.error, 'daily_limit_reached');
+  assert.equal(res.body.reset_at, '2027-01-03T00:00:00.000Z');
+  assert.equal(res.headers['Retry-After'], '1');
+  assert.equal(telemetry[0].p_day, '2027-01-02');
 });
 
 test('recomputes remaining deadline after daily_video quota check before calling video fallback model', async t => {

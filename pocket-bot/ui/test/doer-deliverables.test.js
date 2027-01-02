@@ -1467,6 +1467,10 @@ test('daily cap 429 falls back seamlessly to offline-brain with a friendly local
     ['global_budget_reached', 'es', 'Escribe una publicación para mi tienda de tazas.', /vuelve mañana por la mañana/],
     ['daily_limit_reached', 'pt', 'Responda em espanhol: escreva um post para minha loja de canecas.', /vuelve mañana por la mañana/],
     ['daily_limit_reached', 'pt', 'Responda em inglês: escreva um post para minha loja de canecas.', /resets tomorrow morning/],
+    ['daily_limit_reached', 'en', 'Reply in Japanese: write a hook for our mug shop.', /明日の朝にまた使えます/],
+    ['daily_limit_reached', 'en', 'Réponds en français: écris un post pour notre boutique.', /revient demain matin/],
+    ['daily_limit_reached', 'en', 'Antworte auf Deutsch: schreib einen Post.', /morgen früh wieder da/],
+    ['daily_limit_reached', 'en', '한국어로 답해줘: 머그컵 가게 홍보 문구 써줘.', /내일 아침에 다시 열려요/],
     ['daily_limit_reached', 'it', 'Scrivi una bio per una pizzeria con una nuova pizza.', /torna domani mattina/],
   ]) {
     const draft = {items: [], name: '', thread: []};
@@ -1488,6 +1492,32 @@ test('daily cap 429 falls back seamlessly to offline-brain with a friendly local
     assert.ok(answer && answer.includes('\n\n'), `expected offline reply + friendly note for ${capError}`);
     assert.match(answer, expectedNote);
     assert.doesNotMatch(answer, /\b(?:429|daily_limit_reached|global_budget_reached|error)\b/i);
+  }
+
+  // Alan/Carlos/Arnold capped online fallbacks must never tell an online buyer to connect to the internet.
+  for (const [persona, question] of [
+    ['alan', 'Can you suggest a custom reverb chain for my synth lead?'],
+    ['carlos', 'Write a jazz open-mic flyer for Friday night.'],
+  ]) {
+    const draft = {items: [], name: '', thread: []};
+    const replies = [];
+    const sandbox = vm.createContext({
+      offlineBrain,
+      currentPartner: {id: persona},
+      curLang: 'en',
+      window: {pocketPwa: {chatCredentials: async () => ({edition: persona, license_key: 'test', device_id: 'device-test'})}},
+      fetch: async () => Response.json({ok: false, error: 'daily_limit_reached', reset_at: '2027-01-03T00:00:00.000Z'}, {status: 429}),
+      getBrandDraft: () => draft,
+      readBrandContext: () => ({facts: {}, text: () => ''}),
+      addThreadMessage: (_goal, _role, text) => replies.push(text),
+    });
+    vm.runInContext(code, sandbox);
+    draft.thread.push({role: 'user', text: question});
+    await sandbox.answerBrandQuestion('personal', question);
+    const answer = replies.at(-1);
+    assert.match(answer, /resets tomorrow morning/);
+    assert.doesNotMatch(answer, /connect to the internet|reconnect/i);
+    assert.doesNotMatch(answer, /I answered offline for now/i);
   }
 
   // Generic 429 rate_limited should NOT trigger the daily-cap reset-tomorrow note.

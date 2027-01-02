@@ -40,10 +40,14 @@ const MODEL_PRICING_PER_M = {
   'gemini-2.5-flash': [0.30, 2.50],
   'gemini-2.5-flash-lite': [0.10, 0.40],
 };
+const MAX_INT4 = 2_147_483_647;
 function parsePositiveInt(value, fallback) {
-  if (value == null || value === '') return fallback;
-  const parsed = Number.parseInt(String(value).trim(), 10);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+  if (value == null) return fallback;
+  const trimmed = String(value).trim();
+  if (!/^\d+$/.test(trimmed)) return fallback;
+  const parsed = BigInt(trimmed);
+  if (parsed < 1n) return fallback;
+  return parsed > BigInt(MAX_INT4) ? MAX_INT4 : Number(parsed);
 }
 function nextUtcMidnightMs(timeMs) {
   return (Math.floor(timeMs / DAY_MS) + 1) * DAY_MS;
@@ -402,7 +406,7 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now, d
       map.set(bucket, count + 1);
       return true;
     };
-    const recordUsage = async ({ model, calls = 0, capHits = 0, videoCalls = 0, promptTokens = 0, outputTokens = 0 }) => {
+    const recordUsage = async ({ model, calls = 0, capHits = 0, videoCalls = 0, promptTokens = 0, outputTokens = 0, dayMs } = {}) => {
       if (!db || !dbKey) return;
       try {
         const estimatedCostUsd = estimateCostUsd(model, promptTokens, outputTokens);
@@ -410,7 +414,7 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now, d
           method: 'POST',
           headers: { ...dbHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            p_day: utcDayString(now()),
+            p_day: utcDayString(typeof dayMs === 'number' ? dayMs : now()),
             p_model: model || 'unknown',
             p_key_hash: keyHash,
             p_calls: calls,
@@ -435,11 +439,11 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now, d
       res.setHeader('Retry-After', String(Math.ceil((WINDOW_MS - now() % WINDOW_MS) / 1000)));
       return fail(429, 'rate_limited');
     };
-    const dailyCapResponse = (error, { model, videoCall = false } = {}) => {
-      const timeMs = now();
-      const resetAtMs = nextUtcMidnightMs(timeMs);
-      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((resetAtMs - timeMs) / 1000))));
-      logUsage({ model, capHits: 1, videoCalls: videoCall ? 1 : 0 });
+    const dailyCapResponse = (error, { model, checkedAtMs } = {}) => {
+      const resetBaseMs = typeof checkedAtMs === 'number' ? checkedAtMs : now();
+      const resetAtMs = nextUtcMidnightMs(resetBaseMs);
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((resetAtMs - now()) / 1000))));
+      logUsage({ model, capHits: 1, videoCalls: 0, dayMs: resetBaseMs });
       return res.status(429).json({ ok: false, error, reset_at: new Date(resetAtMs).toISOString() });
     };
     const ipAllowed = await consume('ip', hash(clientIp(req, env) || 'unknown'));
@@ -468,13 +472,15 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now, d
 
     if (smellCheckReply(immediate, {edition, message, locale})) return res.status(200).json({ok: true, reply: immediate, model: 'pocket-bot'});
 
+    const dailyLicenseCheckedAtMs = now();
     const dailyLicenseAllowed = await consume('daily_license', keyHash, { limit: dailyLimits.daily_license, windowMs: DAY_MS, daily: true });
     if (dailyLicenseAllowed == null) return fail(503, 'quota_unavailable');
-    if (!dailyLicenseAllowed) return dailyCapResponse('daily_limit_reached', { model: 'daily_license_cap' });
+    if (!dailyLicenseAllowed) return dailyCapResponse('daily_limit_reached', { model: 'daily_license_cap', checkedAtMs: dailyLicenseCheckedAtMs });
 
+    const dailyGlobalCheckedAtMs = now();
     const dailyGlobalAllowed = await consume('daily_global', GLOBAL_QUOTA_KEY, { limit: dailyLimits.daily_global, windowMs: DAY_MS, daily: true });
     if (dailyGlobalAllowed == null) return fail(503, 'quota_unavailable');
-    if (!dailyGlobalAllowed) return dailyCapResponse('global_budget_reached', { model: 'daily_global_cap' });
+    if (!dailyGlobalAllowed) return dailyCapResponse('global_budget_reached', { model: 'daily_global_cap', checkedAtMs: dailyGlobalCheckedAtMs });
 
     const grounding = await getGrounding(message, locale, {env, fetchImpl, now});
     const contents = history.map(turn => ({
@@ -502,9 +508,10 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now, d
       const isVideoFallback = VIDEO_FALLBACK_MODELS.includes(model);
       if (isVideoFallback && !videoQuotaChecked) {
         videoQuotaChecked = true;
+        const dailyVideoCheckedAtMs = now();
         const dailyVideoAllowed = await consume('daily_video', keyHash, { limit: dailyLimits.daily_video, windowMs: DAY_MS, daily: true });
         if (dailyVideoAllowed == null) return fail(503, 'quota_unavailable');
-        if (!dailyVideoAllowed) return dailyCapResponse('daily_video_limit_reached', { model: 'daily_video_cap', videoCall: true });
+        if (!dailyVideoAllowed) return dailyCapResponse('daily_video_limit_reached', { model: 'daily_video_cap', checkedAtMs: dailyVideoCheckedAtMs });
       }
       const timeout = remaining();
       if (timeout < 500) break;

@@ -2801,22 +2801,72 @@ const offlineBrain = (() => {
     const base = raw.split('-')[0];
     return Object.hasOwn(DAILY_CAP_NOTES, base) ? DAILY_CAP_NOTES[base] : DAILY_CAP_NOTES.en;
   }
+  const CAP_NOTE_REQUEST_VERB = '(?:reply|answer|respond|speak|write|responda|responde|responder|contesta|fala|escreve|escribe|habla|reponds|repondre|parle|ecris|antworte|schreib|rispondi|scrivi)(?:\\s+(?:to me|me|this|it))?\\s+(?:in|en|em|auf)\\s+';
+  const CAP_NOTE_LANG_TOKENS = [
+    ['fr', 'french|francais|frances'],
+    ['de', 'german|deutsch|alemao|aleman'],
+    ['it', 'italian|italiano'],
+    ['ru', 'russian|russo|ruso'],
+    ['uk', 'ukrainian|ucraniano'],
+    ['zh', 'chinese|mandarin|chines|chino'],
+    ['hi', 'hindi'],
+    ['ko', 'korean|coreano'],
+    ['ja', 'japanese|japones'],
+  ].map(([code, tokens]) => [
+    code,
+    new RegExp(`\\b${CAP_NOTE_REQUEST_VERB}(?:${tokens})\\b`),
+    new RegExp(`(?:^|[.?!,\\n]\\s*)(?:in|en|em|auf)\\s+(?:${tokens})(?=$|[.?!,;:–—])`),
+  ]);
+  const NATIVE_CAP_NOTE_REQUESTS = [
+    ['ru', /(?:на русском|по-русски)/i],
+    ['uk', /(?:українською|на українській)/i],
+    ['zh', /(?:用中文|中文回复|中文回答|请用中文)/],
+    ['hi', /(?:हिंदी में|हिन्दी में)/],
+    ['ko', /한국어로/],
+    ['ja', /日本語で/],
+  ];
+  const CAPPED_OFFLINE_REPLACEMENTS = new Map([
+    ['Connect to the internet for custom mix questions.', 'For custom mix questions, live chat resets tomorrow morning — right now you can drop a WAV file or ask about vocal, bass, mono, or loudness offline.'],
+    ['Connect to the internet for custom posts.', 'For custom posts like this, live chat resets tomorrow morning — right now you can share your product, price, and buyer to draft launch copy offline.'],
+    ['Connect to the internet for custom calculations, or enter price, cost, shipping and fee on separate lines.', 'For custom calculations, live chat resets tomorrow morning — right now you can enter price, cost, shipping, and fee on separate lines offline.'],
+  ]);
+  function requestedCapNoteLocale(question, locale) {
+    const folded = fold(question);
+    const requested = requestedLanguage(folded, locale);
+    if (requested) return requested;
+    for (const [code, verbRe, prefixRe] of CAP_NOTE_LANG_TOKENS) {
+      if (verbRe.test(folded) || prefixRe.test(folded)) return code;
+    }
+    for (const [code, nativeRe] of NATIVE_CAP_NOTE_REQUESTS) {
+      if (nativeRe.test(question)) return code;
+    }
+    return null;
+  }
   function appendDailyCapNote(answer, {locale = 'en', question = ''} = {}) {
     let targetLocale = locale;
     if (question) {
-      const folded = fold(question);
-      const requested = requestedLanguage(folded, locale);
+      const requested = requestedCapNoteLocale(question, locale);
       if (requested) {
         targetLocale = requested;
       } else if (!locale || /^en(?:-|$)/i.test(String(locale).trim())) {
-        const detected = replyLanguage(folded);
+        const detected = replyLanguage(fold(question));
         if (detected === 1) targetLocale = 'pt';
         else if (detected === 2) targetLocale = 'es';
         else if (detected === 3) targetLocale = 'pt-PT';
       }
     }
     const note = dailyCapNote(targetLocale);
-    const base = typeof answer === 'string' ? answer.trim() : '';
+    let base = typeof answer === 'string' ? answer.trim() : '';
+    if (CAPPED_OFFLINE_REPLACEMENTS.has(base)) {
+      const replaced = CAPPED_OFFLINE_REPLACEMENTS.get(base);
+      return !targetLocale || /^en(?:-|$)/i.test(String(targetLocale).trim())
+        ? replaced
+        : `${replaced}\n\n${note}`;
+    }
+    base = base
+      .replace(/;\s*reconnect or repeat\b/i, '; repeat')
+      .replace(/;\s*vuelve a conectarte o repite\b/i, '; repite')
+      .replace(/;\s*volta a ligar-te ou repete\b/i, '; repete');
     return base ? `${base}\n\n${note}` : note;
   }
 
