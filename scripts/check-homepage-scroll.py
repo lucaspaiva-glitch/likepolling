@@ -511,7 +511,10 @@ class Audit:
         status = pager.locator("[role=status]").element_handle()
         if self.viewport[0] == 1366:
             title = deck.locator(".gaming-title").first
-            require(title.evaluate("el => getComputedStyle(el).userSelect") == "auto",
+            require(title.evaluate("""el => {
+              const style = getComputedStyle(el);
+              return style.userSelect ? style.userSelect === 'auto' : style.webkitUserSelect === 'text';
+            }"""),
                     "desktop Gaming title is not selectable")
             page.wait_for_function("el => el.querySelector('img')?.naturalWidth > 0", arg=deck.element_handle())
             self.measure_swipe(deck)

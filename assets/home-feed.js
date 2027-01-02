@@ -113,16 +113,23 @@
     }
     function settle() {
       clearTimeout(settled);
-      if (active || !scrolling) return;
-      scrolling = false;
+      if (active) return;
+      if (targetIndex === null && !scrolling) return;
       targetIndex = null;
       update();
+      if (!scrolling) return;
+      scrolling = false;
       state('IDLE');
       deck.dispatchEvent(new CustomEvent('lp:deck-settled', { bubbles: true, detail: { index } }));
     }
     function waitForEnd() {
       clearTimeout(settled);
       if (!active) settled = setTimeout(settle, 150);
+    }
+    function onScrollEnd() {
+      const target = targetIndex === null ? null : cards()[targetIndex];
+      if (target && Math.abs(deck.scrollLeft - scrollDestination(target)) > 1) return;
+      settle();
     }
     function onScroll() {
       scrolling = true;
@@ -148,10 +155,10 @@
       state(scrolling ? 'SETTLING' : 'IDLE');
       if (scrolling) waitForEnd();
     }
-    function scrollTo(card, behavior) {
+    function scrollDestination(card) {
       const max = deck.scrollWidth - deck.clientWidth;
       const left = deck.scrollLeft + distance(card);
-      deck.scrollTo({ left: rtl(deck) ? Math.min(0, Math.max(-max, left)) : Math.max(0, Math.min(max, left)), behavior });
+      return rtl(deck) ? Math.min(0, Math.max(-max, left)) : Math.max(0, Math.min(max, left));
     }
     function go(to) {
       const list = cards();
@@ -160,7 +167,8 @@
       targetIndex = to;
       const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
       paint(instant ? to : index, list.length);
-      scrollTo(list[to], instant ? 'instant' : 'smooth');
+      deck.scrollTo({ left: scrollDestination(list[to]), behavior: instant ? 'instant' : 'smooth' });
+      waitForEnd();
     }
     nav.addEventListener('keydown', (event) => {
       if (event.target !== prev && event.target !== next) return;
@@ -199,7 +207,7 @@
             state('IDLE');
             deck.setAttribute('data-lp-deck', '');
             deck.addEventListener('scroll', onScroll, options);
-            deck.addEventListener('scrollend', settle, options);
+            deck.addEventListener('scrollend', onScrollEnd, options);
             deck.addEventListener('pointerdown', startDrag, options);
             deck.addEventListener('touchstart', startDrag, options);
             deck.addEventListener('touchend', endDrag, options);

@@ -136,6 +136,29 @@ test('window blur and pointer cancellation release a drag', () => {
   assert.equal(feed.deckState(deck), 'IDLE');
 });
 
+test('a superseded scrollend does not clear the current target or stop the fallback', () => {
+  const { deck, feed, fallback } = fixture(10, 'ltr', false);
+  const [, position, next] = deck.nextElementSibling.children;
+  const settled = [];
+  deck.addEventListener('lp:deck-settled', (event) => settled.push(event.detail.index));
+  next.click();
+  deck.scrollLeft = 40;
+  deck.dispatchEvent(new Event('scroll'));
+  next.click();
+  deck.scrollLeft = 100;
+  deck.dispatchEvent(new Event('scrollend'));
+  assert.equal(feed.deckState(deck), 'SETTLING');
+  assert.deepEqual(settled, []);
+  next.click();
+  assert.equal(deck.destination, 300);
+  fallback();
+  assert.equal(feed.deckState(deck), 'IDLE');
+  assert.deepEqual(settled, [1]);
+  assert.equal(position.textContent, '2 / 10');
+  next.click();
+  assert.equal(deck.destination, 200);
+});
+
 test('lifting the last deck touch ends dragging while a finger outside stays down', () => {
   const { deck, feed, fallback } = fixture(4);
   const finishTouch = (targetTouches, touches) =>
