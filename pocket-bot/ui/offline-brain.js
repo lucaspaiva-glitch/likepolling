@@ -2803,7 +2803,7 @@ const offlineBrain = (() => {
   }
   function appendDailyCapNote(answer, {locale = 'en', question = ''} = {}) {
     let targetLocale = locale;
-    if (question) {
+    if (question && (!locale || /^en(?:-|$)/i.test(String(locale).trim()))) {
       const detected = buyerLanguage(fold(question), locale).lang;
       if (detected === 1) targetLocale = 'pt';
       else if (detected === 2) targetLocale = 'es';
