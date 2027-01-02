@@ -725,6 +725,39 @@ test('enforces daily per-license YouTube video-fallback cap before calling gemin
   assert.equal(telemetry[1].p_video_calls, 1);
 });
 
+test('recomputes remaining deadline after daily_video quota check before calling video fallback model', async t => {
+  let time = 0;
+  const modelTimeouts = [];
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    modelTimeouts.push(ms);
+    return new AbortController().signal;
+  });
+  const handler = createHandler({
+    env,
+    now: () => time,
+    fetchImpl: async (url, opts) => {
+      const {host, pathname} = new URL(url);
+      if (pathname.includes('/rpc/record_pocket_bot_gemini_usage')) return Response.json(null);
+      if (pathname.includes('/rpc/consume_pocket_bot_chat_quota')) {
+        const {p_scope} = JSON.parse(opts.body);
+        if (p_scope === 'daily_video') time += 4000;
+        return Response.json(true);
+      }
+      if (host === 'example.supabase.co') return Response.json([{edition: 'alan'}]);
+      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Alan'}});
+      if (!pathname.includes('gemini-2.5-flash')) {
+        time += 8000;
+        return new Response(null, {status: 400});
+      }
+      return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text: 'Video breakdown.'}]}}]});
+    },
+  });
+  const res = await send(handler, {...body, edition: 'alan', message: 'Check https://youtu.be/dQw4w9WgXcQ'});
+  assert.equal(res.status, 200);
+  // Deadline is 22000ms: two primary models spent 16000ms, daily_video spent 4000ms -> only 2000ms remains for gemini-2.5-flash.
+  assert.equal(modelTimeouts.at(-2), 2000);
+});
+
 test('enforces site-wide daily global Gemini circuit breaker across distinct keys and IPs', async () => {
   const clock = Date.parse('2027-01-02T20:00:00.000Z');
   const shared = new Map();

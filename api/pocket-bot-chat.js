@@ -498,8 +498,7 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now, d
     const perModelCap = youtubeVideos.length ? 11000 : 10000;
     let videoQuotaChecked = false;
     for (const model of candidates) {
-      const timeout = remaining();
-      if (timeout < 500) break;
+      if (remaining() < 500) break;
       const isVideoFallback = VIDEO_FALLBACK_MODELS.includes(model);
       if (isVideoFallback && !videoQuotaChecked) {
         videoQuotaChecked = true;
@@ -507,6 +506,8 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now, d
         if (dailyVideoAllowed == null) return fail(503, 'quota_unavailable');
         if (!dailyVideoAllowed) return dailyCapResponse('daily_video_limit_reached', { model: 'daily_video_cap', videoCall: true });
       }
+      const timeout = remaining();
+      if (timeout < 500) break;
       const generationConfig = model.startsWith('gemini-3')
         ? { maxOutputTokens: 2400, thinkingConfig: { thinkingLevel: 'MINIMAL' } }
         : { maxOutputTokens: 2400 };
