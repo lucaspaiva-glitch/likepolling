@@ -2715,7 +2715,8 @@ const offlineBrain = (() => {
     }
   }
 
-  const currencyCodes = new Set(Intl.supportedValuesOf('currency'));
+  const currencyCodes = new Set(typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('currency')
+    : ['USD', 'EUR', 'GBP', 'BRL', 'JPY', 'CNY', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'TWD', 'MXN', 'INR', 'KRW', 'RUB', 'TRY', 'VND', 'ILS', 'PHP', 'THB', 'CHF']);
   const currencySigns = new Map(Object.entries({
     '$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL', '¥': 'JPY', 'JP¥': 'JPY',
     'CN¥': 'CNY', 'CA$': 'CAD', 'C$': 'CAD', 'AU$': 'AUD', 'A$': 'AUD', 'NZ$': 'NZD',
