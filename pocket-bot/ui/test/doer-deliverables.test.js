@@ -119,7 +119,9 @@ test('Arnold computes and revises exact profit, fees, margin, CAC and break-even
   for (const figure of ['$11,883.00', '$1,398.00', '$950.64', '$9,534.36', '$6,970.00', '$2,300.00',
     '2.22%', '2.77%', 'Ad cost per buyer: $153.33', '$135.29', 'Profit per sale before ads: $233.08',
     'Sales needed to cover costs: 10', 'HOLD']) assert.ok(result.includes(figure), figure);
-  assert.match(ask('Actually fees are 12%'), /^NO.*-\$210\.96.*KILL/s);
+  const [acknowledgment, ...updated] = ask('Actually fees are 12%').split('\n');
+  assert.match(acknowledgment, /fee rate/);
+  assert.match(updated.join('\n'), /^NO.*-\$210\.96.*KILL/s);
   assert.match(ask('8%'), /^YES.*\$264\.36/);
   assert.match(ask('refunds are 19'), /refunds cannot exceed units sold/);
   assert.match(reply({persona: 'arnold', question: '410 cost per kit, 2300 ad spend, 17 units at 699 USD, 2 refunds, 8%'}), /^YES.*\$264\.36/);

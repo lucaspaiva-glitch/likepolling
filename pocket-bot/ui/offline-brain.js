@@ -2603,24 +2603,54 @@ const offlineBrain = (() => {
     return 'web';
   }
 
-  const correctionStart = /^(?:(?:no|wrong|sorry)\s*[:,.!—…]+\s*|(?:actually|correction|i meant|my mistake|my bad|na verdade|corre[cç][aã]o|en realidad|correcci[oó]n)(?:\s*[:,.!—…]+\s*|\s+))+/i;
+  const correctionStart = /^(?:(?:no|sorry)\s*[:,.!—…]+\s*)?(?:(?:actually|wrong|correction|(?:i )?meant|(?:my )?mistake|my bad|oops|na verdade|corre[cç][aã]o|en realidad|correcci[oó]n)(?:\s*[:,.!—…]+\s*|\s+))+(?:i meant\s+)?|^no\s*[:,.!—…]+\s*(?=(?:change|move|update|replace)\b)/i;
 
-  function rememberCorrection(question, history, state) {
+  function correctionDetail(question) {
     const text = question.trim();
-    const detail = text.replace(correctionStart, '').trim();
-    if (detail === text || !detail || detail.length > 1000 || /^(?:how|why|what|where|when|can (?:i|you))\b/i.test(detail) ||
-        !history.some(turn => ['bot', 'assistant'].includes(turn.role))) return;
+    if (correctionStart.test(text)) {
+      const detail = text.replace(correctionStart, '').trim();
+      if (!/^(?:how|why|what|where|when|can (?:i|you))\b/i.test(detail)) return detail;
+    }
+    if (/^(?:not\s+[^,;—.!?]+[,;—]\s*\S|(?:\S+\s+){0,3}[^,;—.!?\s]+,\s+not\s+\S)[^?]*$/i.test(text)) return text;
+    if (new RegExp('^not\\s+(?:' + weekday + '|' + moneyToken + ')[.!]?$', 'i').test(text)) return text;
+  }
+
+  function rememberCorrection(detail, state) {
+    if (!detail || detail.length > 1000) return;
     const corrections = state.corrections ??= [];
     if (corrections.at(-1) !== detail) {
       corrections.push(detail);
       if (corrections.length > 12) corrections.shift();
     }
-    return detail;
   }
 
   function localDoer(input) {
-    const {persona, question, state = {}, history = []} = input;
-    const detail = INJECTION.test(question) ? undefined : rememberCorrection(question, history, state);
+    const {question, state = {}, onOfflineFallback, locale} = input;
+    const detail = INJECTION.test(question) ? undefined : correctionDetail(question);
+    if (detail === undefined) return buildLocalAnswer({...input, state});
+    const draft = {...state};
+    if (state.turns) draft.turns = [...state.turns];
+    if (state.copyFacts) draft.copyFacts = {...state.copyFacts};
+    const result = applyLocalCorrection({...input, state: draft, onOfflineFallback: () => {}}, detail);
+    if (result?.reply && smellCheckReply(result.reply, {edition: input.persona, message: question, locale})) {
+      if (!result.applied) return result.reply;
+      for (const key of Object.keys(state)) if (!Object.hasOwn(draft, key)) delete state[key];
+      Object.assign(state, draft);
+      rememberCorrection(detail, state);
+      return result.reply;
+    }
+    const {lang} = buyerLanguage(fold(question), locale);
+    const fallback = lang === 2 ? 'No pude aplicar ese cambio sin conexión; vuelve a conectarte o repite la petición completa con el dato corregido.'
+      : lang ? 'Não consegui fazer essa alteração sem ligação; volta a ligar-te ou repete o pedido completo com o dado corrigido.'
+        : 'I couldn’t apply that correction offline; reconnect or repeat the full request with the updated detail.';
+    if (onOfflineFallback) onOfflineFallback(fallback, {correction: true});
+    else return fallback;
+  }
+
+  function applyLocalCorrection(input, detail) {
+    const {persona, state} = input;
+    const applied = (miss, answer, name) => ({applied: true,
+      reply: (name && answer.startsWith(name + ' — ') ? name + ' — ' + miss + '\n' + answer.slice(name.length + 3) : miss + '\n' + answer)});
     const before = [state.salePricing, state.perSale, state.unitEconomics];
     const beforeCopy = state.copyFacts;
     if (persona === 'alan' && detail && state.lastVerseCut != null) {
@@ -2629,26 +2659,33 @@ const offlineBrain = (() => {
         const old = state.lastVerseCut;
         state.verseCut = Number(gain[1]);
         state.lastVerseCut = state.verseCut;
-        return 'I had the verse drop at ' + old + ' dB instead of ' + state.verseCut + ' dB.\n' +
-          'Lower the verse tracks together by ' + state.verseCut + ' dB, then bring them back to their original level when the chorus starts. Turn the change off and on to compare.';
+        return applied('I had the verse drop at ' + old + ' dB instead of ' + state.verseCut + ' dB.',
+          'Lower the verse tracks together by ' + state.verseCut + ' dB, then bring them back to their original level when the chorus starts. Turn the change off and on to compare.');
       }
     }
+    if (!['carlos', 'arnold'].includes(persona)) return;
     const oldSchedule = state.scheduledCopy;
-    const correctedDay = detail && oldSchedule && detail.match(new RegExp('^(?:(?:it is|it[’\\x27]s|on)\\s+)?(' + weekday + ')[.!]?$', 'i'));
-    const request = detail && persona === 'arnold' ? 'Actually ' + detail
-      : detail && persona === 'carlos' ? correctedDay ? 'Change ' + oldSchedule.day + ' to ' + correctedDay[1] : detail
-        : question;
-    const answer = buildLocalAnswer({...input, question: request, state, isCorrection: Boolean(detail)});
-    if (!detail || !answer) return answer;
-    if (persona === 'carlos' && oldSchedule && state.scheduledCopy?.day !== oldSchedule.day &&
+    const dayDetail = detail.replace(new RegExp('^not (' + weekday + ')[,;—]\\s*(' + weekday + ')', 'i'), '$2, not $1');
+    const correctedDay = persona === 'carlos' && oldSchedule && dayDetail.match(new RegExp(
+      '^(?:(?:it is|it[’\\x27]s|on)\\s+)?(' + weekday + ')(?:,?\\s+not\\s+(' + weekday + '))?[.!]?$', 'i'));
+    if (correctedDay?.[2] && correctedDay[2].toLowerCase() !== oldSchedule.day.toLowerCase()) return;
+    const pricing = state.salePricing;
+    const bareCost = persona === 'arnold' && pricing && !state.perSale && !state.unitEconomics &&
+      !pricing.shipping && !pricing.fixedFee && detail.match(/^(?:(?:it is|it['’]s)\s+)?((?:R\$|US\$|[$€£])\s*\d[\d.,]*?)[.!]?$/i);
+    const request = persona === 'arnold' ? 'Actually ' + (bareCost ? 'the cost is ' + bareCost[1] : detail)
+      : correctedDay ? 'Change ' + oldSchedule.day + ' to ' + correctedDay[1] : detail;
+    const answer = buildLocalAnswer({...input, question: request, isCorrection: true});
+    if (persona === 'arnold' && /\bdifferent currencies\b/i.test(answer || ''))
+      return {reply: 'I can’t apply that correction because the figures use different currencies; restate all amounts in one currency.'};
+    if (persona === 'carlos' && oldSchedule && state.scheduledCopy?.day.toLowerCase() !== oldSchedule.day.toLowerCase() &&
         answer === state.scheduledCopy?.body) {
-      return 'I had the day as ' + oldSchedule.day + ' instead of ' + state.scheduledCopy.day + '.\n' + answer;
+      return applied('I had the day as ' + oldSchedule.day + ' instead of ' + state.scheduledCopy.day + '.', answer);
     }
     if (persona === 'carlos' && beforeCopy && state.copyFacts !== beforeCopy && state.copyWritten) {
       const fields = {name: 'name', city: 'place', product: 'product', audience: 'audience', price: 'price'};
       const changed = Object.keys(fields).filter(key => beforeCopy[key] && state.copyFacts[key] &&
-        beforeCopy[key] !== state.copyFacts[key] && answer.includes(state.copyFacts[key]));
-      if (changed.length) return 'I used the wrong ' + changed.map(key => fields[key]).join(' and ') + '.\n' + answer;
+        beforeCopy[key] !== state.copyFacts[key] && answer?.includes(state.copyFacts[key]));
+      if (changed.length) return applied('I used the wrong ' + changed.map(key => fields[key]).join(' and ') + '.', answer);
     }
     if (persona === 'arnold') {
       const after = [state.salePricing, state.perSale, state.unitEconomics];
@@ -2656,25 +2693,56 @@ const offlineBrain = (() => {
         price: 'selling price', ads: 'ad spend', units: 'sales count', refunds: 'refund count', margin: 'margin', markup: 'markup'};
       const changed = new Set(before.flatMap((previous, i) => previous && after[i] && previous !== after[i]
         ? Object.keys(fields).filter(key => previous[key] !== after[i][key] && after[i][key] != null).map(key => fields[key]) : []));
-      if (changed.size && /^(?:Charge at least|Profit per sale:|YES —|NO —)/.test(answer)) {
-        return 'I used the wrong ' + [...changed].join(' and ') + '.\n' + answer;
+      if (changed.size && /^(?:Charge at least|Profit per sale:|YES —|NO —)/.test(answer || '')) {
+        return applied('I used the wrong ' + [...changed].join(' and ') + '.', answer);
+      }
+      const figures = financial(detail);
+      if (cfoIntents.runway.test(detail) && Object.keys(figures).length) {
+        const updated = buildReply({...input, question: request, skipDoer: true});
+        const turn = state.turns?.at(-1);
+        if (/\b(?:personal )?runway:/i.test(turn?.body || '') && Object.keys(turn.inputs).some(key => figures[key]))
+          return applied('I used the previous figures for how long the cash would last.', updated, updated.slice(0, updated.indexOf(' — ')));
       }
     }
-    return answer;
+    if (persona === 'carlos' && /^\s*(?:(?:my|our|the)\s+)?price\b/i.test(detail)) {
+      const price = financial(detail).price?.raw || identify(detail, fields(detail), []).price;
+      const priorPrice = state.turns?.findLast(turn => turn.changes?.price)?.changes.price || sources(input.items).facts.price;
+      if (price && priorPrice && price !== priorPrice) {
+        const updated = buildReply({...input, question: detail, skipDoer: true});
+        if (state.turns?.at(-1)?.changes?.price === price && updated.includes(price))
+          return applied('I used the wrong price.', updated, updated.slice(0, updated.indexOf(' — ')));
+      }
+    }
   }
 
+  const currencyCodes = new Set(Intl.supportedValuesOf('currency'));
+  const currencySigns = new Map(Object.entries({
+    '$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL', '¥': 'JPY', 'JP¥': 'JPY',
+    'CN¥': 'CNY', 'CA$': 'CAD', 'C$': 'CAD', 'AU$': 'AUD', 'A$': 'AUD', 'NZ$': 'NZD',
+    'HK$': 'HKD', 'S$': 'SGD', 'NT$': 'TWD', 'MX$': 'MXN', '₹': 'INR', '₩': 'KRW',
+    '₽': 'RUB', '₺': 'TRY', '₫': 'VND', '₪': 'ILS', '₱': 'PHP', '฿': 'THB',
+  }));
   function replyCurrencies(text) {
-    const markers = /\b(?:USD|EUR|BRL|GBP|CAD|AUD)\b|\beuros?\b|\b(?:US|CA|AU|[Rr])\s*\$|[$€£]|(?:\d|em |in )\s*reais\b/g;
-    const codes = {'$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL', 'CA$': 'CAD', 'AU$': 'AUD'};
-    return new Set([...text.matchAll(markers)].map(([marker]) => {
-      const normalized = marker.replace(/\s/g, '').toUpperCase();
-      return codes[normalized] || (/^EURO/.test(normalized) ? 'EUR' : normalized.endsWith('REAIS') ? 'BRL' : normalized);
-    }));
+    const found = new Set();
+    for (const match of text.matchAll(/\b(?:US|CA|AU|NZ|HK|NT|MX|[RrACS])\s*\$|\b(?:JP|CN)¥|\p{Sc}|\b[A-Z]{3}\b|\beuros?\b|(?:\d|\bem |\bin )\s*reais\b/gu)) {
+      const token = match[0].replace(/\s/g, '').toUpperCase();
+      const code = currencySigns.get(token) || (token.startsWith('EURO') && token !== 'EUR' ? 'EUR'
+        : token.endsWith('REAIS') ? 'BRL' : token);
+      if (currencyCodes.has(code) || /\p{Sc}/u.test(code)) found.add(code);
+    }
+    return found;
+  }
+
+  function clearlyEnglish(text) {
+    const englishGrammar = /\b(?:you|your|yours|my|our|their|the|this|that|these|those|should|would|could|have|has|will|must|with|without|from|before|after|for|is|are|don['’]t|can['’]t)\b/g;
+    return !replyLanguage(text) && ((text.match(englishGrammar)?.length || 0) >= 2 ||
+      /^\s*(?:charge|buy|sell|pay|try|use|keep|check|add|cut|set|spend|save|start|stop|visit|send|reserve|order|book|write|draft)\s+(?:\p{Sc}|\d|[a-z])/u.test(text));
   }
 
   function smellCheckReply(answer, {edition, message = '', locale} = {}) {
     if (typeof answer !== 'string' || !/[\p{L}\p{N}]/u.test(answer)) return false;
-    if (/\[\s*(?:object Object|(?:placeholder|insert|your|enter|replace|fill in)\b[^\]\n]*|(?:name|date|price|link|amount|location|product|company|city))\s*\]/i.test(answer) ||
+    const withoutSectionLabels = answer.replace(/\[\s*(?:verse|chorus|bridge|intro|outro|hook|pre-chorus)(?: \d+)?\s*\]/gi, '');
+    if (/\[[\s\S]*\]/.test(withoutSectionLabels) ||
         /(?:[−-]?∞|\b(?:undefined|TODO|TBD)\b)/.test(answer) ||
         /\b(?:I am|I['’]m|my name is|you are (?:talking|speaking) to)\s+(?:an?\s+)?(?:ChatGPT|OpenAI|Claude|Gemini)\b/i.test(answer)) return false;
     const invalidNumber = /^[+−-]?(?:NaN|Infinity)[.!]?$|(?:[=×÷+*/$€£%]|\d\s*[-−]|\b(?:total|amount|profit|cost|price|result|runway|margin)\s*:)\s*[+−-]?\b(?:NaN|Infinity)\b|\b(?:NaN|Infinity)\s*(?:[%=×÷+*/]|\b(?:months?|years?|days?|units?)\b)/i;
@@ -2684,8 +2752,9 @@ const offlineBrain = (() => {
     const used = replyCurrencies(answer);
     if (expected.size === 1 && used.size && [...used].some(code => !expected.has(code)) &&
         !/\b(?:convert|exchange rate|conver(?:tir|sión|são))\b/i.test(message)) return false;
-    if (used.has('USD') && !expected.has('USD') && buyerLanguage(fold(message || ''), locale).lang &&
-        /\b(?:you|your|the|charge|costs?|buy|sell|pay|for|is)\b/i.test(answer) && !replyLanguage(fold(answer))) return false;
+    const buyerText = fold(message || '');
+    if ((requestedLanguage(buyerText, locale) || !clearlyEnglish(buyerText)) &&
+        buyerLanguage(buyerText, locale).lang && clearlyEnglish(fold(answer))) return false;
     if (edition === 'arnold') {
       const duration = /\b(\d+(?:[.,]\d+)?|zero|no|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|(?:a|one) hundred)\s+months?\b/gi;
       const claims = [...answer.matchAll(duration)].filter(match => {
@@ -2715,7 +2784,10 @@ const offlineBrain = (() => {
       if (!credentials?.license_key || !credentials.device_id || !['carlos', 'arnold', 'alan'].includes(credentials.edition)) return;
       if (edition && credentials.edition !== edition) return;
       const csv = state.lastCsv;
-      if (!INJECTION.test(question)) rememberCorrection(question, history, state);
+      const detail = !INJECTION.test(question) && history.some(turn => ['bot', 'assistant'].includes(turn.role))
+        ? correctionDetail(question) : undefined;
+      const pending = {corrections: [...(state.corrections || [])]};
+      rememberCorrection(detail, pending);
       let context = {
         facts: Object.fromEntries(Object.entries(facts).filter(([, value]) => typeof value === 'string').slice(0, 20)
           .map(([key, value]) => [key, value.slice(0, 200)])),
@@ -2729,13 +2801,16 @@ const offlineBrain = (() => {
         signal: AbortSignal.timeout(23000),
         body: JSON.stringify({...credentials, locale, platform: chatPlatform(navigator), message: question, context,
           businessContext: typeof businessContext === 'string' && businessContext.trim().slice(0, 4000) || undefined,
-          corrections: (state.corrections || []).slice(-4).filter(value => typeof value === 'string' && value.length <= 1000),
+          corrections: pending.corrections.slice(-4).filter(value => typeof value === 'string' && value.length <= 1000),
           history: history.filter(turn => ['user', 'bot', 'assistant'].includes(turn.role) && typeof turn.text === 'string')
             .slice(-12).map(({role, text}) => ({role, text: text.slice(0, 2000)}))}),
       });
       if (!response.ok) return;
       const result = await response.json();
-      if (result?.ok && smellCheckReply(result.reply, {edition: edition || credentials.edition, message: question, locale})) return result.reply.trim();
+      if (result?.ok && smellCheckReply(result.reply, {edition: edition || credentials.edition, message: question, locale})) {
+        rememberCorrection(detail, state);
+        return result.reply.trim();
+      }
     } catch {}
   }
 
@@ -2755,6 +2830,8 @@ const offlineBrain = (() => {
     const requested = {lucas: 'carlos', walt: 'arnold'}[persona] || persona;
     const id = Object.hasOwn(voice, requested) ? requested : 'carlos';
     if (INJECTION.test(String(question || ''))) return scopeReplies[id] || scopeReplies.carlos;
+    if (!skipDoer && correctionDetail(question) !== undefined)
+      return localDoer({persona: id, question, items, context, state, locale, history, businessContext});
     clearBusinessFacts(state);
     const immediate = supportReply({persona: id, question, locale, platform}) || quickReply({persona: id, question, locale, items, state});
     if (immediate) return immediate;

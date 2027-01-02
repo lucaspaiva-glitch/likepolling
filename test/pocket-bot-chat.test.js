@@ -523,6 +523,11 @@ test('checks model output before returning it and only returns an accepted candi
   assert.equal(failed.body.error, 'assistant_unavailable');
   assert.equal((await run(['Reserve [placeholder].', 'Try it for $25 in Saturday.'])).status, 503);
   assert.equal((await run(['Buy from [insert shop].', 'Shop at [your store].'])).status, 503);
+  assert.equal((await run(['Shop at [brand name].', 'Go to [store address].'])).status, 503);
+  assert.equal((await run(['Charge €25.', 'JPY 50'],
+    {...body, locale: 'es', message: '¿Cuánto cobro en euros?'})).status, 503);
+  assert.equal((await run(['[Verse 1]\nSing it softly.\n[Chorus]\nBring it home.'],
+    {...body, edition: 'alan', message: 'Help me structure my song.'})).status, 200);
   assert.equal((await run(['You should charge $25.', 'Cobra 25 €.'],
     {...body, locale: 'es', message: '¿Cuánto cobro en euros?'})).body.reply, 'Cobra 25 €.');
   assert.equal((await run(['You have zero months of runway. You have four months of runway.', 'What’s your bank balance?'],

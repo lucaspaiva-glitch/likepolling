@@ -34,6 +34,21 @@ test('the shared reply check rejects broken copy, changed currencies and incompa
   assert.equal(smellCheckReply('You have zero months of runway.', {edition: 'arnold'}), true);
 });
 
+test('only music sections are accepted inside brackets and currency and language are checked independently', () => {
+  for (const answer of ['Buy from [brand name].', 'Meet [new client] at [their office].', 'Go to [] now.', '[[Bridge]]',
+    'See [brand name](https://example.com).']) {
+    assert.equal(smellCheckReply(answer), false, answer);
+  }
+  assert.equal(smellCheckReply('[Verse 1]\nSing it softly.\n[Chorus]\nBring it home.'), true);
+  for (const currency of ['JPY 50', '¥50', '£50', 'R$50', 'CAD 50', 'CHF 50']) {
+    assert.equal(smellCheckReply(currency, {message: 'Set the price in EUR.'}), false, currency);
+  }
+  assert.equal(smellCheckReply('Charge €25.', {message: '¿Cuánto cobro en euros?'}), false);
+  assert.equal(smellCheckReply('Use the smaller version first.', {message: 'Você pode testar uma versão menor?'}), false);
+  assert.equal(smellCheckReply('Cobra €25.', {message: '¿Cuánto cobro en euros?'}), true);
+  assert.equal(smellCheckReply('¥50', {message: 'Set the price in JPY.'}), true);
+});
+
 test('checks the stated sales total, does not hide an additional cost, and checks the displayed price after rounded fees', () => {
   const batch = 'I sold a batch of 10 totes at $20 each with $5 total refunds, $6 fees, $50 total production cost and $12 total shipping. What was my batch profit?';
   const ask = question => reply({persona: 'arnold', question});
@@ -99,11 +114,13 @@ test('each edition owns a concrete correction separately from the fixed answer a
 test('natural correction wording updates the previously active value in every edition', () => {
   const cases = [
     ['arnold', 'My cost is $8 per unit. What price floor gives me a 27% margin?',
-      'My mistake: the cost is $10.10.', 'What is my price floor again?', 'item cost', '$13.84', '$10.96'],
+      'Oops, it’s $10.10', 'What is my price floor again?', 'item cost', '$13.84', '$10.96'],
     ['arnold', 'My cost is $8 per unit. What price floor gives me a 27% margin?',
       'I meant the cost went up to $10.10.', 'What is my price floor again?', 'item cost', '$13.84', '$10.96'],
-    ['carlos', 'Write a one-sentence follow-up saying the bike shop launch is Friday.',
-      'Sorry, I meant Saturday.', 'Change Saturday to Sunday.', 'day', 'Saturday', 'Friday'],
+    ['carlos', 'Write a one-sentence follow-up saying the bike shop launch is Monday.',
+      'I meant Tuesday, not Monday.', 'Change Tuesday to Sunday.', 'day', 'Tuesday', 'Monday'],
+    ['carlos', 'Write a one-sentence follow-up saying the bike shop launch is Monday.',
+      'Not Monday, Tuesday.', 'Change Tuesday to Sunday.', 'day', 'Tuesday', 'Monday'],
     ['alan', 'How do I lift the chorus without making the whole track louder?',
       'Correction: 0.5 dB.', 'How do I lift the chorus without making the whole track louder?', 'verse drop', '0.5 dB', '1 dB'],
   ];
@@ -117,6 +134,21 @@ test('natural correction wording updates the previously active value in every ed
     assert.equal(state.corrections.length, 1);
     const next = reply({persona, question: followup, state});
     assert.ok(next.includes(persona === 'carlos' ? 'Sunday' : expected) && !next.includes(stale), next);
+  }
+});
+
+test('unsupported offline corrections return one honest sentence without changing or saving state', () => {
+  for (const [persona, initial, question] of [
+    ['alan', 'How do I lift the chorus without making the whole track louder?', 'Correction: -1.5 dBTP'],
+    ['carlos', 'Write a one-sentence follow-up saying the bike shop launch is Monday.', 'I meant Tuesday, not Friday.'],
+    ['arnold', 'What should I sell?', 'Oops, it’s $10.10'],
+  ]) {
+    const state = {};
+    const previous = reply({persona, question: initial, state});
+    const before = structuredClone(state);
+    const answer = reply({persona, question, state, history: [{role: 'bot', text: previous}]});
+    assert.equal(answer, 'I couldn’t apply that correction offline; reconnect or repeat the full request with the updated detail.');
+    assert.deepEqual(state, before);
   }
 });
 

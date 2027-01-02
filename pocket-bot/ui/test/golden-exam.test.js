@@ -93,7 +93,7 @@ test('Arnold unseen — candles retain fees, shipping and target after a materia
 
 test('Offline Arnold updates shipping, not item cost, and refuses an unlabeled change', async () => {
   const send = chat('arnold');
-  const fallback = 'Connect to the internet for custom calculations, or enter price, cost, shipping and fee on separate lines.';
+  const fallback = 'I couldn’t apply that correction offline; reconnect or repeat the full request with the updated detail.';
   assert.match((await send('I sell hot sauce at $14 each, my unit cost is $3.70, shipping is $2.40, and the fixed fee is $0.81. What is my profit per sale?')).text, /Profit per sale: \$7\.09/);
   assert.equal((await send('Actually shipping now costs $3.50 each.')).text, fallback);
   const changed = (await send('actually shipping went up to $3.50')).text;
@@ -121,7 +121,8 @@ test('Offline Arnold declines unit profit when a monetary input was not consumed
 test('Offline Arnold declines a correction after an unparsed sale', async () => {
   const send = chat('arnold');
   assert.equal((await send(soapSale)).text, customCalculations);
-  assert.equal((await send('actually shipping went up to $3.50')).text, customCalculations);
+  assert.equal((await send('actually shipping went up to $3.50')).text,
+    'I couldn’t apply that correction offline; reconnect or repeat the full request with the updated detail.');
 });
 
 test('A solo cash question does not open an SG1–SG4 scorecard', async () => {
