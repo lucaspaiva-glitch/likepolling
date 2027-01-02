@@ -15,6 +15,25 @@ test('unreadable or contradictory replies cannot reach the buyer; a real questio
   assert.equal(reply({...input, question: undefined}), checkedReply('', input));
 });
 
+test('the shared reply check rejects broken copy, changed currencies and incompatible runway claims', () => {
+  for (const answer of ['Reserve [placeholder].', 'Buy from [insert shop] today.', 'Visit [your shop].',
+    'Try it for $25 in Saturday.', 'Total = Infinity', 'NaN months', '£NaN']) {
+    assert.equal(smellCheckReply(answer), false, answer);
+  }
+  for (const answer of ['You have zero months of runway. You have four months of runway.',
+    'Runway: three months. You are out of cash.', 'You have two months of runway. I cannot calculate your runway.']) {
+    assert.equal(smellCheckReply(answer, {edition: 'arnold'}), false, answer);
+  }
+  assert.equal(smellCheckReply('Charge $25.', {message: '¿Cuánto cobro en euros?'}), false);
+  assert.equal(smellCheckReply('Charge $25.', {message: 'How much should I charge in BRL?'}), false);
+  assert.equal(smellCheckReply('You should charge $25.', {message: '¿Cuánto cobro?'}), false);
+  assert.equal(smellCheckReply('Cobra 25 €.', {message: '¿Cuánto cobro en euros?'}), true);
+  assert.equal(smellCheckReply('Try it for $25 on Saturday.'), true);
+  assert.equal(smellCheckReply('Infinity is the name of my song.'), true);
+  assert.equal(smellCheckReply('Song title: Infinity.'), true);
+  assert.equal(smellCheckReply('You have zero months of runway.', {edition: 'arnold'}), true);
+});
+
 test('checks the stated sales total, does not hide an additional cost, and checks the displayed price after rounded fees', () => {
   const batch = 'I sold a batch of 10 totes at $20 each with $5 total refunds, $6 fees, $50 total production cost and $12 total shipping. What was my batch profit?';
   const ask = question => reply({persona: 'arnold', question});
@@ -77,6 +96,30 @@ test('each edition owns a concrete correction separately from the fixed answer a
   }
 });
 
+test('natural correction wording updates the previously active value in every edition', () => {
+  const cases = [
+    ['arnold', 'My cost is $8 per unit. What price floor gives me a 27% margin?',
+      'My mistake: the cost is $10.10.', 'What is my price floor again?', 'item cost', '$13.84', '$10.96'],
+    ['arnold', 'My cost is $8 per unit. What price floor gives me a 27% margin?',
+      'I meant the cost went up to $10.10.', 'What is my price floor again?', 'item cost', '$13.84', '$10.96'],
+    ['carlos', 'Write a one-sentence follow-up saying the bike shop launch is Friday.',
+      'Sorry, I meant Saturday.', 'Change Saturday to Sunday.', 'day', 'Saturday', 'Friday'],
+    ['alan', 'How do I lift the chorus without making the whole track louder?',
+      'Correction: 0.5 dB.', 'How do I lift the chorus without making the whole track louder?', 'verse drop', '0.5 dB', '1 dB'],
+  ];
+  for (const [persona, initial, correction, followup, field, expected, stale] of cases) {
+    const state = {};
+    const previous = reply({persona, question: initial, state});
+    assert.ok(previous.includes(stale), previous);
+    const [ownership, fixed] = reply({persona, question: correction, state, history: [{role: 'bot', text: previous}]}).split('\n');
+    assert.ok(ownership.includes(field), ownership);
+    assert.ok(fixed?.includes(expected) && !fixed.includes(stale), fixed);
+    assert.equal(state.corrections.length, 1);
+    const next = reply({persona, question: followup, state});
+    assert.ok(next.includes(persona === 'carlos' ? 'Sunday' : expected) && !next.includes(stale), next);
+  }
+});
+
 test('online chat carries buyer corrections forward after the original turn is no longer sent', async () => {
   const state = {};
   const requests = [];
@@ -87,9 +130,10 @@ test('online chat carries buyer corrections forward after the original turn is n
     return Response.json({ok: true, reply: 'Use the updated value.'});
   }};
   await onlineReply({...input, question: 'Actually, use the quiet mix.', history: [{role: 'bot', text: 'Use the loud mix.'}]});
+  await onlineReply({...input, question: 'Sorry, I meant use the brass mix.', history: [{role: 'bot', text: 'Use the quiet mix.'}]});
   await onlineReply({...input, question: 'What should I use?'});
-  assert.deepEqual(requests[1].history, []);
-  assert.deepEqual(requests[1].corrections, ['use the quiet mix.']);
+  assert.deepEqual(requests[2].history, []);
+  assert.deepEqual(requests[2].corrections, ['use the quiet mix.', 'use the brass mix.']);
 });
 
 test('a cost increase changes the saved price floor, including on a later reminder', () => {
@@ -148,6 +192,11 @@ test('Arnold asks for a missing runway input but ignores runway wording inside a
     assert.equal(isCashQuestion(question), false);
     assert.match(localDoer({persona: 'arnold', question}), /only cash already available/);
   }
+});
+
+test('Arnold asks what the buyer wants to know when cash and profit are unclear', () => {
+  assert.equal(reply({persona: 'arnold', question: 'Can you make sense of my cash and profit?'}),
+    'Tell me whether you want to know what cash is available or what you earned after costs.');
 });
 
 test('a profitable batch does not justify making stock if the next sale loses money or only covers costs', () => {

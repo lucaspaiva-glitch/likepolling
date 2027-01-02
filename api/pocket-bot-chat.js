@@ -381,7 +381,7 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
       return fail(503, 'license_unavailable');
     }
 
-    if (smellCheckReply(immediate, {edition, message})) return res.status(200).json({ok: true, reply: immediate, model: 'pocket-bot'});
+    if (smellCheckReply(immediate, {edition, message, locale})) return res.status(200).json({ok: true, reply: immediate, model: 'pocket-bot'});
 
     const grounding = await getGrounding(message, locale, {env, fetchImpl, now});
     const contents = history.map(turn => ({
@@ -422,7 +422,7 @@ function createHandler({ env = process.env, fetchImpl = fetch, now = Date.now } 
         const candidate = result?.candidates?.[0];
         const reply = candidate?.content?.parts?.filter(part => !part.thought && typeof part.text === 'string')
           .map(part => part.text).join('').trim();
-        if ((!candidate?.finishReason || candidate.finishReason === 'STOP') && smellCheckReply(reply, {edition, message})) {
+        if ((!candidate?.finishReason || candidate.finishReason === 'STOP') && smellCheckReply(reply, {edition, message, locale})) {
           return res.status(200).json({ ok: true, reply, model });
         }
       } catch { continue; }

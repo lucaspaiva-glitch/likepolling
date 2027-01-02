@@ -978,7 +978,7 @@ const offlineBrain = (() => {
     if (chorusGainQuestion(text)) {
       const gain = state.verseCut ?? 1;
       state.lastVerseCut = gain;
-      return 'Try one reversible move: automate the verse bus down ' + gain + ' dB, then return it to unity on the first chorus downbeat. Bypass the automation to hear whether the chorus now lifts without changing its tone.';
+      return 'Try one reversible move: automate the verse bus down ' + gain + ' dB, then return it to its original level when the chorus starts. Bypass the change to hear whether the chorus now lifts without changing its tone.';
     }
     if (/\b(?:reference|reference track)\b/.test(text) && /\b(?:loud(?:er|ness)?|quiet(?:er)?|compar\w*|a\/b|levels?)\b/.test(text)) {
       return 'Turn the reference down to match the perceived loudness of your mix, then compare the same kind of section at equal level. Listen for kick and bass balance, where the vocal sits, and how hard the hits land.';
@@ -1644,7 +1644,7 @@ const offlineBrain = (() => {
     return [smbPrefix, ...replies].filter(Boolean).join('\n\n');
   }
 
-  function unitEconomics(question, state, onOfflineFallback) {
+  function unitEconomics(question, state, onOfflineFallback, isCorrection) {
     const text = fold(question);
     const numeric = '(' + numeral + ')(?!\\d|[.,]\\d)';
     const currency = /(?:\b(?:usd|eur|gbp|brl|pen|cad|aud|nzd|chf|jpy|cny|inr|mxn|ars|clp|cop|zar|sek|nok|dkk|pln|krw|rub|sgd|hkd|aed)\b|\b(?:reais|real|euros?|d[oó]lares|dollars?|libras|pounds?)\b|r\$|us\$|s\/\.?|[€£¥₹₩₽$])/.source;
@@ -1708,7 +1708,7 @@ const offlineBrain = (() => {
         }
         if (currencies.size > 1) return 'I can’t combine different currencies. Restate that month’s revenue and costs in one currency.';
         return month + ' profit on the figures provided: ' + formatMoney(revenue - cogs) + ' before any unlisted expenses. ' +
-          laterAds.month + ' ad spend belongs to a different reporting period. HOLD — don’t scale until you have ' + laterAds.month + ' profit after ads.';
+          laterAds.month + ' ad spend belongs to a different reporting period. Hold off on spending more until you know what you made after ads in ' + laterAds.month + '.';
       }
       currencies.clear();
     }
@@ -1743,7 +1743,7 @@ const offlineBrain = (() => {
         const margin = nextCost != null && nextShipping != null && nextFee != null ? price - nextCost - nextShipping - nextFee : null;
         const scaleAdvice = margin != null && margin <= 0
           ? ' HOLD — don’t make more stock at this price. Lower the cost or check a higher price before making more.'
-          : ' HOLD — don’t scale until you know what it will cost to sell the additional units. Make just a few more first so unsold stock can’t tie up much cash.';
+          : ' Hold off on making more stock until you know what the extra sales will cost. Then make just a few more so unsold stock can’t tie up much cash.';
         return 'Batch profit: ' + formatMoney(profit) + '.' +
           (margin != null ? ' What you keep on the next sale: ' + formatMoney(margin) + ' at the same price.' : '') +
           (/\bscale\b/.test(text) ? scaleAdvice : '');
@@ -1824,7 +1824,8 @@ const offlineBrain = (() => {
     const movingAmount = costUpdate && new RegExp(changedAmount).test(text);
     const repeatPrice = pricing && /\b(?:price floor|lowest price)\b/.test(text) && /\b(?:again|remind me)\b/.test(text) &&
       !/\d/.test(text);
-    const revisePrice = pricing && costUpdate && (/\b(?:price|floor|margin|markup)\b/.test(text) || !state.perSale && movingAmount);
+    const revisePrice = pricing && costUpdate && (/\b(?:price|floor|margin|markup)\b/.test(text) ||
+      !state.perSale && (movingAmount || isCorrection && explicitCostUpdate(withoutScopedCosts) != null));
     if (revisePrice || repeatPrice || /\bcost[ -]plus\b|\bmark[ -]?up\b/.test(text) || targetMargin != null && /\b(?:price|charge|sell at|sell for)\b/.test(text)) {
       const sale = revisePrice && movingAmount
         ? saleChange && changedField(undefined, readChangedAmount())
@@ -2244,7 +2245,7 @@ const offlineBrain = (() => {
   const creativeBrief = /\bcreative briefs?\b/i;
   const wantsHookSet = question => countedHooks.test(question) || creativeBrief.test(question) && /\bhooks?\b/i.test(question);
 
-  function buildLocalAnswer({persona, question, items, context = {}, state = {}, history = [], locale, businessContext, onOfflineFallback}) {
+  function buildLocalAnswer({persona, question, items, context = {}, state = {}, history = [], locale, businessContext, onOfflineFallback, isCorrection}) {
     clearBusinessFacts(state);
     const noteFacts = businessFacts(businessContext);
     const text = fold(question);
@@ -2256,7 +2257,7 @@ const offlineBrain = (() => {
       if (docFacts?.price || items?.some(item => /(?:retail|selling|unit)?\s*price\s*[:=]/i.test(item?.text || '') || /pre[çc]o\s*(?:de venda)?\s*[:=]/i.test(item?.text || ''))) {
         state.hasExternalPriceContext = true;
       }
-      return unitEconomics(question, state, onOfflineFallback);
+      return unitEconomics(question, state, onOfflineFallback, isCorrection);
     }
     if (persona === 'alan') {
       if (/\b(?:(?:marketing|launch|release|promotion|content|social media) plan|(?:plano|plan) de (?:marketing|lancamento|lanzamiento|promocao|promocion)|(?:7|seven)[ -]day\b[^.!?\n]{0,45}\b(?:marketing|promotion|promote|posts?|content|campaign)|(?:marketing|promotion|promote|posts?|content|campaign)\b[^.!?\n]{0,45}\b(?:7|seven)[ -]day)\b/.test(text)) {
@@ -2602,11 +2603,12 @@ const offlineBrain = (() => {
     return 'web';
   }
 
-  const correctionStart = /^(?:(?:no|wrong)[:,.!]\s*|(?:actually|correction|na verdade|corre[cç][aã]o|en realidad|correcci[oó]n)(?:[:,.!]\s*|\s+))(.+)/i;
+  const correctionStart = /^(?:(?:no|wrong|sorry)\s*[:,.!—…]+\s*|(?:actually|correction|i meant|my mistake|my bad|na verdade|corre[cç][aã]o|en realidad|correcci[oó]n)(?:\s*[:,.!—…]+\s*|\s+))+/i;
 
   function rememberCorrection(question, history, state) {
-    const detail = question.trim().match(correctionStart)?.[1]?.trim();
-    if (!detail || detail.length > 1000 || /^(?:how|why|what|where|when|can (?:i|you))\b/i.test(detail) ||
+    const text = question.trim();
+    const detail = text.replace(correctionStart, '').trim();
+    if (detail === text || !detail || detail.length > 1000 || /^(?:how|why|what|where|when|can (?:i|you))\b/i.test(detail) ||
         !history.some(turn => ['bot', 'assistant'].includes(turn.role))) return;
     const corrections = state.corrections ??= [];
     if (corrections.at(-1) !== detail) {
@@ -2622,18 +2624,21 @@ const offlineBrain = (() => {
     const before = [state.salePricing, state.perSale, state.unitEconomics];
     const beforeCopy = state.copyFacts;
     if (persona === 'alan' && detail && state.lastVerseCut != null) {
-      const gain = detail.match(/^(?:use|set)\s+(\d+(?:\.\d+)?)\s*dB\s+(?:for|on)\s+(?:the\s+)?verse(?:\s+bus)?[.!]?$/i);
+      const gain = detail.match(/^(?:(?:use|set)\s+)?(\d+(?:\.\d+)?)\s*dB(?:\s+(?:for|on)\s+(?:the\s+)?verse(?:\s+bus)?)?[.!]?$/i);
       if (gain && Number(gain[1]) > 0 && Number(gain[1]) <= 12) {
         const old = state.lastVerseCut;
         state.verseCut = Number(gain[1]);
         state.lastVerseCut = state.verseCut;
         return 'I had the verse drop at ' + old + ' dB instead of ' + state.verseCut + ' dB.\n' +
-          'Lower the verse bus by ' + state.verseCut + ' dB and restore its level at the chorus. Bypass the change to compare.';
+          'Lower the verse tracks together by ' + state.verseCut + ' dB, then bring them back to their original level when the chorus starts. Turn the change off and on to compare.';
       }
     }
     const oldSchedule = state.scheduledCopy;
-    const request = detail && persona === 'carlos' ? detail : question;
-    const answer = buildLocalAnswer({...input, question: request, state});
+    const correctedDay = detail && oldSchedule && detail.match(new RegExp('^(?:(?:it is|it[’\\x27]s|on)\\s+)?(' + weekday + ')[.!]?$', 'i'));
+    const request = detail && persona === 'arnold' ? 'Actually ' + detail
+      : detail && persona === 'carlos' ? correctedDay ? 'Change ' + oldSchedule.day + ' to ' + correctedDay[1] : detail
+        : question;
+    const answer = buildLocalAnswer({...input, question: request, state, isCorrection: Boolean(detail)});
     if (!detail || !answer) return answer;
     if (persona === 'carlos' && oldSchedule && state.scheduledCopy?.day !== oldSchedule.day &&
         answer === state.scheduledCopy?.body) {
@@ -2658,17 +2663,43 @@ const offlineBrain = (() => {
     return answer;
   }
 
-  function smellCheckReply(answer, {edition} = {}) {
+  function replyCurrencies(text) {
+    const markers = /\b(?:USD|EUR|BRL|GBP|CAD|AUD|euros?)\b|(?:US|CA|AU|R)\s*\$|[$€£]|(?:\d|em |in )\s*reais\b/g;
+    const codes = {'$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'R$': 'BRL', 'CA$': 'CAD', 'AU$': 'AUD'};
+    return new Set([...text.matchAll(markers)].map(([marker]) =>
+      codes[marker.replace(/\s/g, '')] || (/^euro/.test(marker) ? 'EUR' : marker.endsWith('reais') ? 'BRL' : marker)));
+  }
+
+  function smellCheckReply(answer, {edition, message = '', locale} = {}) {
     if (typeof answer !== 'string' || !/[\p{L}\p{N}]/u.test(answer)) return false;
-    if (/(?:\[object Object\]|[−-]?∞|\b(?:NaN|undefined|Infinity|TODO|TBD)\b)/.test(answer) ||
+    if (/\[\s*(?:object Object|(?:placeholder|insert|your|enter|replace|fill in)\b[^\]\n]*|(?:name|date|price|link|amount|location|product|company|city))\s*\]/i.test(answer) ||
+        /(?:[−-]?∞|\b(?:undefined|TODO|TBD)\b)/.test(answer) ||
         /\b(?:I am|I['’]m|my name is|you are (?:talking|speaking) to)\s+(?:an?\s+)?(?:ChatGPT|OpenAI|Claude|Gemini)\b/i.test(answer)) return false;
-    if (edition === 'arnold' && /\b\d+(?:\.\d+)?\s+months? of runway\b/i.test(answer) &&
-        /\b(?:can’t|can't|cannot|not enough (?:information|data) to)\s+(?:calculate|tell|determine)\s+(?:your\s+)?runway\b/i.test(answer)) return false;
+    const invalidNumber = /^[+−-]?(?:NaN|Infinity)[.!]?$|(?:[=×÷+*/$€£%]|\d\s*[-−]|\b(?:total|amount|profit|cost|price|result|runway|margin)\s*:)\s*[+−-]?\b(?:NaN|Infinity)\b|\b(?:NaN|Infinity)\s*(?:[%=×÷+*/]|\b(?:months?|years?|days?|units?)\b)/i;
+    if (invalidNumber.test(answer.trim()) ||
+        /(?:[$€£]\s*\d[\d.,]*|\d[\d.,]*\s*(?:USD|EUR|GBP|BRL|[€£]|dollars?|euros?|pounds?|reais))\s+in\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i.test(answer)) return false;
+    const expected = replyCurrencies(message || '');
+    const used = replyCurrencies(answer);
+    if (expected.size === 1 && used.size && [...used].some(code => !expected.has(code)) &&
+        !/\b(?:convert|exchange rate|conver(?:tir|sión|são))\b/i.test(message)) return false;
+    if (used.has('USD') && !expected.has('USD') && buyerLanguage(fold(message || ''), locale).lang &&
+        /\b(?:you|your|the|charge|costs?|buy|sell|pay|for|is)\b/i.test(answer) && !replyLanguage(fold(answer))) return false;
+    if (edition === 'arnold') {
+      const duration = /\b(\d+(?:[.,]\d+)?|zero|no|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|(?:a|one) hundred)\s+months?\b/gi;
+      const claims = [...answer.matchAll(duration)].filter(match => {
+        const before = answer.slice(0, match.index).split(/[.!?;\n]/).at(-1);
+        const after = answer.slice(match.index + match[0].length);
+        return /^\s+(?:of (?:cash |operating )?runway|left (?:before (?:you )?run(?:ning)? out of cash|of runway))\b/i.test(after) ||
+          /\brunway\s*(?:(?:is|of|has|lasts)\s+|[:=]\s*)?(?:about\s+)?$/i.test(before);
+      }).map(match => /^(?:zero|no|0+(?:[.,]0+)?)$/i.test(match[1]));
+      if (claims.includes(false) && (claims.includes(true) ||
+          /\b(?:you(?:’re|'re| are) out of cash|(?:you have|there is) no (?:cash )?runway|(?:can’t|can't|cannot|not enough (?:information|data) to)\s+(?:calculate|tell|determine)\s+(?:your\s+)?runway)\b/i.test(answer))) return false;
+    }
     return true;
   }
 
   function checkedReply(answer, {persona, question, locale}) {
-    if (smellCheckReply(answer, {edition: persona, message: question})) return answer;
+    if (smellCheckReply(answer, {edition: persona, message: question, locale})) return answer;
     const {lang} = buyerLanguage(fold(question || ''), locale);
     if (lang === 2) return 'No pude dar una respuesta fiable. ¿Puedes aclarar lo que necesitas?';
     if (lang) return 'Não consegui dar uma resposta fiável. Pode esclarecer o que precisa?';
@@ -2702,7 +2733,7 @@ const offlineBrain = (() => {
       });
       if (!response.ok) return;
       const result = await response.json();
-      if (result?.ok && smellCheckReply(result.reply, {edition, message: question})) return result.reply.trim();
+      if (result?.ok && smellCheckReply(result.reply, {edition: edition || credentials.edition, message: question, locale})) return result.reply.trim();
     } catch {}
   }
 
@@ -2808,6 +2839,8 @@ const offlineBrain = (() => {
       && (!explicit || explicit === 'burn') && !(followup && prior?.intent === 'runway') ? 'cashFlow' : null;
     const intent = runwayIntent || localizedIntent || flowIntent || explicit || (followup && prior?.intent)
       || (id === 'arnold' && calculationInput ? 'cfo' : 'start');
+    if (!doer && id === 'arnold' && intent === 'start' && /\b(?:cash|bank balance|profit(?:able)?)\b/.test(text))
+      return 'Tell me whether you want to know what cash is available or what you earned after costs.';
     if (!doer && !lang && /\b(?:should (?:i|we)|before (?:i|we))\b/.test(text)) {
       if (/\bspend (?:my|our|the) (?:entire|whole) budget\b/.test(text)) {
         return 'You could spend money without a result. Hold most of the budget and try a small test you can stop. Only spend more if the test works.';

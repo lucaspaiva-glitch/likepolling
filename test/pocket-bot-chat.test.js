@@ -504,16 +504,16 @@ test('retries next fallback model on timeout, 429, or 5xx', async () => {
 });
 
 test('checks model output before returning it and only returns an accepted candidate', async () => {
-  const run = async answers => {
+  const run = async (answers, input = body) => {
     const handler = createHandler({env, fetchImpl: async url => {
       const {host, pathname} = new URL(url);
       if (pathname.includes('/rpc/')) return Response.json(true);
-      if (host === 'example.supabase.co') return Response.json([{edition: 'carlos'}]);
-      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: 'Carlos'}});
+      if (host === 'example.supabase.co') return Response.json([{edition: input.edition}]);
+      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: input.edition}});
       const text = answers.shift();
       return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text}]}}]});
     }});
-    const result = await send(handler);
+    const result = await send(handler, input);
     assert.equal(answers.length, 0);
     return result;
   };
@@ -521,6 +521,14 @@ test('checks model output before returning it and only returns an accepted candi
   const failed = await run(['Total: NaN', 'I’m ChatGPT.']);
   assert.equal(failed.status, 503);
   assert.equal(failed.body.error, 'assistant_unavailable');
+  assert.equal((await run(['Reserve [placeholder].', 'Try it for $25 in Saturday.'])).status, 503);
+  assert.equal((await run(['Buy from [insert shop].', 'Shop at [your store].'])).status, 503);
+  assert.equal((await run(['You should charge $25.', 'Cobra 25 €.'],
+    {...body, locale: 'es', message: '¿Cuánto cobro en euros?'})).body.reply, 'Cobra 25 €.');
+  assert.equal((await run(['You have zero months of runway. You have four months of runway.', 'What’s your bank balance?'],
+    {...body, edition: 'arnold', message: 'How much runway do I have?'})).body.reply, 'What’s your bank balance?');
+  assert.equal((await run(['Infinity is the name of my song.'],
+    {...body, edition: 'alan', message: 'Help me title my song.'})).body.reply, 'Infinity is the name of my song.');
   assert.equal(smellCheckReply('You have 4 months of runway. I cannot calculate your runway.', {edition: 'arnold'}), false);
   assert.equal(smellCheckReply('What’s your current bank balance?', {edition: 'arnold'}), true);
 });

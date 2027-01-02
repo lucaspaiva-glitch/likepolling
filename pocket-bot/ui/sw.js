@@ -1,8 +1,8 @@
-const shellCache = 'pocket-bot-shell-20270101-13';
+const shellCache = 'pocket-bot-shell-20270101-14';
 const shell = '/pocket-bot/go';
 const scripts = [
   'tauri-bridge.js', 'chat-language.js', 'pwa.js?v=go-cta', 'preview-editions.js', 'room-packs.js', 'partners.js?v=edition-role',
-  'analytics-intel.js?v=doers', 'offline-brain.js?v=brain-check', 'license.js?v=go-cta', 'drop.js?v=mobile-v2',
+  'analytics-intel.js?v=doers', 'offline-brain.js?v=brain-check-v2', 'license.js?v=go-cta', 'drop.js?v=mobile-v2',
   'native.js', 'updater.js', 'issue-report.js', 'youtube-learn.js', 'living-office.js',
   'native.css?v=mobile-v2', 'living-office.css?v=mobile-v2', 'pwa.css?v=go-cta', 'drop.css?v=mobile-v2',
 ];
