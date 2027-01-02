@@ -6,7 +6,7 @@ const { runInNewContext } = require('node:vm');
 
 const read = (path) => readFileSync(join(__dirname, '..', path), 'utf8');
 
-function fixture(length, direction = 'ltr') {
+function fixture(length, direction = 'ltr', cardWidth = 200) {
   const document = new EventTarget();
   const window = { lpSuppressDeckPreview: () => { suppressions++; } };
   let suppressions = 0;
@@ -32,7 +32,7 @@ function fixture(length, direction = 'ltr') {
   const sign = direction === 'rtl' ? -1 : 1;
   const images = Array.from({ length }, () => ({ loading: 'lazy' }));
   deck.children = images.map((img, i) => ({
-    getBoundingClientRect: () => ({ left: sign * i * 100 - deck.scrollLeft, right: 200 + sign * i * 100 - deck.scrollLeft }),
+    getBoundingClientRect: () => ({ left: sign * i * 100 - deck.scrollLeft, right: 200 + sign * i * 100 - deck.scrollLeft, width: cardWidth }),
     querySelectorAll: () => [img],
   }));
   const mount = { matches: (selector) => selector === '.lp-home > [data-lp-feed]' };
@@ -83,6 +83,11 @@ test('fast drags paint and prewarm on the next frame, then settle once', () => {
   fallback();
   assert.equal(feed.deckState(deck), 'IDLE');
   assert.deepEqual(settled, [3, 4]);
+});
+
+test('prewarm includes the next two cards past the visible desktop cards', () => {
+  const { images } = fixture(6, 'ltr', 62);
+  assert.deepEqual(images.map((img) => img.loading), ['eager', 'eager', 'eager', 'eager', 'eager', 'lazy']);
 });
 
 test('exactly the six homepage feeds opt in and Creator News stays hidden', () => {

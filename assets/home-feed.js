@@ -85,7 +85,9 @@
       if (focused === next && next.disabled && !prev.disabled) prev.focus({ preventScroll: true });
     }
     function prewarm(list, at) {
-      for (const card of list.slice(Math.max(0, at - 2), at + 3)) {
+      const cardWidth = list[at]?.getBoundingClientRect().width;
+      const visible = cardWidth ? Math.max(1, Math.round(deck.clientWidth / cardWidth)) : 1;
+      for (const card of list.slice(Math.max(0, at - 2), at + visible + 2)) {
         for (const img of card.querySelectorAll('img')) {
           img.loading = 'eager';
           img.decoding = 'async';
