@@ -527,6 +527,10 @@ const offlineBrain = (() => {
   function asksWhatCountsAsCash(question) {
     if (!/\b(?:cash on hand|cash in the bank|bank balance)\b/i.test(question) ||
         !/\b(?:paper profit|unpaid invoices?|unpaid sales)\b/i.test(question)) return false;
+    const directCashRequest = question.split(/[.!?;]\s+|,\s+(?=how\b)/).some(clause =>
+      /^\s*how (?:much|long|many months)\b/i.test(clause) && cfoIntents.runway.test(clause) ||
+      /^\s*(?:what(?: is|'s)|(?:please )?(?:calculate|estimate))\s+(?:(?:my|our|the|this)\s+)?(?:cash flow|runway)\b/i.test(clause));
+    if (directCashRequest) return false;
     const f = financial(question);
     return !((f.cash && (f.burn || f.deficit)) || (f.receipts && f.outflows));
   }

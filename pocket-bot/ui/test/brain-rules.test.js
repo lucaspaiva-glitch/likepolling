@@ -130,6 +130,26 @@ test('cash flow questions distinguish what counts as cash from requests to calcu
   assert.match(reply({persona: 'arnold', question: calculation, skipDoer: true}), /\$2,000\.00 surplus/);
 });
 
+test('Arnold asks for a missing runway input but ignores runway wording inside a cash definition question', () => {
+  const calculation = 'How much runway do I have? I have $5,000 cash on hand and $10,000 in unpaid invoices.';
+  assert.equal(isCashQuestion(calculation), true);
+  assert.equal(localDoer({persona: 'arnold', question: calculation}), undefined);
+  assert.match(reply({persona: 'arnold', question: calculation, skipDoer: true}), /need .*monthly operating deficit/);
+
+  const cashFlow = 'Cash receipts are $5,000. What is my cash flow if I leave unpaid invoices out of cash on hand?';
+  assert.equal(isCashQuestion(cashFlow), true);
+  assert.equal(localDoer({persona: 'arnold', question: cashFlow}), undefined);
+  assert.match(reply({persona: 'arnold', question: cashFlow, skipDoer: true}), /What are your cash outflows/);
+
+  for (const question of [
+    'Are unpaid invoices cash on hand?',
+    'Should I count unpaid invoices as cash on hand when someone asks “How long will this cash last?”',
+  ]) {
+    assert.equal(isCashQuestion(question), false);
+    assert.match(localDoer({persona: 'arnold', question}), /only cash already available/);
+  }
+});
+
 test('a profitable batch does not justify making stock if the next sale loses money or only covers costs', () => {
   const ask = fee => reply({persona: 'arnold', question:
     'I sold a batch of 100 totes at $40 each, with $200 total refunds, $120 fees, $1,200 total production cost and $600 total shipping. ' +
