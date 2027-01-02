@@ -714,7 +714,7 @@
 <script src="room-packs.js"></script>
 <script src="partners.js?v=edition-role"></script>
 <script src="analytics-intel.js?v=doers"></script>
-<script src="offline-brain.js?v=brain-check-v3"></script>
+<script src="offline-brain.js?v=daily-caps-v2"></script>
 <script src="license.js?v=go-cta"></script>
 <script src="drop.js?v=mobile-v2"></script>
 <script src="native.js"></script>
@@ -4556,7 +4556,7 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
     const value = draft.briefInputs?.[key] || (!facts[field] && context.text(key));
     if (value) facts[field] = value;
   }
-  let analytics, audio;
+  let analytics, audio, dailyCap;
   const history = (draft.thread || []).slice(0, -1).slice(-12);
   const input = {persona, question: original, items: draft.items, history,
     onAnalytics: readout => { analytics = readout; },
@@ -4595,6 +4595,7 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
       const online = await offlineBrain.onlineReply?.({
         pwa: globalThis.window?.pocketPwa, navigator: globalThis.navigator, fetchImpl: globalThis.fetch,
         edition: persona, question: original, locale: input.locale, history, state, facts, businessContext: notes,
+        onCapReached: info => { dailyCap = info; },
       });
       if (online) return online;
     }
@@ -4602,7 +4603,10 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
   };
   const show = answer => {
     const checked = offlineBrain.checkedReply?.(answer, input) ?? answer;
-    addThreadMessage(goal, 'bot', checked, true, checked === answer ? analytics : undefined, checked === answer ? audio : undefined);
+    const text = dailyCap && offlineBrain.appendDailyCapNote
+      ? offlineBrain.appendDailyCapNote(checked, {locale: input.locale, question: original, error: dailyCap.error})
+      : checked;
+    addThreadMessage(goal, 'bot', text, true, checked === answer ? analytics : undefined, checked === answer ? audio : undefined);
   };
   return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
 }
