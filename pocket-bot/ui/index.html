@@ -4602,7 +4602,7 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
     }
     const fallback = local || correctionFallback || offlineFallback || offlineBrain.reply({...input, skipDoer: true});
     return dailyCap && offlineBrain.appendDailyCapNote
-      ? offlineBrain.appendDailyCapNote(fallback, {locale: input.locale, error: dailyCap.error})
+      ? offlineBrain.appendDailyCapNote(fallback, {locale: input.locale, question: original, error: dailyCap.error})
       : fallback;
   };
   const show = answer => {

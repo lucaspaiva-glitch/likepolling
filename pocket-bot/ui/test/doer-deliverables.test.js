@@ -1463,6 +1463,7 @@ test('daily cap 429 falls back seamlessly to offline-brain with a friendly local
   for (const [capError, locale, question, expectedNote] of [
     ['daily_limit_reached', 'en', 'Write a LinkedIn post for our mug shop.', /resets tomorrow morning/],
     ['daily_video_limit_reached', 'pt', 'Escreva um post para minha loja de canecas.', /volta amanhã de manhã/],
+    ['daily_limit_reached', 'en', 'Escreva um post para minha loja de canecas.', /volta amanhã de manhã/],
     ['global_budget_reached', 'es', 'Escribe una publicación para mi tienda de tazas.', /vuelve mañana por la mañana/],
   ]) {
     const draft = {items: [], name: '', thread: []};

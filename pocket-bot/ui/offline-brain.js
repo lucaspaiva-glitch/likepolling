@@ -2801,8 +2801,15 @@ const offlineBrain = (() => {
     const base = raw.split('-')[0];
     return Object.hasOwn(DAILY_CAP_NOTES, base) ? DAILY_CAP_NOTES[base] : DAILY_CAP_NOTES.en;
   }
-  function appendDailyCapNote(answer, {locale = 'en'} = {}) {
-    const note = dailyCapNote(locale);
+  function appendDailyCapNote(answer, {locale = 'en', question = ''} = {}) {
+    let targetLocale = locale;
+    if (question) {
+      const detected = buyerLanguage(fold(question), locale).lang;
+      if (detected === 1) targetLocale = 'pt';
+      else if (detected === 2) targetLocale = 'es';
+      else if (detected === 3) targetLocale = 'pt-PT';
+    }
+    const note = dailyCapNote(targetLocale);
     const base = typeof answer === 'string' ? answer.trim() : '';
     return base ? `${base}\n\n${note}` : note;
   }
