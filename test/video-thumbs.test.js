@@ -494,6 +494,29 @@ test('desktop hover lock ignores stray thumbnail hovers while unmuted and suppor
   assert.equal(rig.np._parts.titleEl.textContent, 'First Song Title');
 });
 
+test('a desktop docked track swap retries muted before its first frame', () => {
+  const rig = multiTrackRig(true, false, 1366, { homeFeed: true });
+  rig.window.lpPlaySection(rig.section);
+  const [first] = rig.iframes;
+  rig.notify(first, { playerState: 1, muted: false, currentTime: .3 });
+  rig.tracks.forEach((track) => track.setInView(false));
+  rig.scroll();
+  rig.clickBar(rig.np._parts.nextBtn);
+  const replacement = rig.iframes.at(-1);
+  assert.notEqual(first, replacement);
+  assert.equal(replacement.classList.contains('on'), false);
+  assert.equal(rig.np.classList.contains('on'), true);
+  rig.notify(replacement, { playerState: 1, muted: false, currentTime: 0 });
+  rig.commands.length = 0;
+  rig.notify(replacement, { playerState: 2, currentTime: 0 });
+  assert.deepEqual(rig.commands.map(({ func }) => func), ['mute', 'playVideo']);
+  assert.equal(replacement.isConnected, true);
+  assert.equal(rig.np.classList.contains('on'), true);
+  rig.notify(replacement, { playerState: 1, muted: true, currentTime: .3 });
+  assert.equal(rig.np.classList.contains('on'), true);
+  assert.equal(rig.np._parts.titleEl.textContent, 'Second Song Title');
+});
+
 test('desktop hover kicks muted autoplay on ready and reuses the parked player', () => {
   const rig = multiTrackRig(true);
   const [first, second] = rig.tracks;

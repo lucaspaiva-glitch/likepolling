@@ -543,8 +543,9 @@ body.lp-np-pad { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); 
             if (mouse && !isHomeFeed(box)) show();
           }
         }
-        if (!document.hidden && !paused && tried && info.playerState === 2 && !blocked && box && np?.classList.contains('on') && mouse) return stop(); // refused sound while out of view
-        if (!document.hidden && !paused && tried && info.playerState === 2 && !blocked) {
+        const desktopDocked = mouse && playerState.mode === 'docked';
+        if (!document.hidden && !paused && (tried || desktopDocked) && info.playerState === 2 && !blocked) {
+          if (desktopDocked && shown) return stop();
           blocked = true;
           resumeMuted();
         }
