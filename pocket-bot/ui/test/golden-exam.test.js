@@ -48,7 +48,7 @@ test('A1 — update runway after cutting monthly outflows', async () => {
 test('A2 — distinguish batch profit from the next sale and decide whether to scale', async () => {
   const answer = await dispatch('arnold', 'I sold a batch of 100 totes at $40 each, with $200 total refunds, $120 fees, $1,200 total production cost and $600 total shipping. What was my batch profit, and what would I earn from the next tote at the same price with $12 production, $6 shipping and $1.20 fee? Should I scale?');
   assert.match(answer, /batch profit: \$1,880(?:\.00)?\b/i);
-  assert.match(answer, /marginal contribution[^:]*: \$20\.80/i);
+  assert.match(answer, /what you keep on the next sale: \$20\.80/i);
   assert.match(answer, /hold|don’t scale/i);
   assert.doesNotMatch(answer, /pilot|SG1/i);
   const perItem = await dispatch('arnold', 'I sold 100 cases at $40 each, with $200 total refunds, $120 fees, $12 production cost per item, $6 shipping per item and $300 ad spend. What was my net profit? Should I scale ads?');
@@ -93,7 +93,7 @@ test('Arnold unseen — candles retain fees, shipping and target after a materia
 
 test('Offline Arnold updates shipping, not item cost, and refuses an unlabeled change', async () => {
   const send = chat('arnold');
-  const fallback = 'Connect to the internet for custom calculations, or enter price, cost, shipping and fee on separate lines.';
+  const fallback = 'I couldn’t apply that correction offline; reconnect or repeat the full request with the updated detail.';
   assert.match((await send('I sell hot sauce at $14 each, my unit cost is $3.70, shipping is $2.40, and the fixed fee is $0.81. What is my profit per sale?')).text, /Profit per sale: \$7\.09/);
   assert.equal((await send('Actually shipping now costs $3.50 each.')).text, fallback);
   const changed = (await send('actually shipping went up to $3.50')).text;
@@ -121,7 +121,8 @@ test('Offline Arnold declines unit profit when a monetary input was not consumed
 test('Offline Arnold declines a correction after an unparsed sale', async () => {
   const send = chat('arnold');
   assert.equal((await send(soapSale)).text, customCalculations);
-  assert.equal((await send('actually shipping went up to $3.50')).text, customCalculations);
+  assert.equal((await send('actually shipping went up to $3.50')).text,
+    'I couldn’t apply that correction offline; reconnect or repeat the full request with the updated detail.');
 });
 
 test('A solo cash question does not open an SG1–SG4 scorecard', async () => {
@@ -400,7 +401,7 @@ test('S4 — attached 96 kHz and 44.1 kHz stereo WAVs keep their rate with a pea
 
 test('S5 — compare mix and reference at equal level without rendering', async () => {
   const {text, audio} = await chat('alan')('How do I compare my mix and my reference at equal level without merging or rendering a file?');
-  assert.match(text, /turn the reference down.*A\/B.*equal level/i);
+  assert.match(text, /turn the reference down.*compare.*equal level/i);
   assert.equal(audio, undefined);
 });
 
@@ -480,7 +481,7 @@ test('Alan gives a reversible chorus lift, real phase tests, and matched-loudnes
   assert.match((await send('How do I lift the chorus without making the whole track louder?')).text, /verse bus down 1 dB.*bypass/i);
   assert.match((await send('My mix sounds wide in stereo but thins out in mono. How do I check phase?')).text, /sum left and right to mono.*invert the polarity.*undo/is);
   assert.match((await send('Why do my kick and bass cancel when they play together?')).text, /polarity.*timing.*bass duck/is);
-  assert.match((await send('My mix sounds quieter than the reference. How do I compare them?')).text, /turn the reference down.*A\/B.*equal level/i);
+  assert.match((await send('My mix sounds quieter than the reference. How do I compare them?')).text, /turn the reference down.*compare.*equal level/i);
 });
 
 test('Attached WAV mastering applies a peak-only ceiling unless a loudness target was requested', async () => {

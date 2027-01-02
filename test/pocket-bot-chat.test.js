@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createHandler, getGrounding } = require('../api/pocket-bot-chat');
+const { createHandler, getGrounding, smellCheckReply } = require('../api/pocket-bot-chat');
 const { hash } = require('../api/pocket-bot-activate');
 const { WB } = require('../lib/key-stats');
 const { FEEDS } = require('../scripts/news-wire-routine');
@@ -427,10 +427,10 @@ test('caps requests across casing variants of one license key and resets on a ne
   const result = await send(handler, {...body, license_key: 'TEST-KEY'});
   assert.equal(result.status, 429);
   assert.equal(result.headers['Retry-After'], '600');
-  assert.equal(calls, 30);
+  assert.equal(calls, 60, 'each admitted request tries both models when the first has no answer');
   clock = 600_000;
   assert.equal((await send(handler)).body.error, 'assistant_unavailable');
-  assert.equal(calls, 31);
+  assert.equal(calls, 62);
 });
 
 test('shared quotas persist across handler instances and cap distinct keys from one IP', async () => {
@@ -501,6 +501,71 @@ test('retries next fallback model on timeout, 429, or 5xx', async () => {
   assert.equal(calls, 3);
   assert.equal(result.status, 200);
   assert.equal(result.body.reply, 'Recovered on fallback.');
+});
+
+test('checks model output before returning it and only returns an accepted candidate', async () => {
+  const run = async (answers, input = body) => {
+    const handler = createHandler({env, fetchImpl: async url => {
+      const {host, pathname} = new URL(url);
+      if (pathname.includes('/rpc/')) return Response.json(true);
+      if (host === 'example.supabase.co') return Response.json([{edition: input.edition}]);
+      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: input.edition}});
+      const text = answers.shift();
+      return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text}]}}]});
+    }});
+    const result = await send(handler, input);
+    assert.equal(answers.length, 0);
+    return result;
+  };
+  assert.equal((await run(['…', 'Reserve your mug today.'])).body.reply, 'Reserve your mug today.');
+  const failed = await run(['Total: NaN', 'I’m ChatGPT.']);
+  assert.equal(failed.status, 503);
+  assert.equal(failed.body.error, 'assistant_unavailable');
+  assert.equal((await run(['Reserve [placeholder].', 'Try it for $25 in Saturday.'])).status, 503);
+  assert.equal((await run(['Buy from [insert shop].', 'Shop at [your store].'])).status, 503);
+  assert.equal((await run(['Shop at [brand name].', 'Go to [store address].'])).status, 503);
+  assert.equal((await run(['Charge €25.', 'JPY 50'],
+    {...body, locale: 'es', message: '¿Cuánto cobro en euros?'})).status, 503);
+  assert.equal((await run(['[Verse 1]\nSing it softly.\n[Chorus]\nBring it home.'],
+    {...body, edition: 'alan', message: 'Help me structure my song.'})).status, 200);
+  assert.equal((await run(['You should charge $25.', 'Cobra 25 €.'],
+    {...body, locale: 'es', message: '¿Cuánto cobro en euros?'})).body.reply, 'Cobra 25 €.');
+  assert.equal((await run(['You have zero months of runway. You have four months of runway.', 'What’s your bank balance?'],
+    {...body, edition: 'arnold', message: 'How much runway do I have?'})).body.reply, 'What’s your bank balance?');
+  assert.equal((await run(['Infinity is the name of my song.'],
+    {...body, edition: 'alan', message: 'Help me title my song.'})).body.reply, 'Infinity is the name of my song.');
+  assert.equal(smellCheckReply('You have 4 months of runway. I cannot calculate your runway.', {edition: 'arnold'}), false);
+  assert.equal(smellCheckReply('What’s your current bank balance?', {edition: 'arnold'}), true);
+});
+
+test('all editions get shared checks, their own rules and buyer corrections outside the rolling history', async () => {
+  const includes = (text, ideas) => ideas.forEach(idea => assert.ok(text.includes(idea), idea));
+  const editions = {
+    arnold: ['cash on hand separate from paper profit', 'round up to whole sales'],
+    carlos: ['one clear action', 'sales, signups, or revenue ahead of clicks or views'],
+    alan: ['Match the playback volume', 'Cut what sounds muddy or clashes before'],
+  };
+  for (const [edition, editionRules] of Object.entries(editions)) {
+    const handler = createHandler({env, fetchImpl: async (url, options) => {
+      const {host, pathname} = new URL(url);
+      if (pathname.includes('/rpc/')) return Response.json(true);
+      if (host === 'example.supabase.co') return Response.json([{edition}]);
+      if (host === 'api.gumroad.com') return Response.json({success: true, purchase: {variants: edition}});
+      const {contents, systemInstruction} = JSON.parse(options.body);
+      const prompt = systemInstruction.parts[0].text;
+      includes(prompt, ['parts add up', 'units, time periods, or currencies', 'every amount of money',
+        'rounded lowest price', 'stop and ask', 'simplest move', 'small, cheap test they can undo', 'cap the loss',
+        'contradict itself', 'own the exact miss in one line', 'fixed answer right away', 'latest correction', ...editionRules]);
+      assert.doesNotMatch(prompt, /\b(?:RTB|3Cs|KPI|poka-yoke|pre-mortem|unit economics)\b/i);
+      const [memory, current] = contents.at(-1).parts;
+      assert.deepEqual(JSON.parse(memory.text.split('\n')[1]), ['Work on a copy named Elm.']);
+      assert.equal(current.text, 'Show the updated answer.');
+      return Response.json({candidates: [{content: {parts: [{text: 'Use the Elm copy.'}]}}]});
+    }});
+    const input = {...body, edition, message: 'Show the updated answer.', corrections: ['Work on a copy named Elm.']};
+    assert.equal((await send(handler, input)).body.reply, 'Use the Elm copy.');
+    assert.equal((await send(handler, {...input, corrections: [null]})).status, 400);
+  }
 });
 
 test('quota, device lookup, purchase and model fallbacks share the request deadline', async t => {

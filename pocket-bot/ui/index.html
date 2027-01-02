@@ -714,7 +714,7 @@
 <script src="room-packs.js"></script>
 <script src="partners.js?v=edition-role"></script>
 <script src="analytics-intel.js?v=doers"></script>
-<script src="offline-brain.js?v=doers"></script>
+<script src="offline-brain.js?v=brain-check-v3"></script>
 <script src="license.js?v=go-cta"></script>
 <script src="drop.js?v=mobile-v2"></script>
 <script src="native.js"></script>
@@ -4573,17 +4573,21 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
       }
     }
     let offlineFallback;
-    const local = offlineBrain.localDoer?.({...input, onOfflineFallback: answer => { offlineFallback = answer; }});
+    let correctionFallback;
+    const local = offlineBrain.localDoer?.({...input, onOfflineFallback: (answer, {correction} = {}) => {
+      if (correction) correctionFallback = answer;
+      else offlineFallback = answer;
+    }});
     if (local && (persona === 'arnold' || persona === 'alan')) return local;
-    if (persona === 'arnold' && offlineBrain.isCashQuestion?.(original)) {
+    if (!correctionFallback && persona === 'arnold' && offlineBrain.isCashQuestion?.(original)) {
       return offlineBrain.reply({...input, skipDoer: true});
     }
-    if (persona === 'carlos' && !local) {
+    if (!correctionFallback && persona === 'carlos' && !local) {
       const readout = offlineBrain.analyticsReply?.(input, false);
       if (readout) return readout;
     }
     const youtube = globalThis.window?.pocketYouTube;
-    if (!analyticsFirst && youtube && !youtube.extractYouTubeUrl(original)) {
+    if (!correctionFallback && !analyticsFirst && youtube && !youtube.extractYouTubeUrl(original)) {
       const recalled = await youtube.recallYouTubeMemory(original, partners);
       if (recalled) return recalled;
     }
@@ -4594,9 +4598,12 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
       });
       if (online) return online;
     }
-    return local || offlineFallback || offlineBrain.reply({...input, skipDoer: true});
+    return local || correctionFallback || offlineFallback || offlineBrain.reply({...input, skipDoer: true});
   };
-  const show = answer => addThreadMessage(goal, 'bot', answer, true, analytics, audio);
+  const show = answer => {
+    const checked = offlineBrain.checkedReply?.(answer, input) ?? answer;
+    addThreadMessage(goal, 'bot', checked, true, checked === answer ? analytics : undefined, checked === answer ? audio : undefined);
+  };
   return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
 }
 
