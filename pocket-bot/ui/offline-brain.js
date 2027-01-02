@@ -2803,11 +2803,17 @@ const offlineBrain = (() => {
   }
   function appendDailyCapNote(answer, {locale = 'en', question = ''} = {}) {
     let targetLocale = locale;
-    if (question && (!locale || /^en(?:-|$)/i.test(String(locale).trim()))) {
-      const detected = buyerLanguage(fold(question), locale).lang;
-      if (detected === 1) targetLocale = 'pt';
-      else if (detected === 2) targetLocale = 'es';
-      else if (detected === 3) targetLocale = 'pt-PT';
+    if (question) {
+      const folded = fold(question);
+      const requested = requestedLanguage(folded, locale);
+      if (requested) {
+        targetLocale = requested;
+      } else if (!locale || /^en(?:-|$)/i.test(String(locale).trim())) {
+        const detected = replyLanguage(folded);
+        if (detected === 1) targetLocale = 'pt';
+        else if (detected === 2) targetLocale = 'es';
+        else if (detected === 3) targetLocale = 'pt-PT';
+      }
     }
     const note = dailyCapNote(targetLocale);
     const base = typeof answer === 'string' ? answer.trim() : '';
