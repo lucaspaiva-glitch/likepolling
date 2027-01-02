@@ -4556,7 +4556,7 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
     const value = draft.briefInputs?.[key] || (!facts[field] && context.text(key));
     if (value) facts[field] = value;
   }
-  let analytics, audio;
+  let analytics, audio, dailyCap;
   const history = (draft.thread || []).slice(0, -1).slice(-12);
   const input = {persona, question: original, items: draft.items, history,
     onAnalytics: readout => { analytics = readout; },
@@ -4591,7 +4591,6 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
       const recalled = await youtube.recallYouTubeMemory(original, partners);
       if (recalled) return recalled;
     }
-    let dailyCap;
     if (!analyticsFirst && !offlineBrain.isIdentityQuestion?.(original)) {
       const online = await offlineBrain.onlineReply?.({
         pwa: globalThis.window?.pocketPwa, navigator: globalThis.navigator, fetchImpl: globalThis.fetch,
@@ -4600,14 +4599,14 @@ function answerBrandQuestion(goal, question, original = question, analyticsFirst
       });
       if (online) return online;
     }
-    const fallback = local || correctionFallback || offlineFallback || offlineBrain.reply({...input, skipDoer: true});
-    return dailyCap && offlineBrain.appendDailyCapNote
-      ? offlineBrain.appendDailyCapNote(fallback, {locale: input.locale, question: original, error: dailyCap.error})
-      : fallback;
+    return local || correctionFallback || offlineFallback || offlineBrain.reply({...input, skipDoer: true});
   };
   const show = answer => {
     const checked = offlineBrain.checkedReply?.(answer, input) ?? answer;
-    addThreadMessage(goal, 'bot', checked, true, checked === answer ? analytics : undefined, checked === answer ? audio : undefined);
+    const text = dailyCap && offlineBrain.appendDailyCapNote
+      ? offlineBrain.appendDailyCapNote(checked, {locale: input.locale, question: original, error: dailyCap.error})
+      : checked;
+    addThreadMessage(goal, 'bot', text, true, checked === answer ? analytics : undefined, checked === answer ? audio : undefined);
   };
   return globalThis.window?.pocketChat ? window.pocketChat.reply(produce, show) : produce().then(show);
 }

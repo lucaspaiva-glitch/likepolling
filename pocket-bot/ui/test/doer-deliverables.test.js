@@ -1466,6 +1466,7 @@ test('daily cap 429 falls back seamlessly to offline-brain with a friendly local
     ['daily_limit_reached', 'en', 'Escreva um post para minha loja de canecas.', /volta amanhã de manhã/],
     ['global_budget_reached', 'es', 'Escribe una publicación para mi tienda de tazas.', /vuelve mañana por la mañana/],
     ['daily_limit_reached', 'pt', 'Responda em espanhol: escreva um post para minha loja de canecas.', /vuelve mañana por la mañana/],
+    ['daily_limit_reached', 'pt', 'Responda em inglês: escreva um post para minha loja de canecas.', /resets tomorrow morning/],
     ['daily_limit_reached', 'it', 'Scrivi una bio per una pizzeria con una nuova pizza.', /torna domani mattina/],
   ]) {
     const draft = {items: [], name: '', thread: []};
